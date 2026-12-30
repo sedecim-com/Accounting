@@ -109,12 +109,14 @@ describe('the load over dates a person gave', () => {
     ['ended, that starts again later', [['2026-01-14', '2026-06-30'], ['2027-01-01', null]], { ...LEFT, state: '2026-06-30' }],
     ['voided on the day of the list', [['2026-01-01', '2025-12-31']], { ...LEFT, state: '2025-12-31' }],
     ['voided on another day', [['2026-03-01', '2025-06-30']], { ...LEFT, state: '2025-06-30' }],
+    ['voided before it starts, which stops nothing', [['2027-01-01', '2026-12-31']],
+      { added: 1, after: [['2026-01-01', null], ['2027-01-01', '2026-12-31']], state: 'missing' }],
   ])('with a code %s', async (_what, rows, { added, after = rows, state }) => {
     await given(rows);
     // `doctor` says beforehand exactly what the command will do.
     const before = await groupingCodesStateIn(run, DAY);
     expect(before.missing).toEqual(state === 'missing' ? ['102.01'] : []);
-    expect(before.ended).toEqual(state === 'missing' || state === 'ok' ? [] : [{ code: '102.01', until: state }]);
+    expect(before.ended.map(({ code, until }) => ({ code, until }))).toEqual(state === 'missing' || state === 'ok' ? [] : [{ code: '102.01', until: state }]);
 
     expect(await loadSatGroupingCodes(run, '2026-01-01', DAY)).toEqual({ listed: 1080, added });
     expect(await rowsOf()).toEqual(after);
@@ -131,24 +133,36 @@ describe('the load over dates a person gave', () => {
 });
 
 describe('a code somebody ended, back in force', () => {
-  const act = async (until: string, over: Partial<BackInForce> = {}, today = DAY): Promise<string> =>
+  const here = async (): Promise<string> => (await databaseIdentity(run)).identity as string;
+  /** The days `doctor` gives for the code, as the command writes them; undefined when it gives none. */
+  const daysGiven = async (): Promise<string | undefined> => {
+    const back = (await groupingCodesStateIn(run, DAY)).ended.find((e) => e.code === '102.01')?.back;
+    return back ? /102\.01=(\S+)/.exec(backInForceCommand([{ code: '102.01', back }], 'x@1'))?.[1] : undefined;
+  };
+  const act = async (days: string, over: Partial<BackInForce> = {}): Promise<string> =>
     putBackInForce(
       db[BOOKS],
-      { codes: new Map([['102.01', until]]), database: await databaseIdentity(run), ...over },
-      { lockName: MIGRATION_LOCK_NAME, today }
+      { codes: new Map([['102.01', days]]), database: await here(), ...over },
+      { lockName: MIGRATION_LOCK_NAME, today: DAY }
     );
 
   it.each<[string, Row[], string, Row[]]>([
-    ['from the day after its end', [['2026-01-14', '2026-06-30']], '2026-06-30', [['2026-01-14', '2026-06-30'], ['2026-07-01', null]]],
-    ['up to the next row it has', [['2026-01-01', '2026-06-30'], ['2027-01-01', null]], '2026-06-30',
+    ['from the day after its end', [['2026-01-14', '2026-06-30']], '2026-07-01/..', [['2026-01-14', '2026-06-30'], ['2026-07-01', null]]],
+    ['up to the next row it has', [['2026-01-01', '2026-06-30'], ['2027-01-01', null]], '2026-07-01/2026-12-31',
       [['2026-01-01', '2026-06-30'], ['2026-07-01', '2026-12-31'], ['2027-01-01', null]]],
-    ['after its last row', [['2026-01-14', '2026-06-30'], ['2026-08-01', '2026-09-30']], '2026-09-30',
+    ['after its last row', [['2026-01-14', '2026-06-30'], ['2026-08-01', '2026-09-30']], '2026-10-01/..',
       [['2026-01-14', '2026-06-30'], ['2026-08-01', '2026-09-30'], ['2026-10-01', null]]],
-    ['after the start of a voided one', [['2026-01-01', '2025-12-31']], '2025-12-31', [['2026-01-01', '2025-12-31'], ['2026-01-02', null]]],
-  ])('goes on %s, and nothing that was there changes', async (_what, rows, until, after) => {
+    ['after the start of a voided one', [['2026-01-01', '2025-12-31']], '2026-01-02/..', [['2026-01-01', '2025-12-31'], ['2026-01-02', null]]],
+    ['past a later one that is voided, up to the next that is not', [['2026-01-14', '2026-06-30'], ['2027-01-01', '2026-12-31'], ['2027-04-01', null]],
+      '2026-07-01/2027-03-31', [['2026-01-14', '2026-06-30'], ['2026-07-01', '2027-03-31'], ['2027-01-01', '2026-12-31'], ['2027-04-01', null]]],
+    ['today, after an end of yesterday', [['2026-01-14', '2026-12-23']], '2026-12-24/..', [['2026-01-14', '2026-12-23'], ['2026-12-24', null]]],
+    ['for today alone', [['2026-01-14', '2026-12-23'], ['2026-12-25', null]], '2026-12-24/2026-12-24',
+      [['2026-01-14', '2026-12-23'], ['2026-12-24', '2026-12-24'], ['2026-12-25', null]]],
+  ])('goes on %s, and nothing that was there changes', async (_what, rows, days, after) => {
     await given(rows);
     const before = await whole(BOOKS);
-    const said = await act(until);
+    expect(await daysGiven()).toBe(days);
+    const said = await act(days);
     expect(said).toContain(`1 grouping code is back in force in ${BOOKS}@`);
     expect(await rowsOf()).toEqual(after);
     expect(await overlaps()).toBe(0);
@@ -157,25 +171,27 @@ describe('a code somebody ended, back in force', () => {
     expect(before.filter((row) => !now.includes(row))).toEqual([]);
     expect(now).toHaveLength(before.length + 1);
     // A second run is refused: it is in force.
-    await expect(act(until)).rejects.toThrow(/Nothing was written[\s\S]*102\.01: it is in force already/);
+    await expect(act(days)).rejects.toThrow(/Nothing was written[\s\S]*102\.01: it is in force already/);
     expect(await whole(BOOKS)).toEqual(now);
   });
 
   it.each<[string, Row[], Partial<BackInForce>, RegExp]>([
     ['corrected since, for a part of the year that is not over', [['2026-01-14', '2026-06-30'], ['2026-10-01', '2026-12-31']], {}, /in force already/],
-    ['corrected since, for a part that is over', [['2026-01-14', '2026-06-30'], ['2026-08-01', '2026-09-30']], {}, /its last end is 2026-09-30 now/],
-    ['whose end is another one now', [['2026-01-14', '2026-07-31']], {}, /its last end is 2026-07-31 now/],
+    ['corrected since, for a part that is over', [['2026-01-14', '2026-06-30'], ['2026-08-01', '2026-09-30']], {}, /its dates changed: now it would go back in force from 2026-10-01 with no end/],
+    ['whose end is another one now', [['2026-01-14', '2026-07-31']], {}, /from 2026-08-01 with no end/],
+    ['that has a row for later now', [['2026-01-14', '2026-06-30'], ['2027-01-01', '2027-03-31']], {}, /from 2026-07-01 to 2026-12-31/],
     ['that is missing', [], {}, /npm run migrate loads it/],
-    ['with no free day left', [['2026-01-14', '2026-06-30'], ['2026-12-24', '2026-06-30'], ['2026-12-25', null]], {}, /no free day/],
+    ['whose last row starts today and is voided', [['2026-01-14', '2026-06-30'], ['2026-12-24', '2026-06-30']], {}, /starts today and is voided/],
+    ['with no free day left', [['2026-01-14', '2026-06-30'], ['2026-12-24', '2026-06-30'], ['2026-12-25', null]], {}, /starts today and is voided/],
     ['foreign to the list, with one that is right', [['2026-01-14', '2026-06-30']],
-      { codes: new Map([['102.01', '2026-06-30'], ['199.99', '2026-06-30']]) }, /199\.99: it is not on the list/],
-    ['in another database', [['2026-01-14', '2026-06-30']], { database: `${OTHER}@1` }, new RegExp(`asked for the database ${OTHER}@1, .* connects to ${BOOKS}@\\d+`)],
-    ['in one of the same name on another server', [['2026-01-14', '2026-06-30']], { database: `${BOOKS}@1` }, /asked for the database/],
-    ['named without its server', [['2026-01-14', '2026-06-30']], { database: BOOKS }, /asked for the database/],
+      { codes: new Map([['102.01', '2026-07-01/..'], ['199.99', '2026-07-01/..']]) }, /1 of the codes is not on the list/],
+    ['in another database', [['2026-01-14', '2026-06-30']], { database: `${OTHER}@1` }, new RegExp(`asked for another database, .* connects to ${BOOKS}@\\d+`)],
+    ['in one of the same name on another server', [['2026-01-14', '2026-06-30']], { database: `${BOOKS}@1` }, /asked for another database/],
+    ['named without its server', [['2026-01-14', '2026-06-30']], { database: BOOKS }, /asked for another database/],
   ])('refuses all of it for a code %s', async (_what, rows, over, said) => {
     await given(rows);
     const before = await whole(BOOKS);
-    await expect(act('2026-06-30', over)).rejects.toThrow(said);
+    await expect(act('2026-07-01/..', over)).rejects.toThrow(said);
     expect(await whole(BOOKS)).toEqual(before);
     // The connection is left free: no transaction and no lock behind it.
     expect((await db[OTHER].query('SELECT 1')).rowCount).toBe(1);
@@ -189,7 +205,7 @@ describe('a code somebody ended, back in force', () => {
     try {
       await person.query('BEGIN');
       await person.query(`INSERT INTO ${LIST} (codigo, nombre, nivel, vigente_desde, vigente_hasta) VALUES ('102.01', 'October', 2, '2026-10-01', '2026-12-31')`);
-      const asked = act('2026-06-30').then(() => 'written', (e: Error) => e.message);
+      const asked = act('2026-07-01/..').then(() => 'written', (e: Error) => e.message);
       const waiting = async () => (await admin.query("SELECT 1 FROM pg_stat_activity WHERE datname = $1 AND wait_event_type = 'Lock'", [BOOKS])).rowCount;
       while ((await waiting()) === 0) await new Promise((r) => setTimeout(r, 25));
       await person.query('COMMIT');
@@ -200,15 +216,61 @@ describe('a code somebody ended, back in force', () => {
     expect(await rowsOf()).toEqual([['2026-01-14', '2026-06-30'], ['2026-10-01', '2026-12-31']]);
   }, 30_000);
 
-  it('where the server does not let a role read its identifier, the name goes alone, and is not taken for the whole', async () => {
+  it.each<[string, Row[], string]>([
+    ['taken away', [], '2026-07-01/2026-12-31'],
+    ['voided', [['2027-01-01', '2026-12-31']], '2026-07-01/2026-12-31'],
+    ['moved closer', [['2026-12-28', '2027-03-31']], '2026-07-01/2026-12-31'],
+    ['moved further', [['2027-02-01', '2027-03-31']], '2026-07-01/2026-12-31'],
+  ])('is bound to both ends of the row: with the next one %s since `doctor` looked, the whole lot is refused', async (_what, later, days) => {
+    const ended: Row = ['2026-01-14', '2026-06-30'];
+    await given([ended, ['2027-01-01', '2027-03-31']]);
+    // Another code of the same command, which nobody touches.
+    await db[BOOKS].query(`UPDATE ${LIST} SET vigente_hasta = '2026-06-30' WHERE codigo = '103'`);
+    expect(await daysGiven()).toBe(days);
+    await db[BOOKS].query(`DELETE FROM ${LIST} WHERE codigo = '102.01' AND vigente_desde > $1`, [DAY]);
+    await add(later);
+    const before = await whole(BOOKS);
+    const codes = new Map([['103', '2026-07-01/..'], ['102.01', days]]);
+    await expect(act(days, { codes })).rejects.toThrow(/Nothing was written[^]*102\.01: its dates changed/);
+    expect(await whole(BOOKS)).toEqual(before);
+    // Asked again with what `doctor` says now, it goes in.
+    await act(days, { codes: codes.set('102.01', (await daysGiven()) as string) });
+    expect([await inForce(DAY), await overlaps()]).toEqual([1, 0]);
+  });
+
+  it('a code whose last row starts today and is voided gets no days from `doctor` until tomorrow', async () => {
+    await given([['2026-12-24', '2026-12-23']]);
+    const next = async (day: string) => (await groupingCodesStateIn(run, day)).ended.map((e) => e.back);
+    expect(await next(DAY)).toEqual([null]);
+    expect(await next('2026-12-25')).toEqual([{ since: '2026-12-25', until: null }]);
+  });
+
+  it.each(['ISO, MDY', 'SQL, DMY', 'SQL, MDY', 'German', 'Postgres, DMY'])('gives and takes the same days with DateStyle %s', async (style) => {
+    await given([['2026-01-14', '2026-06-30'], ['2027-01-01', null]]);
+    await db[BOOKS].query(`SET datestyle = ${style}`);
+    try {
+      const [ended] = (await groupingCodesStateIn(run, DAY)).ended;
+      expect(ended).toEqual({ code: '102.01', until: '2026-06-30', back: { since: '2026-07-01', until: '2026-12-31' } });
+      expect(await act((await daysGiven()) as string)).toContain('102.01: 2026-07-01 – 2026-12-31');
+    } finally {
+      await db[BOOKS].query('RESET datestyle');
+    }
+    expect(await rowsOf()).toEqual([['2026-01-14', '2026-06-30'], ['2026-07-01', '2026-12-31'], ['2027-01-01', null]]);
+  });
+
+  it('where the role cannot read the identifier of the server nothing is written, whatever database is named', async () => {
     await given([['2026-01-14', '2026-06-30']]);
-    await db[BOOKS].query('REVOKE EXECUTE ON FUNCTION pg_control_system() FROM PUBLIC');
+    const identity = await here();
+    const before = await whole(BOOKS);
+    await db[BOOKS].query('REVOKE EXECUTE ON FUNCTION pg_control_system() FROM PUBLIC; GRANT ALL ON ALL TABLES IN SCHEMA public TO mnemosine_verifier');
     try {
       await db[BOOKS].query('SET ROLE mnemosine_verifier');
-      const seen = await databaseIdentity(run);
-      await db[BOOKS].query('RESET ROLE');
-      expect(seen).toBe(BOOKS);
-      await expect(act('2026-06-30', { database: seen })).rejects.toThrow(/Nothing was written/);
+      expect(await databaseIdentity(run)).toEqual({ name: BOOKS, role: 'mnemosine_verifier', identity: null });
+      for (const database of [BOOKS, identity, `${BOOKS}@1`, 'null', '']) {
+        await expect(act('2026-07-01/..', { database })).rejects.toThrow(
+          /^Nothing was written: the role mnemosine_verifier cannot read .* GRANT EXECUTE ON FUNCTION pg_control_system\(\) TO mnemosine_verifier\./);
+      }
+      expect(await whole(BOOKS)).toEqual(before);
     } finally {
       await db[BOOKS].query('RESET ROLE; GRANT EXECUTE ON FUNCTION pg_control_system() TO PUBLIC');
     }
@@ -218,7 +280,7 @@ describe('a code somebody ended, back in force', () => {
     await given([['2026-01-14', '2026-06-30']]);
     await db[BOOKS].query("INSERT INTO public.migrations (filename) VALUES ('999_newer.sql')");
     try {
-      await expect(act('2026-06-30')).rejects.toThrow(/newer version/);
+      await expect(act('2026-07-01/..')).rejects.toThrow(/newer version/);
       expect(await rowsOf()).toEqual([['2026-01-14', '2026-06-30']]);
     } finally {
       await db[BOOKS].query('DELETE FROM public.migrations');
@@ -252,7 +314,7 @@ describe('the command `doctor` prints, whatever the shell has', () => {
     // The same code ended on the same day in both: only the name of the database tells them apart.
     await given(ENDED);
     await given(ENDED, OTHER);
-    command = backInForceCommand([{ code: '102.01', until: '2026-06-30' }], await databaseIdentity(run));
+    command = backInForceCommand([{ code: '102.01', back: { since: '2026-07-01', until: null } }], (await databaseIdentity(run)).identity as string);
   });
   afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 
@@ -287,10 +349,28 @@ describe('the command `doctor` prints, whatever the shell has', () => {
   }, 60_000);
 
   it('an argument the migrator does not know stops it before it migrates', async () => {
-    command = 'npm run migrate -- --back-in-forse 102.01=2026-06-30';
+    command = 'npm run migrate -- --back-in-forse 102.01=2026-07-01/..';
     const r = typed(books(), {});
     expect(r).toMatchObject({ code: 1, out: expect.stringContaining('did nothing') as string });
     expect(r.out).not.toContain('Executing');
     expect(await rowsOf()).toEqual(ENDED);
   }, 60_000);
+
+  it.each([
+    ['en', /is not the identity of a database/, /asked for another database/],
+    ['es', /no es la identidad de una base/, /se pidió para otra base/],
+  ])('repeats nothing of the database it refuses, in %s', async (MNEMOSINE_LOCALE, notOne, another) => {
+    const right = command.slice(0, command.indexOf(' --database='));
+    for (const [typedIn, says] of [
+      ['postgresql://ana:s3cret@host/books', notOne], ['host=h=password=s3cret', notOne], ['s3cret', notOne],
+      ['s3cret@7123', another], ['ana:s3cret@7123', another],
+    ] as const) {
+      command = `${right} --database=${typedIn}`;
+      const r = typed(books(), { MNEMOSINE_LOCALE });
+      expect(r.code).toBe(1);
+      expect(r.out).toMatch(says);
+      expect(r.out).not.toMatch(/s3cret|ana:/);
+    }
+    expect(await rowsOf()).toEqual(ENDED);
+  }, 120_000);
 });

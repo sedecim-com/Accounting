@@ -53,8 +53,8 @@ function mockDb(over: Partial<Record<string, unknown[]>> = {}) {
     const q = typeof sql === 'string' ? sql : '';
     if (q.includes('version()')) return Promise.resolve({ rows: over.version ?? [{ v: 'PostgreSQL 15.17 on x86_64' }] });
     // MNE-001-1378: which database this is, for the command the check of the grouping codes prints.
-    if (q === 'SELECT current_database() AS name') return Promise.resolve({ rows: [{ name: 'books' }] });
-    if (q.includes('pg_control_system')) return over.serverId ? Promise.resolve({ rows: over.serverId }) : Promise.reject(new Error('permission denied'));
+    if (q.includes('quote_ident(current_user)')) return Promise.resolve({ rows: [{ name: 'books', role: 'mnemosine_app' }] });
+    if (q.includes('pg_control_system')) return over.serverId ? Promise.resolve({ rows: over.serverId }) : Promise.reject(Object.assign(new Error('permission denied'), { severity: 'ERROR' }));
     if (q.includes('current_database()')) return Promise.resolve({ rows: over.collation ?? [{ libc: 'en_US.utf8', provider: 'c', locale: null, linguistic: true }] });
     if (q.includes('public.migrations')) return Promise.resolve({ rows: over.migrations ?? [] });
     // MNE-001-328: the law in force today reads legal_entities too; by default every key has its figure.
@@ -139,7 +139,7 @@ describe('runDoctor — database', () => {
 
 describe('runDoctor — the SAT grouping codes (MNE-001-1378)', () => {
   const UNCHECKED = '0 of the 1080 codes of the Anexo 24 are in force: any code is saved without being checked';
-  const ENDED = { in_force: false, until: '2026-06-30' };
+  const ENDED = { in_force: false, until: '2026-06-30', back_since: '2026-07-01', back_until: null };
   const checkOf = async (groupingCodes: unknown[], serverId?: unknown[]) => {
     mockDb({ groupingCodes, serverId });
     const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'SAT grouping codes');
@@ -172,14 +172,28 @@ describe('runDoctor — the SAT grouping codes (MNE-001-1378)', () => {
         '1 is loaded and ended on a day already past: 102.01 (2026-06-30)',
     });
     expect(c.fix).not.toMatch(/^npm run migrate/);
-    expect(c.fix).toMatch(/: npm run migrate -- --back-in-force 102\.01=2026-06-30 --database books@7123$/);
+    expect(c.fix).toMatch(/: npm run migrate -- --back-in-force 102\.01=2026-07-01\/\.\. --database=books@7123$/);
     // Nothing a shell could run against a database of its own.
     expect(c.fix).not.toMatch(/psql|INSERT|_URL/);
   });
 
-  it('where the server does not say its identifier, the command names the database alone', async () => {
-    const c = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : {})));
-    expect(c.fix).toMatch(/ --back-in-force 102\.01=2026-06-30 --database books$/);
+  it.each([
+    ['does not let the role read its identifier', undefined],
+    ['has none', [{ id: null }]],
+    ['says one that is no identifier', [{ id: '0' }]],
+  ])('where the server %s there is no command, and it names the grant that is missing', async (_what, serverId) => {
+    const c = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : {})), serverId);
+    expect(c.level).toBe('warn');
+    expect(c.fix).toContain('GRANT EXECUTE ON FUNCTION pg_control_system() TO mnemosine_app.');
+    expect(c.fix).not.toMatch(/--back-in-force|--database/);
+  });
+
+  it('a code no row can put in force today is not in the command, and it says why', async () => {
+    const today = { ...ENDED, back_since: '9999-01-01' };
+    const one = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : code === '103' ? today : {})), [{ id: '7123' }]);
+    expect(one.fix).toMatch(/ --back-in-force 102\.01=2026-07-01\/\.\. --database=books@7123; the last row of 1 code starts today .*: 103\. Run `doctor` again tomorrow$/);
+    const none = await checkOf(groupingRows((code) => (code === '103' ? today : {})), [{ id: '7123' }]);
+    expect(none.fix).toMatch(/^the last row of 1 code/);
   });
 
   it('with the whole list ended nothing is checked, and it does not say that the table is empty', async () => {
@@ -190,9 +204,9 @@ describe('runDoctor — the SAT grouping codes (MNE-001-1378)', () => {
   });
 
   it('with codes missing and codes ended it gives both remedies', async () => {
-    const c = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : code === '000' ? null : {})));
+    const c = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : code === '000' ? null : {})), [{ id: '7123' }]);
     expect(c.detail).toContain('; 1 is not loaded; 1 is loaded and ended on a day already past: 102.01 (2026-06-30)');
-    expect(c.fix).toMatch(/^npm run migrate; .*--back-in-force 102\.01=2026-06-30 --database/);
+    expect(c.fix).toMatch(/^npm run migrate; .*--back-in-force 102\.01=2026-07-01\/\.\. --database=/);
   });
 });
 

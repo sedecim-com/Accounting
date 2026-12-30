@@ -21,7 +21,7 @@ import {
   describeWithholdingPlan,
   needsSync,
 } from '../services/accounting/withholding-accounts.js';
-import { backInForceCommand, databaseIdentity } from '../database/back-in-force.js';
+import { backInForceCommand, databaseIdentity, unprovenDatabase } from '../database/back-in-force.js';
 import { groupingCodesState } from '../services/accounting/sat-agrupadores.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
 import { getPolicy } from '../services/policy/policy-service.js';
@@ -759,14 +759,20 @@ export async function checkGroupingCodes(today: string): Promise<CheckResult> {
       : []),
     ...foreign,
   ].join('; ');
-  const fix = [
-    ...(missing.length > 0 ? ['npm run migrate'] : []),
-    ...(ended.length > 0
-      ? [t('doctor.grouping_codes.ended_fix', {
-          command: backInForceCommand(ended, await databaseIdentity(query)),
-        })]
-      : []),
-  ].join('; ');
+  const back = ended.flatMap((e) => (e.back === null ? [] : [{ code: e.code, back: e.back }]));
+  const notToday = ended.filter((e) => e.back === null).map((e) => e.code);
+  const fixes = missing.length > 0 ? ['npm run migrate'] : [];
+  if (back.length > 0) {
+    // The command names the database it is for: where that cannot be told, there is none to give.
+    const here = await databaseIdentity(query);
+    fixes.push(
+      here.identity === null
+        ? t('doctor.grouping_codes.ended_unproven', { why: unprovenDatabase(here) })
+        : t('doctor.grouping_codes.ended_fix', { command: backInForceCommand(back, here.identity) })
+    );
+  }
+  if (notToday.length > 0) fixes.push(t('doctor.grouping_codes.ended_not_today', { count: notToday.length, ...few(notToday) }));
+  const fix = fixes.join('; ');
   return { ...CHECK_IDENTITIES.groupingCodes, level: 'warn', detail, ...(fix && { fix }) };
 }
 

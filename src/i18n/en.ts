@@ -10511,14 +10511,21 @@ WHAT IS RECORDED
     'A newer version of mnemosine migrated this database: it has {count, plural, one {# migration} other {# migrations}} this copy does not know, the last {last}. This copy stops here and leaves it as it was.',
   'database.newer.way_out':
     'Upgrade this copy to the version that migrated the database, or restore the backup made before that upgrade: docs/wiki/Production-upgrade.md, «Go back».',
-  // MNE-001-1378: `npm run migrate -- --back-in-force`, which `doctor` prints. `asked` and `actual` are a name and an identifier, never an address.
+  // MNE-001-1378: `npm run migrate -- --back-in-force`, which `doctor` prints. None repeats what was typed: `actual` and `database` come from the server, and `code` from the list.
   'database.back_in_force.usage':
-    'npm run migrate does not know what it was asked for, and did nothing. Without arguments it migrates. It also takes --show-row, and --back-in-force <code>=<YYYY-MM-DD>[,<code>=<YYYY-MM-DD>...] together with --database <database>, as `doctor` prints them.',
+    'npm run migrate does not know what it was asked for, and did nothing. Without arguments it migrates. It also takes --show-row, and --back-in-force <code>=<first day>/<last day>[,...] together with --database=<name>@<identifier of its server>, as `doctor` prints them.',
+  'database.back_in_force.not_an_identity':
+    'npm run migrate did nothing: what it was given in --database is not the identity of a database, which is its name, an @ and the identifier of its server. Copy the whole command `doctor` prints.',
+  'database.back_in_force.unproven':
+    'the role {role} cannot read the identifier of the server, and the name {database} alone does not tell this database from another one with the same name. Whoever administers the server can allow it, connected to this database: GRANT EXECUTE ON FUNCTION pg_control_system() TO {role}. The role of DATABASE_URL and the one of MIGRATION_DATABASE_URL both need it. Then run `doctor` again. Where the provider does not allow that grant, no command of mnemosine puts these codes back: that person adds the rows by hand, connected to this database',
+  'database.back_in_force.no_proof': 'Nothing was written: {why}.',
   'database.back_in_force.other_database':
-    'Nothing was written: this was asked for the database {asked}, and npm run migrate connects to {actual}. Check DATABASE_URL and MIGRATION_DATABASE_URL, and run `doctor` again.',
+    'Nothing was written: this was asked for another database, and npm run migrate connects to {actual}. Check DATABASE_URL and MIGRATION_DATABASE_URL, and run `doctor` again.',
   'database.back_in_force.refused': 'Nothing was written in {database}. Run `doctor` again to see how the codes are now.',
   'database.back_in_force.reason':
-    '  {code}: {reason, select, changed {its last end is {until} now, another one} missing {nobody ended it, and npm run migrate loads it} in_force {it is in force already} no_room {there is no free day between its end and the next row it has} other {it is not on the list of the SAT this version carries}}',
+    '  {code}: {reason, select, changed {its dates changed: now it would go back in force from {since} {until, select, none {with no end} other {to {until}}}} missing {nobody ended it, and npm run migrate loads it} not_today {its last row starts today and is voided, so no row can put it in force today} other {it is in force already}}',
+  'database.back_in_force.not_listed':
+    '  {count, plural, one {# of the codes is} other {# of the codes are}} not on the list of the SAT this version carries.',
   'database.back_in_force.done':
     '{count, plural, one {# grouping code is} other {# grouping codes are}} back in force in {database}, each with a row of its own:',
   'error.MIGRATIONS_MISSING':
@@ -16128,7 +16135,11 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.grouping_codes.others':
     '{count, plural, one {# code that is not on the list is in force too} other {# codes that are not on the list are in force too}}, and accepted: {codes}{more, plural, =0 {} other {, and # more}}',
   'doctor.grouping_codes.ended_fix':
-    'somebody gave those codes their end, and npm run migrate leaves it. Find out why: one the SAT withdrew stays as it is. For the ones it still lists, this adds a row from the day after and changes none, in the database it names and only if nothing changed since (take the others out of it): {command}',
+    'somebody gave those codes their end, and npm run migrate leaves it. Find out why: one the SAT withdrew stays as it is. For the ones it still lists, this adds a row with the days it says and changes none, in the database it names and only if nothing changed since (take the others out of it): {command}',
+  'doctor.grouping_codes.ended_unproven':
+    'somebody gave those codes their end, and npm run migrate leaves it. Find out why: one the SAT withdrew stays as it is. To put back the ones it still lists, a proof of which database this is is missing: {why}',
+  'doctor.grouping_codes.ended_not_today':
+    '{count, plural, one {the last row of # code starts today and is voided, so no row can put it in force today} other {the last rows of # codes start today and are voided, so no row can put them in force today}}: {codes}{more, plural, =0 {} other {, and # more}}. Run `doctor` again tomorrow',
   // ==== doctor and init name each check by a key of its id (MNE-001-813, issue #153, part 1) ====
   //
   // `doctor.check.<id>` is the label of the check whose id is <id>, hyphens

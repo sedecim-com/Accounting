@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import type pg from 'pg';
 import { t } from '../i18n/index.js';
-import { addRowsAfterTheEnd, GROUPING_CODES_TABLE, groupingCodesStateIn, type Run } from '../services/accounting/load-sat-grouping-codes.js';
+import { addRowsAfterTheEnd, GROUPING_CODES_TABLE, groupingCodesStateIn, type Days, type Run } from '../services/accounting/load-sat-grouping-codes.js';
 import { C_CODAGRUP } from '../services/accounting/sat-agrupadores-catalogo.js';
 import { toCalendarDate } from '../utils/calendar-date.js';
 import { newerDatabaseText, newerMigrations, ownMigrations } from './newer-database.js';
@@ -12,7 +12,7 @@ import { newerDatabaseText, newerMigrations, ownMigrations } from './newer-datab
 // `npm run migrate` leaves such a code alone, so a person asks for it by name, with
 // the command `doctor` prints:
 //
-//   npm run migrate -- --back-in-force 102.01=2026-06-30 --database mnemosine@7123…
+//   npm run migrate -- --back-in-force 102.01=2026-07-01/2026-12-31 --database=mnemosine@7123…
 //
 // It goes through the migrator because that reads the .env of the installation and
 // connects as the owner of the tables; a shell that runs psql does neither, and psql
@@ -20,45 +20,69 @@ import { newerDatabaseText, newerMigrations, ownMigrations } from './newer-datab
 // ============================================================
 
 export interface BackInForce {
-  /** Each code with the last end `doctor` saw. */
+  /** Each code with the days of the row `doctor` said would put it back, as `daysText` writes them. */
   codes: ReadonlyMap<string, string>;
-  /** What `databaseIdentity` said to `doctor`. */
+  /** The identity of the database `doctor` looked at. */
   database: string;
 }
 
 /** The reason nothing was written, as the person reads it. */
 export class NothingWritten extends Error {}
 
+/** Both ends of a row, so the command says all that will be written: `2026-07-01/2026-12-31`, or `2026-07-01/..` with no end. */
+const daysText = ({ since, until }: Days): string => `${since}/${until ?? '..'}`;
+
+export interface DatabaseIdentity {
+  name: string;
+  /** Who is connected, as SQL writes it: whoever needs the grant when `identity` is null. */
+  role: string;
+  /** `name@identifier`, or null where the server does not let the role read its identifier. */
+  identity: string | null;
+}
+
 /**
  * The database a connection is in: its name and the identifier its server was born
  * with. The name alone does not tell two servers apart, and `doctor` connects with
- * DATABASE_URL and the migrator with MIGRATION_DATABASE_URL. The identifier is no
- * secret. Where the server does not let the role read it, the name goes alone.
+ * DATABASE_URL and the migrator with MIGRATION_DATABASE_URL, so without the identifier
+ * there is no identity, and nobody writes. It is no secret, and any role may read it
+ * unless somebody took that right away.
  *
  * NOTE: a copy of the server's disk keeps its identifier. It is told apart only by the
- * name of the database, or by the end of the code when it is not the same there.
+ * name of the database, or by the days of the code when they are not the same there.
  */
-export async function databaseIdentity(run: Run): Promise<string> {
-  const { rows } = (await run('SELECT current_database() AS name', [])) as { rows: { name: string }[] };
-  const { name } = rows[0];
-  return run('SELECT system_identifier::text AS id FROM pg_control_system()', []).then(
-    (r) => `${name}@${(r.rows[0] as { id: string }).id}`,
-    () => name
+export async function databaseIdentity(run: Run): Promise<DatabaseIdentity> {
+  const { rows } = (await run('SELECT current_database() AS name, quote_ident(current_user) AS role', [])) as {
+    rows: { name: string; role: string }[];
+  };
+  const [{ name, role }] = rows;
+  const id = await run('SELECT system_identifier::text AS id FROM pg_control_system()', []).then(
+    (r) => (r.rows[0] as { id: string | null }).id ?? '',
+    (e: { severity?: string; code?: string }) => {
+      // The server said no. One that is gone (no severity, or 57P0x) is another failure, and says so.
+      if (e.severity === undefined || e.code?.startsWith('57P')) throw e;
+      return '';
+    }
   );
+  return { name, role, identity: /^[1-9]\d*$/.test(id) ? `${name}@${id}` : null };
 }
 
+/** What is missing to prove which database this is, and who can give it. */
+export const unprovenDatabase = ({ name, role }: DatabaseIdentity): string => t('database.back_in_force.unproven', { database: name, role });
+
 /** The command, ready to paste. */
-export function backInForceCommand(ended: readonly { code: string; until: string }[], database: string): string {
+export function backInForceCommand(codes: readonly { code: string; back: Days }[], database: string): string {
   const quoted = /^[\w.@-]+$/.test(database) ? database : `'${database.replaceAll("'", `'\\''`)}'`;
-  return `npm run migrate -- --back-in-force ${ended.map((e) => `${e.code}=${e.until}`).join(',')} --database ${quoted}`;
+  return `npm run migrate -- --back-in-force ${codes.map((c) => `${c.code}=${daysText(c.back)}`).join(',')} --database=${quoted}`;
 }
 
 /**
  * What the migrator was asked for: null is to migrate. Anything it does not know ends
- * the run before it connects. SECURITY: the refusal does not repeat what was typed,
- * which may be an address with its password.
+ * the run before it connects. SECURITY: no refusal of this file repeats what was typed,
+ * which may be an address with its password: what they name comes from the database or
+ * from the list of the SAT.
  */
 export function migratorArguments(argv: string[]): BackInForce | null {
+  let refusal: Parameters<typeof t>[0] = 'database.back_in_force.usage';
   try {
     const { values } = parseArgs({
       args: argv,
@@ -71,16 +95,18 @@ export function migratorArguments(argv: string[]): BackInForce | null {
     });
     const { 'back-in-force': asked = [], database = [] } = values;
     if (asked.length === 0 && database.length === 0) return null;
-    const pairs = asked.flatMap((list) => list.split(',')).map((pair) => /^(\d{3}(?:\.\d{2})?)=(\d{4}-\d{2}-\d{2})$/.exec(pair));
+    const pairs = asked.flatMap((list) => list.split(',')).map((pair) => /^(\d{3}(?:\.\d{2})?)=(\d{4,}-\d{2}-\d{2}\/(?:\.\.|\d{4,}-\d{2}-\d{2}))$/.exec(pair));
     const codes = new Map(pairs.flatMap((pair) => (pair ? [[pair[1], pair[2]] as const] : [])));
     // A pair that is not one, or a code given twice, is not guessed at.
-    if (codes.size > 0 && codes.size === pairs.length && database.length === 1 && database[0] !== '' && !database[0].includes('://')) {
-      return { codes, database: database[0] };
+    if (codes.size > 0 && codes.size === pairs.length && database.length === 1) {
+      // A name alone proves nothing, and an address is not a name.
+      if (/^[^]+@[1-9]\d*$/.test(database[0]) && !database[0].includes('://')) return { codes, database: database[0] };
+      refusal = 'database.back_in_force.not_an_identity';
     }
   } catch {
     // parseArgs: an option it does not know, one with no value, a loose word.
   }
-  throw new NothingWritten(t('database.back_in_force.usage'));
+  throw new NothingWritten(t(refusal));
 }
 
 /**
@@ -105,8 +131,9 @@ export async function holdingTheList<T>(client: pg.ClientBase, work: () => Promi
 
 /**
  * Does what was asked, all of it or nothing, and returns what it did as text. What
- * `doctor` saw is compared again here, with the list held: another database, a code in
- * force by now or an end that is no longer the same one stop it.
+ * `doctor` saw is compared again here, with the list held: a database that is another one
+ * or cannot be told, a code in force by now, or a row that would not have the same days,
+ * first and last, stop it.
  */
 export async function putBackInForce(
   client: pg.ClientBase,
@@ -116,30 +143,40 @@ export async function putBackInForce(
   const { lockName, today = toCalendarDate(new Date()) } = options;
   const run: Run = (sql, params) => client.query(sql, params);
   const actual = await databaseIdentity(run);
-  if (actual !== database) {
-    throw new NothingWritten(t('database.back_in_force.other_database', { asked: database, actual }));
+  if (actual.identity === null) {
+    throw new NothingWritten(t('database.back_in_force.no_proof', { why: unprovenDatabase(actual) }));
   }
-  const refuse = (reasons: string[]): never => {
-    throw new NothingWritten([t('database.back_in_force.refused', { database }), ...reasons].join('\n'));
-  };
-  const why = (code: string, reason: string, until = '') => t('database.back_in_force.reason', { code, reason, until });
+  if (actual.identity !== database) {
+    throw new NothingWritten(t('database.back_in_force.other_database', { actual: actual.identity }));
+  }
+  const why = (code: string, reason: string, days?: Days) =>
+    t('database.back_in_force.reason', { code, reason, since: days?.since ?? '', until: days?.until ?? 'none' });
 
   const added = await holdingTheList(
     client,
     async () => {
       const state = await groupingCodesStateIn(run, today);
-      const ended = new Map(state.ended.map((e) => [e.code, e.until]));
-      const reasons = [...codes].flatMap(([code, until]) => {
-        const last = ended.get(code);
-        if (last === until) return [];
-        if (last !== undefined) return [why(code, 'changed', last)];
-        if (state.missing.includes(code)) return [why(code, 'missing')];
-        return [why(code, C_CODAGRUP.some((a) => a.codigo === code) ? 'in_force' : 'not_listed')];
-      });
-      if (reasons.length > 0) refuse(reasons);
-      const rows = await addRowsAfterTheEnd(run, [...codes.keys()], today);
-      const without = [...codes.keys()].filter((code) => !rows.some((row) => row.code === code));
-      if (without.length > 0) refuse(without.map((code) => why(code, 'no_room')));
+      const ended = new Map(state.ended.map((e) => [e.code, e]));
+      const missing = new Set(state.missing);
+      const reasons: string[] = [];
+      const rows: (Days & { code: string })[] = [];
+      // The codes of the list, not those that were typed: a refusal names only the first.
+      for (const { codigo: code } of C_CODAGRUP) {
+        const asked = codes.get(code);
+        if (asked === undefined) continue;
+        const now = ended.get(code);
+        if (now === undefined) reasons.push(why(code, missing.has(code) ? 'missing' : 'in_force'));
+        else if (now.back === null) reasons.push(why(code, 'not_today'));
+        else if (daysText(now.back) !== asked) reasons.push(why(code, 'changed', now.back));
+        else rows.push({ code, ...now.back });
+      }
+      const foreign = codes.size - rows.length - reasons.length;
+      if (foreign > 0) reasons.push(t('database.back_in_force.not_listed', { count: foreign }));
+      if (reasons.length > 0) {
+        throw new NothingWritten([t('database.back_in_force.refused', { database }), ...reasons].join('\n'));
+      }
+      const count = await addRowsAfterTheEnd(run, rows, today);
+      if (count !== rows.length) throw new Error(`${count} rows added for ${rows.length} grouping codes`);
       return rows;
     },
     async () => {

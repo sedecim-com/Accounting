@@ -9393,12 +9393,19 @@ QUÉ QUEDA REGISTRADO
   'database.newer.way_out':
     'Actualiza esta copia a la versión que migró la base, o restaura el respaldo hecho antes de esa actualización: docs/wiki/Production-upgrade.es.md, «Volver».',
   'database.back_in_force.usage':
-    'npm run migrate no conoce lo que se le pidió, y no hizo nada. Sin argumentos, migra. También acepta --show-row, y --back-in-force <código>=<AAAA-MM-DD>[,<código>=<AAAA-MM-DD>...] junto con --database <base>, como los imprime `doctor`.',
+    'npm run migrate no conoce lo que se le pidió, y no hizo nada. Sin argumentos, migra. También acepta --show-row, y --back-in-force <código>=<primer día>/<último día>[,...] junto con --database=<nombre>@<identificador de su servidor>, como los imprime `doctor`.',
+  'database.back_in_force.not_an_identity':
+    'npm run migrate no hizo nada: lo que se le dio en --database no es la identidad de una base, que es su nombre, una @ y el identificador de su servidor. Copia completa la orden que imprime `doctor`.',
+  'database.back_in_force.unproven':
+    'el rol {role} no puede leer el identificador del servidor, y el nombre {database} por sí solo no distingue esta base de otra que se llame igual. Quien administra el servidor puede permitirlo, conectado a esta base: GRANT EXECUTE ON FUNCTION pg_control_system() TO {role}. Lo necesitan el rol de DATABASE_URL y el de MIGRATION_DATABASE_URL. Después vuelve a correr `doctor`. Si el proveedor no permite ese permiso, ninguna orden de mnemosine repone estos códigos: esa persona agrega los renglones a mano, conectada a esta base',
+  'database.back_in_force.no_proof': 'No se escribió nada: {why}.',
   'database.back_in_force.other_database':
-    'No se escribió nada: esto se pidió para la base {asked}, y npm run migrate se conecta a {actual}. Revisa DATABASE_URL y MIGRATION_DATABASE_URL, y vuelve a correr `doctor`.',
+    'No se escribió nada: esto se pidió para otra base, y npm run migrate se conecta a {actual}. Revisa DATABASE_URL y MIGRATION_DATABASE_URL, y vuelve a correr `doctor`.',
   'database.back_in_force.refused': 'No se escribió nada en {database}. Vuelve a correr `doctor` para ver cómo están ahora los códigos.',
   'database.back_in_force.reason':
-    '  {code}: {reason, select, changed {su último término ahora es {until}, otro distinto} missing {nadie le puso término, y npm run migrate lo carga} in_force {ya está vigente} no_room {no queda ningún día libre entre su término y el siguiente renglón que tiene} other {no está en la lista del SAT que trae esta versión}}',
+    '  {code}: {reason, select, changed {sus fechas cambiaron: ahora volvería a estar vigente desde el {since} {until, select, none {sin término} other {hasta el {until}}}} missing {nadie le puso término, y npm run migrate lo carga} not_today {su último renglón empieza hoy y está anulado, así que ningún renglón puede ponerlo vigente hoy} other {ya está vigente}}',
+  'database.back_in_force.not_listed':
+    '  {count, plural, one {# de los códigos no está} other {# de los códigos no están}} en la lista del SAT que trae esta versión.',
   'database.back_in_force.done':
     '{count, plural, one {# código agrupador vuelve a estar vigente} other {# códigos agrupadores vuelven a estar vigentes}} en {database}, cada uno con un renglón propio:',
   'error.MIGRATIONS_MISSING':
@@ -14850,7 +14857,11 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.grouping_codes.others':
     '{count, plural, one {también está vigente, y se acepta, # código que no es de la lista} other {también están vigentes, y se aceptan, # códigos que no son de la lista}}: {codes}{more, plural, =0 {} other { y # más}}',
   'doctor.grouping_codes.ended_fix':
-    'alguien les puso esa fecha de término, y npm run migrate la respeta. Averigua por qué: el que el SAT retiró se queda como está. Para los que el SAT conserva, esto agrega un renglón desde el día siguiente y no cambia ninguno, en la base que nombra y sólo si nada cambió desde entonces (quita de la orden los demás): {command}',
+    'alguien les puso esa fecha de término, y npm run migrate la respeta. Averigua por qué: el que el SAT retiró se queda como está. Para los que el SAT conserva, esto agrega un renglón con los días que dice y no cambia ninguno, en la base que nombra y sólo si nada cambió desde entonces (quita de la orden los demás): {command}',
+  'doctor.grouping_codes.ended_unproven':
+    'alguien les puso esa fecha de término, y npm run migrate la respeta. Averigua por qué: el que el SAT retiró se queda como está. Para reponer los que el SAT conserva falta una prueba de qué base es ésta: {why}',
+  'doctor.grouping_codes.ended_not_today':
+    '{count, plural, one {el último renglón de # código empieza hoy y está anulado, así que ningún renglón puede ponerlo vigente hoy} other {los últimos renglones de # códigos empiezan hoy y están anulados, así que ningún renglón puede ponerlos vigentes hoy}}: {codes}{more, plural, =0 {} other { y # más}}. Vuelve a correr `doctor` mañana',
   // ==== doctor and init by key, part 1 (MNE-001-813, issue #153); see en.ts ====
   'doctor.check.database_connection': 'Base de datos',
   'doctor.check.database_text_collation': 'Orden del texto',

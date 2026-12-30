@@ -166,6 +166,60 @@ describe('MNE-001-1378 · installing', () => {
   }, 120_000);
 });
 
+describe('MNE-001-1378 · a code that ended, in an installation with its two roles', () => {
+  const ENDED = `UPDATE ${LIST} SET vigente_hasta = '2026-06-30' WHERE codigo = '102.01'`;
+  const env = () => ({ ...process.env, DATABASE_URL: at(COPY, APP_ROLE), MIGRATION_DATABASE_URL: at(COPY, OWNER) });
+  /** `mnemosine doctor`, as the role of the program. */
+  function doctor(): { level: string; detail: string; fix?: string } {
+    const r = spawnSync('npx', ['tsx', 'src/cli/mnemosine.ts', 'doctor', '--json'], { encoding: 'utf-8', env: env() });
+    const { checks } = JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))) as { checks: { id: string; level: string; detail: string; fix?: string }[] };
+    return checks.find((c) => c.id === 'sat-grouping-codes-loaded') as { level: string; detail: string; fix?: string };
+  }
+  /** What a person pastes: the whole command, through npm, which connects as the owner of the schema. */
+  function paste(command: string): { code: number | null; out: string } {
+    const r = spawnSync('bash', ['-c', command], { encoding: 'utf-8', env: env() });
+    return { code: r.status, out: r.stdout + r.stderr };
+  }
+  const commandIn = (fix = '') => fix.slice(fix.indexOf('npm run migrate -- '));
+
+  it.each(['ISO, MDY', 'SQL, DMY'])('ACCEPTANCE: with DateStyle %s doctor gives the command as mnemosine_app, and the migrator does it as mnemosine_owner', async (style) => {
+    await copy(`${ENDED}; ALTER DATABASE ${COPY} SET datestyle = ${style}`);
+    const { fix } = doctor();
+    expect(fix).toMatch(new RegExp(`npm run migrate -- --back-in-force 102\\.01=2026-07-01/\\.\\. --database=${COPY}@\\d+$`));
+    const r = paste(commandIn(fix));
+    expect(r.out).toContain('102.01: 2026-07-01 – …');
+    expect(r.code).toBe(0);
+    expect((await listIn(COPY)).n).toBe(1081);
+    expect(doctor().level).toBe('ok');
+  }, 180_000);
+
+  it('ACCEPTANCE: where the server hides its identifier from both roles there is no command and nothing is written, until both have the grant doctor and the migrator name', async () => {
+    await copy(ENDED);
+    const right = commandIn(doctor().fix);
+    const grant = (role: string) => `GRANT EXECUTE ON FUNCTION pg_control_system() TO ${role}`;
+    await rows(at(COPY), 'REVOKE EXECUTE ON FUNCTION pg_control_system() FROM PUBLIC');
+    const before = await listIn(COPY);
+
+    const { level, fix } = doctor();
+    expect(level).toBe('warn');
+    expect(fix).toContain(`${grant(APP_ROLE)}.`);
+    expect(fix).not.toMatch(/--back-in-force|--database/);
+    // The command that names the database alone, and the right one, copied before.
+    expect(paste(right.replace(/@\d+$/, ''))).toMatchObject({ code: 1, out: expect.stringContaining('is not the identity of a database') as string });
+    expect(paste(right)).toMatchObject({ code: 1, out: expect.stringContaining(`${grant(OWNER)}.`) as string });
+
+    // With the grant for one of the two, the other still stops it.
+    await rows(at(COPY), grant(APP_ROLE));
+    expect(commandIn(doctor().fix)).toBe(right);
+    expect(paste(right)).toMatchObject({ code: 1, out: expect.stringContaining(`${grant(OWNER)}.`) as string });
+    expect(await listIn(COPY)).toEqual(before);
+
+    await rows(at(COPY), grant(OWNER));
+    expect(paste(right).code).toBe(0);
+    expect((await listIn(COPY)).n).toBe(before.n + 1);
+  }, 300_000);
+});
+
 describe('MNE-001-1378 · a backup restored into a new database', () => {
   it.each([
     ['of this version brings the list, and the command adds nothing', undefined, 1080],
