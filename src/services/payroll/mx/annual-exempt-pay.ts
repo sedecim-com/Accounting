@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
-import { withTransaction } from '../../../database/connection.js';
+import { inReadOnlySnapshot } from '../../../database/read-only-snapshot.js';
 import type { EntityScope } from '../../../database/scope.js';
 import type { TranslationKey } from '../../../i18n/index.js';
 import { NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
@@ -178,8 +178,21 @@ async function readYearOfPay(client: pg.PoolClient, scope: EntityScope, year: nu
   };
 }
 
-/** The sheet of `year` for a caller that already holds its transaction: the annual ISR paper. */
-export async function annualExemptPay(client: pg.PoolClient, scope: EntityScope, year: number): Promise<AnnualExemptPay> {
+/**
+ * The sheet of `year` for a caller that already holds its transaction, the
+ * annual ISR paper; null for an entity that does not keep Mexican books: this
+ * is the LISR. NOTE: that transaction has to be one snapshot
+ * (inReadOnlySnapshot). The leave, the lines and the runs of two years are
+ * several statements, and a run approved between two of them would put its
+ * pay in the quotient without its leave.
+ */
+export async function annualExemptPay(client: pg.PoolClient, scope: EntityScope, year: number): Promise<AnnualExemptPay | null> {
+  const { rows: [entity] } = await client.query<{ country: string | null; standard: string | null }>(
+    'SELECT incorporation_country AS country, accounting_standard AS standard FROM legal_entities WHERE id = $1 AND tenant_id = $2',
+    [scope.entityId, scope.tenantId]
+  );
+  if (!entity) throw new NotFoundError('Legal entity', scope.entityId);
+  if (!keepsMexicanBooks(entity.country, entity.standard)) return null;
   const now = await readYearOfPay(client, scope, year);
   const before = await readYearOfPay(client, scope, year - 1);
   const add = (pick: (l: ExemptPayLine) => string): Decimal =>
@@ -200,17 +213,9 @@ export async function annualExemptPay(client: pg.PoolClient, scope: EntityScope,
   };
 }
 
-/** The sheet of `year`. An entity that does not keep Mexican books is refused: this is the LISR. */
+/** The sheet of `year`. An entity that does not keep Mexican books is refused by key. */
 export async function readAnnualExemptPay(scope: EntityScope, year: number): Promise<AnnualExemptPay> {
-  return withTransaction(async (client) => {
-    const { rows: [entity] } = await client.query<{ country: string | null; standard: string | null }>(
-      'SELECT incorporation_country AS country, accounting_standard AS standard FROM legal_entities WHERE id = $1 AND tenant_id = $2',
-      [scope.entityId, scope.tenantId]
-    );
-    if (!entity) throw new NotFoundError('Legal entity', scope.entityId);
-    if (!keepsMexicanBooks(entity.country, entity.standard)) {
-      throw new ValidationError({ key: 'error.VALIDATION_ERROR.annual_exempt_pay.not_mexican' }, 'entity');
-    }
-    return annualExemptPay(client, scope, year);
-  });
+  const sheet = await inReadOnlySnapshot(scope.tenantId, (client) => annualExemptPay(client, scope, year));
+  if (sheet === null) throw new ValidationError({ key: 'error.VALIDATION_ERROR.annual_exempt_pay.not_mexican' }, 'entity');
+  return sheet;
 }

@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
+import { inReadOnlySnapshot } from '../../database/read-only-snapshot.js';
 import type { EntityScope } from '../../database/scope.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
@@ -150,7 +151,7 @@ export interface AnnualIncomeTaxWorkpaper {
   book: { income: string; expenses: string; result: string };
   items: WorkpaperItem[];
   not_captured: WorkpaperItemKind[];
-  /** What the paychecks of the year give for `non_deductible_exempt_pay`. Null when the system has no pay of the year. */
+  /** What the paychecks of the year give for `non_deductible_exempt_pay`. Null with no pay of the year, and without Mexican books. */
   exempt_pay: { non_deductible: string; factor: string; quotient: string | null; previous_quotient: string | null } | null;
   losses: {
     source_fiscal_year: number; source_document: string; captured: string;
@@ -212,12 +213,12 @@ export async function recordWorkpaperItem(
  * entity, the year's trial balance through report-service, the items in
  * force, the pending losses of the previous year's return and their INPC
  * factor, the rate, and from 2027 the art. 78-A threshold (with the panel's
- * exclusion only above it). None per row. Writes nothing.
+ * exclusion only above it). None per row, and all in one snapshot. Writes nothing.
  */
 export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: number): Promise<AnnualIncomeTaxWorkpaper> {
   const { tenantId, entityId } = scope;
   const yearEnd = `${year}-12-31`;
-  return withTransaction(async (client: pg.PoolClient) => {
+  return inReadOnlySnapshot(tenantId, async (client: pg.PoolClient) => {
     const { rows: [entity] } = await client.query<{ tax_regime: string | null }>(
       'SELECT tax_regime FROM legal_entities WHERE id = $1 AND tenant_id = $2', [entityId, tenantId]);
     if (!entity) throw new NotFoundError('Legal entity', entityId);
@@ -252,8 +253,9 @@ export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: nu
       return row ? [{ ...row, effect: KINDS[kind].effect, article: KINDS[kind].article }] : [];
     });
     // LISR art. 28 fr. XXX: a person's capture rules over the figure of the paychecks.
+    // Null for an entity without Mexican books: its sheet does not exist.
     const pay = await annualExemptPay(client, scope, year);
-    const exemptPay = pay.has_pay ? pay : null;
+    const exemptPay = pay?.has_pay ? pay : null;
     if (exemptPay) {
       const { non_deductible: amount, factor } = exemptPay;
       const own = items.find((i) => i.kind === 'non_deductible_exempt_pay');

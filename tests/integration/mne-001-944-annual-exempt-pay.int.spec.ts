@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Command } from 'commander';
+import pg from 'pg';
 import { v4 as uuidv4 } from 'uuid';
 import { closeDatabase, query, withTenant } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
@@ -7,6 +8,7 @@ import { registerAnnualExemptPayCommand } from '../../src/cli/annual-exempt-pay-
 import { workpaperLines } from '../../src/cli/annual-income-tax-workpaper-command.js';
 import { buildAnnualIncomeTaxWorkpaper, recordWorkpaperItem } from '../../src/services/fiscal/annual-income-tax.js';
 import { readAnnualExemptPay } from '../../src/services/payroll/mx/annual-exempt-pay.js';
+import { readAnnualIsr } from '../../src/services/payroll/mx/annual-isr.js';
 import { addOpeningYtd } from '../../src/services/payroll/usa/opening-ytd.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
@@ -63,8 +65,8 @@ async function hire(fx: Fixture): Promise<string> {
 type Line = [type: string, key: string | null, paid: number, exempt?: number];
 interface Run { status?: string; start?: string; paidOn?: string; leave?: number }
 
-/** One run that covers the year from `start` and is paid on 31 December unless told otherwise. */
-async function run(fx: Fixture, employee: string, year: number, lines: Line[], r: Run = {}): Promise<void> {
+/** One run that covers the year from `start` and is paid on 31 December unless told otherwise. Gives back its id. */
+async function run(fx: Fixture, employee: string, year: number, lines: Line[], r: Run = {}): Promise<string> {
   const [schedule, period, payRun, check] = [uuidv4(), uuidv4(), uuidv4(), uuidv4()];
   const paidOn = r.paidOn ?? `${year}-12-31`;
   await query(
@@ -90,6 +92,7 @@ async function run(fx: Fixture, employee: string, year: number, lines: Line[], r
       `INSERT INTO paycheck_deductions (paycheck_id, tenant_id, deduction_type, amount, cfdi_clave_sat, days, disability_type, disability_from, disability_imss_certified)
        VALUES ($1, $2, 'leave', $3, '006', 2, '02', $4, true)`, [check, fx.tenantId, r.leave, `${year}-01-01`]);
   }
+  return payRun;
 }
 
 const LAST_YEAR: Line[] = [['salary', '001', 500000], ['aguinaldo', '002', 150000, 50000]];
@@ -97,6 +100,8 @@ const thisYear = (bonus: number): Line[] => [
   ['salary', '001', 500000], ['overtime', '019', 20000], ['commission', null, 10000],
   ['aguinaldo', null, bonus, 80000], ['prima_vacacional', '021', 40000, 40000], ['ptu', '003', 19000, 10000],
 ];
+/** 400.00 of wages and a benefit of 100.00, all exempt. */
+const SMALL: Line[] = [['salary', '001', 400], ['aguinaldo', '002', 100, 100]];
 const company = async (name: string): Promise<{ fx: Fixture; worker: string }> => {
   const fx = await crearEntidadHermana(f, name);
   return { fx, worker: await hire(fx) };
@@ -250,5 +255,90 @@ describe('the annual ISR paper', () => {
     expect(p.exempt_pay).toBeNull();
     expect(p.not_captured).toContain('non_deductible_exempt_pay');
     expect(exemptCodes(p)).toEqual([]);
+  });
+
+  it('a company without Mexican books takes no item from its paychecks, and is not sent to a command that refuses it', async () => {
+    const { fx, worker } = await company('MNE-001-944 · other books');
+    for (const year of [2025, 2026]) await run(fx, worker, year, SMALL);
+    const under = async (country: string, standard: string) => {
+      await query('UPDATE legal_entities SET incorporation_country = $2, accounting_standard = $3, tax_regime = NULL WHERE id = $1',
+        [fx.entityId, country, standard]);
+      return buildAnnualIncomeTaxWorkpaper(scope(fx), 2026);
+    };
+    const abroad = await under('US', 'us_gaap');
+    expect(abroad).toMatchObject({ exempt_pay: null, items: [], authorized_deductions: '0.00', ptu_base: '0.00' });
+    expect(abroad.not_captured).toContain('non_deductible_exempt_pay');
+    expect(exemptCodes(abroad)).toEqual([]);
+    // The same paychecks on Mexican books, by the country or by the standard: 100.00 x 0.47.
+    for (const [country, standard] of [['US', 'mx_nif'], ['MX', 'us_gaap']]) {
+      const mexican = await under(country, standard);
+      expect(mexican.items.map((i) => [i.kind, i.amount]), `${country} ${standard}`).toEqual([['non_deductible_exempt_pay', '47.0000']]);
+      expect(exemptCodes(mexican)).toEqual(['ISR-ANNUAL-EXEMPT-PAY-CALCULATED']);
+      expect((await readAnnualExemptPay(scope(fx), 2026)).non_deductible).toBe('47.00');
+    }
+  });
+});
+
+// Wages of 400.00 and an exempt benefit of 100.00 both years: 0.2000. The run
+// that moves in the middle carries 150.00 of wages, 12.50 of taxed benefit and
+// 100.00 of leave: with it, 112.50 of 562.50 is 0.2000 too. Its pay without its
+// leave would be 112.50 of 662.50, 0.1698, and 53.00 instead of 47.00.
+describe('a run that is approved or voided while the year is read', () => {
+  /** Runs `read` with `commit` done by another session right after the reader's nth statement. */
+  async function crossed<T>(nth: number, commit: () => Promise<unknown>, read: () => Promise<T>): Promise<{ value: T; reached: boolean }> {
+    const real = pg.Client.prototype.query as (...a: unknown[]) => unknown;
+    let seen = 0;
+    let committing = false;
+    const spy = vi.spyOn(pg.Client.prototype, 'query').mockImplementation(function (this: pg.Client, ...args: unknown[]) {
+      const answer = real.apply(this, args);
+      // A statement sent through the pool answers by callback: the reader's own come back as promises.
+      if (committing || !(answer instanceof Promise) || ++seen !== nth) return answer as never;
+      committing = true;
+      return answer.then(async (rows: unknown) => { await commit(); return rows; }) as never;
+    });
+    try {
+      return { value: await read(), reached: committing };
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  const readers: Array<[string, (fx: Fixture) => Promise<unknown>]> = [
+    ['the sheet', (fx) => readAnnualExemptPay(scope(fx), 2026)],
+    ['the annual ISR paper', (fx) => buildAnnualIncomeTaxWorkpaper(scope(fx), 2026)],
+    ['the annual ISR of each worker', (fx) => readAnnualIsr(scope(fx), { year: 2026 })],
+  ];
+  const moves: Array<[string, string, string]> = [['approved', 'calculated', 'approved'], ['voided', 'approved', 'voided']];
+
+  it.each(readers.flatMap(([name, read]) => moves.map(([move, from, to]) => ({ name, move, from, to, read }))))(
+    '$name is the one before or the one after a run is $move, never a mix', async ({ name, move, from, to, read }) => {
+      const { fx, worker } = await company(`MNE-001-944 · ${name}, ${move}`);
+      await run(fx, worker, 2025, SMALL);
+      await run(fx, worker, 2026, SMALL);
+      const moving = await run(fx, worker, 2026, [['salary', '001', 150], ['aguinaldo', '002', 12.5]], { status: from, leave: 100 });
+      const become = (status: string) => query('UPDATE pay_runs SET status = $2 WHERE id = $1', [moving, status]);
+      const before = await read(fx);
+      await become(to);
+      const after = await read(fx);
+
+      let crossings = 0;
+      for (let nth = 1; ; nth += 1) {
+        await become(from);
+        const { value, reached } = await crossed(nth, () => become(to), () => read(fx));
+        if (!reached) break;
+        crossings += 1;
+        expect([before, after], `another session committed after statement ${nth}`).toContainEqual(value);
+      }
+      expect(crossings).toBeGreaterThan(3);
+    }, 120_000);
+
+  it('by hand: 0.2000 and 47.00 before and after it', async () => {
+    const { fx, worker } = await company('MNE-001-944 · by hand');
+    await run(fx, worker, 2025, SMALL);
+    await run(fx, worker, 2026, SMALL);
+    const expected = { quotient: '0.2000', previous_quotient: '0.2000', factor: '0.47', non_deductible: '47.00' };
+    expect(await readAnnualExemptPay(scope(fx), 2026)).toMatchObject(expected);
+    await run(fx, worker, 2026, [['salary', '001', 150], ['aguinaldo', '002', 12.5]], { leave: 100 });
+    expect(await readAnnualExemptPay(scope(fx), 2026)).toMatchObject(expected);
   });
 });

@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
-import { withTransaction } from '../../../database/connection.js';
+import { inReadOnlySnapshot } from '../../../database/read-only-snapshot.js';
 import type { EntityScope } from '../../../database/scope.js';
 import { legalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import { getPolicy } from '../../policy/policy-service.js';
@@ -271,7 +271,8 @@ export async function readAnnualIsr(
   const lastDay = `${year}-12-31`;
   const brackets = await getBrackets('MX', 'isr', lastDay, null, 'annual');
   if (brackets.length === 0) throw new ValidationError({ key: 'error.VALIDATION_ERROR.isr.annual.no_tariff', params: { year } });
-  return withTransaction(async (client) => {
+  // One snapshot: a run approved between the two readings would be neither counted nor named.
+  return inReadOnlySnapshot(scope.tenantId, async (client) => {
     const limit = new Decimal((await legalParameterAt('MX', ANNUAL_ISR_INCOME_LIMIT, lastDay, client)).value);
     const basis = await readLimitBasis(scope, client);
 

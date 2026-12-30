@@ -202,6 +202,6 @@
     "src/services/fiscal/provisional-income-tax.ts": "fba1374989f88f8324cba61ccea47eeccda1bf10",
     "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba",
     "src/services/entity/fiscal-identity.ts": "1411f46e81951b90f0501e9bb6401d6ea3021364",
-    "src/services/payroll/mx/annual-isr.ts": "136d0af5a5ceb12459b5b1a7017af8c6427e35fb"
+    "src/services/payroll/mx/annual-isr.ts": "ca3a176bdc6d303cc39ce53c673b315092449be2"
   }
 }

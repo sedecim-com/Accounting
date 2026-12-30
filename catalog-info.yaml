@@ -623,7 +623,8 @@ provides:
     # non-deductible exempt pay (LISR art. 28 fr. XXX) from the paychecks of the year when no one
     # captured it: before, that item counted as zero. The capture of a person still rules. With pay
     # in the year there is one more line, `exempt_pay_calculated`, and `findings` may carry
-    # ISR-ANNUAL-EXEMPT-PAY-CALCULATED, -DIFFERS and -REVIEW. With no pay the paper is as before.
+    # ISR-ANNUAL-EXEMPT-PAY-CALCULATED, -DIFFERS and -REVIEW. With no pay, or in an entity that does
+    # not keep Mexican books, the paper is as before.
     # `annual exempt-pay calculate` is new. No migration. Rollback: revert the commit.
     # CONTRACT (#1486, compatible): `annual figure record --kind` also takes
     # `accumulable_income` and `authorized_deductions`, written to the new append-only table
