@@ -118,7 +118,7 @@ async function sealsOf(db: Queryable, params: [string, string, string[]]): Promi
   const { counts, amount } = bankLineInAccountCurrencySql('jel', 'ba', '$1');
   const { rows } = await db.query<SealedLine & pg.QueryResultRow>(
     `SELECT je.entry_number AS entry, ba.account_name AS account, ba.currency_code AS currency,
-            jel.reconciliation_id AS seal, jel.id AS line, (${amount})::numeric(19,2)::text AS line_amount,
+            jel.reconciliation_id AS seal, jel.id AS line, (${amount})::numeric(19,4)::text AS line_amount,
             m.id AS match, m.movement, m.item, m.own, m.day, m.amount,
             s.id AS session, s.status AS session_status,
             EXISTS (SELECT 1 FROM reconciliation_adjustments ra
@@ -134,7 +134,7 @@ async function sealsOf(db: Queryable, params: [string, string, string[]]): Promi
                      (rm.matched_entity_id = je.source_id
                       OR EXISTS (SELECT 1 FROM journal_entry_lines mine
                                   WHERE mine.id = rm.matched_entity_id AND mine.journal_entry_id = je.id)) IS TRUE AS own,
-                     bt.transaction_date::text AS day, bt.amount::numeric(19,2)::text AS amount
+                     bt.transaction_date::text AS day, bt.amount::numeric(19,4)::text AS amount
                 FROM reconciliation_matches rm
                 JOIN bank_transactions bt ON bt.id = rm.bank_transaction_id AND bt.bank_account_id = ba.id
                WHERE rm.group_id = g.id AND rm.unapplied_at IS NULL) m ON true
@@ -153,7 +153,7 @@ async function sealsOf(db: Queryable, params: [string, string, string[]]): Promi
     // Two lines of one entry in the same group bring each match twice.
     if (row.match && row.movement && row.item && !seal.group_matches.includes(row.match)) {
       seal.group_matches.push(row.match);
-      seal.movements.set(row.movement, `${row.day} ${row.amount} ${row.currency}`);
+      seal.movements.set(row.movement, `${row.day} ${shown(row.amount)} ${row.currency}`);
       if (row.own) seal.own_matches.push(row.match);
       else seal.others.add(row.item);
     }
@@ -162,8 +162,17 @@ async function sealsOf(db: Queryable, params: [string, string, string[]]): Promi
   return [...seals.values()];
 }
 
+/**
+ * An amount as it is stored, with two decimals at least. The ledger and the
+ * bank keep four: rounded line by line, the parts of a deposit do not add up to it.
+ */
+const shown = (amount: Decimal.Value | null): string => {
+  const d = new Decimal(amount ?? 0);
+  return d.toFixed(Math.max(2, d.decimalPlaces()));
+};
+
 /** The money of the entry under the seal. */
-const amountOf = (s: Seal): string => [...s.lines.values()].reduce((sum, a) => sum.plus(a), new Decimal(0)).toFixed(2);
+const amountOf = (s: Seal): string => shown([...s.lines.values()].reduce((sum, a) => sum.plus(a), new Decimal(0)));
 
 /** The match a person is told to undo: the entry's own, or any of its group, which comes undone whole either way. */
 const matchOf = (s: Seal): string | undefined => s.own_matches[0] ?? s.group_matches[0];

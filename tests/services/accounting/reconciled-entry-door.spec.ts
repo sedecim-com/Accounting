@@ -48,8 +48,12 @@ describe('requireUnreconciledLines', () => {
 
   it('a void has no option: it points to the reversal that has it', async () => {
     const e = await refusal([line()], 'void');
-    expect(e.message).toContain('mnemosine entry reverse JE-1 --keep-match');
+    expect(e.message).toContain('mnemosine entry reverse JE-1 --keep-match --reason "<why>"');
+    expect(e.localized('es')).toContain('mnemosine entry reverse JE-1 --keep-match --reason "<por qué>"');
     expect(e.message).not.toContain('repeat with');
+    const batch = await refusal([line()], 'batch');
+    expect(batch.message).toContain('mnemosine entry reverse <number> --keep-match --reason "<why>"');
+    expect(batch.localized('es')).toContain('mnemosine entry reverse <número> --keep-match --reason "<por qué>"');
   });
 
   it('a signed session is reopened first, and named', async () => {

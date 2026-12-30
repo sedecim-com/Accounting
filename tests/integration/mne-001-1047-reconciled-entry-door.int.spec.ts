@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Command } from 'commander';
+import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, withTransaction } from '../../src/database/connection.js';
 import { entityScope, olvidarAlcances } from '../../src/database/scope.js';
@@ -245,6 +246,38 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     expect([...kept.group.movements].sort()).toEqual([...charges].sort());
   });
 
+  it('the shares of a deposit in another currency add up to it: 2.01 and 1.00 of one of 3.01, and what has less than a cent is said whole', async () => {
+    const bank = await account('USD');
+    const sale = (...usd: string[]) => createJournalEntry(
+      f.entityId, DAY, JournalEntryType.STANDARD, 'Sale in dollars',
+      usd.flatMap((u) => {
+        const mxn = new Decimal(u).times(20).toFixed(2);
+        return [
+          { account_id: bank.gl, debit_amount: mxn, credit_amount: null, description: 'Sale', currency_code: 'USD', foreign_debit: u, exchange_rate: '20' },
+          { account_id: f.cuentas['4100'], debit_amount: null, credit_amount: mxn, description: 'Sale' },
+        ];
+      }),
+      f.userId, { autoPost: true }
+    );
+    const linesOf = async (id: string) => (await query<{ id: string }>(
+      'SELECT id FROM journal_entry_lines WHERE journal_entry_id = $1 AND account_id = $2', [id, bank.gl]
+    )).rows;
+    const [first, second] = [await sale('1.0050', '1.0050'), await sale('1.0000')];
+    const deposit = await movement(bank, '3.01');
+    await crearGrupoDeCotejo(scope(), { cuentaId: bank.id, banco: [deposit], libros: [...await linesOf(first.id), ...await linesOf(second.id)] }, by());
+    expect(await refused(() => reverseJournalEntry(first.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED'))
+      .toMatch(/, 2\.01 USD that one group matches, .* to the movement 2026-07-15 3\.01 USD \(/);
+    for (const e of [first, second]) await reverseJournalEntry(e.id, f.userId, { reason: 'The bank gave it back', keepMatch: true });
+    const kept = await Promise.all([first, second].map(async (e) => ((await keptIn(e.id)) as Array<Array<{ amount: string }>>)[0][0].amount));
+    expect(kept).toEqual(['2.01', '1.00']);
+
+    const odd = await sale('1.0050');
+    await crearGrupoDeCotejo(scope(), { cuentaId: bank.id, banco: [await movement(bank, '1.0050')], libros: await linesOf(odd.id) }, by());
+    expect(await refused(() => reverseJournalEntry(odd.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED')).toContain('the movement 2026-07-15 1.005 USD (');
+    await reverseJournalEntry(odd.id, f.userId, { reason: 'The bank gave it back', keepMatch: true });
+    expect(await keptIn(odd.id)).toEqual([[expect.objectContaining({ amount: '1.005' })]]);
+  });
+
   it('the same key again answers the recorded act, with no second mirror; with or without --keep-match it is another act', async () => {
     const bank = await account();
     const entry = await expense('58.00', bank);
@@ -297,7 +330,11 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
       expect([argv, await entryCli(...argv)]).toEqual([argv, { exit: 5, code: 'ENTRY_LINE_RECONCILED', message: expect.stringContaining(bank.name) }]);
     }
     expect(await mirrorOf(entry.id)).toBeNull();
-    expect(await entryCli('reverse', entry.entry_number, '--reason', WHY, '--keep-match', '--yes')).toEqual({ exit: 0, message: '' });
+    // The command the void gives, typed as it says, gets as far as posting.
+    const said = (await entryCli('void', entry.entry_number, '--reason', WHY, '--yes')).message;
+    const given = /mnemosine entry (reverse \S+ --keep-match) --reason "<why>"/.exec(said);
+    expect(given).not.toBeNull();
+    expect(await entryCli(...given![1].split(' '), '--reason', WHY, '--yes')).toEqual({ exit: 0, message: '' });
     expect(await mirrorOf(entry.id)).not.toBeNull();
   });
 
