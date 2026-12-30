@@ -145,6 +145,7 @@ describe('under es-MX the users step prints Spanish', () => {
     mockQuery.mockImplementation(async (sql: string) => {
       if (sql.includes('SELECT email, roles')) return { rows: [{ email: 'a@demo.mx', roles: [] }] };
       if (sql.includes('public.tenants')) return { rows: [{ id: 't1', name: 'Uno' }] };
+      if (sql.includes('INSERT INTO users')) return { rows: [{ entities: [] }], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     });
     const c = ctx({ confirms: [true], text: ['nueva@demo.mx', '1'], secrets: ['unPasswordLargoSeguro'] });

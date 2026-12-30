@@ -574,7 +574,7 @@ describe('batch post · ensayo, pregunta con el total enfrente, y atestación tr
     servicio.postBatch.mockResolvedValue(aplicacion());
     const r = await run(['batch', 'post', B1, '-y', '--idempotency-key', 'K1']);
     expect(r.exitCode).toBe(0);
-    const lectura = r.sql.find((s) => /SELECT payload_hash, resultado FROM idempotency_keys/.test(s.text));
+    const lectura = r.sql.find((s) => /SELECT payload_hash, entity_id, resultado FROM idempotency_keys/.test(s.text));
     expect(lectura?.params).toEqual(['T1', 'batch post', 'K1']);
     const escritura = r.sql.find((s) => /INSERT INTO idempotency_keys/.test(s.text));
     // `--partial` forma parte de la carga: entero y a medias son dos actos.
@@ -583,7 +583,7 @@ describe('batch post · ensayo, pregunta con el total enfrente, y atestación tr
 
   it('la misma llave con la misma carga devuelve lo grabado: ni postea ni re-atesta', async () => {
     responder = (text) =>
-      /SELECT payload_hash, resultado FROM idempotency_keys/.test(text)
+      /SELECT payload_hash, entity_id, resultado FROM idempotency_keys/.test(text)
         ? {
             rows: [{
               payload_hash: hashDeCarga(B1, 'post', false),

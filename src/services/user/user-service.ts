@@ -5,6 +5,8 @@ import { ValidationError, ConflictError, NotFoundError } from '../../utils/error
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { ensureSystemUser } from '../entity/entity-service.js';
 import { ROLES, type RoleName } from '../../auth/roles.js';
+import { textsOfStoredList } from '../../auth/stored-list.js';
+import { distinctEntityIds } from '../../utils/entity-id.js';
 
 // ============================================================
 // USERS — the logins of one firm, managed without a terminal (#326)
@@ -12,7 +14,8 @@ import { ROLES, type RoleName } from '../../auth/roles.js';
 // Until MNE-001-086 the only door that created a human login was the
 // interactive wizard (`init --section users`), which reads the password with
 // hidden echo and therefore cannot run in a script. These functions are the
-// reusable service behind `mnemosine user create|list|archive`.
+// reusable service behind `mnemosine user create|list|show|archive`; which
+// entities a login reaches is `user access`, in entity-access.ts.
 //
 // SECURITY: `public.users` sits outside RLS, so every statement here carries
 // `tenant_id` in its WHERE; the caller resolves the tenant once. The password
@@ -26,8 +29,8 @@ export const MIN_PASSWORD = 12;
 export const MAX_PASSWORD_BYTES = 72;
 export const BCRYPT_ROUNDS = 12;
 
-/** The role the tenant's system account carries: never a login, never listed. */
-const SYSTEM_ROLE = 'system';
+/** The role the tenant's system account carries: never a login, never listed. Nobody else may carry it in a list (entity-access.ts). */
+export const SYSTEM_ROLE = 'system';
 
 export interface UserRow {
   id: string;
@@ -36,6 +39,8 @@ export interface UserRow {
   is_active: boolean;
   last_login_at: string | null;
   created_at: string;
+  /** How many entities its list names, as `user show` prints them: two spellings of one id are one. */
+  entities: number;
 }
 
 export interface CreateUserInput {
@@ -165,14 +170,16 @@ export async function createUser(input: CreateUserInput): Promise<{ id: string; 
 
 /** The logins of one firm, oldest first; the system account is not a login. */
 export async function listUsers(tenantId: string): Promise<UserRow[]> {
-  const r = await query<UserRow>(
-    `SELECT id, email, roles, is_active, last_login_at, created_at
+  const r = await query<Omit<UserRow, 'entities' | 'roles'> & { roles: unknown; accessible_entities: unknown }>(
+    `SELECT id, email, roles, is_active, last_login_at, created_at, accessible_entities
        FROM public.users
       WHERE tenant_id = $1 AND NOT roles @> $2::jsonb
       ORDER BY created_at ASC, id ASC`,
     [tenantId, JSON.stringify([SYSTEM_ROLE])]
   );
-  return r.rows;
+  return r.rows.map(({ accessible_entities: stored, roles, ...login }) => ({
+    ...login, roles: textsOfStoredList(roles), entities: distinctEntityIds(textsOfStoredList(stored)).length,
+  }));
 }
 
 /**
@@ -183,6 +190,14 @@ export async function listUsers(tenantId: string): Promise<UserRow[]> {
 export async function archiveUser(input: { tenantId: string; email: string; reason: string }): Promise<{ id: string; email: string }> {
   const email = input.email.trim().toLowerCase();
   return inTenant(input.tenantId, async (client, systemUser) => {
+    // Every row this act locks, in the order of `user access` (entity-access.ts):
+    // two acts that take the same people in opposite orders would block each other.
+    await client.query(
+      `SELECT id FROM public.users
+        WHERE tenant_id = $1 AND (lower(email) = $2 OR (is_active = true AND roles @> '["owner"]'::jsonb))
+        ORDER BY id FOR UPDATE`,
+      [input.tenantId, email]
+    );
     // Locking the active owners serialises two concurrent archives of the
     // last two owners, which would otherwise each see the other one left.
     const owners = await client.query<{ email: string }>(

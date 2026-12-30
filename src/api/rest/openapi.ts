@@ -635,6 +635,8 @@ const COMPONENTES: Record<string, unknown> = {
         'Either a token signed with the JWT_SECRET of the installation (HS256) or one from the ' +
         'configured OIDC provider (RS256/ES256); the header algorithm picks the path. An HS256 token ' +
         'must carry `iat` and `exp`, be no older than JWT_ACCESS_EXPIRATION and name an active user, ' +
+        'reaches only the entities it names that its user has been given (MNE-001-1403), needs to name at least one, ' +
+        'works on the first one it names when a request names none (403 when its user cannot reach that one), ' +
         'and an installation can refuse all of them with AUTH_LOCAL_TOKENS=false.',
     },
   },
@@ -646,7 +648,14 @@ const COMPONENTES: Record<string, unknown> = {
       description:
         'OPTIONAL, and honoured when sent. Same key + same payload replays the recorded ' +
         'response without re-running the act; same key + a different payload is rejected with ' +
-        '409. The record is the whole response, or a summary of it where `x-escribe` says so. ' +
+        '409. The payload is the body, the path, the query string and the entity the request ' +
+        'works on: when they are the same the answer is replayed, though the default entity of ' +
+        'the session is another one now. One exception: a record made by a version before 1.0 while ' +
+        'the session had its entity in an unusual spelling (mixed case, hyphens in some groups only) ' +
+        'that the token and the header no longer carry answers 409, for nothing left proves it is the ' +
+        'same act: look the act up before sending it again with a new key. The record is the whole ' +
+        'response, or a summary of it ' +
+        'where `x-escribe` says so. ' +
         'Sending no key touches nothing. Only success is recorded, and only after the ' +
         'act, so a retry after a 5xx is not locked out. Whether this should be mandatory on ' +
         'irreversible routes is an open question, named in middleware/idempotencia.ts.',
@@ -659,7 +668,8 @@ const COMPONENTES: Record<string, unknown> = {
       description:
         'Picks which of the entities in the token this request acts on. It does not widen the ' +
         'token: an id the token does not carry is refused with 403. Absent, the first entity ' +
-        'in the token is used.',
+        'in the token is used; when its user can no longer reach that one, the `entity_id` of ' +
+        'the query string or of the body, and with none, 403.',
       schema: { type: 'string' },
     },
   },

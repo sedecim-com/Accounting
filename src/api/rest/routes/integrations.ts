@@ -116,7 +116,7 @@ router.get('/:provider', requirePermission('settings:manage'), asyncHandler(asyn
 
 // Mismo criterio que `mnemosine sat add`, declarado `externo`: lo que entra
 // aqui son credenciales con las que este sistema hablara por el cliente.
-router.put('/:provider', declararRiesgoRuta({ riesgo: 'externo', escribe: 'integration_credentials + el material en la boveda: credenciales del cliente ante un tercero' }), requirePermission('settings:manage'), validateBody(configureProviderSchema), asyncHandler(async (req: Request, res: Response) => {
+router.put('/:provider', declararRiesgoRuta({ riesgo: 'externo', ofTheFirm: true, escribe: 'integration_credentials + el material en la boveda: credenciales del cliente ante un tercero' }), requirePermission('settings:manage'), validateBody(configureProviderSchema), asyncHandler(async (req: Request, res: Response) => {
   const adapter = integrationRegistry.get(req.params.provider);
   const ctx = { tenantId: req.user!.tenant_id, userId: req.user!.user_id };
 
@@ -134,7 +134,7 @@ router.put('/:provider', declararRiesgoRuta({ riesgo: 'externo', escribe: 'integ
 // Test connection to an integration
 // ============================================================
 
-router.post('/:provider/test', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada en la base; ALCANZA al proveedor con la credencial del cliente' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
+router.post('/:provider/test', declararRiesgoRuta({ riesgo: 'externo', ofTheFirm: true, escribe: 'nada en la base; ALCANZA al proveedor con la credencial del cliente' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
   const adapter = integrationRegistry.get(req.params.provider);
   const health = readable(res, await adapter.healthCheck({ tenantId: req.user!.tenant_id, userId: req.user!.user_id }));
 

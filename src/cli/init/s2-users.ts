@@ -17,10 +17,11 @@ import type { SectionContext, SectionStatus, SetupSection } from './section.js';
 // y `controller` eran inalcanzables desde el único sitio donde se crean
 // usuarios.
 import { ROLES, type RoleName } from '../../auth/roles.js';
+import { textsOfStoredList } from '../../auth/stored-list.js';
 export { ROLES, type RoleName };
 
 // One rule for both doors: the wizard and `mnemosine user create` (#326).
-import { MIN_PASSWORD, BCRYPT_ROUNDS, validatePassword } from '../../services/user/user-service.js';
+import { MIN_PASSWORD, BCRYPT_ROUNDS, SYSTEM_ROLE, validatePassword } from '../../services/user/user-service.js';
 import { ValidationError } from '../../utils/errors.js';
 
 /** Why the service would refuse this password, or null when it would take it. */
@@ -116,9 +117,14 @@ export class UsuariosSection implements SetupSection {
       if (!(await ctx.confirm(`  ${t('init.users.add_another')}`, false))) return;
     }
 
-    const email = ctx.flags.user ?? (await ctx.askText(`  ${t('init.users.email_prompt')} `));
+    const email = (ctx.flags.user ?? (await ctx.askText(`  ${t('init.users.email_prompt')} `)))?.trim();
     if (!email || !email.includes('@')) {
       ctx.print(`  ${t('init.users.invalid_email')}`);
+      return;
+    }
+    const known = await this.loginBehind(tenantId, email);
+    if (known.refusal !== null) {
+      ctx.print(`  ${known.refusal}`);
       return;
     }
 
@@ -128,6 +134,23 @@ export class UsuariosSection implements SetupSection {
     const pick = await ctx.askText(`  ${t('init.users.role_prompt', { count: names.length })} `, '1');
     const idx = Math.min(Math.max(parseInt(pick ?? '1', 10) || 1, 1), names.length) - 1;
     const role = names[idx];
+
+    if (known.login !== null) {
+      // The person is there already: only the role is written, in the row they have, and no password is asked.
+      const { rows } = await query<{ entities: unknown }>(
+        `UPDATE users SET roles = $3::jsonb, permissions = $4::jsonb, updated_at = NOW()
+          WHERE tenant_id = $1 AND id = $2 AND is_active = true
+         RETURNING accessible_entities AS entities`,
+        [tenantId, known.login.id, JSON.stringify([role]), JSON.stringify(ROLES[role].permissions)]
+      );
+      if (rows.length === 0) {
+        ctx.print(`  ${t('user.access.archived', { email: known.login.email })}`);
+        return;
+      }
+      ctx.print(`  ✔ ${t('init.users.role_written', { email: known.login.email, role })}`);
+      this.sayHowToGiveAnEntity(ctx, known.login.email, rows[0].entities);
+      return;
+    }
 
     // The password is asked with hidden echo and is NEVER printed or logged.
     const password = await ctx.askSecret(`  ${t('init.users.password_prompt', { min: MIN_PASSWORD })} `);
@@ -140,17 +163,46 @@ export class UsuariosSection implements SetupSection {
     }
 
     const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    await query(
+    const saved = await query<{ entities: unknown }>(
       `INSERT INTO users (tenant_id, email, password_hash, first_name, roles, permissions, accessible_entities)
        VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, '[]'::jsonb)
-       ON CONFLICT (tenant_id, email) DO UPDATE SET
-         roles = EXCLUDED.roles, permissions = EXCLUDED.permissions, updated_at = NOW()`,
+       ON CONFLICT (tenant_id, email) DO NOTHING
+       RETURNING accessible_entities AS entities`,
       [
         tenantId, email.toLowerCase(), hash, email.split('@')[0],
         JSON.stringify([role]), JSON.stringify(ROLES[role].permissions),
       ]
     );
+    if (saved.rows.length === 0) {
+      ctx.print(`  ${t('init.users.taken', { email })}`);
+      return;
+    }
     ctx.print(`  ✔ ${t('init.users.created', { email, role })}`);
+    this.sayHowToGiveAnEntity(ctx, email.toLowerCase(), saved.rows[0].entities);
+  }
+
+  private sayHowToGiveAnEntity(ctx: SectionContext, email: string, entities: unknown): void {
+    if (textsOfStoredList(entities).length === 0) ctx.print(`  ${t('platform.user.no_entity_yet', { email })}`);
+  }
+
+  /**
+   * The login of the firm behind an address, ignoring case, as `user access` picks it: an identity
+   * provider keeps the address as it spells it, and the UNIQUE constraint tells capitals apart, so
+   * writing by the lowercase address alone would open a second login for the same person.
+   */
+  private async loginBehind(tenantId: string, address: string): Promise<{ login: { id: string; email: string } | null; refusal: string | null }> {
+    const email = address.trim().toLowerCase();
+    const { rows } = await query<{ id: string; email: string; is_active: boolean; reserved: boolean }>(
+      `SELECT id, email, is_active, roles @> $3::jsonb AS reserved
+         FROM users WHERE tenant_id = $1 AND lower(email) = $2 ORDER BY id`,
+      [tenantId, email, JSON.stringify([SYSTEM_ROLE])]
+    );
+    const refuse = (refusal: string) => ({ login: null, refusal });
+    if (rows.some((u) => u.reserved)) return refuse(t('init.users.taken', { email }));
+    const active = rows.filter((u) => u.is_active);
+    if (active.length > 1) return refuse(t('user.ambiguous', { email, matches: active.map((u) => u.email).join(', ') }));
+    if (active.length === 0 && rows.length > 0) return refuse(t('user.access.archived', { email: rows[0].email }));
+    return { login: active[0] ?? null, refusal: null };
   }
 
   /**

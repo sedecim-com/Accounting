@@ -321,9 +321,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'Esta e.firma se guardó con --no-unattended, que prohíbe usarla sin nadie presente. Una aprobación no levanta esa prohibición.',
   'sat.unattended.error.rfc_mismatch': 'Lo que escribiste no es el RFC de la e.firma de esta entidad. No se aprobó nada.',
   'error.FORBIDDEN.sat_unattended_not_admin':
-    'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma.',
+    'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma. Si lo que falta es el acceso, un administrador del despacho lo concede con `mnemosine user access add <correo> <entidad> --reason "<texto>" --user <tu correo>`. Concédelo de nuevo también si `mnemosine user show <correo>` ya enseña la entidad: su id puede estar guardado con otra grafía, y eso escribe la que busca esta aprobación. Si ese comando dice que el rol está guardado como texto, esta aprobación no lo lee ahí: `mnemosine user access add <correo> --stored-rights --reason "<texto>" --user <tu correo>` lo guarda como lista.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
-    'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con el permiso settings:manage Y acceso a esta entidad. Esta versión no tiene un comando que dé ese acceso: quien opera la base de datos escribe el id de la entidad en users.accessible_entities.',
+    'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con el permiso settings:manage Y acceso a esta entidad. Si lo que falta es el acceso, un administrador del despacho lo concede con `mnemosine user access add <correo> <entidad> --reason "<texto>" --user <tu correo>`. Si `mnemosine user show <correo>` enseña ese permiso y dice que está guardado como texto, esta comprobación no lo lee ahí: `mnemosine user access add <correo> --stored-rights --reason "<texto>" --user <tu correo>` lo guarda como lista.',
+  'error.FORBIDDEN.no_access_to_entity':
+    '{code}: {email} tiene el permiso que pide este acto, pero no acceso a la entidad {entity}. Un administrador del despacho lo concede con `mnemosine user access add {email} {entity} --reason "<texto>" --user <tu correo>`. No se escribió nada.',
   'filing.workpaper.iva.finding_proration_by_destination':
     'Del IVA pagado del mes ({paid}), {taxedOnly} es de gastos usados sólo para actos gravados o al 0 % y se acredita completo (LIVA art. 5o. fr. V inc. a), {exemptOnly} de gastos usados sólo para actos por los que no se paga el impuesto y no se acredita (inc. b), y {mixed} de gastos mixtos, que se acredita en la proporción {factor} ({taxedActs} de actos gravados de {totalActs}, del {from} al {to}; inc. c): {creditable} acreditable. Las comisiones bancarias, las notas de crédito recibidas y los renglones de gasto que nadie clasificó van por la proporción. La parte no acreditable ({notCreditable}) sigue en iva_acreditable hasta que una persona postea el borrador de cierre que lleva la de cada gasto a su cuenta (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
@@ -1612,6 +1614,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.FORBIDDEN.identity_email_not_verified':
     'Ya existe un usuario con el correo {email} y {issuer} no dice que ese correo esté verificado, así que el inicio de sesión no se vinculó a ese usuario. Verifica el correo en el proveedor de identidad y vuelve a entrar. Si el proveedor nunca envía email_verified (Microsoft Entra no lo envía por omisión), quien administra la instalación puede declarar que confía en sus correos con AUTH_OIDC_TRUSTED_EMAIL_ISSUER={issuer}.',
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
+  'error.FORBIDDEN.entity_not_accessible':
+    'No tienes acceso a ninguna entidad «{entity}». Un administrador del despacho concede el acceso a una de las suyas con `mnemosine user access add <correo> <entidad> --reason "<texto>" --user <tu correo>`. Si `mnemosine user show <correo>` ya la enseña, revisa qué entidades nombra el token: uno firmado con JWT_SECRET llega sólo a ésas, y conceder el acceso otra vez no lo cambia.',
+  'error.FORBIDDEN.token_names_no_entity':
+    'Este token no nombra ninguna entidad, así que no llega a ninguna. Tiene que firmarse con las que su usuario tiene: `mnemosine user show <correo>` las enseña.',
+  'error.FORBIDDEN.no_entity_granted':
+    '{email} inició sesión, pero no tiene acceso a ninguna entidad. Un administrador del despacho lo concede con `mnemosine user access add {email} <entidad> --reason "<texto>" --user <tu correo>`.',
   'error.VALIDATION_ERROR.entity.several_named':
     'La petición nombra {count} entidades distintas ({named}). Cada ruta usa la fuente que le corresponde y la bitácora registra la de la cabecera, así que con dos no se puede saber sobre cuál se trabajó. Manda una sola.',
   'error.VALIDATION_ERROR.entity.named_source':
@@ -9235,6 +9243,8 @@ QUÉ QUEDA REGISTRADO
   'init.users.section_incomplete': 'La sección queda incompleta.',
   'init.users.without_terminal': 'Sin terminal: {command}',
   'init.users.created': 'Se creó el usuario {email} con el rol {role}',
+  'init.users.role_written': '{email} ya era un usuario de este despacho: ahora su rol es {role}, con los permisos de ese rol. Su contraseña y sus entidades quedan como estaban.',
+  'init.users.taken': '{email} ya está ocupado en este despacho. No se cambió nada.',
   'init.users.tenant_missing': 'El inquilino {tenant} no existe; la sección queda incompleta (ver: {command}).',
   'init.users.no_tenant': 'Configura primero la sección de identidad (no hay inquilino).',
   'init.users.many_tenants': 'Esta instalación tiene más de un inquilino: nombra el despacho con {flag}.',
@@ -10125,6 +10135,75 @@ QUÉ QUEDA REGISTRADO
   'platform.user.password.missing': 'Sin contraseña: pásala por una tubería con --password-stdin o define {variable}. Nunca se acepta como argumento, donde ps la mostraría.',
   'platform.user.create.email_required': '--email es obligatorio.',
   'platform.user.create.role_required': '--role es obligatorio: un acceso nunca recibe un rol por omisión.',
+  'platform.user.no_entity_yet':
+    '{email} todavía no tiene acceso a ninguna entidad. Se concede con: mnemosine user access add {email} --all-entities --reason "<texto>" --user <tu correo> (o nombra cada entidad).',
+  'platform.user.show.status': '{status, select, active {activo} other {archivado}}',
+  'platform.user.show.role': 'Rol',
+  'platform.user.show.permissions': 'Permisos',
+  'platform.user.show.every_permission': 'todos (*)',
+  'platform.user.show.none': 'ninguno',
+  'platform.user.show.entities': '{count, plural, =0 {Entidades: ninguna} other {Entidades (#):}}',
+  'platform.user.show.api_default': 'la que usa la API, con el proveedor de identidad, cuando una petición no nombra ninguna',
+  'platform.user.show.entity_archived': 'archivada',
+  'platform.user.show.not_of_the_firm': 'ninguna entidad de este despacho tiene este id',
+  'platform.user.show.kept.rights':
+    '{which, select, roles {El rol está guardado como texto: la aprobación del uso desatendido de la e.firma no lo lee ahí, y rechaza} permissions {Los permisos están guardados como texto: dónde se acredita el IVA y las prestaciones propias de un trabajador no los leen ahí, y rechazan} other {El rol y los permisos están guardados como texto: dónde se acredita el IVA, las prestaciones propias de un trabajador y la aprobación del uso desatendido de la e.firma no los leen ahí, y rechazan}}. La API sí {which, select, roles {lo} other {los}} lee. Para guardar{which, select, roles {lo} other {los}} como lista: mnemosine user access add {email} --stored-rights --reason "<texto>" --user <tu correo>',
+  'platform.user.show.kept.rights_reserved':
+    'El rol está guardado como un texto que contiene un nombre reservado a la cuenta interna del despacho, así que no se guarda como lista tal como está, y la aprobación del uso desatendido de la e.firma no lo lee. `mnemosine init --section users`, con este correo y su rol, escribe un rol del catálogo y sus permisos; `mnemosine user archive {email} --reason "<texto>"` termina su acceso.',
+  'platform.user.show.kept.rights_unreadable':
+    '{which, select, roles {El rol está guardado en una forma que no es una lista, así que no se enseña ninguno; una comprobación que busca un texto todavía puede encontrar uno} permissions {Los permisos están guardados en una forma que no es una lista, así que no se enseña ninguno} other {El rol y los permisos están guardados en una forma que no es una lista, así que no se enseña ninguno; una comprobación que busca un texto todavía puede encontrar un rol}}. `mnemosine init --section users`, con este correo y su rol, escribe los dos de nuevo.',
+  'platform.user.show.kept.entities_text':
+    'Las entidades están guardadas como texto: la API las lee ahí; dónde se acredita el IVA, las prestaciones propias de un trabajador y la aprobación del uso desatendido de la e.firma no, y rechazan para {entities}. Para guardarlas como lista, concede en una sola orden todas las que deban quedar: mnemosine user access add {email} <entidad...> --reason "<texto>" --user <tu correo>',
+  'platform.user.show.kept.entities_unreadable':
+    'Las entidades están guardadas en una forma que no es una lista, así que no se enseña ninguna; una comprobación que busca el texto de un id todavía puede encontrar una. Para vaciarla: mnemosine user access remove {email} --all-entities --reason "<texto>" --user <tu correo>',
+  'platform.user.show.kept.other_spelling':
+    'La aprobación del uso desatendido de la e.firma compara el texto del id y no encuentra {entities}, con el id guardado en otra grafía. Para guardarlo como se enseña, concede el acceso de nuevo: mnemosine user access add {email} {ids} --reason "<texto>" --user <tu correo>',
+  'platform.user.access.which_entities': 'Nombra las entidades, o usa --all-entities o --stored-rights: una de las tres.',
+  'platform.user.access.rights.done': '{which, select, roles {El rol} permissions {Los permisos} other {El rol y los permisos}} de {email} {which, select, roles {está guardado ahora como lista} other {están guardados ahora como listas}}: cada comprobación lee lo que enseña `mnemosine user show`.',
+  'platform.user.access.rights.planned': 'Ensayo: {which, select, roles {el rol} permissions {los permisos} other {el rol y los permisos}} de {email} {which, select, roles {se guardaría como lista} other {se guardarían como listas}}. No se escribió nada.',
+  'platform.user.access.rights.unchanged': 'El rol y los permisos de {email} ya estaban guardados como listas. No cambió nada.',
+  'platform.user.access.rights.content': 'Rol: {roles}. Permisos: {permissions}.',
+  'platform.user.access.add.done': '{email} ya tiene acceso a {entities}.',
+  'platform.user.access.add.planned': 'Ensayo: {email} recibiría acceso a {entities}. No se escribió nada.',
+  'platform.user.access.add.unchanged': '{email} ya tenía acceso a {entities}. No cambió nada.',
+  'platform.user.access.remove.done': '{email} ya no tiene acceso a {entities}.',
+  'platform.user.access.remove.planned': 'Ensayo: {email} perdería el acceso a {entities}. No se escribió nada.',
+  'platform.user.access.remove.unchanged':
+    '{email} no tenía acceso a {count, plural, =0 {ninguna entidad} other {{entities}}}. No cambió nada.',
+  'platform.user.access.respelled.done':
+    '{email} ya tenía acceso a {entities}, con otra grafía o como texto, que no toda comprobación lee: ahora {count, plural, one {está guardada como la} other {están guardadas como las}} enseña `mnemosine user show`.',
+  'platform.user.access.respelled.planned':
+    'Ensayo: {email} ya tiene acceso a {entities}, con otra grafía o como texto, que no toda comprobación lee: {count, plural, one {se guardaría como la} other {se guardarían como las}} enseña `mnemosine user show`. No se escribió nada.',
+  'platform.user.access.emptied.done': 'Las entidades de {email} estaban guardadas en una forma que no es una lista: ahora está vacía, y ninguna comprobación encuentra una entidad en ella.',
+  'platform.user.access.emptied.planned': 'Ensayo: las entidades de {email} están guardadas en una forma que no es una lista, y se vaciaría. No se escribió nada.',
+  'platform.user.access.total': 'Entidades en total ({count}): {entities}.',
+  'platform.user.access.none_left':
+    '{email} se queda sin ninguna entidad: la API rechaza sus peticiones hasta que se le conceda una.',
+  'platform.user.access.default_set': 'Con el proveedor de identidad, la API usa {entity} cuando una petición no nombra ninguna entidad.',
+  'platform.user.access.default_moved':
+    'Con el proveedor de identidad, la API usa ahora {entity} cuando una petición no nombra ninguna entidad; antes usaba {before}.',
+  'platform.user.access.no_permissions': '{email} todavía no tiene rol ni permisos: con la entidad sola aún no puede hacer nada.',
+  'user.not_found': 'No existe ningún usuario {email} en este despacho. `mnemosine user list` los nombra.',
+  'user.ambiguous':
+    '{email} es más de un usuario de este despacho, sin distinguir mayúsculas: {matches}. No cambió nada.',
+  'user.access.reason_required': '--reason es obligatorio: queda en la bitácora junto con el cambio.',
+  'user.access.archived': '{email} está archivado: su acceso no cambia. No se escribió nada.',
+  'user.access.list_unreadable':
+    'Las entidades de {email} están guardadas en una forma que no es una lista, así que no se puede conceder ni quitar una: no se sabe cuáles tiene, y una comprobación que busca el texto de un id todavía puede encontrar una. No se escribió nada. `mnemosine user access remove {email} --all-entities --reason "<texto>" --user <tu correo>` la vacía; después concede las que necesita.',
+  'user.access.others_in_text':
+    'Las entidades de {email} están guardadas como texto, que no toda comprobación lee. Para conceder una se guardan como lista, y eso abriría esas comprobaciones también para {others}, que esta orden no nombra. No se escribió nada. {verb, select, remove {Ninguna entidad del despacho tiene ese id, así que quítalo primero} other {Nómbralas también, o quita antes las que no deban quedar}}: mnemosine user access {verb} {email} {ids} --reason "<texto>" --user <tu correo>',
+  'user.access.rights_reserved':
+    'El rol de {email} contiene "{role}", un nombre reservado a la cuenta interna del despacho. Guardado como lista, `mnemosine user list` y `mnemosine user show` dejarían de nombrar a esta persona, que conservaría su acceso. No se escribió nada. `mnemosine init --section users`, con ese correo y su rol, escribe un rol del catálogo y sus permisos; `mnemosine user archive {email} --reason "<texto>"` termina su acceso.',
+  'user.access.rights_unreadable':
+    '{which, select, roles {El rol} permissions {Los permisos} other {El rol y los permisos}} de {email} no se {which, select, roles {puede} other {pueden}} leer como lista, así que no hay nada que volver a guardar. No se escribió nada. `mnemosine init --section users`, con ese correo y su rol, escribe los dos.',
+  'user.access.entity_not_found_add':
+    'Ninguna entidad activa de este despacho coincide con «{ref}»; una archivada se nombra por su id. No se escribió nada. `mnemosine entity list` las nombra.',
+  'user.access.entity_not_found_remove':
+    'Ninguna entidad de este despacho coincide con «{ref}». No se escribió nada. `mnemosine user show <correo>` nombra las que el usuario tiene.',
+  'user.access.entity_ambiguous':
+    '«{ref}» es más de una entidad de este despacho: {matches}. Nómbrala por su id. No se escribió nada.',
+  'user.access.firm_without_entities':
+    'Este despacho todavía no tiene ninguna entidad activa. Crea una con `mnemosine entity create`.',
   // ==== end of I8b · platform, part 1 ====
   // ==== I8b · run-time strings by key, family platform, usage, webhooks, sweep and compact (MNE-001-809, issue #150) ====
   // Same keys, same order as en.ts; the plurals are ICU. Commands, flags, option values, paths, ids and counts are parameters.
@@ -10359,7 +10438,7 @@ QUÉ QUEDA REGISTRADO
   'web.session.sign_out_failed': 'No se confirmó el cierre de sesión: tu sesión puede seguir abierta. Inténtalo de nuevo.',
   'web.session.signed_out': 'No has iniciado sesión, o tu sesión terminó.',
   'web.session.no_access':
-    'Tu cuenta no puede leer esto: le faltan los permisos accounts:read y journal_entries:read.',
+    'Tu cuenta no puede leer esto: necesita acceso a una entidad, que un administrador concede con `mnemosine user access add`, y los permisos accounts:read y journal_entries:read.',
   'web.session.signin_failed':
     'El inicio de sesión no terminó y no se guardó ninguna sesión. Inténtalo de nuevo.',
   'web.portfolio.title': 'Cartera del despacho',
@@ -10392,7 +10471,8 @@ QUÉ QUEDA REGISTRADO
   'web.period_status.locked': 'bloqueado',
   'web.entity.back': 'Volver a la cartera',
   'web.entity.loading': 'Leyendo la entidad…',
-  'web.entity.not_granted': 'Tu token no concede esta entidad: sus listas no se pueden leer aquí.',
+  'web.entity.not_granted':
+    'Tu cuenta no tiene acceso a esta entidad: sus listas no se pueden leer aquí. Un administrador lo concede con `mnemosine user access add`.',
   'web.entity.drafts': 'Borradores por revisar',
   'web.entity.drafts_limit': 'La API lista como mucho los 100 borradores más recientes.',
   'web.entity.questions': 'Preguntas pendientes',
@@ -10818,7 +10898,7 @@ QUÉ QUEDA REGISTRADO
   'help.tenant.create.argument.name': 'nombre del despacho',
   'help.tenant.create.option.subdomain': 'identificador único del despacho (si se omite, se deriva del nombre)',
   'help.tenant.create.option.json': 'salida en JSON',
-  'help.user.description': 'Da de alta, lista y archiva los usuarios de un despacho, sin terminal',
+  'help.user.description': 'Da de alta, lista, muestra y archiva los usuarios de un despacho, y da a cada uno sus entidades, sin terminal',
   'help.user.list.description': 'Lista los usuarios del despacho, incluidos los archivados',
   'help.user.create.description': 'Da de alta un usuario con un rol del catálogo; la contraseña llega por stdin, por el entorno o por una pregunta oculta',
   'help.user.create.option.email': 'correo con el que el usuario entra',
@@ -10827,6 +10907,31 @@ QUÉ QUEDA REGISTRADO
   'help.user.create.option.json': 'salida en JSON',
   'help.user.archive.description': 'Archiva un usuario: ya no puede entrar, y nada de lo que hizo se borra',
   'help.user.archive.argument.email': 'correo del usuario que se archiva',
+  'help.user.show.description':
+    'Muestra un usuario: rol, permisos, si está archivado y las entidades a las que tiene acceso',
+  'help.user.show.argument.email': 'correo del usuario',
+  'help.user.show.footer': 'Ejemplos:\n  mnemosine user show ana@example.com\n  mnemosine user show ana@example.com --json',
+  'help.user.access.description': 'A qué entidades del despacho tiene acceso un usuario',
+  'help.user.access.argument.email': 'correo del usuario cuyo acceso cambia; puede ser el tuyo',
+  'help.user.access.argument.entity': 'id, RFC o parte del nombre de cada entidad',
+  'help.user.access.add.description':
+    'Concede a un usuario acceso a entidades del despacho; pide el permiso users:manage y un motivo',
+  'help.user.access.add.option.all_entities': 'todas las entidades activas que el despacho tiene hoy, no las que se creen después',
+  'help.user.access.add.option.stored_rights':
+    'ninguna entidad: guarda como listas el rol y los permisos que el usuario ya tiene, cuando `user show` dice que están guardados como texto',
+  'help.user.access.add.footer':
+    'Ejemplos:\n' +
+    '  mnemosine user access add ana@example.com "Acme" --reason "lleva sus libros" --user yo@example.com\n' +
+    '  mnemosine user access add ana@example.com --all-entities --dry-run --user yo@example.com\n' +
+    '  mnemosine user access add ana@example.com --stored-rights --reason "guardado como texto" --user yo@example.com',
+  'help.user.access.remove.description':
+    'Quita a un usuario el acceso a entidades del despacho; pide el permiso users:manage y un motivo',
+  'help.user.access.remove.option.all_entities': 'todas las entidades a las que el usuario tiene acceso',
+  'help.user.access.remove.footer':
+    'Rige desde la siguiente petición a la API y desde la siguiente orden que pida ese acceso: el destino del IVA de una cuenta o de un renglón, las prestaciones propias de un trabajador y la aprobación del uso desatendido de la e.firma. A quien deba dejar de actuar en el despacho se le archiva con `user archive`.\n' +
+    '\nEjemplos:\n' +
+    '  mnemosine user access remove ana@example.com AAA010101AAA --reason "cambió de cliente" --user yo@example.com\n' +
+    '  mnemosine user access remove ana@example.com --all-entities --reason "dejó el equipo" --user yo@example.com',
   'cli.rls_bypass.notice': 'Aviso: el rol «{role}» ignora row level security ({reason}); en esta sesión el aislamiento entre despachos depende sólo del código. Conecta como mnemosine_app (scripts/provision-roles.sql).',
   'help.account.role.sync.description': 'Apunta los roles de retención a las cuentas que elige withholding_accounts_layout y crea las que falten',
   'help.account.role.sync.option.dry_run': 'muestra el plan, sin escribir nada',
@@ -12483,7 +12588,7 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.payroll.benefit_terms.not_mx':
     'El empleado {employee} está en la nómina de {country}: el aguinaldo y la prima vacacional son prestaciones de la LFT mexicana. No se escribió nada.',
   'error.FORBIDDEN.employee_benefit_terms_not_admin':
-    'Las condiciones de prestaciones propias de un trabajador ({code}) las declara el administrador de la entidad: hace falta un usuario con el permiso settings:manage Y acceso a esta entidad. Esta versión no tiene un comando que dé ese acceso: quien opera la base de datos escribe el id de la entidad en users.accessible_entities.',
+    'Las condiciones de prestaciones propias de un trabajador ({code}) las declara el administrador de la entidad: hace falta un usuario con el permiso settings:manage Y acceso a esta entidad. Si lo que falta es el acceso, un administrador del despacho lo concede con `mnemosine user access add <correo> <entidad> --reason "<texto>" --user <tu correo>`. Si `mnemosine user show <correo>` enseña ese permiso y dice que está guardado como texto, esta comprobación no lo lee ahí: `mnemosine user access add <correo> --stored-rights --reason "<texto>" --user <tu correo>` lo guarda como lista.',
   // ---- end of decision review #1502 (benefit terms) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',

@@ -20,11 +20,16 @@ import type { AddressInfo } from 'node:net';
 // ============================================================
 
 const calls: Array<{ text: string; params: unknown[] }> = [];
+/** The list of the token's user. As the token, it has no foreign key: it may hold anything. */
+const granted = [
+  '11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111'.toUpperCase(),
+  '22222222-2222-4222-8222-222222222222', 'not-a-uuid',
+];
 
 vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(async (text: string, params: unknown[] = []) => {
     // authenticate's lookup of the token's user is not one of the route's statements.
-    if (/FROM users/.test(text)) return { rows: [{ is_active: true }], rowCount: 1 };
+    if (/FROM users/.test(text)) return { rows: [{ is_active: true, accessible_entities: granted }], rowCount: 1 };
     calls.push({ text, params });
     return {
       rows: [

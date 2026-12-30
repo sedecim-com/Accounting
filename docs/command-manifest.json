@@ -8635,6 +8635,53 @@
       "output": {"formats":["json"],"file":false}
     },
     {
+      "path": "user access add",
+      "aliases": ["agregar"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"email","type":"string","required":true},
+        {"name":"entity","type":"string[]","required":false}
+      ],
+      "options": [
+        {"name":"allEntities","flags":"--all-entities","type":"boolean","required":false},
+        {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"reason","flags":"--reason <text>","type":"string","required":false},
+        {"name":"storedRights","flags":"--stored-rights","type":"boolean","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":["json"],"file":false}
+    },
+    {
+      "path": "user access remove",
+      "aliases": ["quitar"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"email","type":"string","required":true},
+        {"name":"entity","type":"string[]","required":false}
+      ],
+      "options": [
+        {"name":"allEntities","flags":"--all-entities","type":"boolean","required":false},
+        {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"reason","flags":"--reason <text>","type":"string","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":["json"],"file":false}
+    },
+    {
       "path": "user archive",
       "aliases": ["archivar","disable","desactivar"],
       "risk": "escritura",
@@ -8690,6 +8737,27 @@
         {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"status","flags":"-s, --status <state...>","type":"string[]","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false}
+      ],
+      "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
+    },
+    {
+      "path": "user show",
+      "aliases": ["ver"],
+      "risk": "lectura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":["output"],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"email","type":"string","required":true}
+      ],
+      "options": [
+        {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false}
       ],
       "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}

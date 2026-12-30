@@ -61,7 +61,7 @@ export const RESERVADOS: Readonly<Record<string, string>> = Object.freeze({
   'reports:export':
     'reports are written to a file by the CLI (`--format csv -o <path>`), not by REST; no route exports one.',
   'users:manage':
-    'users are managed with `mnemosine user create`, `list` and `archive`, and with `mnemosine init`; there is no REST route that would require it.',
+    'users are managed with `mnemosine user create`, `list`, `show`, `archive` and `access`, and with `mnemosine init`; there is no REST route that would require it.',
   'settings:read':
     'the REST routes that read settings require `settings:manage`; none asks for the read permission alone.',
   'audit:read':

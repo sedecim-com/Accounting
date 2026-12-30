@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import express, { Router, type Express } from 'express';
+import { requireEntityAccess } from '../../../src/api/rest/middleware/auth.js';
 
 // ============================================================
 // EL CENSO DE RIESGO DE RUTAS, PROBADO CONTRA LA APP DE VERDAD.
@@ -93,6 +94,37 @@ describe('censo de riesgo de rutas', () => {
     ]) {
       expect(addresses, address).toContain(address);
     }
+  });
+
+  it('every route under an `Idempotency-Key` asks for the entity it works on, or is known to work on none (MNE-001-1403)', () => {
+    // A recorded answer is given to a request whose session has another entity when
+    // the payload names the one of the act: that holds where a guard makes the named
+    // one the one of the route. A new route without it is placed in this list, or gets the guard.
+    const keyed = censarRutas(montarApiReal()).filter((r) => r.riesgo?.exigeLlaveDeIdempotencia);
+    const without = keyed.filter((r) => !r.manejadores.includes(requireEntityAccess));
+    const of = (some: typeof keyed) => [...new Set(some.map((r) => `${r.metodo} ${r.ruta}`))].sort();
+    const firm = [
+      'delete /v1/webhooks/:id',
+      'post /v1/admin/bitcoin/anchor-now',
+      'post /v1/admin/blockchain/bitcoin/anchor-now',
+      'post /v1/admin/integrations/:provider/test',
+      'post /v1/webhooks/:id/test',
+      'post /v1/webhooks/deliveries/:id/retry',
+      'put /v1/admin/integrations/:provider',
+    ];
+    expect(of(keyed.filter((r) => r.riesgo?.ofTheFirm))).toEqual(firm);
+    expect(of(without.filter((r) => !r.riesgo?.ofTheFirm))).toEqual([
+      // `bodyEntityIsReadable`: they work on the entity of the body, which it asks for.
+      'post /v1/admin/blockchain/commit-period',
+      'post /v1/admin/blockchain/publish-aggregates',
+      'post /v1/admin/commit-period',
+      'post /v1/admin/publish-aggregates',
+      // Always 501: nothing is recorded.
+      'post /v1/bank-accounts/reconciliations/:id/complete',
+      'post /v1/bills/:id/schedule-payment',
+      'post /v1/payroll/imss-idse/submit',
+      'post /v1/payroll/irs-efile/:filing_id',
+    ]);
   });
 
   it('a mount written with a parameter is shown as non-literal, never guessed', () => {

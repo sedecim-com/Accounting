@@ -2,9 +2,9 @@ import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// The lookup of the token's user, which is active in this spec.
+// The lookup of the token's user, which is active and has A in this spec.
 vi.mock('../../src/database/connection.js', () => ({
-  query: vi.fn(async () => ({ rows: [{ is_active: true }], rowCount: 1 })),
+  query: vi.fn(async () => ({ rows: [{ is_active: true, accessible_entities: ['11111111-1111-4111-8111-111111111111'] }], rowCount: 1 })),
   withTenant: vi.fn(async (_t: string, fn: () => Promise<unknown>) => fn()),
   withTransaction: vi.fn(),
 }));
@@ -312,6 +312,8 @@ describe("the API's two 403 bodies read apart", () => {
       // the negotiated locale from there (I9 · #248) to decide whether the body
       // may declare a language at all.
       locals: {} as Record<string, unknown>,
+      setHeader: () => res,
+      vary: () => res,
       status: () => res,
       json: (body: unknown) => {
         written = body;

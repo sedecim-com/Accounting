@@ -502,9 +502,33 @@ needs `AUTH_OIDC_PROVIDER=cognito`, which takes the place of
 `AUTH_OIDC_AUDIENCE`: its access tokens name the app client, not the API. SAML
 goes behind an IdP that translates it; it is not implemented here.
 
-The first login creates the user **with no access to any entity**: an
-administrator grants `accessible_entities`, and that is audited. The IdP says
-who you are; the application says what you can touch.
+The first login creates the user **with no access to any entity**, and with no
+role or permissions. So do `user create` and `init` as to the entities. A person
+of the firm with `users:manage` grants them, to anyone or to themselves:
+
+```bash
+npm run mnemosine -- user access add ana@example.com "Acme" --reason "keeps its books" --user you@example.com
+npm run mnemosine -- user access add ana@example.com --all-entities --dry-run --user you@example.com
+npm run mnemosine -- user access remove ana@example.com "Acme" --reason "moved to another client" --user you@example.com
+npm run mnemosine -- user show ana@example.com     # role, permissions, entities
+```
+
+`--user` says who gives the access: a session with the identity provider answers
+it, and so does being the only active user. The audit trail keeps who, to whom,
+which entities and why; repeating a grant changes nothing, unless the id was stored
+in another spelling: then it is stored as `user show` prints it. `--all-entities`
+gives the active entities of today, so one created later is granted on its own,
+and an archived one is granted by its exact id. Taking one away holds from the
+next API request, and from the next command that asks for this access: the VAT
+destination of an account or a bill line, a worker's own benefits, and approving
+the unattended use of the e.firma. Whoever must stop acting in
+the firm altogether is archived with `user archive`. When another tool kept the
+entities, the role or the permissions as a text, the API reads them and some
+checks do not: `user show` says so, with the command that stores them as lists
+(for the role and permissions, `user access add <email> --stored-rights`).
+With the provider, the first entity of the list is the one the API uses when a
+request names none, and the command says when it moves. The IdP says who you
+are; the application says what you can touch.
 
 ## Language
 

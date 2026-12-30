@@ -4,7 +4,11 @@ import type { Request, Response } from 'express';
 
 // The lookup of the token's user, active here; local-token.spec.ts covers the rest.
 vi.mock('../../../src/database/connection.js', () => ({
-  query: vi.fn(async () => ({ rows: [{ is_active: true }], rowCount: 1 })),
+  query: vi.fn(async () => ({
+    // The user's list, MIA and OTRA: what its token may name (MNE-001-1403).
+    rows: [{ is_active: true, accessible_entities: ['11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222'] }],
+    rowCount: 1,
+  })),
   withTenant: vi.fn(async (_t: string, fn: () => Promise<unknown>) => fn()),
   withTransaction: vi.fn(),
 }));
@@ -112,5 +116,7 @@ describe('x-entity-id', () => {
     // delatar — y el mensaje tampoco lo insinúa.
     const { error } = await autenticar([MIA], AJENA);
     expect((error as Error).message).not.toMatch(/exist|otra entidad|another/i);
+    // What it does say is the command that gives access (MNE-001-1403).
+    expect((error as ForbiddenError).localized('es')).toContain('mnemosine user access add');
   });
 });

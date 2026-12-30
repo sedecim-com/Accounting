@@ -124,6 +124,17 @@ It must end with `Operational with warnings.` (in Spanish, `Opera con avisos.`) 
 
 **If you run payroll in Mexico, read the line «Work-risk premium» too.** It is a warning, not a ✘, and it matters before the next payroll: since version 1.0 a Mexican pay run is refused until the work-risk premium of the employer registration is recorded. The line names each entity that lacks it and the command that loads it, `entity risk-premium add`; the figure is in the annual determination the firm filed with the IMSS, or in the resolution of the IMSS.
 
+**Give each person their companies.** Nobody has any unless it was written directly in the database, the owner included; `user list` shows who does. Since version 1.0 somebody with `users:manage` gives them with a command. Without it a person cannot sign in to the API, and cannot state which acts the VAT of an account serves, declare a worker's own benefit terms or approve the unattended use of the e.firma. If a script of yours signs its own tokens with `JWT_SECRET`, give the user it names the companies in its `entities` before you start the API: until then the answer is 403, as it is for a token whose `entities` is missing or empty.
+
+```bash
+node dist/cli/mnemosine.js user list
+node dist/cli/mnemosine.js user access add ana@example.com --all-entities --reason "partner of the firm" --user owner@example.com
+```
+
+The second line is for one person who keeps every company of the firm; for anybody else write their companies, by name, tax id or id, in place of `--all-entities`: `--reason` is your reason, in your own words; `--user` names who gives the access, and `--dry-run` shows it without writing.
+
+**If a program of yours repeats API requests with `Idempotency-Key`,** let it finish the ones it has pending before you upgrade. The new version still gives back the answers the old one recorded, with one exception: when the session had its company's id in an unusual spelling (mixed case, or hyphens in some groups only) and neither the token nor the header carries that spelling any more, the repeat answers 409. Nothing is done twice. Do not send it again with another key: look first for the payment, or whatever the request did, and send it only if it is not there.
+
 Then a backup with the new version, which also proves that its key works:
 
 ```bash

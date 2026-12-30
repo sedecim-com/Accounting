@@ -89,6 +89,12 @@ export interface ActoIdempotente<T> {
   resultado: T;
 }
 
+/** What the row of a consumed key says of the act besides its result. */
+export interface RecordedAct {
+  payload_hash: string;
+  entity_id: string | null;
+}
+
 /**
  * Ejecuta `fn` bajo la llave, si la hay.
  *
@@ -138,18 +144,26 @@ export async function mirarLlave<T extends Record<string, unknown>>(
 
 export async function conLlave<T extends Record<string, unknown>>(
   ctx: { tenantId: string; entityId?: string },
-  acto: { scope: string; clave?: string; payloadHash: string },
+  acto: {
+    scope: string;
+    clave?: string;
+    payloadHash: string;
+    /** Asked when the hash is another one: whether the row is of this same act all the same. */
+    sameAct?: (recorded: RecordedAct) => boolean;
+  },
   fn: () => Promise<T>
 ): Promise<ActoIdempotente<T>> {
   if (!acto.clave) return { repetido: false, resultado: await fn() };
+  const isAnother = (recorded: RecordedAct): boolean =>
+    recorded.payload_hash !== acto.payloadHash && acto.sameAct?.(recorded) !== true;
 
-  const previa = await query<{ payload_hash: string; resultado: T }>(
-    `SELECT payload_hash, resultado FROM idempotency_keys
+  const previa = await query<RecordedAct & { resultado: T }>(
+    `SELECT payload_hash, entity_id, resultado FROM idempotency_keys
      WHERE tenant_id = $1 AND scope = $2 AND clave = $3`,
     [ctx.tenantId, acto.scope, acto.clave]
   );
   if (previa.rows.length > 0) {
-    if (previa.rows[0].payload_hash !== acto.payloadHash) {
+    if (isAnother(previa.rows[0])) {
       throw new ConflictoDeIdempotencia(acto.scope, acto.clave);
     }
     return { repetido: true, resultado: previa.rows[0].resultado };
@@ -166,12 +180,12 @@ export async function conLlave<T extends Record<string, unknown>>(
     // Otro proceso consumó la llave mientras ejecutábamos. Si su carga era
     // otra, el reuso se acusa igual; si era la misma, ambos ejecutaron y el
     // estado del dominio ya arbitró (p.ej. el segundo post se rechazó solo).
-    const ganadora = await query<{ payload_hash: string }>(
-      `SELECT payload_hash FROM idempotency_keys
+    const ganadora = await query<RecordedAct>(
+      `SELECT payload_hash, entity_id FROM idempotency_keys
        WHERE tenant_id = $1 AND scope = $2 AND clave = $3`,
       [ctx.tenantId, acto.scope, acto.clave]
     );
-    if (ganadora.rows[0] && ganadora.rows[0].payload_hash !== acto.payloadHash) {
+    if (ganadora.rows[0] && isAnother(ganadora.rows[0])) {
       throw new ConflictoDeIdempotencia(acto.scope, acto.clave);
     }
   }

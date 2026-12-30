@@ -302,7 +302,7 @@ describe('the entity view', () => {
   it('an entity the token does not grant is told apart from missing permissions', () => {
     const notGranted = all(render({ kind: 'entity', entityId: A, loading: false, failure: 'entity-not-granted' }));
     const notice = notGranted.find((s) => s.attributes?.role === 'status');
-    expect(textOf(notice!)).toBe('Tu token no concede esta entidad: sus listas no se pueden leer aquí.');
+    expect(textOf(notice!)).toBe('Tu cuenta no tiene acceso a esta entidad: sus listas no se pueden leer aquí. Un administrador lo concede con `mnemosine user access add`.');
     expect(notGranted.map(textOf)).not.toContain(text('es', 'web.session.no_access'));
     expect(notGranted.some((s) => s.tag === 'table')).toBe(false);
     // Still signed in: the way back and the sign-out button stay.
@@ -311,7 +311,7 @@ describe('the entity view', () => {
 
     const english = all(render({ kind: 'entity', entityId: A, loading: false, failure: 'entity-not-granted' }, 'en'));
     expect(textOf(english.find((s) => s.attributes?.role === 'status')!)).toBe(
-      'Your token does not grant this entity, so its lists cannot be read here.'
+      'Your account has no access to this entity, so its lists cannot be read here. An administrator gives it with `mnemosine user access add`.'
     );
     expect(text('es', 'web.entity.not_granted')).not.toBe(text('en', 'web.entity.not_granted'));
   });

@@ -153,14 +153,87 @@ Entra ID by default among them; for those the operator of the installation can
 set `AUTH_OIDC_TRUSTED_EMAIL_ISSUER` to the issuer, only if nobody but the
 provider's administrators can set an account's email. There is no command to link
 an identity by hand. A user nobody had created is created with ZERO accessible
-entities, zero roles and zero permissions. The API answers 403 "authenticated
-but has no access to any entity" until an administrator grants entities. That is
-by design, not an error: tell the human to ask their admin for access.
+entities, zero roles and zero permissions. The API answers 403 "is signed in but
+has no access to any entity" until an administrator grants entities. That is
+by design, not an error: tell the human to ask their admin for access (next
+section). The entity alone is not enough for that person: they still have no
+role, and `user access add` says so.
 
 The CLI does NOT provision. `mnemosine login` only stores the credential; if a
 verified session has no user row in the tenant, the write fails with "your
 session is verified but does not correspond to any active user of this tenant"
 — an administrator has to create it there too.
+
+## Which entities a person can reach
+A permission says WHAT a person may do; the person's list of entities says ON
+WHICH. Every door that creates a person (`user create`, `init`, a first sign-in)
+leaves the list empty, for the owner of the firm too, and creating an entity
+gives it to nobody. What asks for it: signing in to the API, stating which acts
+the VAT of an account or of a bill line serves (`account set <code>
+iva-credit=…`), a worker's own benefit terms, and approving the unattended use of
+the e.firma. Each of those refusals names the command:
+
+- `mnemosine user access add <email> <entity...> --reason "<text>" --user <who
+  gives it>`, or `--all-entities` for the active ones of today. An entity is
+  named by id, tax id or part of its name; an archived one only by its id. One
+  that fits two, or none of the firm, is refused and nothing is written. An id
+  already in the list in capitals, in braces or without hyphens is that same
+  entity, for the API, for `user show` and for `remove`, which takes every spelling
+  away. One check compares the text of the id: approving the unattended use of the
+  e.firma. When it refuses an owner or an administrator whose entity `user show`
+  already lists, give the entity again: `add` stores the canonical id in place of
+  the other spellings, says so and leaves its audit row. With the canonical id
+  already there, in a list, it writes nothing.
+- `mnemosine user access remove <email> <entity...> --reason "<text>" --user
+  <who takes it>`. It holds from the next API request, and from the next command
+  that asks for this access: the VAT destination of an account or a bill line, a
+  worker's own benefits, and approving the unattended use of the e.firma. Whoever
+  must stop acting in the firm altogether is archived with `user archive`. An approval of unattended use already
+  given goes on until it expires or `mnemosine sat unattended withdraw -e <entity>
+  --reason "<text>" --user <who withdraws it>` ends it.
+- `mnemosine user show <email>` prints role, permissions and entities; `user list`
+  counts those same ones, an id in two spellings once. It prints what the API
+  reads, and says when a check does not read the form something is kept in (next).
+
+**When `user show` lists it and a check still refuses.** Another tool may have
+written a list as a text with the list inside. The API reads it; the VAT
+destination, a worker's own benefit terms (entities, permissions) and the approval
+of unattended use (entities, role) do not, and refuse. The last lines of
+`user show` say which, with the command (in `--json`, `kept_as`):
+
+- Entities as a text: `user access add` stores a list only when it names every
+  entity the text holds. Otherwise it writes nothing and names the missing ones,
+  because storing them would open those checks for them. `remove` takes away what
+  is named and leaves the rest as it was, so it opens nothing.
+- Role or permissions as a text: giving the entity again does not change them.
+  `mnemosine user access add <email> --stored-rights --reason "<text>" --user <who
+  does it>` stores them as lists, adds nothing, and leaves its audit row.
+- What is no list at all (an object, a number, any other text): nothing is shown,
+  and the approval of unattended use may still find a text in it. One entity can
+  be neither given nor taken away; `user access remove <email> --all-entities`
+  empties it, then give the ones needed. For the role and permissions,
+  `mnemosine init --section users`, with the same address and its role, writes
+  both. It finds the user ignoring case, writes the one that exists and asks for no
+  password; it refuses, writing nothing, an archived user or an address two active
+  users share.
+- A role kept as a text that holds `system`, the name of the firm's internal account:
+  `--stored-rights` refuses it and writes nothing, because as a list the person would
+  vanish from `user list`, `show`, `access` and `archive` and still enter. The same
+  wizard writes a role of the catalog, or `user archive` ends the access.
+
+A 403 on an entity that `user show` already lists comes from the token: one signed
+with JWT_SECRET reaches only the entities it names, so giving the access again does
+not help, and a token that names the entity has to be signed.
+
+Whoever runs it is an active person of the firm with `users:manage` (`owner` and
+`admin` have it), named with `--user` when nobody is signed in, and may do it for
+themselves. The audit trail keeps who, to whom, which, why, before and after.
+`--dry-run` shows the change; repeating one changes nothing and leaves no row, but
+for an id stored in another spelling (above). An archived person is refused. With the identity provider, the FIRST entity of the
+list is the one the API uses when a request names none, and the command says
+when a change moves it; a token signed with JWT_SECRET uses the first one it
+names, and is refused when its user cannot reach that one. The agent may not run
+any of these: give the human the command.
 
 ## SAT credentials (Mexico)
 e.firma handling has its own commands: `mnemosine sat cred add | status |

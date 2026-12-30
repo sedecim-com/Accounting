@@ -165,6 +165,19 @@ describe('authenticate with an IdP token', () => {
   it('accepts a valid token for an active user with entities', async () => {
     expect(await answer(await sign())).toEqual({ status: 200 });
   });
+
+  // MNE-001-1403 · the list of the user is JSON and keeps the case it was written with.
+  it('takes an entity by its id in either case, whichever the stored list holds', async () => {
+    const id = 'aaaaaaaa-1111-4111-8111-111111111111';
+    for (const stored of [id, id.toUpperCase()]) {
+      db.query = activeUser(userRow({ accessible_entities: [stored] }));
+      for (const header of [undefined, id, id.toUpperCase()]) {
+        const req = { headers: { authorization: `Bearer ${await sign()}`, 'x-entity-id': header } } as unknown as Request;
+        const err = await new Promise<unknown>((resolve) => { authenticate(req, {} as Response, (e?: unknown) => resolve(e)); });
+        expect([err, req.entityId]).toEqual([undefined, id]);
+      }
+    }
+  });
 });
 
 describe('a refused token is 401', () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { assertEntityAccess, requireEntityAccess, ROLES } from '../../../src/api/rest/middleware/auth.js';
 import { ForbiddenError, ValidationError } from '../../../src/utils/errors.js';
+import { logContext } from '../../../src/utils/logger.js';
 
 /**
  * PERMISO Y PERTENENCIA SON DOS EJES DISTINTOS.
@@ -105,6 +106,24 @@ describe('requireEntityAccess mira todas las fuentes', () => {
     ).toThrow(ForbiddenError);
   });
 
+  it('the log context names the entity the request works on, once it is known to be the person\'s (MNE-001-1403)', () => {
+    const other = '33333333-3333-3333-3333-333333333333';
+    const user = { entities: [MIA, other], permissions: ['*'] };
+    const seen = (query: Record<string, unknown>): string | undefined =>
+      logContext.run({ entity_id: MIA }, () => {
+        let handler: string | undefined;
+        requireEntityAccess(peticion({ user, headers: {}, query }), {} as never, (() => { handler = logContext.getStore()?.entity_id; }) as never);
+        return handler;
+      });
+    for (const named of [other, `{${other.toUpperCase()}}`, [other, other.replaceAll('-', '')]]) expect(seen({ entity_id: named })).toBe(other);
+    expect(seen({})).toBe(MIA);
+    // Refused: what was written stays, the entity named is not the person's.
+    logContext.run({ entity_id: MIA }, () => {
+      expect(() => requireEntityAccess(peticion({ user, headers: {}, query: { entity_id: AJENA } }), {} as never, (() => undefined) as never)).toThrow(ForbiddenError);
+      expect(logContext.getStore()?.entity_id).toBe(MIA);
+    });
+  });
+
   it('sin ninguna entidad en la petición, no bloquea', () => {
     let llamado = false;
     requireEntityAccess(
@@ -184,6 +203,27 @@ describe('requireEntityAccess ante fuentes que se contradicen', () => {
     expect(() =>
       requireEntityAccess(peticion({ query: { entity_id: [MIA, MIA] } }), {} as never, nada)
     ).not.toThrow();
+  });
+
+  it('the one entity named is what the handler reads after, whatever its spelling and however many times it came', () => {
+    const named = 'abcdef01-2345-6789-abcd-ef0123456789';
+    const bare = named.replaceAll('-', '');
+    for (const spelled of [named, named.toUpperCase(), bare, `{${named}}`]) {
+      const req = peticion({
+        user: { ...usuario, entities: [named] }, query: { entity_id: [spelled, named], page: '2' }, body: { entity_id: spelled, code: 'x' },
+      }) as unknown as { query: unknown; body: unknown };
+      requireEntityAccess(req as never, {} as never, nada);
+      expect([req.query, req.body]).toEqual([{ entity_id: named, page: '2' }, { entity_id: named, code: 'x' }]);
+    }
+  });
+
+  it('nothing is written where the request named none, and what is no text is left to the schema', () => {
+    const query = { page: '2' };
+    const body = { entity_id: [MIA] };
+    const req = peticion({ query, body }) as unknown as { query: unknown; body: unknown };
+    requireEntityAccess(req as never, {} as never, nada);
+    expect([req.query, req.body]).toEqual([{ page: '2' }, { entity_id: [MIA] }]);
+    expect(req.query).toBe(query);
   });
 
   it('?entity_id=a&entity_id=b sí lo es, aunque llegue por una sola fuente', () => {

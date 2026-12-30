@@ -132,6 +132,33 @@ provides:
     # already has answers 403 FORBIDDEN unless the provider says the email is verified, or says
     # nothing and AUTH_OIDC_TRUSTED_EMAIL_ISSUER names it; an identity already linked is
     # unaffected. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-1403, breaking by refusal): an HS256 token reaches only the entities it names
+    # that its user can reach at that moment (`mnemosine user access add`, #1306). With either kind of
+    # token the spelling of an id does not matter (capitals, braces, no hyphens), neither between its
+    # lists nor in what the request names: the id `user show` prints is accepted. On those same
+    # routes the body and the query string may carry it in any of those spellings, and the query
+    # string may repeat it: the body took only the hyphenated form, and a repeated one ended in an error.
+    # What is written holds the canonical id. A request that names no entity works on the first
+    # one the token names, and answers 403 FORBIDDEN when its user cannot reach it: it never moves to
+    # another. One that names a single entity, in x-entity-id, in the query string or in the body,
+    # works on that one, on the routes that work on one entity: GET /v1/portfolio answers its whole
+    # set with a header the token reaches, and refuses the query string (422). The header is judged first, on every route: one the token does not reach
+    # answers 403, whatever the query string or the body name. With a header it reaches, a different
+    # entity in the query string or in the body answers 422 on the routes that check what a request
+    # names (requireEntityAccess). So do two different ones without a header; when the first entity of
+    # the token is no longer reachable, on every route. /v1 answers 403 too when none of those it
+    # names is left, when its user has none, and when the token names none (`entities` empty or
+    # absent). The 403 of a person with no entity, of an entity the token does not reach, and of an
+    # act that only the administrator of an entity answers, when the access is what is missing, names
+    # that command. The one of an entity the token does not reach says too that a token signed with
+    # JWT_SECRET reaches only those it names, and that giving the access again does not change it.
+    # Their code and status do not change; their text is written by key, follows Accept-Language and
+    # declares Content-Language. The stored list changes only by `user access`: giving an entity
+    # stored in another spelling writes its canonical id in its place, and taking one away leaves the
+    # rest as it was stored. The API and the terminal read alike a list and a text with that list; the
+    # administrator of an entity and the approval of unattended use do not read the text. So a text is
+    # written as a list only when the command names every entity it holds, and is refused otherwise;
+    # what is no list can only be emptied, with `--all-entities`. Rollback: revert; nothing is migrated.
     # CONTRACT (breaking by refusal): a webhook delivery no longer follows redirects, so a 3xx
     # answer is a failed delivery; and `url` of POST /v1/webhooks is refused with 422 for every
     # special-purpose address block of IANA, not only the private ones.
@@ -324,6 +351,16 @@ provides:
     # commit; nothing is migrated.
     # CONTRACT: a request that repeats an `Idempotency-Key` gets the recorded answer only if
     # it passes the permission and entity checks of the route; otherwise it answers 403.
+    # CONTRACT (MNE-001-1403, compatible): that request also gets it when the default entity of its
+    # session is no longer the one it was (taken away, or its id kept in another spelling) and the
+    # request works on the same entity as the act: the one its body, path or query string names, or
+    # its header or default when they name none. An act of the whole firm (webhooks, integrations,
+    # `bitcoin/anchor-now`) has no entity to compare. It used to answer 409, which stays for any
+    # other difference, and for one record that is of the same act: made before this version while
+    # the session had its entity in an unusual spelling (mixed case, hyphens in some groups only)
+    # that neither the token nor the header carries now. The hash cannot be made again, so nothing
+    # proves the act: look it up before sending it again with a new key. Rollback: revert the
+    # commit; nothing is migrated.
     # CONTRACT (MNE-001-1392): what a repeated request gets back is a summary. `data.xml` of
     # POST /v1/payroll/paychecks/:id/cfdi-nomina and `data.content` of POST /v1/payroll/nacha
     # are only in the first answer to an `Idempotency-Key`. The stamping answer also says

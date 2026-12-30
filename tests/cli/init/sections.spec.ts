@@ -460,6 +460,57 @@ describe('S2 · Users and roles', () => {
     expect(hash).toMatch(/^\$2[aby]\$/); // bcrypt
     expect(JSON.stringify(insert![1])).not.toContain(secret);
   });
+
+  // The column as the driver gives it: a list, or a text when another tool stored the JSON inside one.
+  it.each([[[], true], [['a', 'b'], false], ['[]', true], ['["a"]', false]])('with the stored entities %j, says how to give one: %s', async (entities, said) => {
+    mockQuery.mockImplementation((sql?: unknown) => {
+      const q = typeof sql === 'string' ? sql : '';
+      if (q.includes('SELECT email, roles')) return Promise.resolve({ rows: [] });
+      if (q.includes('public.tenants')) return Promise.resolve({ rows: [{ id: 't1' }] });
+      if (q.includes('lower(email)')) return Promise.resolve({ rows: [] });
+      return Promise.resolve({ rows: [{ entities }], rowCount: 1 });
+    });
+    const ctx = makeCtx({ text: ['Jefe@demo.com', '1'], secrets: ['unPasswordLargoSeguro'] });
+    await new UsuariosSection().configure(ctx);
+    const printed = ctx.lines.join('\n');
+    expect(printed.includes('mnemosine user access add jefe@demo.com --all-entities')).toBe(said);
+  });
+});
+
+describe('S2 · an address the firm has already', () => {
+  type Known = { id: string; email: string; is_active: boolean; reserved: boolean };
+  const row = (over: Partial<Known> = {}): Known => ({ id: 'u-1', email: 'Jefe@Demo.com', is_active: true, reserved: false, ...over });
+  /** Every statement that writes. */
+  const writes = () => (mockQuery.mock.calls as Array<[string, unknown[]]>).filter((c) => /INSERT INTO|UPDATE /.test(c[0]));
+  async function wizard(known: Known[]) {
+    mockQuery.mockImplementation((sql?: unknown) => {
+      const q = typeof sql === 'string' ? sql : '';
+      if (q.includes('SELECT email, roles')) return Promise.resolve({ rows: [] });
+      if (q.includes('public.tenants')) return Promise.resolve({ rows: [{ id: 't1' }] });
+      if (q.includes('lower(email)')) return Promise.resolve({ rows: known });
+      return Promise.resolve({ rows: [{ entities: ['a'] }], rowCount: 1 });
+    });
+    const ctx = makeCtx({ text: [' jefe@demo.com ', '1'], secrets: ['unPasswordLargoSeguro'] });
+    await new UsuariosSection().configure(ctx);
+    return ctx.lines.join('\n');
+  }
+
+  it('writes the role in the row that is there, by its id, whatever its capitals', async () => {
+    const printed = await wizard([row(), row({ id: 'u-2', email: 'jefe@demo.com', is_active: false })]);
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0][0]).toContain('UPDATE users SET roles');
+    expect(writes()[0][1].slice(0, 2)).toEqual(['t1', 'u-1']);
+    expect(printed).toContain('Jefe@Demo.com was already a user of this firm');
+  });
+
+  it.each([
+    ['two active ones', [row(), row({ id: 'u-2', email: 'jefe@demo.com' })], 'more than one user'],
+    ['an archived one', [row({ is_active: false })], 'is archived'],
+    ['the internal account', [row({ reserved: true })], 'is taken in this firm already'],
+  ])('writes nothing for %s', async (_what, known, said) => {
+    expect(await wizard(known)).toContain(said);
+    expect(writes()).toEqual([]);
+  });
 });
 
 describe('S2 · the tenant a new user joins', () => {

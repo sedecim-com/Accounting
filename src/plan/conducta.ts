@@ -2277,7 +2277,8 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       const secret = app.settings.config.jwt.secret;
       const tenantId = crypto.randomUUID();
       const userId = crypto.randomUUID();
-      // authenticate looks the token's user up, so both rows exist. They are
+      const entityId = crypto.randomUUID();
+      // authenticate looks the token's user up, with its entities, so both rows exist. They are
       // written with no tenant context of their own: `enterTenant` would leave
       // this tenant set in the process.
       await app.conexion.query(
@@ -2286,8 +2287,9 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
         [tenantId, `plan-${tenantId.slice(0, 13)}`, `plan_${tenantId.replace(/-/g, '').slice(0, 12)}`]
       );
       await app.conexion.query(
-        `INSERT INTO users (id, tenant_id, email, password_hash) VALUES ($1, $2, 'plan-bootstrap@example.test', 'x')`,
-        [userId, tenantId]
+        `INSERT INTO users (id, tenant_id, email, password_hash, accessible_entities)
+         VALUES ($1, $2, 'plan-bootstrap@example.test', 'x', $3::jsonb)`,
+        [userId, tenantId, JSON.stringify([entityId])]
       );
       const sign = (tenant: string | undefined): string =>
         jwt.sign(
@@ -2297,7 +2299,7 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
             email: 'plan-bootstrap@example.test',
             roles: ['owner'],
             permissions: ['*'],
-            entities: [crypto.randomUUID()],
+            entities: [entityId],
             session_id: crypto.randomUUID(),
           },
           secret,

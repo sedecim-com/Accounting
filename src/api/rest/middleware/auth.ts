@@ -14,8 +14,10 @@ import {
   verifyIdpToken,
   type VerifiedIdentity,
 } from '../../../auth/oidc.js';
+import { canonicalEntityId, distinctEntityIds } from '../../../utils/entity-id.js';
+import { logContext } from '../../../utils/logger.js';
 import {
-  isActiveUser,
+  activeUserEntities,
   resolveIdentity,
   AccountDeactivatedError,
   NoAccessError,
@@ -32,6 +34,8 @@ declare global {
       user?: JwtPayload;
       tenantId?: string;
       entityId?: string;
+      /** The entities of the token as it spells them: `user.entities` has them canonical. */
+      entitiesAsSpelled?: readonly unknown[];
     }
   }
 }
@@ -56,13 +60,36 @@ async function authenticateAsync(req: Request, _res: Response): Promise<void> {
   }
   const token = authHeader.substring(7);
 
-  const payload = isAsymmetric(token)
-    ? await verifyExternal(token)
-    : await verifyLocal(token);
+  const external = isAsymmetric(token);
+  const payload = external ? await verifyExternal(token) : await verifyLocal(token);
+  req.entitiesAsSpelled = payload.entities;
+  // Only this request reads them so: the token and the list of its user keep theirs.
+  payload.entities = distinctEntityIds(payload.entities);
+  // The default of a local token is the first entity it names, also when its
+  // user can no longer reach it: the request is refused, never moved to another.
+  const fallback = payload.entities[0];
+  if (!external) payload.entities = await reachableEntities(payload);
 
   req.user = payload;
   req.tenantId = payload.tenant_id;
-  req.entityId = resolverEntidadActiva(payload, req.headers['x-entity-id']);
+  req.entityId = resolverEntidadActiva(payload, req.headers['x-entity-id'], defaultEntity(req, payload, fallback));
+}
+
+/**
+ * The entity of a request without a header: the first one of its token. When its
+ * user can no longer reach that one, the entity the request itself names, in
+ * `?entity_id=` or in its body, and never the next one of the token
+ * (MNE-001-1403). `requireEntityAccess` checks the same sources later and only
+ * where a route mounts it, so two different ones are refused here as there.
+ */
+function defaultEntity(req: Request, payload: JwtPayload, fallback: string | undefined): string | undefined {
+  if (fallback === undefined || payload.entities.includes(fallback)) return fallback;
+  const header = req.headers['x-entity-id'];
+  if (Array.isArray(header) || header?.trim()) return fallback;
+  const named = [...namedInBody(req), ...namedIn('query', req.query?.entity_id)];
+  const different = new Set(named.map((n) => n.value));
+  if (different.size > 1) throw new SeveralEntitiesNamed(different.size, named);
+  return named[0]?.value ?? fallback;
 }
 
 /**
@@ -97,11 +124,9 @@ async function authenticateAsync(req: Request, _res: Response): Promise<void> {
  */
 function resolverEntidadActiva(
   payload: JwtPayload,
-  cabecera: string | string[] | undefined
+  cabecera: string | string[] | undefined,
+  fallback: string | undefined
 ): string | undefined {
-  // Sin cabecera: la entidad por omisión del token. Es la que ya se usaba.
-  if (cabecera === undefined) return payload.entities[0];
-
   // Repetida (`x-entity-id: a, x-entity-id: b`) Express la entrega como array.
   // No se elige una: una petición actúa sobre UNA entidad, y adivinar cuál
   // quiso decir el cliente es exactamente la clase de decisión que no debe
@@ -110,13 +135,13 @@ function resolverEntidadActiva(
     throw new ForbiddenError({ key: 'error.FORBIDDEN.entity_header_repeated' });
   }
 
-  const pedida = cabecera.trim();
-  if (pedida === '') return payload.entities[0];
-
-  if (!payload.entities.includes(pedida)) {
+  // Sin cabecera, o vacía: la entidad por omisión del token.
+  const pedida = canonicalEntityId(cabecera?.trim() || fallback);
+  if (pedida !== undefined && !payload.entities.includes(pedida)) {
     // El mensaje no distingue entre «esa entidad no existe» y «existe y no es
     // tuya»: no hace falta, porque no se ha leído nada para saberlo.
-    throw new ForbiddenError('Access denied to this entity');
+    // CONTRACT: the text of this 403 (MNE-001-1403).
+    throw new ForbiddenError({ key: 'error.FORBIDDEN.entity_not_accessible', params: { entity: pedida } });
   }
   return pedida;
 }
@@ -128,7 +153,7 @@ const LOCAL_TOKEN_CLOCK_SKEW = 60;
  * CONTRACT: a token signed with this installation's JWT_SECRET. It says when it was
  * issued and when it expires, it is no older than JWT_ACCESS_EXPIRATION (the
  * life this installation already declares for an access token), and its user
- * exists in its tenant and is active now.
+ * exists in its tenant and is active now (reachableEntities).
  */
 async function verifyLocal(token: string): Promise<JwtPayload> {
   if (!config.auth.localTokens) {
@@ -155,15 +180,34 @@ async function verifyLocal(token: string): Promise<JwtPayload> {
     throw new UnauthorizedError('Invalid or expired token');
   }
 
+  return { ...payload, entities: Array.isArray(payload.entities) ? payload.entities : [] };
+}
+
+/**
+ * CONTRACT (MNE-001-1403): a local token reaches the entities it names that its
+ * user can reach now, so `user access remove` holds from the next API request
+ * on. With none, it is a 403 that says which of the two is missing.
+ */
+async function reachableEntities(payload: JwtPayload): Promise<string[]> {
+  const named = payload.entities;
   // A token that names no tenant has no user to look up. tenantContext, mounted
   // right after, refuses it before any statement reaches the database.
-  if (!payload.tenant_id) return payload;
+  if (!payload.tenant_id) return named;
 
   // A database error propagates: it is no verdict on the token (see below).
-  if (!(await isActiveUser(payload.user_id, payload.tenant_id))) {
+  const granted = await activeUserEntities(payload.user_id, payload.tenant_id);
+  if (granted === null) {
     throw new UnauthorizedError({ key: 'error.UNAUTHORIZED.local_user_not_active' });
   }
-  return payload;
+  if (granted.length === 0) throw new NoAccessError(payload.email ?? payload.user_id);
+  if (named.length === 0) throw new ForbiddenError({ key: 'error.FORBIDDEN.token_names_no_entity' });
+
+  const now = new Set(granted.map((id) => canonicalEntityId(id)));
+  const reachable = named.filter((id) => now.has(String(canonicalEntityId(id))));
+  if (reachable.length === 0) {
+    throw new ForbiddenError({ key: 'error.FORBIDDEN.entity_not_accessible', params: { entity: named.join(', ') } });
+  }
+  return reachable;
 }
 
 // ============================================================
@@ -211,13 +255,11 @@ async function verifyExternal(token: string): Promise<JwtPayload> {
       trustedEmailIssuer: config.auth.trustedEmailIssuer,
     });
   } catch (err) {
-    // A valid user without granted access is not an authentication failure:
-    // the message has to say what is missing, not "invalid token".
-    if (err instanceof NoAccessError) throw new ForbiddenError(err.message);
     if (err instanceof AccountDeactivatedError || err instanceof NoEmailError) {
       throw new UnauthorizedError(`External token rejected: ${err.message}`);
     }
-    // The database, most likely. Not a verdict on the token: a 500.
+    // NoAccessError is a 403 as it is. Anything else is the database, most
+    // likely: not a verdict on the token, a 500.
     throw err;
   }
 }
@@ -309,6 +351,66 @@ interface NamedEntity {
   readonly value: string;
 }
 
+/** The entities one source names: a query string can carry several. */
+function namedIn(source: EntitySource, value: unknown): NamedEntity[] {
+  return (Array.isArray(value) ? value : [value])
+    .filter((v): v is string => typeof v === 'string' && v.length > 0)
+    .map((v) => ({ source, value: canonicalEntityId(v) }));
+}
+
+/**
+ * The entity a body names: a text, and nothing else. A list or a number there has never picked
+ * the entity of an act, and not every route has a schema that refuses it. Whoever picks the
+ * default, whoever guards the route and whoever compares a repeated request ask here, so the
+ * entity the act is recorded under is the one it was done on.
+ */
+function namedInBody(req: Request): NamedEntity[] {
+  const value = (req.body as { entity_id?: unknown } | undefined)?.entity_id;
+  return typeof value === 'string' ? namedIn('body', value) : [];
+}
+
+/**
+ * Whether the path, the query string or the body names an entity. The header is not asked:
+ * it is not in the payload a record of `Idempotency-Key` compares.
+ */
+export function payloadNamesEntity(req: Request): boolean {
+  return [...namedIn('route', req.params.entity_id), ...namedIn('query', req.query.entity_id), ...namedInBody(req)].length > 0;
+}
+
+/** The entity of a body, written as the schemas and the handlers after it read an id. Any other value stays as it came. */
+export function canonicalBodyEntity(req: Request): void {
+  const body = req.body as { entity_id?: unknown } | undefined;
+  if (typeof body?.entity_id === 'string') req.body = { ...body, entity_id: canonicalEntityId(body.entity_id) };
+}
+
+/**
+ * CONTRACT (MNE-001-1403): the one entity a request names is what its handler
+ * reads too. The routes take `?entity_id=` and the body again, as they came: the
+ * same id sent twice reached the database as a list, and one in braces or with
+ * no hyphens did not pass the schema of the body.
+ */
+function leaveOneEntity(req: Request, entityId: string): void {
+  if (namedIn('query', req.query.entity_id).length > 0) {
+    // An own property: the getter of Express 5 parses the URL again on every read (`validateQuery`).
+    Object.defineProperty(req, 'query', {
+      value: { ...req.query, entity_id: entityId }, writable: true, enumerable: true, configurable: true,
+    });
+  }
+  canonicalBodyEntity(req);
+}
+
+/**
+ * The entity a request works on, once its guard has let it in: the session and every line of its
+ * log name it from here on. The context was filled before the route was known (correlation.ts),
+ * with the entity of the session, and `http_request` is written from it when the request ends.
+ * Every guard that lets in an entity the request names goes through here (MNE-001-1403).
+ */
+export function workOnEntity(req: Request, entityId: string): void {
+  req.entityId = canonicalEntityId(entityId);
+  const logged = logContext.getStore();
+  if (logged) logged.entity_id = req.entityId;
+}
+
 /** The sources a request named, each in `language`, joined with '; ' in every language. */
 function namedList(named: readonly NamedEntity[], language: Language | undefined): string {
   return named
@@ -364,15 +466,12 @@ export function requireEntityAccess(req: Request, _res: Response, next: NextFunc
   // que ese campo no dice si el cliente pidió algo: mezclarlo con lo nombrado
   // haría que un `?entity_id=B` legítimo, sin cabecera, chocara contra la
   // entidad que el token trae de relleno.
-  const nombradas: NamedEntity[] = [];
-  const anota = (source: EntitySource, v: unknown): void => {
-    if (typeof v === 'string' && v.length > 0) nombradas.push({ source, value: v });
-  };
-  anota('header', req.headers?.['x-entity-id']);
-  anota('route', req.params.entity_id);
-  anota('body', (req.body as { entity_id?: string } | undefined)?.entity_id);
-  const enQuery = req.query.entity_id;
-  for (const v of Array.isArray(enQuery) ? enQuery : [enQuery]) anota('query', v);
+  const nombradas: NamedEntity[] = [
+    ...namedIn('header', req.headers?.['x-entity-id']),
+    ...namedIn('route', req.params.entity_id),
+    ...namedInBody(req),
+    ...namedIn('query', req.query.entity_id),
+  ];
 
   const distintas = [...new Set(nombradas.map((n) => n.value))];
 
@@ -399,11 +498,13 @@ export function requireEntityAccess(req: Request, _res: Response, next: NextFunc
   // atribución falsa que el rechazo de arriba evita en el otro caso.
   if (distintas.length === 1) {
     req.entityId = distintas[0];
+    leaveOneEntity(req, distintas[0]);
   }
 
   for (const entityId of new Set([...distintas, req.entityId].filter((v): v is string => !!v))) {
     assertEntityAccess(req.user, entityId);
   }
+  if (distintas.length === 1) workOnEntity(req, distintas[0]);
   next();
 }
 
@@ -429,8 +530,9 @@ export function assertEntityAccess(
   // dice QUÉ puedes hacer, accessible_entities dice SOBRE QUÉ. Quitar el
   // comodín no deja a nadie fuera: un usuario sin entidades accesibles ni
   // siquiera puede iniciar sesión (auth/provisioning.ts).
-  if (!user.entities.includes(entityId)) {
-    throw new ForbiddenError('Access denied to this entity');
+  if (!user.entities.some((id) => canonicalEntityId(id) === canonicalEntityId(entityId))) {
+    // CONTRACT: the text of this 403 (MNE-001-1403).
+    throw new ForbiddenError({ key: 'error.FORBIDDEN.entity_not_accessible', params: { entity: entityId } });
   }
 }
 

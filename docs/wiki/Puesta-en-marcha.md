@@ -240,7 +240,7 @@ Es un asistente en siete secciones, en un orden que no es arbitrario: cada una s
 - `language` — el idioma del CLI y del agente.
 - `infra` — `.env`, conexión, migraciones, llave de cifrado. Reutiliza las mismas comprobaciones de `doctor`, más una prueba de humo de RLS: entra al inquilino fijado y corre un `SELECT` con alcance, de modo que la cadena entera (variable → `set_config` dentro de la transacción → política) se ejercita de verdad en vez de suponerse.
 - `identity` — la entidad legal, y escribe `MNEMOSINE_TENANT` en el `.env`.
-- `users` — los usuarios y sus roles.
+- `users` — los usuarios y sus roles. A qué entidades llega cada quien se concede después, con `mnemosine user access add`.
 - `ai` — el proveedor de modelo (ver [[Proveedores-de-modelo]]).
 - `policies` — las decisiones contables del panel.
 - `import` — traer la contabilidad de un sistema externo.
