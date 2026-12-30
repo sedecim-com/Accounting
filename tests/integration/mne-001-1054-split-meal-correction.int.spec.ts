@@ -238,8 +238,9 @@ describe('the correction: one draft, in the month the person names, for a person
 
   it('a first period that starts after the 1st is found by its month (MNE-001-348)', async () => {
     await query(`UPDATE fiscal_periods SET start_date = '2026-12-15' WHERE id = $1`, [f.periodos[12]]);
-    expect((await planSplitMealCorrection(scope(), '2026-12')).payload.entry_date).toBe('2026-12-31');
-    await query(`UPDATE fiscal_periods SET start_date = '2026-12-01' WHERE id = $1`, [f.periodos[12]]);
+    const plan = await planSplitMealCorrection(scope(), '2026-12')
+      .finally(() => query(`UPDATE fiscal_periods SET start_date = '2026-12-01' WHERE id = $1`, [f.periodos[12]]));
+    expect(plan.payload.entry_date).toBe('2026-12-31');
   });
 
   it('a month before the last one with excess, a month not open, a month unreadable, or no reason: refused, nothing written', async () => {

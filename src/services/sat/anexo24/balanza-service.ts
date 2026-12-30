@@ -233,10 +233,12 @@ export async function closingPeriodOf(entityId: string, year?: number): Promise<
   return r.rows[0] ?? null;
 }
 
-function mesYAnioDe(desde: string, hasta: string, periodName: string): { mes: string; anio: number } {
+function mesYAnioDe(desde: string, hasta: string, periodName: string, isYear = false): { mes: string; anio: number } {
   const [aIni, mIni] = desde.split('-');
   const [aFin, mFin] = hasta.split('-');
-  if (aIni !== aFin || mIni !== mFin) {
+  // A year is never a month, not even that of a company incorporated in
+  // December, whose days are all of one: period 13 is in it (MNE-001-348).
+  if (isYear || aIni !== aFin || mIni !== mFin) {
     throw new ValidationError(
       `«${periodName}» abarca de ${desde} a ${hasta}, que no es un mes natural. La balanza del ` +
         `Anexo 24 declara UN mes (Mes) de UN ejercicio (Anio): un trimestre o un ejercicio ` +
@@ -287,7 +289,7 @@ export async function resolverPeriodoDeBalanza(
   }
 
   const rango = await resolvePeriodRange(entityId, opts.periodo);
-  const { mes, anio } = mesYAnioDe(rango.start_date, rango.end_date, rango.period_name);
+  const { mes, anio } = mesYAnioDe(rango.start_date, rango.end_date, rango.period_name, rango.fiscal_year);
   return {
     ...(rango.fiscal_period_id ? { fiscal_period_id: rango.fiscal_period_id } : {}),
     period_name: rango.period_name,

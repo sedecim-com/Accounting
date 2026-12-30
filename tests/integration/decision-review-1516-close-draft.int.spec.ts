@@ -167,8 +167,8 @@ describe('a bill line states its own destination, over its account (LIVA art. 5o
 describe('the close draft takes the non-creditable VAT out of 1130, to the expense it belongs to', () => {
   it('finds a first period that starts after the 1st by its month (MNE-001-348)', async () => {
     await query(`UPDATE fiscal_periods SET start_date = '2026-05-02' WHERE id = $1`, [f.periodos[5]]);
-    const plan = await planIvaProrationClose(scope(), '2026-05');
-    await query(`UPDATE fiscal_periods SET start_date = '2026-05-01' WHERE id = $1`, [f.periodos[5]]);
+    const plan = await planIvaProrationClose(scope(), '2026-05')
+      .finally(() => query(`UPDATE fiscal_periods SET start_date = '2026-05-01' WHERE id = $1`, [f.periodos[5]]));
     expect(plan.payload.entry_date).toBe('2026-05-31');
   });
 

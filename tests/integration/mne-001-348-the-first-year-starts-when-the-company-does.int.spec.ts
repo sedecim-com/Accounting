@@ -188,6 +188,9 @@ describe('the edges of the year', () => {
     expect((await calendar(last, 2026)).periods).toEqual(['12 2026-12-31 2026-12-31', '13 2026-12-31 2026-12-31']);
     expect(await resolvePeriodRange(last, '2026-12')).toMatchObject({ period_name: 'December 2026', start_date: '2026-12-31' });
     expect((await resolvePeriodRange(last, '2026')).fiscal_period_id).toBeUndefined();
+    // Its year is all in December and still is not the month an Anexo 24 file declares.
+    expect((await refusal(resolverPeriodoDeBalanza(last, { periodo: '2026' }))).message).toContain('no es un mes natural');
+    expect(await resolverPeriodoDeBalanza(last, { periodo: '2026-12' })).toMatchObject({ mes: '12', anio: 2026 });
 
     const first = await create('Sintetica de Enero SA', 'SEN260101QK8', '--incorporated-on', '2026-01-01');
     await createFiscalYear(first, 2026, AFTER);
