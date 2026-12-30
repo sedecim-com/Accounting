@@ -504,18 +504,19 @@ describe('what the ledger parks of a bill adds up to its withholding', () => {
     const billId = await billed('2026-05');
     for (const amount of ['0.06', '0.06', '0.06', '4766.67']) await feesCreditedWhole('2026-05', billId, amount);
     const early = 533.36; // 1,066.67 x 800.03 / 1,600.00 released in May.
-    for (const amount of ['0.06', '0.06']) await fees('2026-06', billId, amount);
-    const next = await fees('2026-06', billId, '4766.36');
+    for (const amount of ['0.06', '0.06', '0.06', '0.06', '0.06']) await fees('2026-06', billId, amount);
+    const next = await fees('2026-06', billId, '4766.18');
     const parked = async (): Promise<number> => (await parkedOfBill(billId)).reduce((s, v) => s + Number(v), 0);
     expect(await parked()).toBeCloseTo(1066.67 - early, 2);
     await reverse(next, '2026-06-28');
-    await fees('2026-06', billId, '4766.36');
-    expect(Math.abs((await parked()) - (1066.67 - early))).toBeLessThanOrEqual(0.0201);
+    await fees('2026-06', billId, '4766.18');
+    // With one undone, a zero of June cannot be told from one of May: less than a cent for each.
+    expect(Math.abs((await parked()) - (1066.67 - early))).toBeLessThan(0.05);
   }, 240_000);
 });
 
 describe('cents credited early', () => {
-  it('H1 · payments of cents under the old answer, alone or beside the rest of the bill, are held whole and not to the fraction', async () => {
+  it('H1 · payments of cents under the old answer, alone or beside the rest of the bill, are held whole and not to the fraction, with the key reopened too', async () => {
     await tenant('MNE-001-1307 old cents');
     await answeredBefore();
     const alone = await billed('2026-07');
@@ -524,6 +525,7 @@ describe('cents credited early', () => {
     const beside = await billed('2026-07');
     for (const amount of ['0.06', '0.02', '9533.25']) await feesCreditedWhole('2026-07', beside, amount);
     await remitJuly();
+    await reopenPolicy(scope(), KEY);
     const held = await paper(8);
     expect(held.withheld.notCredited).toEqual([{ period: '2026-07', amount: '1066.6834' }]); // 1,066.67 and 0.12 / 9,533.33 of it
     // August credits what it paid the vendor of the first bill, and nothing withheld in July.
