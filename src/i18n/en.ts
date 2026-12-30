@@ -9711,6 +9711,8 @@ WHAT IS RECORDED
     'The non-creditable VAT of {month} already left iva_acreditable with entry {entry}. To move it again, reverse that entry first (entry reverse). Nothing was written.',
   'fiscal.iva_proration_close.nothing_to_move':
     'Nothing to move in {month}: the IVA paper credits the whole VAT paid on the bills of the month (no proportion, or every line used only for taxed acts). Nothing was written.',
+  'fiscal.iva_proration_close.determination_differs':
+    'The IVA determination of {month} is posted as {entry} and took {posted} out of iva_acreditable; the IVA paper now credits {paper}. With another figure posted, what is left there cannot be told. Reverse that entry (entry reverse), post the determination again and then draft this close. Nothing was written.',
   'fiscal.iva_proration_close.period_not_open':
     'The close draft would be dated {date}, and that day is not in an open period (period {period}, status {status}). Nothing was written: this never writes into a closed period and reopens none.',
   'fiscal.iva_proration_close.reason_required':

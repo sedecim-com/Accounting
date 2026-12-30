@@ -8689,6 +8689,8 @@ QUÉ QUEDA REGISTRADO
     'El IVA no acreditable de {month} ya salió de iva_acreditable con la póliza {entry}. Para moverlo otra vez, revierte antes esa póliza (entry reverse). No se escribió nada.',
   'fiscal.iva_proration_close.nothing_to_move':
     'Nada que mover en {month}: el papel de trabajo del IVA acredita todo el IVA pagado de los gastos del mes (sin proporción, o con todos sus renglones usados sólo para actos gravados). No se escribió nada.',
+  'fiscal.iva_proration_close.determination_differs':
+    'La determinación del IVA de {month} está contabilizada en la póliza {entry} y sacó {posted} de iva_acreditable; el papel de trabajo del IVA acredita ahora {paper}. Con otra cifra contabilizada no se sabe cuánto queda ahí. Revierte esa póliza (entry reverse), contabiliza otra vez la determinación y pide después este cierre. No se escribió nada.',
   'fiscal.iva_proration_close.period_not_open':
     'El borrador de cierre quedaría fechado el {date}, y ese día no está en un periodo abierto (periodo {period}, estado {status}). No se escribió nada: esto nunca escribe en un periodo cerrado ni reabre ninguno.',
   'fiscal.iva_proration_close.reason_required':

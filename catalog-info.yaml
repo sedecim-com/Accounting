@@ -575,7 +575,11 @@ provides:
     # expense alone. The rounding of a bill paid in part waits in that account for its next
     # payment, so once the bills are paid whole its accounts and the determination leave no cent
     # there. A cent that no expense of the month can take, because each is whole or would turn
-    # into a credit, goes to the next month; the draft records what it leaves, to two decimals.
+    # into a credit, goes to the next month. What a month starts with is what the closes and the
+    # determinations in force took, so a month closed by an earlier version, or before a
+    # destination was changed, is taken as it was posted. The draft is refused while the month's
+    # determination in force credits another figure than the paper, and it may debit the
+    # creditable VAT account, when an expense had taken more than its share or a payment is undone.
     # Rollback: revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-1438): `cfdi show` and `cfdi list` print `receptor_rfc` of a payroll
     # receipt as `employee show` prints that person, also as JSON and CSV; before, as recorded.
