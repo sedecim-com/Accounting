@@ -46,7 +46,9 @@ import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
 // WHAT NO EXPENSE CAN TAKE IS NOT LOST: the month's rounding can owe a cent that no
 // expense has a fraction for, or have no draft to go in. It is carried to the next month
 // until an expense has room for it. No expense takes a cent or more away from its own share,
-// but the one whose destination changed, which gives back or takes what its bill left.
+// but the one a close in force left away from its figure (its destination changed, or another
+// version rounded it), which gives back or takes what its bill left and no more than the
+// entries are apart. The close's own lines say which one that is.
 //
 // THE ENTRIES SAY WHAT IS IN 1130, NOT TODAY'S ANSWERS (`placeMonth`): the months are read
 // again from the first payment, and where a month has a close or a determination in force
@@ -161,12 +163,19 @@ export interface MonthRead {
   roundings: number;
 }
 
-/** What the entries in force of a month took out of 1130; null for an entry that is not there. */
-export interface MonthTaken { close: Decimal | null; determination: Decimal | null }
+/** What the entries in force of a month took out of 1130; null for an entry that is not there. `toExpenses`: what the close debits each account, by code. */
+export interface MonthTaken { close: Decimal | null; determination: Decimal | null; toExpenses: ReadonlyMap<string, Decimal> }
 
 /** The rounding that waits in 1130 for the next payments, exact. An exempt-only line waits for nothing: what it released is out. */
 const waiting = (ahead: readonly Ahead[], on: 'before' | 'after'): Decimal =>
   ahead.filter((a) => !a.exemptOnly).reduce((s, a) => s.plus(a[on]), new Decimal(0)).toDecimalPlaces(8);
+
+/** What the close in force of a month took to each expense above today's figure of it, exact; below, negative. */
+function takenAbove(of: MonthRead, { close, toExpenses }: MonthTaken): Map<string, Decimal> {
+  const above = new Map(close === null ? [] : toExpenses);
+  for (const { account, exact } of of.shares) if (close !== null && account !== null) above.set(account, (above.get(account) ?? new Decimal(0)).minus(exact));
+  return above;
+}
 
 const sumOfExpenses = (shares: readonly Share[], cents: readonly Decimal[]): Decimal =>
   shares.reduce((s, { account }, i) => (account === null ? s : s.plus(cents[i])), new Decimal(0));
@@ -182,7 +191,10 @@ const sumOfExpenses = (shares: readonly Share[], cents: readonly Decimal[]): Dec
  * document, or another answer between its two entries: nothing of it is taken, and the month is named (`unexplained`).
  *
  * WHOSE THE DIFFERENCE IS: where a destination changed, a bill's line now for exempt acts only still has in 1130 what waited
- * for its next payment, and one that no longer is took it out already. Those lines take it when the fractions cannot.
+ * for its next payment, and one that no longer is took it out already. When the fractions cannot take the difference, those
+ * accounts do: only the ones that the closes in force left away from their figure (`takenAbove`), the furthest first; no more
+ * than the entries are apart, and none more than its lines had waiting. So an expense that no close touched and that owes
+ * nothing gives nothing back, and what has no owner stays in 1130.
  */
 export function placeMonth(
   read: readonly MonthRead[], taken: ReadonlyMap<string, MonthTaken>, month: string
@@ -190,6 +202,7 @@ export function placeMonth(
   let carried = new Decimal(0);
   let own: { shares: Share[]; ahead: Ahead[]; total: Decimal } | null = null;
   const apart = { before: new Decimal(0), after: new Decimal(0) };
+  const above = { before: new Map<string, Decimal>(), after: new Map<string, Decimal>() };
   const unexplained: Array<{ month: string; apart: Decimal }> = [];
   for (const of of read) {
     const next = waiting(of.ahead, 'after');
@@ -208,22 +221,46 @@ export function placeMonth(
       .minus(entries.close ?? 0).minus(entries.determination ?? of.credited);
     const side = own ? 'after' : 'before';
     if (gap.abs().greaterThan(new Decimal(of.roundings).plus(1).times('0.01'))) unexplained.push({ month: of.month, apart: gap });
-    else apart[side] = apart[side].plus(gap);
+    else {
+      apart[side] = apart[side].plus(gap);
+      for (const [account, d] of takenAbove(of, entries)) above[side].set(account, (above[side].get(account) ?? new Decimal(0)).plus(d));
+    }
   }
   if (!own) throw new Error(`The month ${month} was not read`);
   const total = own.total.plus(apart.before).plus(apart.after);
   const placed = shareToTheCent(own.shares, total);
-  const sameSide = (d: Decimal): boolean => d.times(placed.unplaced).greaterThan(0);
-  const ours = (from: Decimal, of: Decimal): Decimal => (sameSide(from) && sameSide(of) ? of : new Decimal(0));
-  const owed = new Map<string | null, Decimal>();
-  for (const a of own.ahead) {
-    const sign = a.exemptOnly ? 1 : -1;
-    const more = ours(apart.before, a.before.times(sign)).plus(ours(apart.after, a.after.times(-sign)));
-    if (!more.isZero()) owed.set(a.account, (owed.get(a.account) ?? new Decimal(0)).plus(more));
+  const cents = [...placed.cents];
+  const toward = Math.sign(placed.unplaced);
+  let left = Math.abs(placed.unplaced);
+  const owed = new Map<string, Decimal>();
+  for (const side of ['before', 'after'] as const) {
+    // How far from its figure a close left the account. A cent or more is no rounding: a destination changed since, and what
+    // its lines had waiting says the way. Less than that is rounding, and counts when it is what is given or taken now.
+    const far = (account: string | null): Decimal => {
+      const d = (above[side].get(account ?? '') ?? new Decimal(0)).toDecimalPlaces(8);
+      return d.abs().greaterThanOrEqualTo('0.01') ? d.abs() : Decimal.max(0, d.times(-toward));
+    };
+    for (const a of own.ahead) {
+      const more = a[side].times(a.exemptOnly === (side === 'before') ? toward : -toward);
+      if (far(a.account).greaterThan(0) && more.greaterThan(0)) owed.set(a.account, (owed.get(a.account) ?? new Decimal(0)).plus(more));
+    }
+    // The furthest first; between equal ones, the account that comes last gives and the one that comes first takes.
+    const owners = own.shares.map((share, i) => ({ i, ...share, far: far(share.account), owed: owed.get(share.account ?? '') ?? new Decimal(0) }))
+      .filter((o) => o.owed.greaterThan(0) && o.far.greaterThan(0))
+      .sort((a, b) => b.far.comparedTo(a.far) || ((a.account ?? '') < (b.account ?? '') ? -toward : toward));
+    let room = Decimal.min(left, Decimal.max(0, apart[side].times(toward * 100))).toNumber();
+    for (let gave = true; gave && room > 0;) {
+      gave = false;
+      for (const o of owners) {
+        // Up to the next whole cent of its own share and what waited, and not beyond.
+        const most = o.exact.times(toward).plus(o.owed).times(100).toDecimalPlaces(8).ceil();
+        if (room <= 0 || cents[o.i].times(toward * 100).greaterThanOrEqualTo(most)) continue;
+        cents[o.i] = cents[o.i].plus(new Decimal(toward).dividedBy(100));
+        [room, left, gave] = [room - 1, left - 1, true];
+      }
+    }
   }
-  if (owed.size === 0) return { cents: placed.cents, unexplained };
-  const shares = own.shares.map((s) => ({ ...s, exact: s.exact.plus(owed.get(s.account) ?? 0) }));
-  return { cents: shareToTheCent(shares, total).cents, unexplained };
+  return { cents, unexplained };
 }
 
 interface MonthOfPaper extends MonthRead {
@@ -298,6 +335,16 @@ async function takenByEntries(c: pg.PoolClient, scope: Scope): Promise<Map<strin
       WHERE tenant_id = $1 AND entity_id = $2 AND qualifier IS NULL AND role = ANY($3::text[])`,
     [scope.tenantId, scope.entityId, ['iva_acreditable', PARKED_WITHHELD_VAT_ROLE]]
   );
+  const closes = rows.filter((r) => r.model === IVA_PRORATION_CLOSE_PRODUCER).map((r) => r.id);
+  const { rows: expenses } = await c.query<{ id: string; code: string }>(
+    `SELECT DISTINCT a.id::text, a.code FROM journal_entry_lines l JOIN accounts a ON a.id = l.account_id AND a.entity_id = $1
+      WHERE l.journal_entry_id = ANY($2::uuid[]) AND NOT (l.account_id = ANY($3::uuid[]))`,
+    [scope.entityId, closes, accounts.map((a) => a.account_id)]
+  );
+  const debited = new Map<string, Map<string, Decimal>>(closes.map((id) => [id, new Map()]));
+  for (const { id, code } of expenses) {
+    for (const m of await queryEntryMovementsOnAccount(scope.entityId, id, { entryIds: closes, client: c })) debited.get(m.journal_entry_id)?.set(code, new Decimal(m.amount));
+  }
   const credited = new Map<string, Decimal>();
   for (const { account_id } of accounts) {
     for (const m of await queryEntryMovementsOnAccount(scope.entityId, account_id, { entryIds: rows.map((r) => r.id), client: c })) {
@@ -305,9 +352,9 @@ async function takenByEntries(c: pg.PoolClient, scope: Scope): Promise<Map<strin
     }
   }
   for (const r of rows) {
-    const of = out.get(r.month) ?? { close: null, determination: null, entry: '' };
+    const of = out.get(r.month) ?? { close: null, determination: null, toExpenses: new Map<string, Decimal>(), entry: '' };
     const amount = credited.get(r.id) ?? new Decimal(0);
-    out.set(r.month, r.model === IVA_PRORATION_CLOSE_PRODUCER ? { ...of, close: amount } : { ...of, determination: amount, entry: r.entry });
+    out.set(r.month, r.model === IVA_PRORATION_CLOSE_PRODUCER ? { ...of, close: amount, toExpenses: debited.get(r.id) ?? of.toExpenses } : { ...of, determination: amount, entry: r.entry });
   }
   return out;
 }

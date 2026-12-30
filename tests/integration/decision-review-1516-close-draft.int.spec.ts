@@ -819,7 +819,8 @@ describe('a month starts with what the entries in force left in 1130', () => {
   // [the first month's destination, the second's, what waits, what each month takes]
   it.each([
     ['2026-03', '2026-04', 'exempt_only', 'mixed', '0.00', { 6110: '1.01', 6120: '1.01' }, { 6110: '0.70', 6120: '0.70' }],
-    ['2026-05', '2026-06', 'mixed', 'exempt_only', '0.01', { 6110: '0.71', 6120: '0.70' }, { 6110: '1.01', 6120: '1.00' }],
+    // May took a cent less to 6120, so June's goes there: each has 1.71 of the two months.
+    ['2026-05', '2026-06', 'mixed', 'exempt_only', '0.01', { 6110: '0.71', 6120: '0.70' }, { 6110: '1.00', 6120: '1.01' }],
     // 2.01 are credited of the 2.00 released: the expenses took 2.02 of what was 2.01, and give the cent back.
     ['2026-07', '2026-08', 'exempt_only', 'taxed_only', '0.00', { 6110: '1.01', 6120: '1.01' }, { 6120: '-0.01' }],
   ] as const)('%s closed and %s after, from %s to %s: 1130 ends at zero', (first, second, was, is, waits, one, two) => withTenant(f.tenantId, async () => {
@@ -887,6 +888,39 @@ describe('a month starts with what the entries in force left in 1130', () => {
       expect(plan).toMatchObject({ total: '1.41', unexplained: [{ month: '2026-01', apart: '-1.59' }] });
       const { rows } = await query<{ why: string }>('SELECT ai_reasoning AS why FROM ai_drafts WHERE id = $1', [draftId]);
       expect(rows[0].why).toContain('the entries of 2026-01 (-1.59) part from their paper by more than rounding');
+    }));
+  });
+
+  // Two bills on 6110 and 6120 stop being for exempt acts after January is closed; the others, all on 6130, never were.
+  // The draft credited 0.02 to 6130, which had given nothing, and left 0.01 in 1130.
+  describe.each([2, 4])('beside %i bills of an expense that never changed', (beside) => {
+    beforeAll(() => newCompany(`Decision review 1516 ${beside} gastos que nunca cambiaron`), 300_000);
+    it('the cent comes back from an account that took it', inCompany(async () => {
+      const [first, second] = ['2026-01', '2026-02'];
+      await acts(first, '3000', '7000');
+      const ids = await billsOf(first);
+      const others: string[] = [];
+      for (let i = 0; i < beside; i++) {
+        others.push((await partlyPaid(`${first}-10`, [{ account_id: f.cuentas['6130'], unit_price: '12.57', tax_amount: '2.01' }], 'PPD', HALF)).bill);
+      }
+      await answer(ids, 'exempt_only');
+      await answer(others, 'taxed_only');
+      expect((await close(first)).took).toEqual({ 6110: '1.01', 6120: '1.01' });
+      await settle(first);
+      await answer(ids, 'taxed_only');
+      await acts(second, '3000', '7000');
+      await payRest(second, [...ids, ...others]);
+      const { took, entry } = await close(second);
+      expect(took).toEqual({ 6120: '-0.01' });
+      await settle(second);
+      expect(await left(first, second)).toBe('0.00');
+      // As posted: 6120 is credited the cent and 1130 debited, and no other account is in the entry.
+      const { rows } = await query<{ line: string }>(
+        `SELECT a.code || ' ' || COALESCE(l.debit_amount, 0)::numeric(12,2) || '/' || COALESCE(l.credit_amount, 0)::numeric(12,2) AS line
+           FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id JOIN accounts a ON a.id = l.account_id
+          WHERE je.entity_id = $1 AND je.entry_number = $2 ORDER BY 1`, [f.entityId, entry]
+      );
+      expect(rows.map((x) => x.line)).toEqual(['1130 0.01/0.00', '6120 0.00/0.01']);
     }));
   });
 });
