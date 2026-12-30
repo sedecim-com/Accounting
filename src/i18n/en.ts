@@ -5702,7 +5702,7 @@ export const EN = {
   'policy.employment_subsidy_rounding.question':
     'How do you round the employment subsidy of a pay period shorter than a month: once, on the period amount, or first on the daily amount?',
   'policy.employment_subsidy_rounding.impact':
-    'It moves the subsidy of a week or a quincena by a few cents, and with it the ISR withheld, the cash handed to the worker and the payroll CFDI. In 2026 only January changes: the quincena is 264.58 with one rounding and 264.60 rounding the daily amount first.',
+    'It moves the subsidy of a week or a quincena by a few cents, and with it the ISR withheld, the cash handed to the worker and the payroll CFDI. In 2026 only January changes: the quincena is 264.58 with one rounding and 264.60 rounding the daily amount first. In January 2027 it is 313.57 or 313.50.',
   'policy.employment_subsidy_rounding.rationale':
     'One rounding, half up, on the result is the reading that follows the decree literally — a percentage of the monthly UMA, divided by 30.4 and multiplied by the days — without introducing an intermediate figure the decree never names. From February to December 2026 it gives 535.65 a month, 264.30 a quincena and 123.34 a week. The 536.22 of the decree recital is not an option: no rounding of the UMA in force produces it.',
   'policy.employment_subsidy_rounding.why':
@@ -5710,7 +5710,7 @@ export const EN = {
   'policy.employment_subsidy_rounding.what':
     'Every Mexican pay run computes the monthly subsidy to the cent and derives the period from that rounded monthly amount, in the way you choose here. The payslip note names the rounding used.',
   'policy.employment_subsidy_rounding.if_skipped':
-    'I round once, on the period amount. From February to December the two options give the same figures.',
+    'I round once, on the period amount. From February to December 2026 the two options give the same figures; in 2027 they differ by a few cents.',
   'policy.employment_subsidy_rounding.option.producto_al_centavo':
     'Once: the monthly amount to the cent, then monthly × days / 30.4 to the cent',
   'policy.employment_subsidy_rounding.option.diario_al_centavo':

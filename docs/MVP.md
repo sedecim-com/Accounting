@@ -17,7 +17,7 @@
 | 5 | Nómina básica | Correr una quincena desde la terminal: ISR con subsidio, IMSS, INFONAVIT, ISN, asiento y la cédula para cotejar las cuotas del mes con el SUA. |
 | 6 | Cierre | Devengos, depreciación y checklist bloqueante, con `closing run`, expediente y periodo 13 al cierre del ejercicio. |
 | 7 | Estados financieros | Balanza, estado de resultados, balance y flujo de efectivo. |
-| 8 | Obligaciones del mes | Catálogo y balanza XML del Anexo 24, la DIOT en archivo que el SAT reciba, y el papel de trabajo de IVA definitivo e ISR provisional. El IVA al 8 % de la región fronteriza entra mientras rija su decreto, hasta el 31 de diciembre de 2026. |
+| 8 | Obligaciones del mes | Catálogo y balanza XML del Anexo 24, la DIOT en archivo que el SAT reciba, y el papel de trabajo de IVA definitivo e ISR provisional. El IVA al 8 % de la región fronteriza entra mientras rija su decreto, hasta el 31 de diciembre de 2027. |
 | 9 | Operación segura | Aislamiento por inquilino y por entidad, y un respaldo probado por restauración. |
 
 **La prueba de aceptación es una, y ejecutable:** [#311](https://github.com/sedecim-com/Accounting/issues/311). El mes de una PyME sintética recorre esos nueve pasos por el CLI, contra una base efímera y con cifras escritas a mano, como criterio ▶ del tablero. Mientras esa prueba no esté en verde en CI, el MVP no está entregado, diga lo que diga cualquier documento, este incluido. Se puede empezar ya, con un `it.todo` por cada issue abierta, y así la ruta se vacía sola.
