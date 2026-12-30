@@ -53,6 +53,7 @@ vi.mock('../../src/cli/rls-bypass-notice.js', () => ({ noticeRlsBypassOnce: vi.f
 import type { Command } from 'commander';
 import { program, reportError } from '../../src/cli/mnemosine.js';
 import { exitCodeFor } from '../../src/cli/kernel/index.js';
+import { errorEnvelope, isInternal } from '../../src/cli/kernel/error-envelope.js';
 import { olvidarInquilinoDeLaSesion, resolveEntity } from '../../src/ai/context.js';
 import { getSession, latestSession } from '../../src/ai/session-store.js';
 import { initDatabase } from '../../src/database/connection.js';
@@ -544,6 +545,18 @@ describe('a failure of the database while the pinned entity is looked up', () =>
   const FAILURES: Array<[string, () => Error]> = [
     ['permission', () => Object.assign(new Error('SENTINEL-DRIVER permission denied for table legal_entities'), { severity: 'ERROR', code: '42501' })],
     ['connection', () => Object.assign(new Error('connect ECONNREFUSED SENTINEL-DRIVER:5432'), { code: 'ECONNREFUSED', syscall: 'connect' })],
+    ['certificate', () => Object.assign(new Error('SENTINEL-DRIVER self-signed certificate'), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' })],
+    // What node-postgres and its pool throw with text alone, copied from the installed ones.
+    ...[
+      'Connection terminated', 'Connection terminated unexpectedly', 'Connection terminated due to connection timeout',
+      'Client was closed and is not queryable', 'Client has encountered a connection error and is not queryable',
+      'timeout expired', 'timeout exceeded when trying to connect', 'Query read timeout',
+      'The server does not support SSL connections', 'There was an error establishing an SSL connection',
+      'Received unexpected dataRow message from backend.', 'SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string',
+      'Cannot use a pool after calling end on the pool',
+      // And what only the caller can tell, since no driver is known to write it.
+      'could not open a tunnel to SENTINEL-DRIVER',
+    ].map((text): [string, () => Error] => [text, () => new Error(text)]),
   ];
   const lookup = (err: Error) => vi.mocked(resolveEntity).mockImplementation(async () => { throw err; });
   let before: typeof resolveEntity;
@@ -559,6 +572,7 @@ describe('a failure of the database while the pinned entity is looked up', () =>
           const name = [...leaf, ...form].join(' ');
           expect(r, name).toMatchObject({ out: '', code: 1 });
           expect(r.err, name).not.toContain('SENTINEL');
+          expect(r.err, name).not.toContain(failure().message);
           expect(JSON.parse(lastLine(r.err)), name).toMatchObject({ schema: 'mnemosine.error/1', exit_code: 1, key: 'cli.error.internal', params: {} });
         }
       }
@@ -583,6 +597,26 @@ describe('a failure of the database while the pinned entity is looked up', () =>
         }
       }
     });
+  });
+
+  it('the same text is internal after the entity was found, and with none pinned, --entity typed', async () => {
+    const dropped = new Error('Connection terminated unexpectedly');
+    vi.mocked(latestSession).mockImplementationOnce(async () => { throw dropped; });
+    const later = await cli(['compact', '--json']);
+    lookup(dropped);
+    for (const r of [later, await cli(['compact', '--entity', E_MX, '--json'])]) {
+      expect(r).toMatchObject({ out: '', code: 1 });
+      expect(r.err).not.toContain(dropped.message);
+      expect(JSON.parse(lastLine(r.err))).toMatchObject({ exit_code: 1, key: 'cli.error.internal', params: {} });
+    }
+  });
+
+  it.each([
+    'The connection of the bank is not configured: run bank connect.', 'The timeout expired is not a number.',
+    'A contract terminated in June has no receipt in July.', 'Client ACME was closed and is not active.',
+  ])('a sentence of this code keeps its words: %s', (text) => {
+    expect(isInternal(new Error(text))).toBe(false);
+    expect(errorEnvelope(new Error(text), 1)).toMatchObject({ key: null, message: text });
   });
 
   it('a pinned entity that is no longer there is still a selection to correct, exit 3', async () => {

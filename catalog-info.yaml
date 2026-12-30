@@ -758,7 +758,10 @@ provides:
     # With an output option and no -e, `sessions`, `drafts`, `prompt-size` and `compact` read
     # the entity `draft list` reads: MNEMOSINE_ENTITY, then the one pinned with `entity use`,
     # then the only one; a pinned entity that is no longer active is exit 3, and a failure of
-    # the database while it is looked up is the internal error it was (exit 1). The --json of
+    # the database while it is looked up is the internal error it was (exit 1). In EVERY command
+    # the JSON envelope tells as `cli.error.internal` also what the PostgreSQL driver throws with
+    # text alone (a connection cut, a timeout) and a certificate Node refuses: they went out with
+    # key null and that text as the message. The --json of
     # `prompt-size` and `compact` took only the last rule, so with several entities it exited 1.
     # `--format table` typed is an output option too. With one, `drafts` refuses an empty or
     # unknown --status with exit 2, as `draft list` does.

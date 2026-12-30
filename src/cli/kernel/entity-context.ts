@@ -7,7 +7,7 @@ import { normalizeLocale, type EntityLocale } from '../../i18n/locale.js';
 import { entityLocaleOf, entityRungOf } from '../../services/jurisdiction/jurisdiction.js';
 import { ExitCode } from './exit.js';
 import { CliError } from './cli-error.js';
-import { isInternal } from './error-envelope.js';
+import { asInternal, isInternal } from './error-envelope.js';
 
 // ============================================================
 // ACTIVE ENTITY CONTEXT
@@ -323,7 +323,8 @@ export async function entityOfOutput(opts: { entity?: string }, cmd: Command): P
     return (await resolveActiveEntity(opts)).ctx;
   } catch (err) {
     const cause = err instanceof CliError ? err.cause : undefined;
-    throw cause !== undefined && (isInternal(cause) || esFalloDeConexion(cause)) ? cause : err;
+    // CONTRACT: whatever the driver says, with a code or with text alone, the envelope tells an internal error.
+    throw cause !== undefined && (isInternal(cause) || esFalloDeConexion(cause)) ? asInternal(cause) : err;
   }
 }
 
