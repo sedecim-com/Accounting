@@ -8881,7 +8881,7 @@ QUÉ QUEDA REGISTRADO
   'ledger.account.map.import.empty_value': '  · {code}: valor vacío, omitido',
   'ledger.account.map.import.refused':
     '; {refused, plural, one {1 fila rechazada} other {{refused} filas rechazadas}} por un código agrupador que no está en la lista del SAT',
-  'ledger.account.map.import.outside_catalog': '  · {code}: no se aplicó, y la cuenta conserva lo que tenía. {reason}',
+  'ledger.account.map.import.outside_catalog': '  · {code}: esta fila no se aplicó. {reason}',
   'ledger.account.map.check.available': 'Verificaciones disponibles: {checks}',
   'ledger.account.map.check.unknown': 'Verificación desconocida: {unknown}. Disponibles: {checks}.',
   'ledger.account.map.check.level_retired':
@@ -14833,8 +14833,15 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   // ---- end of MNE-001-328 ----
   'doctor.grouping_codes.ok':
     '{count, plural, other {los # códigos del Anexo 24 están cargados: uno que no esté entre ellos se rechaza o se avisa}}',
-  'doctor.grouping_codes.missing':
-    '{loaded, plural, =0 {la lista del Anexo 24 está vacía: cualquier código se guarda sin comprobarse} other {# de los {listed, plural, other {#}} códigos del Anexo 24 están cargados: uno válido puede rechazarse}}',
+  'doctor.grouping_codes.in_force':
+    '{loaded} de los {listed, plural, other {#}} códigos del Anexo 24 están vigentes: {checked, select, no {cualquier código se guarda sin comprobarse} other {uno válido puede rechazarse o avisarse}}',
+  'doctor.grouping_codes.missing': '{count, plural, one {# no está cargado} other {# no están cargados}}',
+  'doctor.grouping_codes.ended':
+    '{count, plural, one {# está cargado y venció en una fecha ya pasada} other {# están cargados y vencieron en una fecha ya pasada}}: {codes}{more, plural, =0 {} other { y # más}}',
+  'doctor.grouping_codes.others':
+    '{count, plural, one {también está vigente, y se acepta, # código que no es de la lista} other {también están vigentes, y se aceptan, # códigos que no son de la lista}}: {codes}{more, plural, =0 {} other { y # más}}',
+  'doctor.grouping_codes.ended_fix':
+    'alguien les puso esa fecha de término, y npm run migrate la respeta. Averigua por qué: el que el SAT retiró se queda como está. Para los que el SAT conserva, esto agrega un renglón desde el día siguiente y no cambia ninguno (quita de la orden los demás): {command}',
   // ==== doctor and init by key, part 1 (MNE-001-813, issue #153); see en.ts ====
   'doctor.check.database_connection': 'Base de datos',
   'doctor.check.database_text_collation': 'Orden del texto',

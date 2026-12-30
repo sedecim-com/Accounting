@@ -115,6 +115,8 @@ export interface MigrationRunOptions {
   migrationsDir: string;
   /** Hardening script re-applied after every run, or null to skip it. */
   hardeningPath: string | null;
+  /** Load the SAT's grouping codes that are missing, once everything else went in. Off unless asked for. */
+  loadGroupingCodes?: boolean;
 }
 
 /**
@@ -140,6 +142,25 @@ async function applyHardening(client: pg.ClientBase, rlsPath: string | null): Pr
     return true;
   } catch (rlsError) {
     logOperatorError(rlsError, 'Hardening failed:');
+    return false;
+  }
+}
+
+/**
+ * MNE-001-1378 (#1428): the SAT's list of grouping codes is a fact of the
+ * installation, as the tables are. A new one is born with it, one that has none
+ * or a part of it gets the rest here, and doctor names this command. False when
+ * it failed, with a message of its own: RUN_AGAIN says that the isolation
+ * policies did not run, and here they did.
+ */
+async function loadGroupingCodes(client: pg.ClientBase): Promise<boolean> {
+  try {
+    const codes = await loadSatGroupingCodes((sql, params) => client.query(sql, params));
+    console.log(`SAT grouping codes (Anexo 24): ${codes.listed} listed, ${codes.added} added now.`);
+    return true;
+  } catch (error) {
+    logOperatorError(error, 'Loading the SAT grouping codes failed:');
+    console.error('The migrations and the isolation policies are applied. Run `npm run migrate` again to load the list.');
     return false;
   }
 }
@@ -263,7 +284,10 @@ export async function applyMigrations(
     }
     // It failed before it knew whether the database is newer: the policies did not run either.
     if (fallo && !compatible) console.error(RUN_AGAIN);
-    // After the hardening, which also must not interleave with another run.
+    // Still inside the lock: a newer version that got in here would migrate, and
+    // this copy would write its list over a database it had not compared itself with.
+    if (compatible && !fallo && options.loadGroupingCodes && !(await loadGroupingCodes(client))) fallo = true;
+    // After the hardening and the list, which must not interleave with another run either.
     // If the connection is gone the server already dropped the lock with it.
     // A false here means this session never held it: the lock was taken on
     // another backend, which is what a transaction-mode pooler does, and it
@@ -307,22 +331,8 @@ async function runMigrations() {
     ok = await applyMigrations(client, {
       migrationsDir: path.join(__dirname, 'migrations'),
       hardeningPath: path.join(__dirname, 'rls-policies.sql'),
+      loadGroupingCodes: true,
     });
-    // MNE-001-1378 (#1428): the SAT's list of grouping codes is a fact of the
-    // installation, as the tables are. A new one is born with it, one that has
-    // none or a part of it gets the rest here, and doctor names this command.
-    if (ok) {
-      try {
-        const codes = await loadSatGroupingCodes((sql, params) => client.query(sql, params));
-        console.log(`SAT grouping codes (Anexo 24): ${codes.listed} listed, ${codes.added} added now.`);
-      } catch (error) {
-        // Caught here so that nobody reads RUN_AGAIN, which says that the isolation
-        // policies did not run: they did, and only the list is missing.
-        logOperatorError(error, 'Loading the SAT grouping codes failed:');
-        console.error('The migrations and the isolation policies are applied. Run `npm run migrate` again to load the list.');
-        ok = false;
-      }
-    }
   } finally {
     client.release();
     await pool.end();

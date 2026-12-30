@@ -9948,7 +9948,7 @@ WHAT IS RECORDED
   /** MNE-001-1378: rows refused for a code that is not on the SAT's list. `reason` is the validator's text, which names the code. */
   'ledger.account.map.import.refused':
     "; {refused, plural, one {1 row refused} other {{refused} rows refused}} for a grouping code that is not on the SAT's list",
-  'ledger.account.map.import.outside_catalog': '  · {code}: not applied, and the account keeps what it had. {reason}',
+  'ledger.account.map.import.outside_catalog': '  · {code}: this row was not applied. {reason}',
   /** `account map check`. `chosen` is `panel` when someone answered the scope key. */
   'ledger.account.map.check.available': 'Available checks: {checks}',
   'ledger.account.map.check.unknown': 'Unknown check: {unknown}. Available: {checks}.',
@@ -16106,8 +16106,16 @@ With --all-entities a skipped or busy entity is not a failure.`,
   // ---- end of MNE-001-328 ----
   'doctor.grouping_codes.ok':
     '{count, plural, other {the # codes of the Anexo 24 are loaded: a code outside them is refused or warned about}}',
-  'doctor.grouping_codes.missing':
-    '{loaded, plural, =0 {the list of the Anexo 24 is empty: any code is saved without being checked} other {# of the {listed, plural, other {#}} codes of the Anexo 24 are loaded: a valid one can be refused}}',
+  /** `checked` is `no` when no code is in force that day, on the list or not: then nothing is checked. */
+  'doctor.grouping_codes.in_force':
+    '{loaded} of the {listed, plural, other {#}} codes of the Anexo 24 are in force: {checked, select, no {any code is saved without being checked} other {a valid one can be refused or warned about}}',
+  'doctor.grouping_codes.missing': '{count, plural, one {# is not loaded} other {# are not loaded}}',
+  'doctor.grouping_codes.ended':
+    '{count, plural, one {# is loaded and ended on a day already past} other {# are loaded and ended on a day already past}}: {codes}{more, plural, =0 {} other {, and # more}}',
+  'doctor.grouping_codes.others':
+    '{count, plural, one {# code that is not on the list is in force too} other {# codes that are not on the list are in force too}}, and accepted: {codes}{more, plural, =0 {} other {, and # more}}',
+  'doctor.grouping_codes.ended_fix':
+    'somebody gave those codes their end, and npm run migrate leaves it. Find out why: one the SAT withdrew stays as it is. For the ones it still lists, this adds a row from the day after and changes none (take the others out of it): {command}',
   // ==== doctor and init name each check by a key of its id (MNE-001-813, issue #153, part 1) ====
   //
   // `doctor.check.<id>` is the label of the check whose id is <id>, hyphens

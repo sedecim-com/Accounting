@@ -88,6 +88,89 @@ describe('MNE-001-1378 · a new installation', () => {
   });
 });
 
+describe('MNE-001-1378 · a list that is there and does not match', () => {
+  const DAY = '2026-12-24';
+  const T = 'sat_codigos_agrupadores';
+  const all = async () => (await query<Record<string, unknown>>(`SELECT t::text AS row FROM ${T} t`)).rows.map((r) => String(r.row));
+  const taken = (code: string) => setAccountMapping(f.cuentas['1120'], 'sat-agrupador', code, f.userId, { fecha: DAY });
+  /** Runs the command of the remedy as a person copies it, and says which rows of before are no longer as they were. */
+  async function runRemedy(fix: string): Promise<string[]> {
+    const before = await all();
+    const command = fix.slice(fix.indexOf('psql "'));
+    execFileSync('bash', ['-c', command], { encoding: 'utf-8', env: process.env });
+    const after = new Set(await all());
+    return before.filter((row) => !after.has(row));
+  }
+
+  it('with only a code of another list in force, doctor says that codes are checked, which is what the validator does', async () => {
+    await query(`DELETE FROM ${T}`);
+    await query(`INSERT INTO ${T} (codigo, nombre, nivel, vigente_desde) VALUES ('999.99', 'Of nobody', 2, '2026-01-01')`);
+    await expect(taken('102.01')).rejects.toThrow(/102\.01/);
+
+    const c = await check();
+    expect(c.level).toBe('warn');
+    expect(c.detail).toContain('a valid one can be refused');
+    expect(c.detail).not.toMatch(/without being checked|empty/);
+    expect(c.detail).toContain('999.99');
+    expect(c.fix).toBe('npm run migrate');
+
+    // The remedy works, touches nothing of what was there, and doctor still says that the code is accepted.
+    migrate();
+    const fixed = await check();
+    expect(fixed.level).toBe('ok');
+    expect(fixed.detail).toContain('999.99');
+    await taken('102.01');
+  }, 60_000);
+
+  it.each([
+    ['one code', `codigo = '102.01'`, `vigente_hasta = '2026-06-30', nombre = 'Corrected by hand'`, 1],
+    ['the whole list', 'true', `vigente_hasta = '2026-06-30'`, 1080],
+    ['a row voided with an end before its start', `codigo = '102.01'`, `vigente_hasta = '2025-12-31'`, 1],
+  ])('with %s ended, migrate adds nothing and the remedy doctor gives puts it back, with no row changed', async (_what, where, change, n) => {
+    await query(`DELETE FROM ${T}`);
+    await sembrarCatalogoAgrupadores();
+    await query(`UPDATE ${T} SET ${change} WHERE ${where}`);
+    expect(migrate()).toContain('1080 listed, 0 added now.');
+
+    const c = await check();
+    expect(c.level).toBe('warn');
+    expect(c.detail).toContain(`${1080 - n} of the 1080 codes`);
+    expect(c.detail).toContain('ended on a day already past');
+    expect(c.fix).not.toMatch(/^npm run migrate/);
+
+    expect(await runRemedy(c.fix as string)).toEqual([]);
+    expect(await check()).toMatchObject({ level: 'ok' });
+    await taken('102.01');
+    expect(await count()).toBe(1080 + n);
+    // Copied and run again it adds nothing.
+    await runRemedy(c.fix as string);
+    expect(await count()).toBe(1080 + n);
+  }, 60_000);
+
+  it('the row the remedy adds ends where one that somebody wrote for later begins, and keeps the name that was corrected', async () => {
+    await query(`DELETE FROM ${T}`);
+    await sembrarCatalogoAgrupadores();
+    await query(`UPDATE ${T} SET vigente_hasta = '2026-06-30', nombre = 'Corrected by hand' WHERE codigo = '102.01'`);
+    await query(`INSERT INTO ${T} (codigo, nombre, nivel, vigente_desde) VALUES ('102.01', 'Of 2027', 2, '2027-01-01')`);
+    expect(await runRemedy((await check()).fix as string)).toEqual([]);
+    const rows = await query(
+      `SELECT nombre AS name, vigente_desde::text AS since, vigente_hasta::text AS until FROM ${T} WHERE codigo = '102.01' ORDER BY vigente_desde`);
+    expect(rows.rows).toEqual([
+      { name: 'Corrected by hand', since: '2026-01-01', until: '2026-06-30' },
+      { name: 'Corrected by hand', since: '2026-07-01', until: '2026-12-31' },
+      { name: 'Of 2027', since: '2027-01-01', until: null },
+    ]);
+  });
+
+  it('a code that ended and goes on in a row of its own is in force: there is nothing to say', async () => {
+    await query(`DELETE FROM ${T}`);
+    await sembrarCatalogoAgrupadores();
+    await query(`UPDATE ${T} SET vigente_hasta = '2026-06-30' WHERE codigo = '102.01'`);
+    await query(`INSERT INTO ${T} (codigo, nombre, nivel, vigente_desde) VALUES ('102.01', 'New name', 2, '2026-07-01')`);
+    expect(await check()).toMatchObject({ level: 'ok' });
+  });
+});
+
 describe('MNE-001-1378 · an installation that already exists', () => {
   it.each([
     ['empty', 'DELETE FROM sat_codigos_agrupadores', 0],
@@ -149,7 +232,7 @@ describe('MNE-001-1378 · an installation that already exists', () => {
     fs.writeFileSync(file, '1140,199.99\n4100,401.01\n1120,999.99\n');
     const today = await todayFor({ tenantId: f.tenantId, entityId: f.entityId });
     const refusedEn = (acct: string, code: string) =>
-      `  · ${acct}: not applied, and the account keeps what it had. The grouping code "${code}" is not in the c_CodAgrup catalog in force on ${today}.`;
+      `  · ${acct}: this row was not applied. The grouping code "${code}" is not in the c_CodAgrup catalog in force on ${today}.`;
     const summary = "1/3 mappings applied (sat-agrupador); 2 rows refused for a grouping code that is not on the SAT's list";
 
     try {
@@ -176,13 +259,51 @@ describe('MNE-001-1378 · an installation that already exists', () => {
       const replay = await account('map', 'import', file, '--scheme', 'sat-agrupador', '--idempotency-key', 'mne-1378-refused');
       expect(replay.out).toContain('! 1/3 mapeos aplicados (sat-agrupador); 2 filas rechazadas por un código agrupador que no está en la lista del SAT [repetido: resultado de la primera corrida]');
       expect(replay.err).toContain(
-        `  · 1140: no se aplicó, y la cuenta conserva lo que tenía. El código agrupador "199.99" no está en el catálogo c_CodAgrup vigente al ${today}.`);
+        `  · 1140: esta fila no se aplicó. El código agrupador "199.99" no está en el catálogo c_CodAgrup vigente al ${today}.`);
       expect(replay.err).toContain(
-        `  · 1120: no se aplicó, y la cuenta conserva lo que tenía. El código agrupador "999.99" no está en el catálogo c_CodAgrup vigente al ${today}.`);
+        `  · 1120: esta fila no se aplicó. El código agrupador "999.99" no está en el catálogo c_CodAgrup vigente al ${today}.`);
       expect(replay.exitCode).toBe(0);
     } finally {
       resetLanguage();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 120_000);
+
+  it.each([
+    ['refused and then valid', '1130,199.99\n1130,118.01\n', '118.01'],
+    ['valid and then refused', '1130,118.01\n1130,199.99\n', '118.01'],
+  ])('a file that repeats an account, %s: the notice speaks of the row, and a replay writes nothing', async (how, content, final) => {
+    await sembrarCatalogoAgrupadores();
+    const id = f.cuentas['1130'];
+    const stored = async () =>
+      (await query<{ v: string | null }>('SELECT codigo_agrupador_sat AS v FROM accounts WHERE id = $1', [id])).rows[0].v;
+    /** The whole row, with its date of change. */
+    const row = async () => (await query('SELECT a::text AS account FROM accounts a WHERE id = $1', [id])).rows;
+    await setAccountMapping(id, 'sat-agrupador', '102.02', f.userId, { fecha: '2026-12-24' });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-1378-'));
+    const file = path.join(dir, 'codes.csv');
+    fs.writeFileSync(file, content);
+    const key = `mne-1378-${how.replaceAll(' ', '-')}`;
+    const run = () => account('map', 'import', file, '--scheme', 'sat-agrupador', '--idempotency-key', key);
+    const says = (r: { out: string; err: string }) => {
+      expect(r.out).toContain('! 1/2 mappings applied (sat-agrupador); 1 row refused');
+      expect(r.err).toContain('  · 1130: this row was not applied. The grouping code "199.99"');
+      expect(r.err).not.toMatch(/keeps/);
+    };
+    try {
+      says(await run());
+      expect(await stored()).toBe(final);
+
+      // Changed by hand since: the replay says the same of the row, and writes nothing.
+      await setAccountMapping(id, 'sat-agrupador', '105.01', f.userId, { fecha: '2026-12-24' });
+      const before = await row();
+      const replay = await run();
+      says(replay);
+      expect(replay.out).toContain('[repeated: the result of the first run]');
+      expect(await stored()).toBe('105.01');
+      expect(await row()).toEqual(before);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
