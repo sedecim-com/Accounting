@@ -210,7 +210,7 @@ describe('the grouping codes are loaded under the same lock', () => {
       expect(await free(watcher)).toBe(false);
       second = applyMigrations(b, { migrationsDir: newer, ...LOAD });
       await new Promise((r) => setTimeout(r, 300));
-      expect((await watcher.query("SELECT to_regclass('seen_by_the_second') AS t")).rows[0].t).toBeNull();
+      expect((await watcher.query("SELECT to_regclass('seen_by_the_second') AS t")).rows).toEqual([{ t: null }]);
     } finally {
       await watcher.query('SELECT pg_advisory_unlock($1)', [GATE]);
     }
