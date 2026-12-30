@@ -135,9 +135,36 @@ describe('MNE-001-1457 · the end of the employment and a paid leave of the 1st 
   });
 });
 
+describe('MNE-001-1457 · wages and a paid leave of days that are not the same', () => {
+  const leaveFrom = (from: string, days: number): Line => ({ ...paidLeave(days), leave_from: from });
+
+  // The leave is of the 11th to the 15th: its days after the end are paid besides the days worked.
+  it.each<[string, string | null, number]>([
+    ['nobody left', null, 15], ['left on the 15th', '2026-12-15', 15], ['left on the 12th', '2026-12-12', 15],
+    ['left on the 10th', '2026-12-10', 15], ['left on the 5th', '2026-12-05', 10], ['left on 30 November', '2026-11-30', 15],
+  ])('wages of 10 and the leave, %s, in both orders: %s, %d days', (_case, terminated, days) => {
+    const lines = [line(10), leaveFrom('2026-12-11', 5)];
+    expect(paid({ terminated, earnings: lines })).toBe(days);
+    expect(paid({ terminated, earnings: [...lines].reverse() })).toBe(days);
+  });
+
+  it('wages with no days, a line typed for the whole period, a leave before the hire date, and two leaves', () => {
+    const leave = leaveFrom('2026-12-11', 5);
+    expect(paid({ terminated: '2026-12-04', earnings: [line(null), leave] })).toBe(9);
+    expect(paid({ terminated: '2026-12-04', earnings: [line(15), leave] })).toBe(9);
+    expect(paid({ terminated: '2026-12-04', earnings: [line(2), leave] })).toBe(7);
+    expect(paid({ hired: '2026-12-10', earnings: [line(6), leaveFrom('2026-12-01', 3)] })).toBe(9);
+    // 11 to 12 and 14 to 15: the 11th is of the employment.
+    expect(paid({ terminated: '2026-12-11', earnings: [line(10), leaveFrom('2026-12-11', 2), leaveFrom('2026-12-14', 2)] })).toBe(14);
+    // A certificate that goes on after the period adds none of those days.
+    expect(paid({ terminated: '2026-12-10', earnings: [line(10), leaveFrom('2026-12-14', 5)] })).toBe(12);
+  });
+});
+
 describe('MNE-001-1457 · every cell of the decision table, in both orders of the lines', () => {
   const asStored = (l: TableLine): Line => ({
     earning_type: l.earning_type, cfdi_clave_sat: l.cfdi_clave_sat ?? null, amount: l.amount, days: l.days ?? null,
+    leave_from: (l.disability_from as string | undefined) ?? null,
   });
   const walk = (order: (lines: Line[]) => Line[], employment: Partial<Given>): Record<string, number> =>
     Object.fromEntries(DECISION_TABLE.map((r) => [r.receipt, paid({

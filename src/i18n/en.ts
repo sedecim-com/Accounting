@@ -16555,6 +16555,13 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Paycheck {id} was not stamped again: it already has a payroll CFDI, folio {uuid} ({status}), stamped at ' +
     '{stamped_at}. A second stamp would be a second CFDI before the SAT for the same payment. Nothing was sent ' +
     'to the PAC and nothing was written.',
+  // A paycheck calculated before its employment's dates were recorded with it (MNE-001-1457).
+  'payrun.cfdi.employment_end_unproven':
+    'Paycheck {id} of employee {employee} was not stamped: nothing stored says which days it pays. An earlier version ' +
+    'calculated it and did not record the dates of the employment, and the employee was changed after that calculation. ' +
+    'Today the employment ends on {left}: with that end the receipt states {days} as the days paid, and without it ' +
+    '{days_with_no_end}. If {left} is wrong, record the right date and stamp again. If it is right, this system cannot ' +
+    'issue this receipt: issue it outside, with the days that were paid. Nothing was sent to the PAC and nothing was written.',
   'payrun.cfdi.stamp_in_progress':
     'Paycheck {id} was not stamped by this attempt: another stamp of it, or another change to it, is still in ' +
     'progress and this attempt stopped waiting. It sent nothing to the PAC and wrote nothing. Read the paycheck ' +

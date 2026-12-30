@@ -205,6 +205,7 @@ async function stampHoldingThePaycheck(
     entity_imss_registration: string | null;
     entity_curp: string | null;
     calculated_employment: EmploymentDates | null;
+    employee_written_since: boolean;
     run_id: string;
     run_status: PayRunStatus;
     run_type: PayRunType;
@@ -216,6 +217,7 @@ async function stampHoldingThePaycheck(
             p.isr_withheld, p.subsidio_empleo, p.subsidio_entregado_efectivo,
             COALESCE(p.calculation_details #>> '{${EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL},in_cash}', '0') AS subsidy_cash_taken_back,
             p.calculation_details -> '${EMPLOYMENT_DATES_DETAIL}' AS calculated_employment,
+            e.updated_at >= p.created_at AS employee_written_since,
             p.imss_employee, p.infonavit_withheld,
             pp.period_start, pp.period_end, pp.pay_date, pp.tax_year,
             e.first_name AS emp_first, e.middle_name AS emp_middle, e.last_name AS emp_last,
@@ -311,7 +313,7 @@ async function stampHoldingThePaycheck(
   const childScope = [paycheckId, scope.tenantId, scope.kind === 'entity' ? scope.entityId : null];
   const earnings = await tx.query<StoredPerception>(
     `SELECT cfdi_clave_sat, amount, description, earning_type,
-            is_taxable_isr, isr_exempt_amount, isr_taxable_amount, hours, days, disability_type
+            is_taxable_isr, isr_exempt_amount, isr_taxable_amount, hours, days, disability_type, disability_from
        FROM paycheck_earnings
       WHERE paycheck_id = $1 AND ${paycheckChildInScope('paycheck_earnings')}`,
     childScope
@@ -360,13 +362,28 @@ async function stampHoldingThePaycheck(
     employee: r.emp_number,
     periodDays: daysBetween(periodStart, periodEnd) + 1,
     ordinaryDays: payrollType === 'O'
-      ? ordinaryPaidDays({
-        periodStart, periodEnd,
+      ? () => {
+        const daysWith = (employment: EmploymentDates): number => ordinaryPaidDays({
+          periodStart, periodEnd, ...employment,
+          earnings: earnings.rows.map((e) => ({ ...e, leave_from: e.disability_from ? toCalendarDate(e.disability_from) : null })),
+          discountedLeaves: discountedLeavesOf(deductions.rows),
+        });
+        if (r.calculated_employment) return daysWith(r.calculated_employment);
         // A paycheck of an earlier version did not record its dates: the employee's of today.
-        ...(r.calculated_employment ?? { hired: hireDate, terminated: r.termination_date ? toCalendarDate(r.termination_date) : null }),
-        earnings: earnings.rows,
-        discountedLeaves: discountedLeavesOf(deductions.rows),
-      })
+        const terminated = r.termination_date ? toCalendarDate(r.termination_date) : null;
+        const days = daysWith({ hired: hireDate, terminated });
+        // CONTRACT: they are those of its calculation while nothing was written on the employee since. After that the
+        // end may be a later one (the hire date never is: no door rewrites it), and when it changes the days nothing
+        // stored says which ones were paid: 409 before the PAC, never a figure that may be false.
+        const withNoEnd = daysWith({ hired: hireDate, terminated: null });
+        if (r.employee_written_since && days !== withNoEnd) {
+          throw new ConflictError({
+            key: 'payrun.cfdi.employment_end_unproven',
+            params: { id: paycheckId, employee: r.emp_number, left: terminated ?? '-', days, days_with_no_end: withNoEnd },
+          });
+        }
+        return days;
+      }
       : undefined,
     received: new Decimal(r.gross_earnings).plus(r.subsidio_entregado_efectivo ?? 0),
     deductions: deductions.rows,
@@ -686,6 +703,8 @@ export interface StoredPerception extends StoredIsrEarning {
   days: number | null;
   /** c_TipoIncapacidad of that leave (migration 419). */
   disability_type?: string | null;
+  /** The first day of that leave: a DATE, which the driver hands over as a `Date`. */
+  disability_from?: Date | string | null;
 }
 
 /** One `paycheck_deductions` row as the payroll CFDI reads it. */
@@ -908,14 +927,14 @@ export function payrollPaidDays(p: {
   paycheckId: string;
   employee: string;
   periodDays: number;
-  /** Of an ordinary receipt: the days it pays, its discounted leaves already out. */
-  ordinaryDays?: number;
+  /** Of an ordinary receipt: the days it pays, its discounted leaves already out. Asked once something was paid. */
+  ordinaryDays?: () => number;
   /** The perceptions plus the subsidy handed over in cash. */
   received: Decimal;
   deductions: readonly StoredDeduction[];
 }): number {
   const discounted = p.deductions.filter((d) => leaveKeyOf(d) === LEAVE_DEDUCTION_KEY);
-  if (discounted.length === 0) return p.ordinaryDays ?? p.periodDays;
+  if (discounted.length === 0) return p.ordinaryDays?.() ?? p.periodDays;
   const amount = centsOf(discounted.map((d) => d.amount));
   if (p.received.lessThanOrEqualTo(amount)) {
     throw new ValidationError(
@@ -927,7 +946,7 @@ export function payrollPaidDays(p: {
       { employee: p.employee, received: p.received.toFixed(2), discounted: amount.toFixed(2) }
     );
   }
-  return p.ordinaryDays ?? Math.max(1, p.periodDays - discounted.reduce((days, d) => days + Number(d.days ?? 0), 0));
+  return p.ordinaryDays?.() ?? Math.max(1, p.periodDays - discounted.reduce((days, d) => days + Number(d.days ?? 0), 0));
 }
 
 /** The leaves the receipt discounts, by their dates. */

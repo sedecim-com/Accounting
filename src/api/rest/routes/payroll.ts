@@ -34,7 +34,7 @@ import {
 import { postPayRunToGL } from '../../../services/payroll/common/gl-posting-service.js';
 import { generateAndStampCfdiNomina } from '../../../services/payroll/mx/cfdi-nomina-generator.js';
 import { generateSuaFile } from '../../../services/payroll/mx/sua-generator.js';
-import { getPaycheck } from '../../../services/payroll/common/paycheck-read-service.js';
+import { getPaycheck, paycheckForAnswer } from '../../../services/payroll/common/paycheck-read-service.js';
 import { calculateFiniquito } from '../../../services/payroll/mx/finiquito-calculator.js';
 import { generateW2, withEmployeeSsn, type W2Data } from '../../../services/payroll/usa/forms/w2-generator.js';
 import { generateForm941 } from '../../../services/payroll/usa/forms/form-941-generator.js';
@@ -419,7 +419,7 @@ router.get('/pay-runs/:id', requirePermission('payroll:read'), requireEntityAcce
   );
   if (run.rows.length === 0) throw new NotFoundError('PayRun', req.params.id);
   const paychecks = await query(`SELECT * FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2`, [req.params.id, req.user!.tenant_id]);
-  res.json({ data: { ...run.rows[0], paychecks: paychecks.rows }, meta: meta(req) });
+  res.json({ data: { ...run.rows[0], paychecks: paychecks.rows.map(paycheckForAnswer) }, meta: meta(req) });
 }));
 
 // ---------- MX CFDI payroll (Nomina complement) ----------

@@ -1601,8 +1601,9 @@ export async function calculatePaycheck(
     // employer liability reads it to tell this zero from a missing SBC.
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(certifiedLeave ? { [CERTIFIED_LEAVE_DETAIL]: certifiedLeave } : {}),
-    // The stamp states the days paid by these (MNE-001-1457), whatever is recorded of the person later.
-    ...(mx ? { [EMPLOYMENT_DATES_DETAIL]: { hired: mx.hireDate, terminated: mx.terminationDate || null } } : {}),
+    // The stamp of an ordinary receipt states the days paid by these (MNE-001-1457), whatever is recorded of
+    // the person later. An extraordinary one states the days of its period and reads no date: none is kept.
+    ...(mx && scope.run.run_type === 'regular' ? { [EMPLOYMENT_DATES_DETAIL]: { hired: mx.hireDate, terminated: mx.terminationDate || null } } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
     ...(minimumWageIsrNotMeasuredRecord ? { [MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL]: minimumWageIsrNotMeasuredRecord } : {}),

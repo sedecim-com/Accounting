@@ -15227,6 +15227,13 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'El recibo {id} no se timbró otra vez: ya tiene un CFDI de nómina, folio {uuid} ({status}), timbrado el ' +
     '{stamped_at}. Un segundo timbre sería un segundo CFDI ante el SAT por el mismo pago. No se envió nada al ' +
     'PAC ni se escribió nada.',
+  // A paycheck calculated before its employment's dates were recorded with it (MNE-001-1457).
+  'payrun.cfdi.employment_end_unproven':
+    'El recibo {id} del empleado {employee} no se timbró: nada de lo guardado dice qué días paga. Lo calculó una versión ' +
+    'anterior, que no grababa las fechas de la relación laboral, y el empleado se modificó después de ese cálculo. ' +
+    'Hoy la relación termina el {left}: con esa baja el recibo declara {days} como días pagados, y sin ella ' +
+    '{days_with_no_end}. Si {left} está mal, registra la fecha correcta y timbra otra vez. Si está bien, este sistema no ' +
+    'puede emitir este recibo: emítelo por fuera, con los días que se pagaron. No se envió nada al PAC ni se escribió nada.',
   'payrun.cfdi.stamp_in_progress':
     'Este intento no timbró el recibo {id}: otro timbrado del mismo recibo, u otro cambio sobre él, sigue en ' +
     'curso y este intento dejó de esperar. No envió nada al PAC ni escribió nada. Lee el recibo antes de ' +

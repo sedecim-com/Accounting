@@ -6,10 +6,12 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePayRun, createPayRun, type PayRunInput } from '../../src/services/payroll/common/pay-run-service.js';
-import { terminateEmployee } from '../../src/services/payroll/common/employee-service.js';
+import { setEmployeeFiscalData, terminateEmployee } from '../../src/services/payroll/common/employee-service.js';
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
 import { validateAgainstPayrollComplementXsd } from '../../src/services/sat/cfdi40/official-xsd.js';
+import { levantar, pedir, sesionDe } from './helpers/servidor.js';
+import payrollRouter from '../../src/api/rest/routes/payroll.js';
 import { DECISION_TABLE, DISCOUNTED, type Row } from '../payroll/mx/paid-days-decision-table.js';
 import type { ConflictError, ValidationError } from '../../src/utils/errors.js';
 
@@ -203,18 +205,133 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     }
   });
 
-  it('a paycheck of an earlier version reads the dates of the person, and never states fewer days than its paid leave', async () => {
-    const employee = await hire();
-    const leave: Line = {
-      earning_type: 'social_welfare', cfdi_clave_sat: '014', amount: 2750,
-      days: 5, disability_type: '02', disability_from: '2026-12-01', disability_imss_certified: true,
-    };
-    const id = await calculated({ employee, earnings: [leave] });
+  // A paycheck of an earlier version: its calculation recorded no dates of the employment.
+  const ofAnEarlierVersion = async (id: string): Promise<string> => {
     await query(
       `UPDATE paychecks SET calculation_details = calculation_details - 'employment_dates' WHERE id = $1 AND tenant_id = $2`, [id, f.tenantId]
     );
-    await terminateEmployee(employee, '2026-12-02', 'resignation', scope());
-    expect(attribute(await stamped(id), 'NumDiasPagados')).toBe('5');
+    return id;
+  };
+  const paidLeave = (from: string, days: number): Line => ({
+    earning_type: 'social_welfare', cfdi_clave_sat: '014', amount: days * 550,
+    days, disability_type: '02', disability_from: from, disability_imss_certified: true,
+  });
+  /** NumDiasPagados, or the key of a refusal that sent nothing to the PAC and wrote nothing. */
+  async function statedOrRefused(id: string): Promise<string | undefined> {
+    const sent = pac.mock.calls.length;
+    try {
+      return attribute(await stamped(id), 'NumDiasPagados');
+    } catch (error) {
+      expect(pac.mock.calls).toHaveLength(sent);
+      const { rows } = await query('SELECT cfdi_uuid, cfdi_status FROM paychecks WHERE id = $1 AND tenant_id = $2', [id, f.tenantId]);
+      expect(rows).toEqual([{ cfdi_uuid: null, cfdi_status: null }]);
+      return (error as ConflictError).messageKey?.key;
+    }
+  }
+  const REFUSED = 'payrun.cfdi.employment_end_unproven';
+  const ENDS = ['2026-12-20', '2026-12-15', '2026-12-10', '2026-12-05', '2026-11-30'] as const;
+
+  // Wages of the 1st to the 10th and a paid leave of the 11th to the 15th: 15 days, stated so or not at all.
+  it.each<[string, 'after' | 'before', boolean, string[]]>([
+    ['recorded after the calculation, which kept its dates', 'after', true, ['15', '15', '15', '15', '15']],
+    ['recorded after the calculation of an earlier version', 'after', false, ['15', '15', '15', REFUSED, '15']],
+    // The calculation knew the end: wages of 10 days cannot be paid of an employment of 5.
+    ['recorded before the calculation, which kept its dates', 'before', true, ['15', '15', '15', '10', '15']],
+    ['recorded before the calculation of an earlier version', 'before', false, ['15', '15', '15', '10', '15']],
+  ])('wages of 10 days and a paid leave of 5, the end %s', async (_case, when, kept, days) => {
+    for (const reversed of [false, true]) {
+      const lines = [wages(10, 5500), paidLeave('2026-12-11', 5)];
+      const stated: (string | undefined)[] = [];
+      for (const day of ENDS) {
+        const employee = await hire(when === 'before' ? { left: day } : {});
+        const id = await calculated({ employee, earnings: reversed ? [...lines].reverse() : lines });
+        if (!kept) await ofAnEarlierVersion(id);
+        if (when === 'after') await terminateEmployee(employee, day, 'resignation', scope());
+        stated.push(await statedOrRefused(id));
+      }
+      expect(stated).toEqual(days);
+    }
+  });
+
+  it.each<[string, string, Line[], string]>([
+    ['a paid leave alone', '2026-12-02', [paidLeave('2026-12-01', 5)], '5'],
+    ['wages that state fewer days than both employments', '2026-12-05', [wages(3, 1650)], '3'],
+    ['wages of the fortnight', '2026-12-05', [wages(15, 8250)], REFUSED],
+    ['wages with no days', '2026-12-05', [wages(undefined, 8250)], REFUSED],
+    ['wages with no days', '2026-11-30', [wages(undefined, 8250)], REFUSED],
+  ])('an earlier version, and an end recorded after it: %s, left on %s', async (_case, day, lines, answer) => {
+    const employee = await hire();
+    const id = await ofAnEarlierVersion(await calculated({ employee, earnings: lines }));
+    await terminateEmployee(employee, day, 'resignation', scope());
+    expect(await statedOrRefused(id)).toBe(answer);
+  });
+
+  it('an earlier version: the refusal names both figures, the right date lets it through, and any other change of the employee counts only if there is an end', async () => {
+    const employee = await hire();
+    const id = await ofAnEarlierVersion(await calculated({ employee, earnings: [wages(undefined, 8250)] }));
+    await terminateEmployee(employee, '2026-12-04', 'resignation', scope());
+    const refusal = await stamped(id).then(() => null, (e: unknown) => e as ConflictError);
+    expect(refusal).toMatchObject({
+      statusCode: 409, messageKey: { key: REFUSED, params: { id, left: '2026-12-04', days: 4, days_with_no_end: 15 } },
+    });
+    await terminateEmployee(employee, '2026-12-28', 'resignation', scope());
+    expect(attribute(await stamped(id), 'NumDiasPagados')).toBe('15');
+
+    // Hired inside the period and never left: the hire date is not rewritten, so its 6 days are proven.
+    const hired = await hire({ hired: '2026-12-10' });
+    const other = await ofAnEarlierVersion(await calculated({ employee: hired, earnings: [wages(undefined, 3300)] }));
+    await setEmployeeFiscalData(hired, { postal_code: '76030' }, scope(), { userId: f.userId });
+    expect(attribute(await stamped(other), 'NumDiasPagados')).toBe('6');
+
+    // The end known to the calculation, and the employee edited later: nothing says which came first.
+    const left = await hire({ left: '2026-12-04' });
+    const third = await ofAnEarlierVersion(await calculated({ employee: left, earnings: [wages(undefined, 2200)] }));
+    await setEmployeeFiscalData(left, { postal_code: '76030' }, scope(), { userId: f.userId });
+    expect(await statedOrRefused(third)).toBe(REFUSED);
+  });
+
+  it('the dates kept are of ordinary receipts only, and no answer carries them', async () => {
+    const lines = {
+      ordinary: [wages(6, 3300)], extraordinary: [{ earning_type: 'aguinaldo', cfdi_clave_sat: '002', amount: 3025 }],
+    };
+    const ordinary = await calculated({ hired: '2026-12-10', earnings: lines.ordinary });
+    const old = await ofAnEarlierVersion(await calculated({ earnings: lines.ordinary }));
+    const extraordinary = await calculated({ run: 'bonus', earnings: lines.extraordinary });
+    // A bonus calculated while the dates were kept in every receipt, and a row with no details at all.
+    const kept = await calculated({ run: 'bonus', earnings: lines.extraordinary });
+    await query(
+      `UPDATE paychecks SET calculation_details = calculation_details || '{"employment_dates": {"hired": "2025-01-06", "terminated": null}}'
+        WHERE id = $1 AND tenant_id = $2`, [kept, f.tenantId]
+    );
+    const bare = await calculated({ earnings: lines.ordinary });
+    await query('UPDATE paychecks SET calculation_details = NULL WHERE id = $1 AND tenant_id = $2', [bare, f.tenantId]);
+
+    const row = async (id: string) =>
+      (await query<{ pay_run_id: string; calculation_details: Record<string, unknown> | null }>(
+        'SELECT * FROM paychecks WHERE id = $1 AND tenant_id = $2', [id, f.tenantId]
+      )).rows[0];
+    expect((await row(ordinary)).calculation_details!.employment_dates).toEqual({ hired: '2026-12-10', terminated: null });
+    for (const id of [old, extraordinary]) expect((await row(id)).calculation_details).not.toHaveProperty('employment_dates');
+
+    const server = await levantar([['/payroll', payrollRouter]], sesionDe(f));
+    try {
+      for (const id of [ordinary, old, extraordinary, kept, bare]) {
+        const stored = await row(id);
+        const details = stored.calculation_details && { ...stored.calculation_details };
+        delete details?.employment_dates;
+        const whole = JSON.parse(JSON.stringify({ ...stored, calculation_details: details })) as Record<string, unknown>;
+        const one = await pedir(server, 'GET', `/payroll/paychecks/${id}`);
+        expect(one.body.data).toMatchObject(whole);
+        const run = await pedir(server, 'GET', `/payroll/pay-runs/${stored.pay_run_id}`);
+        expect((run.body.data as { paychecks: unknown[] }).paychecks).toEqual([whole]);
+        for (const answer of [one, run]) {
+          expect(answer.status).toBe(200);
+          expect(JSON.stringify(answer.body)).not.toContain('employment_dates');
+        }
+      }
+    } finally {
+      await server.cerrar();
+    }
   });
 
   it('only the days change: the dates of the payment are the period\'s, and every amount is the paycheck\'s', async () => {
