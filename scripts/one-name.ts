@@ -19,8 +19,10 @@ export function misspellings(text: string): string[] {
   return [...text.matchAll(MISSPELLED)].map((match) => match[0]);
 }
 
-/** The text of a file in UTF-8 or in UTF-16: the zero bytes of the second are dropped, so its Latin letters are read. */
+/** Decode marked UTF-16 before normalization. Keep the NUL fallback for unmarked ASCII. */
 export function readable(bytes: Buffer): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return bytes.subarray(2).toString('utf16le');
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
   return (bytes.includes(0) ? Buffer.from(bytes.filter((byte) => byte !== 0)) : bytes).toString('utf8');
 }
 

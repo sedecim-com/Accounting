@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -6,8 +7,8 @@ import { filesUnder, misspelledIn, misspellings, readable, trackedFiles } from '
 
 /**
  * THE PRODUCT HAS ONE NAME (MNE-001-1459), with no alias. A mention spelled another way (a branch opened before, a pasted
- * command) names a command, a variable or a database role that does not exist. Neither this spec nor the script it runs
- * writes or builds an earlier spelling: the rule is the right one. The wrong ones below are the right one with a letter
+ * command) names a command, a variable or a database role that does not exist. Only the isolated Git test constructs a previous local path;
+ * no runtime alias is needed: the rule is the right one. The wrong ones below are the right one with a letter
  * left out, so that this file, which is read like every other, has none.
  */
 const ROOT = path.join(__dirname, '..', '..');
@@ -17,6 +18,37 @@ const [NO_Y, NO_N, NO_E] = [6, 7, 8].map(without) as [string, string, string];
 const accented = (text: string, o: string): string => text.replace('o', o);
 
 describe('the product has one name', () => {
+  it('reads composed and decomposed accents in both UTF-16 byte orders', () => {
+    for (const word of [NAME, accented(NAME, 'ó'), accented(NAME, 'o\u0301')]) {
+      const le = Buffer.from('\ufeff' + word, 'utf16le');
+      for (const bytes of [le, Buffer.from(le).swap16()]) {
+        expect(readable(bytes)).toBe(word);
+        expect(misspellings(readable(bytes)).length).toBe(word === NAME ? 0 : 1);
+      }
+    }
+  });
+
+  it('keeps local secrets out of Git across a checkout change', () => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'ignore-'));
+    try {
+      const git = (...args: string[]) => execFileSync('git', ['-c', 'core.excludesFile=/dev/null', ...args], { cwd, encoding: 'utf8' });
+      git('init', '-q');
+      fs.copyFileSync(path.join(ROOT, '.gitignore'), path.join(cwd, '.gitignore'));
+      git('add', '.gitignore');
+      for (const name of [NAME.toLowerCase(), NAME.toLowerCase().replace('y', 'i')]) {
+        fs.writeFileSync(path.join(cwd, `${name}.config.json`), '');
+        for (const folder of [`.${name}`, `.${name}-vault`]) {
+          fs.mkdirSync(path.join(cwd, folder));
+          fs.writeFileSync(path.join(cwd, folder, 'local'), '');
+        }
+      }
+      fs.writeFileSync(path.join(cwd, 'visible.txt'), '');
+      expect(git('ls-files', '--others', '--exclude-standard').trim()).toBe('visible.txt');
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it('no path and no file of the tree spells it another way', () => {
     const files = trackedFiles(ROOT);
     expect(files.length).toBeGreaterThan(2000);

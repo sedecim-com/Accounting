@@ -178,9 +178,14 @@ printf '\nBACKUP_KEY_FILE=%s\n' "$HOME/mnemosyne-keys/backup.key" >> .env
 **Make two copies of `~/mnemosyne-keys/backup.key` now**, off this machine and apart from the backups: whoever has a backup and its key reads all your clients' books. The key has a folder of its own because `backup create` refuses one kept in the backup folder, or in a folder that holds it, such as your home. Copy `.env` again too: it has a new line.
 
 ```bash
-install -d -m 700 ~/respaldos
-node dist/cli/mnemosyne.js backup create --target ~/respaldos
-node dist/cli/mnemosyne.js backup verify --restore ~/respaldos/*.dump
+install -d -m 700 "$HOME/respaldos" && (
+  set -eu
+  first=$(mktemp -d "$HOME/respaldos/first.XXXXXXXX")
+  node dist/cli/mnemosyne.js backup create --target "$first"
+  set -- "$first"/*.dump
+  [ "$#" -eq 1 ] && [ -f "$1" ] || exit 1
+  node dist/cli/mnemosyne.js backup verify --restore "$1"
+)
 ```
 
 The last command restores the backup in a throwaway database and checks the ledger there. The file holds every client's data and it does **not** hold any key: to recover you need the backup, its key and the keys of `.env`.
