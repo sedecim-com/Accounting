@@ -61,9 +61,9 @@ export const PARKED_WITHHELD_VAT_ROLE = 'iva_retenido_por_acreditar' satisfies A
  * MNE-001-1307 · True for an application `pa` of a bill `b` whose CFDI withheld `withheld`, when its payment was
  * posted under the retired `payment_month`: the row released IVA whose withheld share is a cent or more, and parked
  * none of it. A 0 with less than a cent to park is also what rounding leaves on a payment of today: alone it proves
- * nothing, and its readers count it with one that does, of the same bill.
+ * nothing, and `applicationsCreditedAtOnce` reads it with the bill's others.
  */
-export const CREDITED_WITH_PAYMENT = (withheld: string): string =>
+const CREDITED_WITH_PAYMENT = (withheld: string): string =>
   `(pa.withheld_vat_parked = 0 AND pa.iva_reclass_amount * ${withheld} >= 0.01 * b.tax_amount)`;
 
 /**
@@ -117,6 +117,75 @@ async function accountsOf(client: pg.PoolClient, entityId: string): Promise<{ pa
   return { parked: of(PARKED_WITHHELD_VAT_ROLE), creditable: of(creditable) };
 }
 
+/** What the applications of a bill stand at when another one is posted. */
+interface BillStanding {
+  released: Decimal.Value;
+  parked: Decimal.Value;
+  /** Released by those that parked nothing. */
+  unparked: Decimal.Value;
+  /** One of them was credited with its payment (`CREDITED_WITH_PAYMENT`). */
+  early: boolean;
+  undone: boolean;
+}
+
+/** THE RULE OF WHAT IS PARKED: of `amount`, released beside what `standing` says, the share the bill's CFDI withheld. */
+function shareToPark(bill: { tax: string; withheld: string }, standing: BillStanding, amount: Decimal.Value, foreign: boolean): Decimal {
+  const share = (released: Decimal): Decimal =>
+    Decimal.min(atMinorUnit(released.times(bill.withheld).dividedBy(bill.tax)), foreign ? released : bill.withheld);
+  // What the bill's earlier releases parked or, under the retired answer, left where it was.
+  const settled = standing.undone
+    ? share(new Decimal(standing.early ? standing.unparked : 0)).plus(standing.parked)
+    : Decimal.max(share(new Decimal(standing.released)), standing.parked);
+  const target = foreign ? share(new Decimal(amount)) : share(new Decimal(standing.released).plus(amount)).minus(settled);
+  return Decimal.max(0, Decimal.min(target, amount));
+}
+
+/** One application of a bill that says what it parked, as its row stores it. */
+export interface PostedApplication {
+  id: string;
+  released: string;
+  parked: string;
+  /** When its IVA was released and when it was undone: the moment each was written, in a text that sorts, not its accounting day. */
+  postedAt: string;
+  undoneAt: string | null;
+}
+
+/**
+ * MNE-001-1307 · Of a bill's applications, those whose payment credited the withheld IVA at once: the retired answer
+ * posted them. The evidence is each one's own: it parked nothing where `shareToPark` parks a cent or more, over what
+ * the bill stood at when it was posted. So undoing another one later neither gives that evidence nor takes it away.
+ * One whose 0 the rule explains too was posted under either answer, and goes with those beside it that do say: next to
+ * one credited early, before or after, it cannot be told and counts as it; between payments of today it is one of them.
+ */
+export function applicationsCreditedAtOnce(
+  bill: { tax: string; withheld: string; foreign: boolean },
+  applications: readonly PostedApplication[]
+): Set<string> {
+  const posted = [...applications].sort((a, b) => (a.postedAt < b.postedAt ? -1 : a.postedAt > b.postedAt ? 1 : 0));
+  const none = (a: PostedApplication): boolean => new Decimal(a.parked).isZero();
+  /** `CREDITED_WITH_PAYMENT`, of a row already read. */
+  const wholeCent = (a: PostedApplication): boolean => none(a) && new Decimal(a.released).times(bill.withheld).greaterThanOrEqualTo(new Decimal(bill.tax).times('0.01'));
+  const sum = (of: readonly PostedApplication[], key: 'released' | 'parked'): Decimal => of.reduce((s, a) => s.plus(a[key]), new Decimal(0));
+  const said = posted.map((a, i) => {
+    if (!none(a)) return 'today';
+    // NOTE: in another currency the row keeps its release at the rate of the bill, and what it parks is at that of the payment.
+    if (bill.foreign) return wholeCent(a) ? 'early' : null;
+    const before = posted.slice(0, i);
+    const live = before.filter((x) => x.undoneAt === null || x.undoneAt > a.postedAt);
+    const standing: BillStanding = {
+      released: sum(live, 'released'), parked: sum(live, 'parked'), unparked: sum(live.filter(none), 'released'),
+      early: before.some(wholeCent), undone: live.length < before.length,
+    };
+    return shareToPark(bill, standing, a.released, false).greaterThan(0) ? 'early' : null;
+  });
+  const beside = (i: number, step: 1 | -1): string | null => {
+    let j = i + step;
+    while (said[j] === null) j += step;
+    return said[j] ?? null;
+  };
+  return new Set(posted.filter((_, i) => said[i] === 'early' || (said[i] === null && [beside(i, -1), beside(i, 1)].includes('early'))).map((a) => a.id));
+}
+
 /**
  * The lines that park the withheld share of what `credited` moved into the
  * creditable account, and the figure each application stores. One statement
@@ -165,14 +234,7 @@ export async function parkWithheldVat(
       out.byBill.set(c.billId, null);
       continue;
     }
-    const share = (released: Decimal): Decimal =>
-      Decimal.min(atMinorUnit(released.times(bill.withheld).dividedBy(bill.tax)), foreign ? released : bill.withheld);
-    // What the bill's earlier releases parked or, under the retired answer, left where it was.
-    const settled = bill.undone
-      ? share(new Decimal(bill.early ? bill.unparked : 0)).plus(bill.parked)
-      : Decimal.max(share(new Decimal(bill.released)), bill.parked);
-    const target = foreign ? share(new Decimal(c.amount)) : share(new Decimal(bill.released).plus(c.amount)).minus(settled);
-    const amount = Decimal.max(0, Decimal.min(target, c.amount)).toFixed(4);
+    const amount = shareToPark(bill, bill, c.amount, foreign).toFixed(4);
     out.byBill.set(c.billId, amount);
     if (new Decimal(amount).greaterThan(0)) out.lines.push(...pair({ parked: parkedId, creditable }, amount, c.billNumber, 'park'));
   }

@@ -69,6 +69,15 @@ import { roundToWhole, toCents } from './whole-units.js';
 // of it, and a chain that can be read two ways holds the credit. Or the answer
 // `after_remittance`, given again: that every month is settled. The paper that
 // credits it then says which of the two it relied on.
+//
+// THE GENERAL RULE: NOTHING IS TAKEN AS SAID THAT THE RECORD ALSO EXPLAINS IN
+// ANOTHER WAY. It holds for both sides, and where the two readings cannot be
+// told apart the credit is held and the notice asks the person to answer the
+// key. Of a return, a change that rounding alone may explain (`movedByRounding`:
+// the record keeps no method of rounding, and two returns of a month may use
+// different ones) says nothing. Of a payment, a zero that rounding parked may be
+// of today or of the retired answer (`applicationsCreditedAtOnce`): what is
+// proven of a month is proven by its own payments, whatever is undone later.
 // ============================================================
 
 // The key and its reader live with the ledger's side, which reads them too.
@@ -246,20 +255,36 @@ function creditedAtOnce(h: HechoPagado, retiredAnswer: boolean): Decimal {
 }
 
 /**
+ * The lines of an IVA return its result comes from: 16 % and 8 % charged and creditable, the IVA withheld by customers,
+ * and four more for the rates the books could not name.
+ */
+const LINES_OF_A_RETURN = 9;
+
+/**
+ * The most units that two results of the same figures may be apart by their rounding alone: half a unit for each line
+ * of the one rounded line by line, and another half for the one rounded once. With earlier balances in cents, which are
+ * rounded apart from what was paid (`FiledResult.withinOneUnit`), half a unit more.
+ */
+const movedByRounding = (chain: readonly FiledResult[]): number =>
+  Math.ceil((LINES_OF_A_RETURN + (chain.some((r) => r.withinOneUnit) ? 2 : 1)) / 2) - 1;
+
+/**
  * MNE-001-1307 · Whether a month's chain of returns says that the one in force does not carry `early`, the IVA its
  * books credited with the payment. One amended return raised the result by that IVA and by nothing else: from the one
  * it replaces, and above every earlier one that may have carried it, or it only undid another amendment. And none
  * since may have put it back: each stayed above those by that IVA, and none fell by it from the highest since. Any
  * other chain can be read two ways, and says nothing.
  * NOTE: `early` is that IVA by rate, because each rate is a line of the return, rounded apart (CFF art. 20): each line
- * moves by its IVA rounded down or up and by no other figure. A rise that rounding alone explains says nothing: under
- * one unit, or under two when the chain credited balances with cents (`FiledResult.withinOneUnit`).
+ * moves by its IVA rounded down or up and by no other figure.
+ * NOTE: the record does not say how a return was rounded, line by line or only what it paid, and two of one month may
+ * differ (`declaracion_redondeo_a_pesos`). So an early IVA within `movedByRounding` says nothing, whichever way the
+ * result moved, and a fall short of it by as much may have put it back.
  */
 export function earlyCreditTakenOut(chain: readonly FiledResult[], early: readonly Decimal[]): boolean {
   const cents = early.map(toCents);
   const least = cents.reduce((sum, c) => sum.plus(c.floor()), new Decimal(0));
   const most = cents.reduce((sum, c) => sum.plus(c.ceil()), new Decimal(0));
-  const rounding = chain.some((r) => r.withinOneUnit) ? 1 : 0;
+  const rounding = movedByRounding(chain);
   if (least.lessThanOrEqualTo(rounding)) return false;
   let carried: Decimal | null = null; // The highest result of a return that may carry it.
   let without: Decimal | null = null; // The highest result since it was taken out; null while it may be carried.
@@ -431,7 +456,7 @@ export async function withheldOfMonthBefore(
       params: {
         amount: q4(figure), withheld: q4(amount), bills: of.map((b) => b.documentNumber).join(', '), period,
         month: month(paper.year, paper.month), acknowledgement: record?.acknowledgementNumber ?? stated?.acknowledgement ?? '',
-        filed: filed ? 'yes' : 'no', carried: filed?.acknowledgementNumber ?? '', early: q4(early), how: amended ? 'amended' : 'answered', remitted: q4(remitted ?? 0), vat: record?.withheldVatPayable ?? '', payable: record?.amountPayable ?? '', paid: record?.amountPaid ?? '',
+        filed: filed ? 'yes' : 'no', carried: filed?.acknowledgementNumber ?? '', early: q4(early), rounding: `${movedByRounding(chain)}`, how: amended ? 'amended' : 'answered', remitted: q4(remitted ?? 0), vat: record?.withheldVatPayable ?? '', payable: record?.amountPayable ?? '', paid: record?.amountPaid ?? '',
       },
     },
   });

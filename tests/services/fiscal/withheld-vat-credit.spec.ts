@@ -95,11 +95,15 @@ describe('earlyCreditTakenOut', () => {
     expect(out(['3000', '3001'], ['0.6000', '0.6000']), 'no line of it reaches a unit').toBe(false);
   });
 
-  it('a unit that rounding the earlier balances apart may add is neither the IVA taken out nor hides that it was put back', () => {
-    expect([out(['3201', '3202'], '1.0700'), out(['3201', '3202'], '1.0700', true)]).toEqual([true, false]);
-    expect(out(['3000', '4067'], '1066.6700', true)).toBe(true);
-    // Taken out, amended up for another reason, and put back with a result that reads one unit high.
-    expect([out(['3000', '4067', '6300', '5235'], '1066.6700'), out(['3000', '4067', '6300', '5235'], '1066.6700', true)]).toEqual([true, false]);
+  it('what rounding alone can move is neither the IVA taken out nor hides that it was put back: up to 4 units between two returns, and 5 with earlier balances in cents', () => {
+    // 3,201 to 3,202 is 1.07 taken out by one method, or nothing by two.
+    expect([out(['3200', '3201'], '1.0700'), out(['3201', '3202'], '1.0700'), out(['3201', '3202'], '1.0700', true)]).toEqual([false, false, false]);
+    expect(['4.9900', '5.0000', '5.9900', '6.0000'].map((early) => [false, true].map((cents) => out(['3000', `${3000 + Number.parseInt(early, 10)}`], early, cents))))
+      .toEqual([[false, false], [true, false], [true, false], [true, true]]);
+    expect([out(['3000', '4067'], '1066.6700'), out(['3000', '4067'], '1066.6700', true)]).toEqual([true, true]);
+    // Taken out, amended up for another reason, and put back with a result that reads some units high.
+    expect(['5233', '5235', '5238', '5239', '5240'].map((back) => [false, true].map((cents) => out(['3000', '4067', '6300', back], '1066.6700', cents))))
+      .toEqual([[false, false], [false, false], [false, false], [true, false], [true, true]]);
   });
 
   it('returns built line by line under both roundings, with balances of any cents: never released while the return carries the IVA, whatever it credited, and always once it was taken out', async () => {
@@ -121,7 +125,7 @@ describe('earlyCreditTakenOut', () => {
     };
     for (let i = 0; i < 2_000; i++) {
       const byLine = i % 2 === 0;
-      const early = [107, 150, 199, 200, 250, 106_667, 20_100][upTo(7)];
+      const early = [107, 150, 199, 200, 250, 106_667, 20_100, 500, 777][upTo(9)];
       const [other, own] = [900_000 + upTo(200_000), upTo(200_000)];
       const balance = (): number => [0, upTo(50_000), upTo(500) * 100][upTo(3)];
       const carrying = Array.from({ length: 1 + upTo(3) }, () => filed(other, own + early, balance(), byLine));
@@ -131,9 +135,90 @@ describe('earlyCreditTakenOut', () => {
       expect(await read([...carrying, without, filed(other, own + early, balance(), byLine)], early), `put back, ${said}`).toBe(false);
       // By line, the figures are the return's own: whole balances leave no doubt, and it is released.
       const whole = [...carrying, without].every((r) => Number.isInteger(Number(r.credited)));
-      if (byLine && whole) expect(await read([...carrying, without], early), `taken out, ${said}`).toBe(true);
+      // Under five units it is what the rounding of nine lines may move, and a person says it.
+      if (byLine && whole) expect(await read([...carrying, without], early), `taken out, ${said}`).toBe(early >= 500);
     }
   }, 60_000);
+
+  /**
+   * THE ORACLE KNOWS WHAT EACH RETURN CARRIED AND BY WHICH METHOD IT WAS ROUNDED; the program reads only the results.
+   * A return is its lines in cents, and the early IVA is part of one of them.
+   */
+  describe('returns of one month rounded by different methods', () => {
+    type Method = 'line' | 'payment';
+    const METHODS: readonly Method[] = ['line', 'payment'];
+    /** CFF art. 20 in whole cents, apart from the program's own. */
+    const units = (cents: number): number => (cents < 0 ? -1 : 1) * (Math.floor(Math.abs(cents) / 100) + (Math.abs(cents) % 100 > 50 ? 1 : 0));
+    const add = (list: readonly number[]): number => list.reduce((s, x) => s + x, 0);
+    /** `lines` are signed; the earlier balance is a line too, and the record adds it back rounded once. */
+    const result = (lines: readonly number[], method: Method, balance = 0): number =>
+      (method === 'line' ? add(lines.map(units)) - units(balance) : units(add(lines) - balance)) + units(balance);
+    const says = (results: readonly number[], early: number, cents = false): boolean => out(results.map(String), new Decimal(early).dividedBy(100).toFixed(4), cents);
+
+    it('the two returns of the review, 3,200 and 3,201 with the same 3,202.30 and 1.60, say nothing in either order, nor does the one without the 1.07 beside them', () => {
+      const [carried, without] = [[320_230, -160], [320_230, -53]];
+      expect(METHODS.map((m) => [result(carried, m), result(without, m)])).toEqual([[3200, 3201], [3201, 3202]]);
+      for (const a of METHODS) for (const b of METHODS) for (const last of [carried, without]) expect(says([result(carried, a), result(last, b)], 107)).toBe(false);
+    });
+
+    it('charged, creditable and early IVA of any cents, in chains of two and three with every method each: never released while the return carries it, and released once taken out when the change is that IVA and the rounding cannot explain it', () => {
+      const seen = { released: 0, asked: 0, carried: 0 };
+      for (const charged of [320_230, 320_250, 320_251, 320_299, 320_200]) {
+        for (const other of [0, 1, 49, 50, 51, 99]) {
+          for (const early of [53, 107, 150, 250, 499, 500, 550, 777, 5_051, 106_667]) {
+            for (const methods of [...METHODS.flatMap((a) => METHODS.map((b) => [a, b])), ...METHODS.flatMap((a) => METHODS.flatMap((b) => METHODS.map((c) => [a, b, c])))]) {
+              for (let took = 1; took <= methods.length; took++) {
+                // Taken out by return `took`; by none when it is past the last.
+                const chain = methods.map((m, i) => result([charged, -(other + (i >= took ? 0 : early))], m));
+                const released = says(chain, early);
+                const said = JSON.stringify({ charged, other, early, methods, took, chain });
+                if (took === methods.length) {
+                  expect(released, said).toBe(false);
+                  seen.carried++;
+                  continue;
+                }
+                const rise = chain[took] - chain[took - 1];
+                // And no return since is so low, or fell by so much, that rounded another way it may carry it again.
+                const highest = Math.max(...chain.slice(0, took));
+                const certain = early >= 500 && rise >= Math.floor(early / 100) && rise <= Math.ceil(early / 100)
+                  && chain.slice(took).every((r) => r - highest >= Math.floor(early / 100) && chain[took] - r < Math.floor(early / 100) - 4);
+                expect(released, said).toBe(certain);
+                seen[released ? 'released' : 'asked']++;
+              }
+            }
+          }
+        }
+      }
+      for (const n of Object.values(seen)) expect(n).toBeGreaterThan(500);
+    });
+
+    it('up to nine lines and balances of any cents, amended for other reasons in between: never released while the return in force carries it, put back too', () => {
+      let seed = 3202;
+      const upTo = (n: number): number => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return Math.floor((seed / 2147483648) * n);
+      };
+      let released = 0;
+      for (let i = 0; i < 20_000; i++) {
+        const early = [107, 250, 499, 500, 600, 777, 1_050, 5_051, 106_667][upTo(9)];
+        const own = Array.from({ length: 1 + upTo(8) }, () => (upTo(2) === 0 ? 1 : -1) * upTo(500_000));
+        const cents = upTo(2) === 0;
+        /** The same lines, some of them amended by much more than the early IVA, which is another reason and not it. */
+        const filed = (carries: boolean, other = 0): number =>
+          result([...own.slice(0, -1), own[own.length - 1] - (carries ? early : 0), ...(own.length < 9 && other !== 0 ? [other] : [])], METHODS[upTo(2)],
+            upTo(2) === 0 ? 0 : cents ? upTo(50_000) : upTo(500) * 100);
+        const before = Array.from({ length: 1 + upTo(2) }, () => filed(true));
+        const said = JSON.stringify({ early, own, cents, before });
+        expect(says(before, early, cents), said).toBe(false);
+        const without = filed(false);
+        if (says([...before, without], early, cents)) released++;
+        expect(says([...before, without, filed(true)], early, cents), `put back, ${said}`).toBe(false);
+        const more = own.length < 9 ? 900_000 : 0;
+        expect(says([...before, without, filed(false, more), filed(true, more)], early, cents), `amended up and put back, ${said}`).toBe(false);
+      }
+      expect(released).toBeGreaterThan(2_000);
+    });
+  });
 });
 
 describe('checkedRemittance', () => {

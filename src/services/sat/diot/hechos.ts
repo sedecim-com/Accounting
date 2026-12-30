@@ -22,7 +22,7 @@ import { linesToSplit, type CfdiTaxSummary } from './cfdi-split.js';
 import type { Hallazgo } from './hallazgos.js';
 import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
 import { LATE_INVOICE_VAT_KEY, VAT_DOCUMENT_DATE } from '../../accounting/vat-support.js';
-import { CREDITED_WITH_PAYMENT, POSTED_BEFORE_PARKING } from '../../accounting/withheld-vat-parking.js';
+import { applicationsCreditedAtOnce, POSTED_BEFORE_PARKING, type PostedApplication } from '../../accounting/withheld-vat-parking.js';
 
 // ============================================================
 // F07c · EL HECHO QUE LA DIOT DECLARA: EL IVA EFECTIVAMENTE PAGADO
@@ -261,7 +261,7 @@ interface FilaGasto {
   ledger_hasta_inicio?: string;
   /** MNE-001-909 · What the applications of the month that count at its end took to the parked role's account. */
   withheld_parked?: string;
-  /** MNE-001-1307 · Of the same applications, what was applied by those `creditedAtOnce` counts and those of `POSTED_BEFORE_PARKING`. */
+  /** MNE-001-1307 · Of the same applications, what was applied by those of `applicationsCreditedAtOnce` and those of `POSTED_BEFORE_PARKING`. */
   early_applied?: string;
   unsaid_applied?: string;
   /** MNE-001-1325 · The VAT held for lack of a document, at the same four cut-offs as the applied amounts, and that document's day when it is later. */
@@ -439,6 +439,49 @@ const countsOn = (day: string, amend: string): string =>
 const undoneInMonth = (before = false): string =>
   `(cd.undone_on >= $2::date AND cd.undone_on <= $3::date AND cd.credited_on ${before ? '< $2::date' : '<= cd.undone_on'})`;
 
+/** A moment written, as a text that sorts by it. */
+const written = (at: string): string => `to_char(${at} AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')`;
+
+/**
+ * MNE-001-1307 · The applications of the bills a month paid whose payment credited the withheld IVA at once. A bill's
+ * applications of every month are read, undone or not, because each is judged by what the bill stood at when it was
+ * posted (`applicationsCreditedAtOnce`). One statement for the month, and only for the bills with one that parked
+ * nothing in it.
+ * NOTE: the order is that in which they were written, which an accounting day does not say: a payment may be recorded
+ * after a later one, or paid again on a day before its undo. A cheque releases its IVA when its cashing is written; an
+ * application is undone when the entry of that day for its payment is.
+ */
+async function creditedAtOnceIn(client: pg.PoolClient, entityId: string, range: RangoDelMes): Promise<string[]> {
+  const { rows } = await client.query<PostedApplication & { billId: string; tax: string; withheld: string; foreign: boolean }>(
+    `SELECT pa.id, b.id AS "billId", b.tax_amount::text AS tax, b.exchange_rate <> 1 AS "foreign",
+            (SELECT MAX(x.total_iva_retenido) FROM xml_documents x
+              WHERE lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id)::text AS withheld,
+            COALESCE(pa.iva_reclass_amount, 0)::text AS released, pa.withheld_vat_parked::text AS parked,
+            ${written(`GREATEST(pa.created_at, (SELECT MAX(c.created_at) FROM journal_entries c
+              WHERE c.entity_id = $1 AND c.source_type = 'bank_check_clearing' AND c.source_id = vp.id))`)} AS "postedAt",
+            CASE WHEN pa.unapplied_at IS NOT NULL THEN ${written(`COALESCE((SELECT MIN(u.created_at)
+               FROM journal_entries u
+               LEFT JOIN journal_entries o ON o.id = u.reverses_entry_id AND o.entity_id = u.entity_id
+              WHERE u.entity_id = $1 AND u.entry_date = ${UNDONE_ON} AND u.created_at > pa.created_at
+                AND ((u.source_type = 'vendor_unapplication' AND u.source_id = vp.id) OR o.source_id = vp.id)), pa.unapplied_at)`)} END AS "undoneAt"
+       FROM bills b
+       JOIN payment_applications pa ON pa.bill_id = b.id
+       JOIN vendor_payments vp ON vp.id = pa.payment_id
+      WHERE b.entity_id = $1 AND vp.entity_id = $1 AND b.tax_amount > 0 AND pa.withheld_vat_parked IS NOT NULL
+        ${WITHHELD_ONLY}
+        AND b.id IN (SELECT pa.bill_id
+                       FROM payment_applications pa
+                       JOIN vendor_payments vp ON vp.id = pa.payment_id
+                      ${EVENT_DAYS}
+                      WHERE vp.entity_id = $1 AND pa.withheld_vat_parked = 0 AND cd.credited_on BETWEEN $2::date AND $3::date)
+      ORDER BY b.id, pa.created_at, pa.id`,
+    [entityId, range.desde, range.hasta]
+  );
+  const byBill = new Map<string, typeof rows>();
+  for (const r of rows) byBill.set(r.billId, [...(byBill.get(r.billId) ?? []), r]);
+  return [...byBill.values()].flatMap((list) => [...applicationsCreditedAtOnce(list[0], list)]);
+}
+
 /**
  * The bills whose applied amount the month moved, with what stood applied at
  * the month's end and at the end of the month BEFORE. Each application counts
@@ -472,11 +515,6 @@ async function gastosPagadosEnElMes(
   const ledgerAtEnd = sumWhere(stoodOn('$3::date'));
   const ledgerAtStart = sumWhere(stoodOn('($2::date - 1)'));
   const appliedNow = `cd.credited_on >= $2::date AND ${countsOn('$3::date', '$4::boolean')}`;
-  // MNE-001-1307 · An application with less than a cent to park says nothing alone. It counts with one of its bill, of the
-  // month or later, that does; and when none does, with a bill that parked less than the share of all it released, which
-  // the payments of today never do (`parkWithheldVat`) unless one was undone or is in another currency.
-  const creditedAtOnce = 'pa.withheld_vat_parked = 0 AND w.early';
-  const proof = CREDITED_WITH_PAYMENT('x.total_iva_retenido');
   const undoneLater = '(cd.credited_on >= $2::date AND cd.credited_on <= $3::date AND cd.undone_on > $3::date)';
   const { rows } = await client.query<FilaGasto>(
     `SELECT b.id, b.bill_number, b.vendor_id,
@@ -490,7 +528,7 @@ async function gastosPagadosEnElMes(
             ${ledgerAtEnd}::text AS ledger_hasta_fin,
             ${ledgerAtStart}::text AS ledger_hasta_inicio,
             ${sumWhere(appliedNow, 'withheld_vat_parked')}::text AS withheld_parked,
-            ${withheldOnly ? `${sumWhere(`${appliedNow} AND ${creditedAtOnce}`)}::text AS early_applied,
+            ${withheldOnly ? `${sumWhere(`${appliedNow} AND pa.id = ANY($5::uuid[])`)}::text AS early_applied,
             ${sumWhere(`${appliedNow} AND ${POSTED_BEFORE_PARKING}`)}::text AS unsaid_applied,` : ''}
             ${held(countsOn('$3::date', '$4::boolean'))} AS held_hasta_fin,
             ${held(countsOn('($2::date - 1)', '$4::boolean'))} AS held_hasta_inicio,
@@ -502,15 +540,6 @@ async function gastosPagadosEnElMes(
        FROM bills b
        JOIN payment_applications pa ON pa.bill_id = b.id
        JOIN vendor_payments vp ON vp.id = pa.payment_id
-      ${withheldOnly ? `CROSS JOIN LATERAL (
-        SELECT CASE WHEN BOOL_OR(${proof}) THEN BOOL_OR(${proof} AND ${APPLICATION_CREDIT_DATE} >= $2::date)
-                    ELSE b.exchange_rate = 1 AND NOT BOOL_OR(pa.unapplied_at IS NOT NULL)
-                         AND ROUND(SUM(pa.iva_reclass_amount) * MAX(x.total_iva_retenido) / NULLIF(b.tax_amount, 0), 2) > SUM(pa.withheld_vat_parked)
-               END AS early
-          FROM payment_applications pa
-          JOIN vendor_payments vp ON vp.id = pa.payment_id AND vp.entity_id = b.entity_id
-          JOIN xml_documents x ON lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id
-         WHERE pa.bill_id = b.id AND pa.withheld_vat_parked IS NOT NULL) w` : ''}
       ${EVENT_DAYS}
       WHERE b.entity_id = $1
         AND vp.entity_id = $1
@@ -523,7 +552,7 @@ async function gastosPagadosEnElMes(
                b.exchange_rate, b.amount_paid, b.terms, b.memo, b.cfdi_uuid
      HAVING ${atEnd} <> ${atStart} OR ($4::boolean AND ${ledgerAtEnd} <> ${ledgerAtStart})
       ORDER BY b.bill_number`,
-    [entityId, rango.desde, rango.hasta, amend]
+    [entityId, rango.desde, rango.hasta, amend, ...(withheldOnly ? [await creditedAtOnceIn(client, entityId, rango)] : [])]
   );
   return rows;
 }

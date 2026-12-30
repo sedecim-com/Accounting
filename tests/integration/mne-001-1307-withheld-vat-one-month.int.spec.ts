@@ -922,23 +922,27 @@ describe('how a return splits an earlier balance says nothing of its result', ()
   };
   const credited = (parts: readonly string[]) => parts.map((amount, i) => ({ sourceAcknowledgement: `FAV-${SOURCES[i]}`, amount }));
 
-  it('M1 · 1.07 credited early, 3,000.00 paid with 201.00 of earlier balances, amended to 3,201.00 with none: nothing was taken out, whatever the acuses; amended to 3,202.00, it was', async () => {
-    for (const parts of [['201.00'], ['100.50', '100.50'], ['50.25', '50.25', '50.25', '50.25'], ['0.51', '0.51', '199.98']]) {
-      const said = parts.join(' + ');
-      await tenant(`MNE-001-1307 split ${said}`);
-      await answeredBefore();
-      const billId = (await seedBill(f, {
-        vendorId, method: 'PPD', vatCode: '1135', date: '2026-07-08', subtotal: '10.03', vat: '1.60', withheld: { isr: '1.00', vat: '1.07' },
-      })).id;
-      await feesCreditedWhole('2026-07', billId, '9.56');
-      await remitted('2026-07', '1.00');
-      await withSources();
-      await julyReturn('N0', '3000.00', undefined, credited(parts));
-      await julyReturn('C1', '3201.00', 'N0');
-      const held = await paper(8);
-      expect([held.credited16, held.withheld.notCredited], said).toEqual(['0.0000', [{ period: '2026-07', amount: '1.0700' }]]);
-      await julyReturn('C2', '3202.00', 'C1');
-      expect(await august(), said).toBe('1.0700');
+  it('M1 · 10.67 credited early, 3,000.00 paid with 201.00 of earlier balances, amended to 3,201.00 with none: nothing was taken out, whatever the acuses; amended to 3,212.00, it was. Of 1.07, one unit more says nothing: rounding alone explains it', async () => {
+    const bills = [
+      { subtotal: '100.00', vat: '16.00', isr: '10.00', held: '10.67', paid: '95.33', units: '11.00', without: '3212.00' },
+      { subtotal: '10.03', vat: '1.60', isr: '1.00', held: '1.07', paid: '9.56', units: '1.00', without: '3202.00' },
+    ];
+    for (const { subtotal, vat, isr, held, paid, units, without } of bills) {
+      for (const parts of [['201.00'], ['100.50', '100.50'], ['50.25', '50.25', '50.25', '50.25'], ['0.51', '0.51', '199.98']]) {
+        const said = `${held}: ${parts.join(' + ')}`;
+        await tenant(`MNE-001-1307 split ${said}`);
+        await answeredBefore();
+        const billId = (await seedBill(f, { vendorId, method: 'PPD', vatCode: '1135', date: '2026-07-08', subtotal, vat, withheld: { isr, vat: held } })).id;
+        await feesCreditedWhole('2026-07', billId, paid);
+        await remitted('2026-07', units);
+        await withSources();
+        await julyReturn('N0', '3000.00', undefined, credited(parts));
+        await julyReturn('C1', '3201.00', 'N0');
+        const same = await paper(8);
+        expect([same.credited16, same.withheld.notCredited], said).toEqual(['0.0000', [{ period: '2026-07', amount: `${held}00` }]]);
+        await julyReturn('C2', without, 'C1');
+        expect(await august(), said).toBe(held === '1.07' ? '0.0000' : '10.6700');
+      }
     }
   }, 480_000);
 
@@ -1038,5 +1042,154 @@ describe('how a return splits an earlier balance says nothing of its result', ()
         expect((await filedResultsOf(entityScope(f.tenantId, f.entityId), 'iva_monthly', at)).map((r) => r.result), parts.join(' + ')).toEqual([result]);
       }
     }
+  }, 240_000);
+});
+
+describe('what the record also explains another way is asked, not taken as proven', () => {
+  /** CFF art. 20 by hand, apart from the program's own. */
+  const units = (amount: number): number => { const c = Math.round(amount * 100); return Math.floor(c / 100) + (c % 100 > 50 ? 1 : 0); };
+  type Method = 'cada_renglon' | 'solo_el_pago';
+  const filedAs = (method: Method, charged: number, creditable: number): string =>
+    (method === 'cada_renglon' ? units(charged) - units(creditable) : units(charged - creditable)).toFixed(2);
+
+  it('N1 · two returns of July rounded by different methods, in both orders: a change that the rounding alone explains credits nothing in August until the key is answered, and one that it cannot explain does', async () => {
+    // [price of the sale, its IVA, the bill's subtotal, IVA, ISR, IVA withheld, paid to the vendor]
+    const small = ['20014.38', 3202.30, '10.03', '1.60', '1.00', '1.07', '9.56'] as const;
+    const large = ['40002.31', 6400.37, '10000.00', '1600.00', '1000.00', '1066.67', '9533.33'] as const;
+    for (const [first, second] of [['cada_renglon', 'solo_el_pago'], ['solo_el_pago', 'cada_renglon']] as const) {
+      for (const [price, charged, subtotal, vat, isr, held, paid] of [small, large]) {
+        const said = `${first} > ${second}, ${held}`;
+        await tenant(`MNE-001-1307 rounding ${said}`);
+        await answeredBefore();
+        await resolvePolicy(scope(), 'declaracion_redondeo_a_pesos', second, 'it@example.test');
+        const customerId = uuidv4();
+        await query(`INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by) VALUES ($1, $2, 'C-1307', 'Synthetic Customer', 'MXN', $3)`,
+          [customerId, f.entityId, f.userId]);
+        const invoice = await createInvoice({
+          entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-07-05', due_date: '2026-07-05', currency_code: 'MXN', terms: 'PUE',
+          lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Service', quantity: '1', unit_price: price, tax_rate: '16' }], created_by: f.userId,
+        });
+        await issueInvoice(invoice.id, f.userId, { entityId: f.entityId });
+        const billId = (await seedBill(f, { vendorId, method: 'PPD', vatCode: '1135', date: '2026-07-08', subtotal, vat, withheld: { isr, vat: held } })).id;
+        await feesCreditedWhole('2026-07', billId, paid);
+        await remitted('2026-07', units(Number(held)).toFixed(2));
+
+        // The same figures, with the IVA inside, by one method and by the other: 3,200 and 3,201 for the small bill.
+        await julyReturn('N0', filedAs(first, charged, Number(vat)));
+        await julyReturn('C1', filedAs(second, charged, Number(vat)), 'N0');
+        const same = await paper(8);
+        expect([same.credited16, same.released, same.withheld.notCredited], said).toEqual(['0.0000', [], [{ period: '2026-07', amount: `${held}00` }]]);
+        expect((await diot(8)).credited16, said).toBe('0.0000');
+        // Taken out for certain, with the figures of July's own paper.
+        const without = filedAs(second, charged, Number(vat) - Number(held));
+        expect((await buildIvaWorkpaper({ ...scope(), year: 2026, month: 7 })).settlement!.resultWhole, said).toBe(Number(without).toFixed(0));
+        await julyReturn('C2', without, 'C1');
+        const amended = await paper(8);
+        if (held === '1.07') {
+          expect([amended.credited16, amended.released], `one unit or two can be the rounding, ${said}`).toEqual(['0.0000', []]);
+          for (const [i, text] of ['can be read two ways', 'rounding alone', 'C2', 'after_remittance'].entries()) expect(amended.notCredited[0], `${i} ${said}`).toContain(text);
+          await reopenPolicy(scope(), KEY);
+          await resolvePolicy(scope(), KEY, 'after_remittance', 'it@example.test');
+        }
+        const free = await paper(8);
+        expect([free.credited16, free.released.length], said).toEqual([`${held}00`, 1]);
+        expect((await settle(8)).moves, said).toEqual({ 1130: `-${held}`, 1131: held });
+        expect((await paper(9)).credited16, said).toBe('0.0000');
+      }
+    }
+  }, 480_000);
+
+  const PARTS = ['0.06', '0.06', '9533.21'];
+  /** July pays the first two and August the third; then the ones named are reversed in August. */
+  async function threeParts(name: string, postedJuly: typeof fees, undone: readonly number[]): Promise<void> {
+    await tenant(`MNE-001-1307 ${name} ${undone.join('')}`);
+    await answeredBefore();
+    const billId = await billed('2026-07');
+    const ids = [await postedJuly('2026-07', billId, PARTS[0]), await postedJuly('2026-07', billId, PARTS[1]), await fees('2026-08', billId, PARTS[2])];
+    await remitted('2026-07', '1.00');
+    for (const i of undone) await reverse(ids[i], '2026-08-28');
+  }
+  const STATES = [[], [2], [0], [1], [0, 1], [0, 2], [0, 1, 2]] as const;
+  /** Of 0.12 out of 9,533.33: 0.0201 of IVA, 0.0134 withheld and 0.0067 paid to the vendor. */
+  const JULY = { withheld: '0.0134', paid: '0.0067' };
+
+  it('N2 · 0.06 and 0.06 credited early in July and the rest paid today in August: July is named and its 0.0134 held whichever of the three is reversed in August', async () => {
+    for (const undone of STATES) {
+      const said = `reversed: ${undone.join(', ') || 'none'}`;
+      await threeParts('evidence', feesCreditedWhole, undone);
+      const [july, august, declared7, declared8] = [await paper(7), await paper(8), await diot(7), await diot(8)];
+      expect(august.withheld.notCredited, said).toEqual([{ period: '2026-07', amount: JULY.withheld }]);
+      expect(august.released, said).toEqual([]);
+      for (const text of [july.early[0], august.early[0], declared7.early[0], declared8.early[0], (await checkWithheldVatCreditMonth(scope())).detail]) {
+        expect(text, said).toContain('2026-07 (0.01)');
+        expect(text, said).not.toContain('2026-08 (');
+      }
+      // The DIOT declared July whole, as the ledger credited it: the papers and what is held add up to the same, to the
+      // cent the ledger parks in. The paper nets what an undone payment withheld against what August's own withholds, where
+      // the DIOT gives it back whole: that part is stated here, and waits in August's paper, not lost nor credited twice.
+      expect(july.credited16, said).toBe(JULY.paid);
+      const undoneInJuly = undone.filter((i) => i < 2).length;
+      const netted = undone.some((i) => i === 2) ? 0 : undoneInJuly * 0.0067;
+      const apart = Number(july.credited16) + Number(august.credited16) + Number(JULY.withheld) - Number(declared7.credited16) - Number(declared8.credited16);
+      expect(Math.abs(apart - netted), said).toBeLessThan(0.005);
+      // What July's return carried, what August credits and what waits for its remittance: the IVA of what stays paid, once.
+      const standing = PARTS.reduce((s, part, i) => s + (undone.some((u) => u === i) ? 0 : Number(part)), 0) * 1600 / 9533.33;
+      expect(Math.abs(Number(declared7.credited16) + Number(august.credited16) + Number(august.withheld.awaitingRemittance) - standing), `once, ${said}`).toBeLessThan(0.005);
+      expect(august.tieOut, `the tie-out names what was netted once it passes a cent, ${said}`).toHaveLength(netted > 0.01 ? 1 : 0);
+      if (undone.some((i) => i === 2)) continue; // August has nothing in favour to take to the entry.
+      const { moves } = await settle(8);
+      expect(Math.abs(Number(moves['1130'] ?? 0) + Number(moves['1137'] ?? 0) + Number(august.credited16)), `the entry, ${said}`).toBeLessThan(0.01);
+    }
+  }, 480_000);
+
+  it('N3 · the same three payments, all of today: the zero that rounding parked holds nothing back and names no month, whichever is reversed', async () => {
+    for (const undone of STATES) {
+      const said = `reversed: ${undone.join(', ') || 'none'}`;
+      await threeParts('today', fees, undone);
+      const august = await paper(8);
+      expect([august.withheld.notCredited, august.withheld.credited.map((c) => c.amount)], said).toEqual([[], [JULY.withheld]]);
+      expect(august.early[0], said).not.toMatch(/2026-0[78] \(/);
+    }
+  }, 480_000);
+
+  it('N4 · the evidence is of each payment, by what the bill stood at when it was recorded: undone, paid again on an earlier day, by a cheque cashed later, and with the undo of the month of the payment', async () => {
+    // July: 0.06 today, undone and recorded again on an earlier day, and 0.06 early. August: the rest, undone too.
+    await tenant('MNE-001-1307 evidence mixed');
+    await answeredBefore();
+    const billId = await billed('2026-07');
+    await reverse(await fees('2026-07', billId, '0.06'), '2026-07-28');
+    await fees('2026-07', billId, '0.06');
+    await feesCreditedWhole('2026-07', billId, '0.12');
+    const rest = await fees('2026-08', billId, '9533.15');
+    await remitted('2026-07', '1.00');
+    const read = async () => { const p = await paper(8); return [p.withheld.notCredited, p.withheld.credited.map((c) => c.amount)]; };
+    // 0.18 withholds 0.0201; the 0.12 credited early, 0.0134 of it.
+    const expected = [[{ period: '2026-07', amount: '0.0134' }], ['0.0067']];
+    expect(await read()).toEqual(expected);
+    await reverse(rest, '2026-08-28');
+    expect(await read(), 'the rest undone').toEqual(expected);
+    await fees('2026-08', billId, '9533.15');
+    expect(await read(), 'and paid again').toEqual(expected);
+    await resolvePolicy(scope(), 'vendor_undo_iva_month', 'payment_month', 'it@example.test');
+    expect(await read(), 'an undo counted in the month of the payment').toEqual(expected);
+
+    // Payments of today, a cheque of 0.06 signed first and cashed after the transfer of 0.06: its zero is of rounding.
+    await tenant('MNE-001-1307 evidence cheque');
+    await answeredBefore();
+    const other = await billed('2026-07');
+    const { paymentId } = await recordVendorPayment({
+      entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '0.06', paymentDate: '2026-07-10', paymentMethod: 'check',
+      checkNumber: '1307', bankAccountId: bank, applications: [{ documentId: other, amountApplied: '0.06' }],
+    }, f.userId);
+    await fees('2026-07', other, '0.06');
+    const transactionId = uuidv4();
+    await query(
+      `INSERT INTO bank_transactions (id, bank_account_id, transaction_date, amount, transaction_type, description, is_matched)
+       VALUES ($1, $2, '2026-07-15', -0.06, 'debit', 'cheque', false)`, [transactionId, bank]
+    );
+    await conciliarCheque(f.entityId, paymentId, { transactionId, userId: f.userId });
+    await remitted('2026-07', '1.00');
+    expect((await query(`SELECT withheld_vat_parked::numeric(19,2)::text AS v FROM payment_applications WHERE bill_id = $1 ORDER BY created_at`, [other])).rows).toEqual([{ v: '0.00' }, { v: '0.01' }]);
+    expect(await read()).toEqual([[], ['0.0134']]);
   }, 240_000);
 });
