@@ -1,8 +1,8 @@
 # Documentos históricos
 
-> Gemela en español de [`historical-documents.md`](historical-documents.md) · source_sha: 375d373f0a6f817629166c9aaf59b10ff460e73a
+> Gemela en español de [`historical-documents.md`](historical-documents.md) · source_sha: 9006398b01e2556142232b9242ff36e10050550c
 
-Las auditorías, las investigaciones y los primeros planes de este proyecto son registros fechados: cada uno dice lo que era cierto en su día, y nadie lo edita después. El 2026-12-30 salieron del árbol, para que lo que está en el árbol sea lo que es cierto hoy. Su texto no se cambió.
+Las auditorías, las investigaciones y los primeros planes de este proyecto son registros fechados: cada uno dice lo que era cierto en su día. El 2026-12-30 salieron del árbol, para que no se tomen por documentos vivos. Salir no cambió su texto; algunos habían recibido notas fechadas antes, y el commit de abajo las tiene.
 
 Esta página dice dónde se lee cada uno. Los documentos vivos siguen en [`docs/`](.): empieza por [`SCOPE.md`](SCOPE.md), y en [`HISTORY.md`](HISTORY.md) está qué se entregó y cuándo.
 
