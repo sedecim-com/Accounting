@@ -635,6 +635,13 @@ provides:
     # when a matched firm rule sets processing_mode = auto and requires it with a condition
     # `document_type equals credit_note` in `all` (MNE-001-490). A rule with no conditions
     # leaves it ready for a person, a refused note waits with its reason, and no vendor is created.
+    # CONTRACT (MNE-001-1331, #1529, breaking by refusal): `rep missing list` no longer accepts
+    # `-s, --status`, which it took and never read: it answers «unknown option» and exits 2,
+    # where it exited 0 with the unfiltered list. `--all` returns every payment (it stopped at
+    # 200 without saying so) and `--offset`, which was ignored, skips rows. Its `--json` gains
+    # `total` and `truncated` beside `count` (compatible: the rows keep their fields and
+    # `schema` stays 1), and the two notes on stderr count the whole list, not the page.
+    # Rollback: revert the commit; nothing is migrated.
     # CONTRACT (#1486, compatible): `annual figure record --kind` also takes
     # `accumulable_income` and `authorized_deductions`, written to the new append-only table
     # income_tax_annual_return_totals (migration 379). From the January 2027 payment the ISR

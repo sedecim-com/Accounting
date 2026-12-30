@@ -252,7 +252,7 @@ mnemosine rep missing list --direction received
 mnemosine rep missing list --direction issued
 ```
 
-Los valores de esta bandera son ingleses (`received`, `issued`), a diferencia de los de `cfdi list --direction`, que son españoles. `rep missing list` no se limita al periodo: lista todo lo pendiente de la entidad, con la misma regla que la casilla.
+Los valores de esta bandera son ingleses (`received`, `issued`), a diferencia de los de `cfdi list --direction`, que son españoles. `rep missing list` no se limita al periodo: lista todo lo pendiente de la entidad, con la misma regla que la casilla. Enseña 50 renglones como máximo y dice cuántos hay en total; con `--all` los enseña todos, y con `--offset 50` los siguientes.
 
 Si bloquea o sólo avisa lo decide el despacho, con dos claves del panel de criterios. Las dos vienen en `avisar` por omisión:
 
