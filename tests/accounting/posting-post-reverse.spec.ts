@@ -44,7 +44,8 @@ vi.mock('../../src/services/blockchain/orchestrator.js', () => ({
 }));
 
 // MNE-001-612: what a credit note's reversal posts besides its mirror, loaded on demand by posting.ts.
-vi.mock('../../src/services/accounting/ar-ap-posting.js', () => ({
+vi.mock('../../src/services/accounting/ar-ap-posting.js', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
   followNoteReversal: (...a: unknown[]) => followNoteReversal(...a),
 }));
 
@@ -471,13 +472,19 @@ describe('reverseJournalEntry · NIF B-1', () => {
   ])('MNE-001-1251 · the mirror that undid what %s is refused by key, naming the command that records it again', async (_what, source, command) => {
     const mirror = asientoFalso({ status: 'posted', entry_number: 'JE-2026-00012', is_reversal: true, reverses_entry_id: 'refund' } as Partial<JournalEntry>);
     const cf = reglas(mirror, [{
-      cuando: /e\.source_type IN \(\$3, \$4\)/, responde: { rows: [{ refund: 'JE-2026-00011', source, document: 'DOC-1', amount: '50.00', bank: 'box-1', account: 'Caja' }] },
+      cuando: /e\.source_type IN \(\$3, \$4\)/, responde: { rows: [{
+        refund: 'JE-2026-00011', source, document: 'DOC-1', amount: '50.00', currency: 'MXN', functional: 'MXN', ledger_id: 'l-1', ledger: '1112', known: true, bank: 'box-1',
+      }] },
+    }, {
+      cuando: /FROM bank_accounts b LEFT JOIN accounts a/, responde: { rows: [{ id: 'box-1', account_name: 'Caja', account_type: 'petty-cash', currency: 'MXN', is_active: true, ledger_id: 'l-1' }] },
+    }, {
+      cuando: /SELECT account_name, gl_account_id, currency_code FROM bank_accounts/, responde: { rows: [{ account_name: 'Caja', gl_account_id: 'l-1', currency_code: 'MXN' }] },
     }]);
     arnes.actual = cf;
     const err = (await reverseJournalEntry(ID.asiento, ID.usuario).catch((e: unknown) => e)) as AccountingError;
     expect(err).toMatchObject({
       code: 'REFUND_MIRROR_NOT_REVERSIBLE',
-      messageKey: { params: { entry: 'JE-2026-00012', refund: 'JE-2026-00011', document: 'DOC-1', command, amount: '50.00', bank: 'box-1', account: 'Caja' } },
+      messageKey: { params: { entry: 'JE-2026-00012', refund: 'JE-2026-00011', document: 'DOC-1', command, amount: '50.00', bank: 'box-1', account: 'Caja', ledger: '1112' } },
     });
     expect(err.localized('en')).toContain(`with mnemosine ${command} DOC-1 --amount 50.00 --date <day> --bank box-1. Nothing`);
     expect(err.localized('es')).toContain(`con mnemosine ${command} DOC-1 --amount 50.00 --date <día> --bank box-1. No se`);

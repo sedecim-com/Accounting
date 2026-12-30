@@ -140,7 +140,7 @@ export async function refundCreditNote(
     await registrarAuditoria(client, {
       tenantId, legalEntityId: entityId, userId, action: 'update', entityType: 'credit_notes', entityId: noteId,
       oldValues: { available: out.availableBefore },
-      newValues: { evento: 'refund', amount: out.amount, date, entry: out.entryNumber, available: out.availableAfter, bank_account: own.account?.name ?? null },
+      newValues: { evento: 'refund', amount: out.amount, date, entry: out.entryNumber, available: out.availableAfter, bank_account: own.account?.name ?? null, bank_account_id: own.account?.id ?? null },
     });
     if (opts.dryRun) throw new RefundDryRunRollback(out);
     return out;

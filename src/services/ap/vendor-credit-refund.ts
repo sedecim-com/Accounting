@@ -164,7 +164,7 @@ export async function refundVendorCredit(
     await registrarAuditoria(client, {
       tenantId, legalEntityId: entityId, userId, action: 'update', entityType: 'vendor_payments', entityId: credit.id,
       oldValues: { left: out.leftBefore },
-      newValues: { evento: 'refund', payment_number: credit.number, amount: out.amount, date, entry: out.entryNumber, left: out.leftAfter, bank_account: own.account?.name ?? null },
+      newValues: { evento: 'refund', payment_number: credit.number, amount: out.amount, date, entry: out.entryNumber, left: out.leftAfter, bank_account: own.account?.name ?? null, bank_account_id: own.account?.id ?? null },
     });
     if (opts.dryRun) throw new RefundDryRunRollback(out);
     return out;

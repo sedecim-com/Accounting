@@ -350,7 +350,7 @@ describe('the mirror that undid a refund', () => {
 
     await expect(reverseJournalEntry(mirror.id, f.userId, { reason: 'x', reversalDate: '2026-10-16' })).rejects.toMatchObject({
       ...MIRROR,
-      messageKey: { ...MIRROR.messageKey, params: { entry: mirror.entry_number, refund: first.entryNumber, document: c.number, command: 'vendor-credit refund record', amount: '116.00', bank: bankId, account: 'Operativa 1251' } },
+      messageKey: { ...MIRROR.messageKey, params: { entry: mirror.entry_number, refund: first.entryNumber, document: c.number, command: 'vendor-credit refund record', amount: '116.00', bank: bankId, account: 'Operativa 1251', ledger: '1112-1251' } },
     });
     await expect(voidJournalEntry(mirror.id, f.userId, 'x', { mirrorDate: '2026-10-16' })).rejects.toMatchObject(MIRROR);
     // `batch reverse`, the closing and the documents' undos all post through this core.
@@ -806,6 +806,12 @@ describe('the command the refusal of a mirror gives records the same refund agai
     return (command ?? '').replace(/<(day|día)>/, DAY).split(' ');
   };
 
+  /** The id of the account the audit row of a refund says it moved. */
+  const accountSaid = async (entryId: string) => (await rows<{ bank: string | null }>(
+    `SELECT al.new_values->>'bank_account_id' AS bank FROM journal_entries e
+       JOIN audit_log al ON al.entity_id = e.source_id AND al.new_values->>'entry' = e.entry_number WHERE e.id = $1 AND e.entity_id = $2`, [entryId, f.entityId]
+  ))[0].bank;
+
   /** The entry a refund recorded with --json says it posted. */
   const entryIn = async (done: { code: number; key?: string; out: string }) => {
     expect(done).toMatchObject({ code: 0 });
@@ -822,7 +828,8 @@ describe('the command the refusal of a mirror gives records the same refund agai
       'refund', 'record', document.number, '--date', DAY, '--amount', amount, '--bank', through === 'the bank' ? bankId : boxId, '--yes', '--json', '--user', user,
     ]);
     let entryId = await entryIn(given);
-    const moved = await linesOf(entryId);
+    const [moved, account] = [await linesOf(entryId), await accountSaid(entryId)];
+    expect(account).toBe(through === 'the bank' ? bankId : boxId);
     expect(moved.some((l) => l.startsWith(through === 'the bank' ? '1112-1251 ' : '1111-1251 '))).toBe(true);
     // Undone by mistake on its own day, so that day can take it again.
     for (const lang of ['en', 'es'] as const) {
@@ -838,6 +845,7 @@ describe('the command the refusal of a mirror gives records the same refund agai
 
       entryId = await entryIn(await run('--yes'));
       expect(await linesOf(entryId)).toEqual(moved);
+      expect(await accountSaid(entryId)).toBe(account);
     }
   }, 300_000);
 
@@ -857,6 +865,71 @@ describe('the command the refusal of a mirror gives records the same refund agai
     }
     await refund(c, DAY);
   }, 180_000);
+
+  describe.each(['a vendor', 'a customer'])('%s: when naming an account would not give the same entry, or none was named', (whose) => {
+    const family = whose === 'a vendor' ? 'vendor-credit' : 'credit-note';
+    const documentOf = () => (whose === 'a vendor' ? credit() : customerNote());
+    const record = async (document: { number: string }, ...bank: string[]): Promise<string> =>
+      entryIn(await leaf(family, ['refund', 'record', document.number, '--date', DAY, '--amount', '50.00', ...bank, '--yes', '--json', '--user', user]));
+    const refusalOf = async (entryId: string): Promise<AppError> => {
+      const mirror = await undoRefund(entryId, DAY);
+      return undoRefund(mirror.id, DAY).then(() => { throw new Error('it was reversed'); }, (e: AppError) => e);
+    };
+    const asksToCheck = (refusal: AppError, ledger: string) => {
+      expect(refusal).toMatchObject({ messageKey: { key: 'error.REFUND_MIRROR_NOT_REVERSIBLE', params: { bank: 'check', account: '', ledger } } });
+      expect(refusal.localized('en')).toContain(`in ledger account ${ledger}, and`);
+      expect(refusal.localized('en')).toContain('--bank <account>. Check first which account that money moved');
+      expect(refusal.localized('es')).toContain(`en la cuenta contable ${ledger}, y`);
+      expect(refusal.localized('es')).toContain('--bank <cuenta>. Verifica antes qué cuenta movió ese dinero');
+    };
+    const set = (what: string, value: unknown, id = bankId) => query(`UPDATE bank_accounts SET ${what} = $1 WHERE id = $2`, [value, id]);
+
+    it('recorded with no account, and one opened since on another ledger account', async () => {
+      const document = await documentOf();
+      await set('is_active', false);
+      let refusal: AppError;
+      try {
+        const entryId = await record(document);
+        expect(await accountSaid(entryId)).toBeNull();
+        const mirror = await undoRefund(entryId, DAY);
+        const undo = () => undoRefund(mirror.id, DAY).then(() => { throw new Error('it was reversed'); }, (e: AppError) => e);
+        expect(await undo()).toMatchObject({ messageKey: { params: { bank: 'none' } } });
+        await set('is_active', true);
+        refusal = await undo();
+      } finally {
+        await set('is_active', true);
+      }
+      asksToCheck(refusal, (refusal.messageKey!.params as { ledger: string }).ledger);
+    }, 180_000);
+
+    it('recorded through the only account, closed since', async () => {
+      const entryId = await record(await documentOf());
+      await set('is_active', false);
+      try {
+        asksToCheck(await refusalOf(entryId), '1112-1251');
+      } finally {
+        await set('is_active', true);
+      }
+    }, 180_000);
+
+    it('recorded through an account whose ledger account is another one\'s since: neither is named', async () => {
+      const [other, second] = [f.cuentas['1120'] ?? f.cuentas['1110'], uuidv4()];
+      const [{ ledger }] = await rows<{ ledger: string }>('SELECT gl_account_id AS ledger FROM bank_accounts WHERE id = $1', [bankId]);
+      const entryId = await record(await documentOf(), '--bank', bankId);
+      expect(await accountSaid(entryId)).toBe(bankId);
+      await set('gl_account_id', other);
+      await query(
+        `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
+         SELECT $1, entity_id, 'Activa 1251', bank_name, $3, currency_code, account_type FROM bank_accounts WHERE id = $2`, [second, bankId, ledger]
+      );
+      try {
+        asksToCheck(await refusalOf(entryId), '1112-1251');
+      } finally {
+        await query('DELETE FROM bank_accounts WHERE id = $1', [second]);
+        await set('gl_account_id', ledger);
+      }
+    }, 180_000);
+  });
 });
 
 describe('a deposit of 31 December, with the year-end adjustment period open', () => {

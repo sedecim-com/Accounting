@@ -1,10 +1,12 @@
 import type pg from 'pg';
 import type { Queryable } from '../../utils/sequence.js';
 import { calendarDateIn, toCalendarDate } from '../../utils/calendar-date.js';
-import { AccountingError, ValidationError } from '../../utils/errors.js';
+import { AccountingError, AppError, ValidationError } from '../../utils/errors.js';
 import { VENDOR_CREDIT_REFUND_SOURCE } from '../ap/vendor-credit-balance.js';
 import { CREDIT_NOTE_REFUND_SOURCE } from '../ar/customer-service.js';
+import { resolveOwnAccount } from '../payments/own-bank-account.js';
 import { zoneForEntity } from '../policy/today.js';
+import { assertBankCurrency, bankAccountOf } from './ar-ap-posting.js';
 
 // ============================================================
 // MNE-001-1251 (#1529) · THE MIRROR OF A REFUND IS NOT REVERSED
@@ -16,7 +18,9 @@ import { zoneForEntity } from '../policy/today.js';
 // reader, so the same amount could be given back twice. The refund is recorded
 // again instead, with its own entry, date and audit row. The refusal gives the
 // whole command: without its amount it would propose all the note has left, and
-// without its account the only bank account, also when a cash box moved.
+// without its account the only bank account, also when a cash box moved. The
+// account is the one its audit row names, and only while it still gives the same
+// line; if not, the refusal says to check it and does not choose one.
 // CONTRACT: 422 REFUND_MIRROR_NOT_REVERSIBLE on the reversal routes and commands.
 //
 // Nor is a refund undone on a day before its own. Every reader counts it from
@@ -82,30 +86,67 @@ export async function refundMirrorRefusal(
   entry: { entity_id: string; entry_number: string; reverses_entry_id: string | null }
 ): Promise<AccountingError | null> {
   if (!entry.reverses_entry_id) return null;
-  // Of the accounts that share the ledger account the money moved, any one gives the same entry.
-  const { rows: [undone] } = await db.query<{ refund: string; source: string; document: string; amount: string; bank: string | null; account: string | null }>(
+  // The money's line is the refund's debit when a vendor gave it and its credit when a customer got it.
+  const { rows: [undone] } = await db.query<Undone>(
     `SELECT e.entry_number AS refund, e.source_type AS source, COALESCE(vp.payment_number, cn.credit_note_number) AS document,
-            e.total_debits::numeric(19,2)::text AS amount, own.id AS bank, own.account_name AS account
+            e.total_debits::numeric(19,2)::text AS amount, money.id AS ledger_id, money.code AS ledger,
+            COALESCE(vp.currency_code, cn.currency_code) AS currency, le.functional_currency AS functional,
+            COALESCE(said.new_values ? 'bank_account_id' OR said.new_values ->> 'bank_account' IS NULL, false) AND said.id IS NOT NULL AS known,
+            said.new_values ->> 'bank_account_id' AS bank
        FROM journal_entries e
-       LEFT JOIN LATERAL (
-         SELECT b.id, b.account_name
-           FROM journal_entry_lines l
-           JOIN bank_accounts b ON b.gl_account_id = l.account_id AND b.entity_id = e.entity_id
-           JOIN legal_entities le ON le.id = b.entity_id AND TRIM(le.functional_currency) = TRIM(b.currency_code)
-          WHERE l.journal_entry_id = e.id
-            AND COALESCE(CASE WHEN e.source_type = $3 THEN l.debit_amount ELSE l.credit_amount END, 0) > 0
-          ORDER BY b.is_active DESC, b.account_name COLLATE "C", b.id LIMIT 1) own ON true
+       JOIN legal_entities le ON le.id = e.entity_id
        LEFT JOIN vendor_payments vp ON vp.id = e.source_id AND vp.entity_id = e.entity_id AND e.source_type = $3
        LEFT JOIN credit_notes cn ON cn.id = e.source_id AND cn.entity_id = e.entity_id AND e.source_type = $4
+       LEFT JOIN LATERAL (
+         SELECT a.id, a.code FROM journal_entry_lines l JOIN accounts a ON a.id = l.account_id AND a.entity_id = e.entity_id
+          WHERE l.journal_entry_id = e.id
+            AND COALESCE(CASE WHEN e.source_type = $3 THEN l.debit_amount ELSE l.credit_amount END, 0) > 0
+          ORDER BY l.line_number LIMIT 1) money ON true
+       LEFT JOIN LATERAL (
+         SELECT al.id, al.new_values FROM audit_log al
+          WHERE al.tenant_id = le.tenant_id AND al.entity_type = CASE WHEN e.source_type = $3 THEN 'vendor_payments' ELSE 'credit_notes' END
+            AND al.entity_id = e.source_id AND al.new_values ->> 'evento' = 'refund' AND al.new_values ->> 'entry' = e.entry_number
+          LIMIT 1) said ON true
       WHERE e.id = $1 AND e.entity_id = $2 AND e.source_type IN ($3, $4)`,
     [entry.reverses_entry_id, entry.entity_id, VENDOR_CREDIT_REFUND_SOURCE, CREDIT_NOTE_REFUND_SOURCE]
   );
   if (!undone) return null;
+  const same = undone.known ? await sameAccountToday(db as pg.PoolClient, entry.entity_id, undone) : null;
   return new AccountingError('REFUND_MIRROR_NOT_REVERSIBLE', {
     key: 'error.REFUND_MIRROR_NOT_REVERSIBLE',
     params: {
       entry: entry.entry_number, refund: undone.refund, document: undone.document, command: REFUND_COMMANDS[undone.source],
-      amount: undone.amount, bank: undone.bank ?? 'none', account: undone.account ?? '',
+      amount: undone.amount, bank: same ? same.id ?? 'none' : 'check', account: same?.name ?? '', ledger: undone.ledger ?? '-',
     },
   });
+}
+
+interface Undone {
+  refund: string; source: string; document: string; amount: string; currency: string; functional: string;
+  /** The account of the ledger its money line moved. */
+  ledger_id: string | null; ledger: string | null;
+  /** The audit row of the refund says which account of ours it moved: `bank`, or the bank role's when null. */
+  known: boolean; bank: string | null;
+}
+
+/**
+ * The account the refund moved, when naming it to its command today, or naming
+ * none if it named none, gives that same account and the same line; else null.
+ * Since then it may have been closed or linked to another ledger account, the
+ * role may have changed, or an account may have been opened where there was none.
+ */
+async function sameAccountToday(client: pg.PoolClient, entityId: string, undone: Undone): Promise<{ id: string | null; name: string } | null> {
+  const [currency, functional] = [undone.currency.trim(), undone.functional.trim()];
+  try {
+    const { account } = await resolveOwnAccount(client, {
+      entityId, direction: undone.source === VENDOR_CREDIT_REFUND_SOURCE ? 'in' : 'out', method: null, currency, functional, named: undone.bank,
+    });
+    const bank = await bankAccountOf(client, entityId, account?.id ?? null);
+    assertBankCurrency(bank, currency, undone.document);
+    return (account?.id ?? null) === undone.bank && bank.glAccountId === undone.ledger_id ? { id: undone.bank, name: account?.name ?? '' } : null;
+  } catch (err) {
+    // What the command would refuse is no advice; any other failure is not an answer.
+    if (err instanceof AppError) return null;
+    throw err;
+  }
 }
