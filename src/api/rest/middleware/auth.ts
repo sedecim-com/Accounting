@@ -85,7 +85,7 @@ function defaultEntity(req: Request, payload: JwtPayload, fallback: string | und
   if (fallback === undefined || payload.entities.includes(fallback)) return fallback;
   const header = req.headers['x-entity-id'];
   if (Array.isArray(header) || header?.trim()) return fallback;
-  const named = [...namedIn('body', (req.body as { entity_id?: unknown } | undefined)?.entity_id), ...namedIn('query', req.query?.entity_id)];
+  const named = [...namedInBody(req), ...namedIn('query', req.query?.entity_id)];
   const different = new Set(named.map((n) => n.value));
   if (different.size > 1) throw new SeveralEntitiesNamed(different.size, named);
   return named[0]?.value ?? fallback;
@@ -358,16 +358,22 @@ function namedIn(source: EntitySource, value: unknown): NamedEntity[] {
 }
 
 /**
+ * The entity a body names: a text, and nothing else. A list or a number there has never picked
+ * the entity of an act, and not every route has a schema that refuses it. Whoever picks the
+ * default, whoever guards the route and whoever compares a repeated request ask here, so the
+ * entity the act is recorded under is the one it was done on.
+ */
+function namedInBody(req: Request): NamedEntity[] {
+  const value = (req.body as { entity_id?: unknown } | undefined)?.entity_id;
+  return typeof value === 'string' ? namedIn('body', value) : [];
+}
+
+/**
  * Whether the path, the query string or the body names an entity. The header is not asked:
- * it is not in the payload a record of `Idempotency-Key` compares. Neither is a body whose
- * entity is not a text, which the routes did not always read as one.
+ * it is not in the payload a record of `Idempotency-Key` compares.
  */
 export function payloadNamesEntity(req: Request): boolean {
-  const inBody = (req.body as { entity_id?: unknown } | undefined)?.entity_id;
-  return (
-    [...namedIn('route', req.params.entity_id), ...namedIn('query', req.query.entity_id)].length > 0 ||
-    (typeof inBody === 'string' && inBody.length > 0)
-  );
+  return [...namedIn('route', req.params.entity_id), ...namedIn('query', req.query.entity_id), ...namedInBody(req)].length > 0;
 }
 
 /** The entity of a body, written as the schemas and the handlers after it read an id. Any other value stays as it came. */
@@ -450,7 +456,7 @@ export function requireEntityAccess(req: Request, _res: Response, next: NextFunc
   const nombradas: NamedEntity[] = [
     ...namedIn('header', req.headers?.['x-entity-id']),
     ...namedIn('route', req.params.entity_id),
-    ...namedIn('body', (req.body as { entity_id?: unknown } | undefined)?.entity_id),
+    ...namedInBody(req),
     ...namedIn('query', req.query.entity_id),
   ];
 

@@ -230,6 +230,38 @@ describe('an act whose entity is only the one of the session', () => {
   }, 300_000);
 });
 
+describe('an approval whose body has a list where the entity goes, which no schema refuses there', () => {
+  it('is of the entity of the session, never of the one in the list, and so is its repeated answer', async () => {
+    const [a, b] = [alfa.entityId, beta.entityId];
+    const token = tokenOf([a, b]);
+    const [ours, theirs] = [await bill(alfa, true), await bill(beta, true)];
+    const statusOf = async (id: string): Promise<string> =>
+      (await query<{ status: string }>('SELECT status FROM bills WHERE id = $1', [id])).rows[0].status;
+    const body = { entity_id: [b] };
+    const of = (billId: string) => `/v1/bills/${billId}/approve`;
+
+    // Beta's bill is not reached through a list that names Beta.
+    expect((await send('POST', of(theirs.billId), { token, key: randomUUID(), body })).status).toBe(404);
+    expect(await statusOf(theirs.billId)).toBe('draft');
+
+    const key = randomUUID();
+    const first = await send('POST', of(ours.billId), { token, key, body });
+    expect(first, JSON.stringify(first.body)).toMatchObject({ status: 200, replayed: false });
+    expect((await query('SELECT entity_id FROM idempotency_keys WHERE clave = $1', [key])).rows).toEqual([{ entity_id: a }]);
+    // As develop recorded it: answered to who works on Alfa, and to nobody working on Beta.
+    await storedByDevelop(key, a, a.toUpperCase(), body, { id: ours.billId });
+    expect(await send('POST', of(ours.billId), { token, key, body })).toEqual({ ...first, replayed: true });
+    for (const how of [{ token, header: b }, { token: tokenOf([b, a]) }]) {
+      const conflict = await send('POST', of(ours.billId), { ...how, key, body });
+      expect(conflict).toMatchObject({ status: 409, replayed: false });
+      expect(JSON.stringify(conflict.body)).not.toContain(ours.billId);
+    }
+    // Alfa taken away: the list does not name the entity to work on.
+    await setList([b]);
+    expect(await send('POST', of(ours.billId), { token, key, body })).toMatchObject({ status: 403, replayed: false });
+  }, 300_000);
+});
+
 describe('a session of the identity provider, whose entities are the ones its person has now', () => {
   const saved = { issuer: config.auth.issuer, audience: config.auth.audience, provider: config.auth.provider, tenantId: config.auth.tenantId };
   let idp: FakeIdp;
@@ -267,6 +299,12 @@ describe('a session of the identity provider, whose entities are the ones its pe
     await storedByDevelop(key, alfa.entityId, odd, body);
     await setList([odd, beta.entityId]);
     expect(await send('POST', PAY, { token, key, body })).toEqual({ ...first, replayed: true });
+    // The stated limit: nothing carries that spelling now, so the record cannot be proved to be
+    // of this act. A conflict, and never a second payment, whether the list was tidied or cut.
+    for (const now of [[alfa.entityId, beta.entityId], [beta.entityId]]) {
+      await setList(now);
+      expect(await send('POST', PAY, { token, key, body })).toMatchObject({ status: 409, replayed: false });
+    }
     await setList([alfa.entityId]);
     expect((await send('POST', PAY, { token, key, body })).status).toBe(403);
     expect(await paid(of.vendorId)).toBe(1);

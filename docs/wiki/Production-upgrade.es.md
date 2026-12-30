@@ -133,6 +133,8 @@ node dist/cli/mnemosine.js user access add ana@example.com --all-entities --reas
 
 La segunda línea es para una persona que lleva todas las empresas del despacho; para cualquier otra escribe sus empresas, por nombre, RFC o id, en lugar de `--all-entities`: `--reason` es tu motivo, en tus palabras; `--user` dice quién concede el acceso, y `--dry-run` lo enseña sin escribirlo.
 
+**Si un programa tuyo repite peticiones a la API con `Idempotency-Key`,** deja que termine las pendientes antes de actualizar. La versión nueva devuelve también las respuestas que grabó la anterior, con una excepción: cuando la sesión tenía el id de su empresa en una grafía poco común (mayúsculas y minúsculas mezcladas, o guiones sólo en algunos grupos) y ni el token ni la cabecera la traen ya, la repetición responde 409. Nada se hace dos veces. No la envíes con otra llave: busca antes el pago, o lo que hiciera la petición, y envíala sólo si no está.
+
 Después, un respaldo con la versión nueva, que además prueba que su llave sirve:
 
 ```bash

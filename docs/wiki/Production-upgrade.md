@@ -133,6 +133,8 @@ node dist/cli/mnemosine.js user access add ana@example.com --all-entities --reas
 
 The second line is for one person who keeps every company of the firm; for anybody else write their companies, by name, tax id or id, in place of `--all-entities`: `--reason` is your reason, in your own words; `--user` names who gives the access, and `--dry-run` shows it without writing.
 
+**If a program of yours repeats API requests with `Idempotency-Key`,** let it finish the ones it has pending before you upgrade. The new version still gives back the answers the old one recorded, with one exception: when the session had its company's id in an unusual spelling (mixed case, or hyphens in some groups only) and neither the token nor the header carries that spelling any more, the repeat answers 409. Nothing is done twice. Do not send it again with another key: look first for the payment, or whatever the request did, and send it only if it is not there.
+
 Then a backup with the new version, which also proves that its key works:
 
 ```bash

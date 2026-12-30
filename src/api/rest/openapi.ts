@@ -635,7 +635,11 @@ const COMPONENTES: Record<string, unknown> = {
         'response without re-running the act; same key + a different payload is rejected with ' +
         '409. The payload is the body, the path, the query string and the entity the request ' +
         'works on: when they are the same the answer is replayed, though the default entity of ' +
-        'the session is another one now. The record is the whole response, or a summary of it ' +
+        'the session is another one now. One exception: a record made by a version before 1.0 while ' +
+        'the session had its entity in an unusual spelling (mixed case, hyphens in some groups only) ' +
+        'that the token and the header no longer carry answers 409, for nothing left proves it is the ' +
+        'same act: look the act up before sending it again with a new key. The record is the whole ' +
+        'response, or a summary of it ' +
         'where `x-escribe` says so. ' +
         'Sending no key touches nothing. Only success is recorded, and only after the ' +
         'act, so a retry after a 5xx is not locked out. Whether this should be mandatory on ' +

@@ -353,7 +353,11 @@ provides:
     # request works on the same entity as the act: the one its body, path or query string names, or
     # its header or default when they name none. An act of the whole firm (webhooks, integrations,
     # `bitcoin/anchor-now`) has no entity to compare. It used to answer 409, which stays for any
-    # other difference. Rollback: revert the commit; nothing is migrated.
+    # other difference, and for one record that is of the same act: made before this version while
+    # the session had its entity in an unusual spelling (mixed case, hyphens in some groups only)
+    # that neither the token nor the header carries now. The hash cannot be made again, so nothing
+    # proves the act: look it up before sending it again with a new key. Rollback: revert the
+    # commit; nothing is migrated.
     # CONTRACT (MNE-001-1392): what a repeated request gets back is a summary. `data.xml` of
     # POST /v1/payroll/paychecks/:id/cfdi-nomina and `data.content` of POST /v1/payroll/nacha
     # are only in the first answer to an `Idempotency-Key`. The stamping answer also says
