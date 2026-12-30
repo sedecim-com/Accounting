@@ -758,11 +758,11 @@ export const E5_1: Criterio[] = [
           /const transcript = await getSessionMessages\(session\.id\);[\s\S]{0,300}?return \{[^}]*historial: historyFromTranscript\(transcript,/,
           'the session that --continue or --resume names is read without turning its stored messages into history',
         ],
-        [/const \{ historial, heldBy \} = \(await earlierTurns\?\.\(ctx\)\) \?\? \{\};/, 'buildSession does not ask for the earlier turns before it opens the session'],
-        [/createLlmSessionWithFailover\(providerFlag, ctx, callbacks, \{[^}]*\bhistorial,/, 'buildSession opens the session without the history'],
+        [/const resumed = await earlierTurns\?\.\(ctx\);/, 'buildSession does not ask for the earlier turns before it opens the session'],
+        [/createLlmSessionWithFailover\(providerFlag, ctx, callbacks, \{[^}]*\bhistorial: resumed\?\.historial,\s*historyHeldBy: resumed\?\.heldBy,\s*historySession: resumed\?\.session\.id,/, 'buildSession opens the session without the history, or without who held it'],
       ];
       for (const [there, missing] of resumePath) if (!there.test(cli)) return falla(missing);
-      if ((cli.match(/callbacks, onChatFailover, earlierTurns\)/g) ?? []).length !== 2) {
+      if ((cli.match(/callbacks, earlierTurns\)/g) ?? []).length !== 2) {
         return falla('one of the two ways `chat` opens its session does not pass the earlier turns');
       }
 
@@ -778,7 +778,7 @@ export const E5_1: Criterio[] = [
         if (!starts.test(codigoDe(file))) return falla(`${file} does not start its conversation from the history it receives`);
       }
       // SECURITY: a fallback is chosen by an error, after the question is typed.
-      if (!/const mayRead = candidate\.name === name \|\| candidate\.name === opts\.historyHeldBy;/.test(factory)
+      if (!/const held = sameRecipient\(opts\.historyHeldBy, recipientOf\(resolved\)\);\s*const mayRead = held \|\| candidate\.name === name;/.test(factory)
         || !/historial: mayRead \? structuredClone\(sessionOpts\.historial\) : undefined,/.test(factory)) {
         return falla('a fallback receives the earlier turns without having held them');
       }
