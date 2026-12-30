@@ -2907,7 +2907,13 @@ export const E0_0: Criterio[] = [
 
       const IN_THE_TREE: Record<string, string> = {};
 
-      const index = crudoDe('docs/historical-documents.md');
+      // Only what a reader sees counts: a row inside a comment, which has no end
+      // when nobody closes it, leads nowhere.
+      const index = crudoDe('docs/historical-documents.md')
+        .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+        .split('\n')
+        .filter((line) => line.startsWith('|'))
+        .join('\n');
       const isIndexed = (record: string | undefined, kind: 'blob' | 'tree' = 'blob'): boolean =>
         record !== undefined &&
         index.includes(`](https://github.com/sedecim-com/accounting/${kind}/${ARCHIVE_COMMIT}/${record})`);
@@ -2916,6 +2922,16 @@ export const E0_0: Criterio[] = [
       if (!isIndexed('docs/auditorias/2026-08-31-integral', 'tree')) {
         return falla(
           'el registro de auditorías desapareció: docs/historical-documents.md ya no lleva a docs/auditorias/2026-08-31-integral'
+        );
+      }
+
+      // The whole list, claimed by the catalogue or not: these records are read
+      // nowhere else, and a flow such as D1a or G4b is claimed with a code that
+      // the reading of the catalogue below does not know.
+      const unreadable = Object.keys(ARCHIVED).filter((flow) => !isIndexed(ARCHIVED[flow]));
+      if (unreadable.length > 0) {
+        return falla(
+          `docs/historical-documents.md ya no lleva al registro archivado de: ${unreadable.join(', ')}`
         );
       }
 
@@ -2956,6 +2972,24 @@ export const E0_0: Criterio[] = [
         de: 'e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/F04.md)',
         a: 'main/docs/auditorias/F04.md)',
         porque: 'the row points to a branch instead of the pinned commit: the record is not on `main`, so the link proves nothing',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '| 2026-09-01 | [F03](',
+        a: '| 2026-09-01 | <!-- [F03](',
+        porque: 'the row is still in the file and nobody can read it: a link inside a comment leads nowhere',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '/docs/auditorias/G4b.md)',
+        a: '/docs/auditorias/)',
+        porque: 'the catalogue claims G4b with a code that its reading does not know: the list of archived records has to be checked whole',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '/docs/auditorias/G0.md)',
+        a: '/docs/auditorias/)',
+        porque: 'no row of the catalogue claims G0, and its record is read nowhere else',
       },
       {
         archivo: 'docs/cli-command-catalog.md',

@@ -277,15 +277,24 @@ describe('separate_payment_isr — the text says what the reader does, and cites
     expect(isrOfPaycheckInPeriod({ ...args, treatment: 'own_paycheck_base' }).toFixed(2)).toBe('541.53');
   });
 
-  it('says the regulation\'s option is refused because its text is not here, which the research note confirms', async () => {
+  it('the regulation\'s option is refused, and the text says so', async () => {
     const { isrOfPaycheckInPeriod } = await import('../../../src/services/payroll/mx/separate-payment-isr.js');
     expect(s.impact).toMatch(/"regulation_optional_procedure" is refused/);
-    expect(s.defaultRationale).toMatch(/RLISR art\. 174\) is not compared, because this system does not carry its text/);
-    expect(research).toMatch(/El RLISR \(art\. 174, retención opcional de aguinaldo\/PTU; art\. 177\) .* no se abrieron/);
     expect(() => isrOfPaycheckInPeriod({
       treatment: 'regulation_optional_procedure', separate: true, otherPaychecks: 0,
       ownBase: 1, onCombinedBase: null, alreadyCaused: 0,
     })).toThrow();
+  });
+
+  // The option is refused because nothing computes it, not because its text is
+  // missing: the note of September left the article unread, and the payroll manual
+  // has quoted it since December. The panel still says it as in September; the
+  // procedure and that sentence are MNE-001-784.
+  it('what September left unread is dated as September, and the manual carries the article since', () => {
+    expect(s.defaultRationale).toMatch(/RLISR art\. 174\) is not compared, because this system does not carry its text/);
+    expect(research).toMatch(/investigación del 2026-09-06 .*El RLISR \(art\. 174, retención opcional de aguinaldo\/PTU; art\. 177\) .* no se abrieron.*El texto del art\. 174 entró después al corpus: `payroll\.md`/);
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toMatch(/«Artículo 174\. Tratándose de las remuneraciones por concepto de gratificación anual/);
   });
 
   it('cites the same norms in English and in Spanish, and no other', () => {

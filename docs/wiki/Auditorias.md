@@ -4,7 +4,7 @@ mnemosine se audita a sí mismo, en contra de sí mismo, cada cierto tramo. Los
 informes viven en el historial del repositorio, no en la cabeza de nadie:
 [docs/auditorias/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias).
 Salieron del árbol el 2026-12-30;
-[`docs/historical-documents.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/historical-documents.md) dice en qué commit se
+[`docs/historical-documents.md`](https://github.com/sedecim-com/Accounting/blob/develop/docs/historical-documents.md) dice en qué commit se
 lee cada uno.
 
 Esta página explica la práctica —por qué existe, cómo se hace y cómo se lee un
