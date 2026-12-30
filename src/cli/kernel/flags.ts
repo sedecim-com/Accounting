@@ -645,7 +645,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // With --json the message is a parameter of the machine error, and `kernel/help.ts`
 // runs the parser in English (MNE-001-787).
 
-function parsePositiveInt(name: string) {
+export function parsePositiveInt(name: string) {
   return (value: string): number => {
     const n = Number(value);
     if (!Number.isSafeInteger(n) || n < 0) {

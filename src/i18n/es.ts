@@ -13597,6 +13597,7 @@ QUÉ QUEDA REGISTRADO
   'help.rep.missing.description': 'Pagos y cobros cuyo REP no ha llegado o no se ha emitido',
   'help.rep.missing.list.description':
     'received: facturas PPD de proveedor pagadas sin el REP del proveedor (el REP sostiene el acreditamiento del IVA); issued: nuestros cobros sin REP',
+  'help.rep.missing.list.option.all': 'todos los pagos sin su REP, sin límite',
   'help.rep.missing.list.option.direction': 'received (por omisión) o issued',
   'help.rep.missing.list.option.min_amount': 'sólo los pagos de este importe o más',
   'help.rep.reconcile.description':
