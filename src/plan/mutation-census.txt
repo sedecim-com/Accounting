@@ -108,6 +108,8 @@ mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	the
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	the row is still in the file and nobody can read it: a link inside a comment leads nowhere
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	without its bracket the row shows the address as text: nobody can follow it
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	a block of code that nobody closes swallows the table: its rows are read as text, not as links
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	a fence with a comment on its line closes nothing: the rest of the page is code, and no table is left
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	a comment between the text and the address leaves both on the page, and no link
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	the catalogue claims G3, and its reading below does not know the G series: the list has to be checked whole
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	the catalogue claims G4b with a code that its reading does not know: the list of archived records has to be checked whole
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	no row of the catalogue claims G0, and its record is read nowhere else
@@ -987,6 +989,8 @@ anchor	src/plan/criteria/e0-0.ts	de: 'e19b150ee0d974e8c508afd616c356beff5a3e0d/d
 anchor	src/plan/criteria/e0-0.ts	de: '| 2026-09-01 | [F03](',
 anchor	src/plan/criteria/e0-0.ts	de: '| 2026-09-01 | [F03](',
 anchor	src/plan/criteria/e0-0.ts	de: '## Audits of one stage\n',
+anchor	src/plan/criteria/e0-0.ts	de: '```\n\nA comment in the code',
+anchor	src/plan/criteria/e0-0.ts	de: '| 2026-09-01 | [F03](',
 anchor	src/plan/criteria/e0-0.ts	de: '/docs/auditorias/G3.md)',
 anchor	src/plan/criteria/e0-0.ts	de: '/docs/auditorias/G4b.md)',
 anchor	src/plan/criteria/e0-0.ts	de: '/docs/auditorias/G0.md)',

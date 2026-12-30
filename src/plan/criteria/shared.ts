@@ -440,53 +440,72 @@ export async function contadoresAnualesSembrados(): Promise<Resultado> {
 }
 
 /**
- * The addresses that a reader can follow from the tables of a Markdown page, as
- * GitHub renders it. In doubt it leaves the link out: a criterion that asks for
- * one must go red when nobody can click it, and the words of the address are in
- * the file in every one of these cases. Left out: comments, blocks of code and of
- * raw HTML (one that nobody closes reaches the end of the page), rows without a
- * header and its line of dashes, cells beyond the columns of the header, code
- * spans, escaped brackets, images and links without text.
+ * The addresses that a reader can follow from the tables of a Markdown page, or
+ * the line that keeps the page from being read.
+ *
+ * It is not a Markdown parser, and the repository has none at hand here: it reads
+ * a small, plain part of Markdown and refuses the whole page at the first line
+ * that is outside of it. A guess about the rest would be a link that counts and
+ * that nobody can click. So nothing is ever removed before reading, which is what
+ * let a comment join two halves of a fence or of a link.
+ *
+ * What it reads: fences at the start of their line, closed by a line that has
+ * nothing else; comments on lines of their own; tables at the left margin that
+ * follow an empty line, a heading, a fence or a comment, with a bar at both ends
+ * of every row; and in their cells, links with plain text and an https address,
+ * single code spans, and words.
  */
-export function linksInTables(markdown: string): Set<string> {
+export function linksInTables(markdown: string): { links: Set<string>; refused: string | null } {
   const links = new Set<string>();
-  const cellsOf = (row: string) => row.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/);
-  let until: RegExp | null = null;
-  let columns = 0;
-  let before = '';
-  for (const line of markdown.replace(/<!--[\s\S]*?(?:-->|$)/g, '').split('\n')) {
-    const previous = before;
-    before = '';
-    if (until) {
-      if (until.test(line)) until = null;
-      continue;
-    }
-    const fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    const html = /^ {0,3}<([a-z!?/][a-z0-9]*)/i.exec(line)?.[1].toLowerCase();
-    if (fence) until = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`);
-    else if (html && /^(?:pre|script|style|textarea)$/.test(html)) until = new RegExp(`</${html}>`, 'i');
-    else if (html) until = /^\s*$/;
-    if (until) {
-      columns = 0;
-      if (html && until.test(line)) until = null;
-      continue;
-    }
-    if (!line.startsWith('|')) {
-      columns = 0;
-      continue;
-    }
-    if (columns === 0) {
-      const dashes = /^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(line) ? cellsOf(line).length : 0;
-      if (dashes > 0 && previous !== '' && cellsOf(previous).length === dashes) columns = dashes;
-      else before = line;
-      continue;
-    }
-    for (const cell of cellsOf(line).slice(0, columns)) {
-      const text = cell.replace(/(`+)[^`]+\1/g, '').replace(/\\./g, '').replace(/<[^>]*>/g, '');
-      for (const link of text.matchAll(/(?<!!)\[[^[\]]*[^[\]\s][^[\]]*\]\(([^()\s]+)\)/g)) links.add(link[1]);
+  const lines = markdown.split(/\r\n|\n|\r/);
+  const refuse = (at: number, why: string) => ({ links: new Set<string>(), refused: `line ${at + 1}: ${why}` });
+  const isEmpty = (line: string | undefined) => /^[ \t]*$/.test(line ?? '');
+  const cellsOf = (row: string) => /^\|(.*)\|[ \t]*$/.exec(row)?.[1].split('|') ?? [];
+  const PIECE = /`[^`[\]]+`|(?<!!)\[[\p{L}\p{N}][\p{L}\p{N} .,'-]*\]\((https:\/\/[\w./%#-]+)\)/gu;
+  // What is left of a cell may not hold a mark that hides a link or takes it in.
+  const isPlain = (cell: string) => !/[`<[\]\\$]|:\/\/|www\./i.test(cell.replace(PIECE, ' '));
+
+  if (/^\uFEFF?---[ \t]*$/.test(lines[0])) return refuse(0, 'the page starts with a block of metadata');
+  let inParagraph = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const start = i;
+    const fence = /^(`{3,}|~{3,})[\w-]*[ \t]*$/.exec(line)?.[1];
+    if (fence) {
+      const closes = new RegExp(`^ {0,3}${fence}${fence[0]}*[ \\t]*$`);
+      for (i++; i < lines.length && !closes.test(lines[i]); i++) {
+        if (lines[i].trim().startsWith(fence)) return refuse(i, 'a fence with something else on its line closes nothing');
+      }
+      if (i === lines.length) return refuse(start, 'nothing closes this block of code');
+      inParagraph = false;
+    } else if (/^<!--(?!-?>)/.test(line)) {
+      while (i < lines.length && !lines[i].includes('-->')) i++;
+      if (i === lines.length) return refuse(start, 'nothing closes this comment');
+      const comment = lines.slice(start, i + 1).join('\n');
+      if (!/^(?:(?!--!?>)[\s\S])*-->[ \t]*$/.test(comment)) return refuse(i, 'a comment shares its line with something else');
+      inParagraph = false;
+    } else if (line.startsWith('|')) {
+      const columns = cellsOf(line).length;
+      const dashes = cellsOf(lines[i + 1] ?? '');
+      if (inParagraph) return refuse(i, 'a table needs an empty line before it');
+      if (columns === 0 || !cellsOf(line).every(isPlain)) return refuse(i, 'a header that is not plain');
+      if (dashes.some((cell) => !/^[ \t]*:?-+:?[ \t]*$/.test(cell))) return refuse(i + 1, 'not the line of dashes of a table');
+      if (dashes.length !== columns) return refuse(i, 'a header without its line of dashes, one for each column');
+      for (i += 2; !isEmpty(lines[i]); i++) {
+        const cells = cellsOf(lines[i]);
+        if (cells.length !== columns) return refuse(i, `not a row of the ${columns} columns of its table, between bars`);
+        if (!cells.every(isPlain)) return refuse(i, 'a cell with more than words, code and plain links');
+        for (const cell of cells) for (const [, address] of cell.matchAll(PIECE)) if (address) links.add(address);
+      }
+    } else {
+      if (/```|~~~/.test(line)) return refuse(i, 'a fence that is not alone at the start of its line');
+      if (/<[a-z!?/]/i.test(line)) return refuse(i, 'raw HTML, or a comment that is not on a line of its own');
+      if (line.includes('$$')) return refuse(i, 'a block of formulas');
+      if (/^[\s>*+.)\d-]+\|/.test(line)) return refuse(i, 'a table that is indented, quoted or in a list');
+      inParagraph = !isEmpty(line) && !/^#{1,6}[ \t]/.test(line);
     }
   }
-  return links;
+  return { links, refused: null };
 }
 
 /**

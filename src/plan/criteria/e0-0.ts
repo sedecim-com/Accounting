@@ -2912,7 +2912,11 @@ export const E0_0: Criterio[] = [
       // Only what a reader can follow counts: the links of the rows of a table, as
       // GitHub renders them. The words of a link in a comment, in a block of code
       // or in a row that lost its brackets are still in the file and lead nowhere.
-      const links = linksInTables(crudoDe('docs/historical-documents.md'));
+      // A page that the reader cannot be sure of is a failure, never a pass.
+      const { links, refused } = linksInTables(crudoDe('docs/historical-documents.md'));
+      if (refused !== null) {
+        return falla(`the index of the archived records cannot be read: docs/historical-documents.md, ${refused}`);
+      }
       const isIndexed = (record: string | undefined, kind: 'blob' | 'tree' = 'blob'): boolean =>
         record !== undefined &&
         links.has(`https://github.com/sedecim-com/accounting/${kind}/${ARCHIVE_COMMIT}/${record}`);
@@ -2989,6 +2993,18 @@ export const E0_0: Criterio[] = [
         de: '## Audits of one stage\n',
         a: '## Audits of one stage\n\n```\n',
         porque: 'a block of code that nobody closes swallows the table: its rows are read as text, not as links',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '```\n\nA comment in the code',
+        a: '``` <!-- end -->\n\nA comment in the code',
+        porque: 'a fence with a comment on its line closes nothing: the rest of the page is code, and no table is left',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '| 2026-09-01 | [F03](',
+        a: '| 2026-09-01 | [F03]<!-- note -->(',
+        porque: 'a comment between the text and the address leaves both on the page, and no link',
       },
       {
         archivo: 'docs/historical-documents.md',
