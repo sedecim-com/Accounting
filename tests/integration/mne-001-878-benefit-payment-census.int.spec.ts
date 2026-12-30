@@ -374,7 +374,7 @@ describe('the correcting draft of what the census names', () => {
       key: 'payroll.benefit_correction.period_not_open',
       params: {
         date: '2026-08-31', period: 'Periodo 8/2026', status: 'hard_close',
-        key: 'benefit_payment_correction_period', value: 'last_payment_month',
+        key: 'benefit_payment_correction_period', value: 'last_payment_month', closedYears: 0, closedEntries: '',
       },
     });
     expect(await written(fix)).toBe(before);
@@ -382,10 +382,28 @@ describe('the correcting draft of what the census names', () => {
 
   it('payments of a sealed fiscal year of twelve periods, whose last is December, are named and not drafted', async () => {
     await query(`UPDATE fiscal_periods SET status = 'hard_close', hard_close_date = NOW() WHERE id = $1`, [fix.f.periodos[12]]);
-    expect((await refused(planBenefitCorrection(scope()))).messageKey).toEqual({
+    const said = (await refused(planBenefitCorrection(scope()))).messageKey!;
+    // Its correction was reversed two tests above: it is named as undone, not as the one that stands.
+    expect(said).toEqual({
       key: 'payroll.benefit_correction.nothing_left',
-      params: { closedYears: 2, closedEntries: asNamed.findings.map((x) => x.entryNumber).join(', '), hasPosted: 'yes', entry: entryId },
+      params: { closedYears: 2, closedEntries: asNamed.findings.map((x) => x.entryNumber).join(', '), hasPosted: 'reversed', entry: entryId },
     });
+    expect(t(said.key as never, said.params as never, 'en')).toContain(`entry ${entryId}, posted from an earlier draft, was reversed and corrects nothing now`);
+    expect(t(said.key as never, said.params as never, 'es')).toContain(`la póliza ${entryId}, contabilizada de un borrador anterior, se revirtió y ya no corrige nada`);
+    expect([t(said.key as never, said.params as never, 'en'), t(said.key as never, said.params as never, 'es')].join()).not.toMatch(/that stands|vigente/);
+  });
+
+  it('the reversal reversed too, the correction stands again and nothing is left', async () => {
+    const mirror = (await query<{ id: string }>('SELECT reversed_by_entry_id AS id FROM journal_entries WHERE id = $1', [entryId])).rows[0].id;
+    await query(`UPDATE fiscal_periods SET status = 'open', hard_close_date = NULL WHERE id = $1`, [fix.f.periodos[12]]);
+    await reverseJournalEntry(mirror, fix.f.userId, { reason: 'MNE-001-1300 spec' });
+    const said = (await refused(planBenefitCorrection(scope()))).messageKey!;
+    expect(said).toEqual({
+      key: 'payroll.benefit_correction.nothing_left',
+      params: { closedYears: 0, closedEntries: '', hasPosted: 'yes', entry: entryId },
+    });
+    expect(t(said.key as never, said.params as never, 'en')).toContain(`the correction that stands is entry ${entryId}`);
+    expect(t(said.key as never, said.params as never, 'es')).toContain(`la corrección vigente es la póliza ${entryId}`);
   });
 });
 
@@ -536,7 +554,7 @@ describe('a correction of an earlier fiscal year still unsealed is dated in that
     const before = await written(prior);
     expect((await refused(draftBenefitCorrection(scope(), { reason: 'Decision review #1502' }))).messageKey).toEqual({
       key: 'payroll.benefit_correction.earlier_year_not_open',
-      params: { count: 1, entries: entryNumber, year: 2026 },
+      params: { count: 1, entries: entryNumber, year: 2026, closedYears: 0, closedEntries: '' },
     });
     expect(await written(prior)).toBe(before);
     vi.useRealTimers();

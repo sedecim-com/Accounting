@@ -156,6 +156,29 @@ export async function readBenefitCorrectionPeriod(
 type Run = <T extends pg.QueryResultRow>(sql: string, params: unknown[]) => Promise<{ rows: T[] }>;
 
 /**
+ * Of the entries posted from approved drafts, newest first, the one whose effect is in this
+ * entity's ledger; failing that, the newest, which was undone. An approved draft says that a
+ * person posted it, not that it still stands. A reversal can be reversed too, so an entry
+ * stands when the chain of its reversals has an even length.
+ */
+async function postedCorrection(run: Run, entityId: string, entryIds: string[]): Promise<{ entry: string; stands: boolean } | undefined> {
+  if (entryIds.length === 0) return undefined;
+  const { rows } = await run<{ id: string }>(
+    `WITH RECURSIVE chain AS (
+       SELECT id AS root, reversed_by_entry_id AS next, 0 AS depth FROM journal_entries
+        WHERE entity_id = $1 AND id = ANY($2::uuid[]) AND status = 'posted'
+       UNION ALL
+       SELECT c.root, j.reversed_by_entry_id, c.depth + 1
+         FROM chain c JOIN journal_entries j ON j.id = c.next AND j.entity_id = $1
+     )
+     SELECT root AS id FROM chain GROUP BY root HAVING max(depth) % 2 = 0`,
+    [entityId, entryIds]
+  );
+  const standing = entryIds.find((id) => rows.some((r) => r.id === id));
+  return { entry: standing ?? entryIds[0], stands: standing !== undefined };
+}
+
+/**
  * THE DRY RUN, and the plan the draft is written from: it reads, refuses
  * what the draft would refuse, and writes nothing. A constant number of
  * statements for the entity, none per payment.
@@ -202,15 +225,16 @@ export async function planBenefitCorrection(
   const census = await censusBenefitPayments(scope);
   const today = await todayForEntity(scope.entityId);
   const { year, earlier, corrects, waiting, leftOut } = yearToCorrect(census.findings, years, today);
+  // Every refusal from here on names the payments of a sealed year: the script prints no plan with it.
+  const closed = { closedYears: leftOut.length, closedEntries: leftOut.map((x) => x.entryNumber).join(', ') };
   if (corrects.length === 0) {
-    const posted = drafts.rows.find((d) => d.status === 'approved' && d.journal_entry_id !== null);
+    const posted = await postedCorrection(run, scope.entityId, drafts.rows.flatMap((d) => d.journal_entry_id ?? []));
     throw new ConflictError({
       key: 'payroll.benefit_correction.nothing_left',
       params: {
-        closedYears: leftOut.length,
-        closedEntries: leftOut.map((x) => x.entryNumber).join(', '),
-        hasPosted: posted ? 'yes' : 'no',
-        entry: posted?.journal_entry_id ?? '',
+        ...closed,
+        hasPosted: posted === undefined ? 'no' : posted.stands ? 'yes' : 'reversed',
+        entry: posted?.entry ?? '',
       },
     });
   }
@@ -231,7 +255,7 @@ export async function planBenefitCorrection(
     if (last.rows.length === 0) {
       throw new ConflictError({
         key: 'payroll.benefit_correction.earlier_year_not_open',
-        params: { count: corrects.length, entries: corrects.map((x) => x.entryNumber).join(', '), year: year.year_number },
+        params: { count: corrects.length, entries: corrects.map((x) => x.entryNumber).join(', '), year: year.year_number, ...closed },
       });
     }
     entryDate = last.rows[0].end_date;
@@ -242,7 +266,7 @@ export async function planBenefitCorrection(
       key: 'payroll.benefit_correction.year_not_begun',
       params: {
         count: corrects.length, entries: corrects.map((x) => x.entryNumber).join(', '), year: year.year_number,
-        start: year.start_date, date: entryDate, key: BENEFIT_CORRECTION_PERIOD_POLICY,
+        start: year.start_date, date: entryDate, key: BENEFIT_CORRECTION_PERIOD_POLICY, ...closed,
       },
     });
   }
@@ -260,6 +284,7 @@ export async function planBenefitCorrection(
         status: open.rows[0]?.status ?? 'missing',
         key: BENEFIT_CORRECTION_PERIOD_POLICY,
         value: period,
+        ...closed,
       },
     });
   }

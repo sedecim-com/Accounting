@@ -84,8 +84,13 @@ describe('2026 sealed over an open December, and a payment of January 2027', () 
     const said = await refusalOf(draftBenefitCorrection(scope(), { reason: 'MNE-001-1300 spec' }));
     expect(said).toEqual({
       key: 'payroll.benefit_correction.year_not_begun',
-      params: { count: 1, entries: 'JE-JAN', year: 2027, start: '2027-01-01', date: '2026-12-31', key: BENEFIT_CORRECTION_PERIOD_POLICY },
+      params: { count: 1, entries: 'JE-JAN', year: 2027, start: '2027-01-01', date: '2026-12-31', key: BENEFIT_CORRECTION_PERIOD_POLICY, closedYears: 1, closedEntries: 'JE-DEC' },
     });
+    // The payment of the sealed year is named in the same refusal, with where its correction goes.
+    expect(t(said!.key as never, said!.params as never, 'en')).toMatch(
+      /latest payment\. 1 payment of a closed fiscal year, JE-DEC, is named by the census and not drafted here: its correction goes against the results of prior years\.$/);
+    expect(t(said!.key as never, said!.params as never, 'es')).toMatch(
+      /último pago\. El censo nombra 1 pago de un ejercicio cerrado, JE-DEC, que aquí no se propone: su corrección va contra resultados de ejercicios anteriores\.$/);
     expect(t(said!.key as never, said!.params as never, 'en')).toContain('Payment JE-JAN is of fiscal year 2027, which begins on 2027-01-01');
     expect(t(said!.key as never, said!.params as never, 'es')).toContain('El pago JE-JAN es del ejercicio 2027, que empieza el 2027-01-01');
     expect(await drafts()).toEqual([]);
@@ -99,6 +104,23 @@ describe('2026 sealed over an open December, and a payment of January 2027', () 
     expect(plan.leftOut.map((x) => x.entryNumber)).toEqual(['JE-DEC']);
     // Nobody has answered it again: the default, current_period.
     await reopenPolicy(scope(), BENEFIT_CORRECTION_PERIOD_POLICY, f.userId);
+  });
+
+  it('with February closed, the refusal of the period names it too; with no sealed payment it adds nothing', async () => {
+    onNoonOf('2027-02-10');
+    await query(`UPDATE fiscal_periods SET status = 'soft_close' WHERE entity_id = $1 AND start_date = '2027-02-01'`, [f.entityId]);
+    try {
+      const said = await refusalOf(planBenefitCorrection(scope()));
+      expect(said).toMatchObject({ key: 'payroll.benefit_correction.period_not_open', params: { closedYears: 1, closedEntries: 'JE-DEC' } });
+      expect(t(said!.key as never, said!.params as never, 'en')).toContain('open the period first. 1 payment of a closed fiscal year, JE-DEC,');
+      expect(t(said!.key as never, said!.params as never, 'es')).toContain('abre primero el periodo. El censo nombra 1 pago de un ejercicio cerrado, JE-DEC,');
+      census.findings = [JANUARY];
+      const alone = await refusalOf(planBenefitCorrection(scope()));
+      expect(t(alone!.key as never, alone!.params as never, 'en')).toMatch(/open the period first\.$/);
+      expect(t(alone!.key as never, alone!.params as never, 'es')).toMatch(/abre primero el periodo\.$/);
+    } finally {
+      await query(`UPDATE fiscal_periods SET status = 'open' WHERE entity_id = $1 AND start_date = '2027-02-01'`, [f.entityId]);
+    }
   });
 
   it('on 1 January 2027 the year has begun: current_period dates it that day', async () => {
