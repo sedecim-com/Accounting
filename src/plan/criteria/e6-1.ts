@@ -13,7 +13,7 @@ import { codigoDe, type Criterio, existe, falla, ok } from './shared.js';
 // cannot close before the MVP, and this one has to be able to enter `--exigir`
 // the day it is green. E6.1 and not a name: the board's package ids are
 // `E<stage>.<n>` (tests/plan/criterios.spec.ts), and the MVP is the stage after
-// the five of docs/plan-cierre-brechas.md. The `--exigir` line of ci.yml is approved apart, in
+// the five of the gap-closing plan (docs/historical-documents.md). The `--exigir` line of ci.yml is approved apart, in
 // this task's pull request, because ci.yml has an owner in CODEOWNERS.
 // ============================================================
 

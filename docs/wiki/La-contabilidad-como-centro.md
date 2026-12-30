@@ -2,7 +2,7 @@
 
 ## EXPERIMENTAL: una lente de investigación, no una obra
 
-> **Nada de esta página existe ni se construirá antes de G1** — la compuerta de cargar el histórico de un cliente real con balanza que cuadre al peso (`docs/completion-plan.md`). La razón cabe en una frase: **transparencia sobre números equivocados es publicidad del error.** Una balanza pública derivada de estados que hoy pueden mentir no informa: difama al propio despacho. Esta página documenta la investigación del 2026-09-02 (lente 6) y la dirección que tomaría el tramo experimental "X" si algún día se abre. El estado real del plan se pregunta, no se supone: `npm run plan:status`. Ver [[Hoja-de-ruta]].
+> **Nada de esta página existe ni se construirá antes de G1** — la compuerta de cargar el histórico de un cliente real con balanza que cuadre al peso ([docs/completion-plan.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/completion-plan.md)). La razón cabe en una frase: **transparencia sobre números equivocados es publicidad del error.** Una balanza pública derivada de estados que hoy pueden mentir no informa: difama al propio despacho. Esta página documenta la investigación del 2026-09-02 (lente 6) y la dirección que tomaría el tramo experimental "X" si algún día se abre. El estado real del plan se pregunta, no se supone: `npm run plan:status`. Ver [[Hoja-de-ruta]].
 
 ## La tesis, en corto
 
@@ -62,7 +62,7 @@ El relato comercial que la lente habilita — y solo entonces — es el del [con
 | [Triple entrada (Grigg)](https://iang.org/papers/triple_entry.html) | El recibo firmado sustituye al anclaje simulado; cero blockchain |
 
 
-> **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
+> **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
 
 - **La fuente primaria de Ijiri (1986) dice otra cosa**: su «triple entrada» es *momentum accounting* —una tercera dimensión, la tasa de cambio de la riqueza—, no el recibo compartido de Grigg. Son dos ideas distintas con el mismo nombre, y esta página las mezclaba.
 - **Anclar sin fabricar**: RFC 6962→9162 (pruebas de inclusión y consistencia), OpenTimestamps (`.ots`), Tessera (sucesor de Trillian) y RFC 3161 (sello de tiempo) son los sustitutos serios del anclaje simulado. Para inversionistas, la **BMV aloja la taxonomía XBRL mexicana** (XSD descargable) y la US GAAP 2026 está en el FASB.
