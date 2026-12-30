@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterAll, describe, it, expect } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -270,19 +270,32 @@ describe('MNE-001-787 · with JSON asked for, a refused line leaves the envelope
 });
 
 describe('MNE-001-787 · a refusal longer than a pipe holds reaches a reader that pauses', () => {
-  // The parser's refusal, and the root gate's.
-  it.each([['bill', 'list', '--json'], ['--json']])('%j', async (...line) => {
-    const long = `--${'x'.repeat(100_000)}`;
-    const args = line.length > 1 ? [...line, long] : [long.slice(2), ...line];
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-787-'));
+  afterAll(() => fs.rmSync(home, { recursive: true, force: true }));
+  // NOTE: tsx starts esbuild with this stderr as its own, and a child that inherits a pipe leaves
+  // it blocking: the write would wait for the reader. The installed program has no esbuild.
+  const preload = path.join(home, 'no-esbuild-stderr.cjs');
+  fs.writeFileSync(preload, `const c = require('node:child_process'); const { spawn } = c;
+    c.spawn = (file, args, options) => spawn(file, args, /esbuild/.test(String(file)) ? { ...options, stdio: ['pipe', 'pipe', 'ignore'] } : options);`);
+
+  it.each([
+    ['the parser of a leaf', (long: string) => ['bill', 'list', '--json', `--${long}`], '--'],
+    ['the root gate', (long: string) => [long, '--json'], ''],
+  ])('%s', (_who, line, dashes) => {
+    const long = 'x'.repeat(90_000);
     const r = spawnSync(
       'bash',
-      ['-c', '("$@" 2>&1 >/dev/null; echo "exit $?" >&3) 3>&2 | (head -c 4096; sleep 4; cat)', 'bash', TSX, CLI, ...args],
-      { cwd: ROOT, encoding: 'utf-8', timeout: 110_000, maxBuffer: 1 << 24, env: { ...process.env, DATABASE_URL: DEAD_DATABASE, MNEMOSINE_NO_BANNER: '1', MNEMOSINE_LOCALE: 'en-US', NO_COLOR: '1' } }
+      ['-c', '{ "$@" 2>&1 >/dev/null; echo "exit $?" >&3; } 3>&2 | { head -c 4096; sleep 5; cat; }', 'bash', TSX, CLI, ...line(long)],
+      {
+        cwd: ROOT, encoding: 'utf-8', timeout: 170_000, maxBuffer: 1 << 24,
+        env: { ...process.env, HOME: home, NODE_OPTIONS: `--require ${preload}`, DATABASE_URL: DEAD_DATABASE, MNEMOSINE_NO_BANNER: '1', MNEMOSINE_LOCALE: 'en-US', NO_COLOR: '1' },
+      }
     );
     expect(r.stderr).toBe('exit 2\n');
-    expect(r.stdout.length).toBeGreaterThan(200_000);
-    expect(Object.values(envelopeOf(r.stdout).params)).toEqual([line.length > 1 ? long : long.slice(2)]);
-  }, 120_000);
+    // Well over the 64 KiB of a pipe: the argument goes in the message and in the parameters.
+    expect(r.stdout.length).toBeGreaterThan(180_000);
+    expect(Object.values(envelopeOf(r.stdout).params)).toEqual([dashes + long]);
+  }, 180_000);
 });
 
 describe('MNE-001-787 · without it, the prose of before, byte for byte', () => {
