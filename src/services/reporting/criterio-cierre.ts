@@ -136,15 +136,14 @@ async function inquilinoDe(entityId: string, client?: pg.PoolClient): Promise<st
  * is exactly how second versions that disagree with the first get born.
  */
 export function condicionDeCierre(alias: string): string {
-  return (
-    `(${alias}.entry_type = '${TIPO_ASIENTO_DE_CIERRE}'` +
-    ` OR (${alias}.reverses_entry_id IS NOT NULL AND EXISTS (WITH RECURSIVE reversed AS (` +
-    `SELECT rev.id, rev.entry_type, rev.reverses_entry_id FROM journal_entries rev` +
-    ` WHERE rev.id = ${alias}.reverses_entry_id AND rev.entity_id = ${alias}.entity_id` +
-    ` UNION SELECT rev.id, rev.entry_type, rev.reverses_entry_id FROM reversed` +
-    ` JOIN journal_entries rev ON rev.id = reversed.reverses_entry_id AND rev.entity_id = ${alias}.entity_id)` +
-    ` SELECT 1 FROM reversed rev WHERE rev.entry_type = '${TIPO_ASIENTO_DE_CIERRE}')))`
-  );
+  return `(${alias}.entry_type = '${TIPO_ASIENTO_DE_CIERRE}'
+    OR (${alias}.reverses_entry_id IS NOT NULL AND EXISTS (
+      WITH RECURSIVE reversed AS (
+        SELECT rev.id, rev.entry_type, rev.reverses_entry_id FROM journal_entries rev
+         WHERE rev.id = ${alias}.reverses_entry_id AND rev.entity_id = ${alias}.entity_id
+        UNION SELECT rev.id, rev.entry_type, rev.reverses_entry_id FROM reversed
+          JOIN journal_entries rev ON rev.id = reversed.reverses_entry_id AND rev.entity_id = ${alias}.entity_id)
+      SELECT 1 FROM reversed rev WHERE rev.entry_type = '${TIPO_ASIENTO_DE_CIERRE}')))`;
 }
 
 /**
