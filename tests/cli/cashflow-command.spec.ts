@@ -153,6 +153,7 @@ function estado(over: Partial<CashFlowStatement> = {}): CashFlowStatement {
     self_check: {
       unclassified_total: '0.0000',
       candidates: [],
+      closing_cash_movement: '0.0000',
       all_classified: true,
       ties: true,
       note: 'Every account that moved was classified into a section.',
@@ -616,6 +617,7 @@ describe('cashflow generate — el residuo y quién decide su gravedad', () => {
         self_check: {
           unclassified_total: '0.0000',
           candidates: [],
+          closing_cash_movement: '0.0000',
           all_classified: false,
           ties: true,
           note: '2 account(s) moved without falling into any section, and their amounts cancel out.',

@@ -1997,7 +1997,7 @@ export async function queryClosingMovement(
 ): Promise<string> {
   if (opts.accountIds.length === 0) return '0';
   const r = await query<{ net: string }>(
-    `SELECT COALESCE(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)), 0)::text AS net
+    `SELECT (COALESCE(SUM(jel.debit_amount), 0) - COALESCE(SUM(jel.credit_amount), 0))::text AS net
        FROM journal_entries je
        JOIN journal_entry_lines jel ON jel.journal_entry_id = je.id
       WHERE je.entity_id = $1
