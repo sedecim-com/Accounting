@@ -26,8 +26,10 @@ import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 //   Quincenal tariff, the 2026 one (LISR art. 152): bracket 3 from 3 537.16,
 //   207.75 plus 10.88 %; bracket 4 from 6 216.16, 499.20 plus 16 %; bracket 6
 //   from 8 651.41, 916.20 plus 21.36 %; bracket 7 from 17 448.76, 2 795.25 plus
-//   23.52 %. Subsidy 15.02 % × 3 566.22 × 15 / 30.4 = 264.30, for a monthly
-//   income of at most 11 492.66.
+//   23.52 %. Subsidy 17.82 % × 3 566.22 = 635.50, × 15 / 30.4 = 313.57, for a
+//   monthly income of at most 12 699.39: the decree of DOF 28-12-2026 (note
+//   5809124), loaded by MNE-001-638. Until then this spec held 264.30, 15.02 %
+//   of the decree of 2025.
 //
 //   Minimum wage, general: 15 × 348.12 = 5 221.80. Tariff 207.75 + 1 684.64 ×
 //     0.1088 = 391.04, not withheld (LISR art. 96). SBC 365.76: the worker's
@@ -155,7 +157,7 @@ describe('a paycheck paid on 15 January 2027, one per area, to the cent', () => 
   it('ACCEPTANCE: the minimum wage of the general area, 5 221.80: nothing withheld and the whole wage paid', async () => {
     const p = await paid({ daily: '348.12', zone: null, sbc: '365.7600', wage: 5221.8 });
     expect(p).toMatchObject({
-      isr: '0.00', subsidy: '264.30', imssEmployee: '0.00', imssEmployer: '1271.86', infonavit: '274.32', net: '5221.80',
+      isr: '0.00', subsidy: '313.57', imssEmployee: '0.00', imssEmployer: '1271.86', infonavit: '274.32', net: '5221.80',
     });
     expect(p.details.minimum_wage_isr_exemption).toMatchObject({
       treatment: 'not_withheld', zone: 'general', daily_minimum: '348.12', days: 15,
