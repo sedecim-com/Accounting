@@ -480,7 +480,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
    * entry: the first run changed it, so the state would answer «already
    * reversed» to the retry the key exists for. Who may undo it is asked first.
    * CONTRACT (MNE-001-1047): the same command again answers what it answered,
-   * exit 0, and the same key with other options is a conflict, exit 6.
+   * exit 0, and the same key with other options, or another reason, is a conflict, exit 6.
    */
   const recordedUndo = async <T extends Record<string, unknown>>(
     ctx: { tenantId: string; entityId: string },
@@ -1150,10 +1150,10 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         clave: opts.idempotencyKey,
         // The mirror's date is part of the act: the same key with another
         // date is a different reversal, and must surface as a conflict.
-        // So is a match left in place; without it the hash is the one recorded before the option existed.
-        payloadHash: opts.keepMatch
-          ? hashDeCarga(target.id, 'reverse', opts.date, 'keep-match')
-          : hashDeCarga(target.id, 'reverse', opts.date),
+        // So are a match left in place and the reason, which the audit row keeps as the first run gave it.
+        payloadHash: hashDeCarga(target.id, 'reverse', opts.date, opts.keepMatch ? 'keep-match' : '', 'reason', reason),
+        // A key recorded before the reason counted, and before a match could stay.
+        earlierHash: opts.keepMatch ? undefined : hashDeCarga(target.id, 'reverse', opts.date),
       };
       const sayRepeated = (r: ReversedEntry): void =>
         repeatNotice(opts, t('ledger.entry.reverse.recorded', { number: r.entry_number, original: r.reversal_of }));
@@ -1254,9 +1254,10 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       const key = {
         scope: 'entry void',
         clave: opts.idempotencyKey,
-        // As in `entry reverse`, the mirror's date is part of the act. Without
-        // --date the hash is the one recorded before the option existed.
-        payloadHash: mirrorDate ? hashDeCarga(target.id, 'void', mirrorDate) : hashDeCarga(target.id, 'void'),
+        // As in `entry reverse`, the mirror's date and the reason are part of the act.
+        payloadHash: hashDeCarga(target.id, 'void', mirrorDate, 'reason', reason),
+        // A key recorded before the reason counted; without --date, before that option existed too.
+        earlierHash: mirrorDate ? hashDeCarga(target.id, 'void', mirrorDate) : hashDeCarga(target.id, 'void'),
       };
       const sayRepeated = (r: VoidedEntry): void =>
         repeatNotice(opts, t('ledger.entry.void.recorded', {

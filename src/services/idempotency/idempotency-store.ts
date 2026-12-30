@@ -83,6 +83,20 @@ export function hashDeCarga(...partes: Array<string | number | boolean | null | 
   return createHash('sha256').update(partes.map((p) => String(p ?? '')).join('|')).digest('hex');
 }
 
+/** The key of an act, as the operator typed it, and what the act is. */
+export interface LlaveDeUnActo {
+  scope: string;
+  clave?: string;
+  payloadHash: string;
+  /**
+   * The hash an earlier version recorded for this same act, when the act has since come to
+   * count more of what is typed. A key stored with it still answers; a new one never gets it.
+   */
+  earlierHash?: string;
+}
+
+const isHashOf = (act: LlaveDeUnActo, stored: string): boolean => stored === act.payloadHash || stored === act.earlierHash;
+
 export interface ActoIdempotente<T> {
   /** true cuando la llave ya estaba consumada y `resultado` viene del almacén. */
   repetido: boolean;
@@ -121,7 +135,7 @@ export interface ActoIdempotente<T> {
  */
 export async function mirarLlave<T extends Record<string, unknown>>(
   ctx: { tenantId: string },
-  acto: { scope: string; clave?: string; payloadHash: string }
+  acto: LlaveDeUnActo
 ): Promise<T | undefined> {
   if (!acto.clave) return undefined;
   const previa = await query<{ payload_hash: string; resultado: T }>(
@@ -130,7 +144,7 @@ export async function mirarLlave<T extends Record<string, unknown>>(
     [ctx.tenantId, acto.scope, acto.clave]
   );
   if (previa.rows.length === 0) return undefined;
-  if (previa.rows[0].payload_hash !== acto.payloadHash) {
+  if (!isHashOf(acto, previa.rows[0].payload_hash)) {
     throw new ConflictoDeIdempotencia(acto.scope, acto.clave);
   }
   return previa.rows[0].resultado;
@@ -138,7 +152,7 @@ export async function mirarLlave<T extends Record<string, unknown>>(
 
 export async function conLlave<T extends Record<string, unknown>>(
   ctx: { tenantId: string; entityId?: string },
-  acto: { scope: string; clave?: string; payloadHash: string },
+  acto: LlaveDeUnActo,
   fn: () => Promise<T>
 ): Promise<ActoIdempotente<T>> {
   if (!acto.clave) return { repetido: false, resultado: await fn() };
@@ -149,7 +163,7 @@ export async function conLlave<T extends Record<string, unknown>>(
     [ctx.tenantId, acto.scope, acto.clave]
   );
   if (previa.rows.length > 0) {
-    if (previa.rows[0].payload_hash !== acto.payloadHash) {
+    if (!isHashOf(acto, previa.rows[0].payload_hash)) {
       throw new ConflictoDeIdempotencia(acto.scope, acto.clave);
     }
     return { repetido: true, resultado: previa.rows[0].resultado };
@@ -171,7 +185,7 @@ export async function conLlave<T extends Record<string, unknown>>(
        WHERE tenant_id = $1 AND scope = $2 AND clave = $3`,
       [ctx.tenantId, acto.scope, acto.clave]
     );
-    if (ganadora.rows[0] && ganadora.rows[0].payload_hash !== acto.payloadHash) {
+    if (ganadora.rows[0] && !isHashOf(acto, ganadora.rows[0].payload_hash)) {
       throw new ConflictoDeIdempotencia(acto.scope, acto.clave);
     }
   }

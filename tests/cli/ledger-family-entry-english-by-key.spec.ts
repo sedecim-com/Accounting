@@ -43,10 +43,10 @@ vi.mock('../../src/services/accounting/posting.js', () => ({
   reverseJournalEntry: vi.fn(async () => ({ entry_number: 'JE-0043' })),
   voidJournalEntry: vi.fn(async () => ({ entry_number: 'JE-0042', status: 'void' })),
 }));
-const keyStore = { repetido: false, resultado: undefined as unknown, asked: undefined as { payloadHash?: string } | undefined };
+const keyStore = { repetido: false, resultado: undefined as unknown, asked: undefined as { payloadHash?: string; earlierHash?: string } | undefined };
 vi.mock('../../src/services/idempotency/idempotency-store.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  conLlave: vi.fn(async (_c: unknown, k: { payloadHash?: string }, fn: () => Promise<unknown>) => {
+  conLlave: vi.fn(async (_c: unknown, k: { payloadHash?: string; earlierHash?: string }, fn: () => Promise<unknown>) => {
     keyStore.asked = k;
     return keyStore.repetido ? { repetido: true, resultado: keyStore.resultado } : { repetido: false, resultado: await fn() };
   }),
@@ -361,16 +361,18 @@ describe("I8.9 · entry's English speaks by key (MNE-001-626)", () => {
     const { voidJournalEntry } = await import('../../src/services/accounting/posting.js');
     // The store's hash: sha256 of the parts joined by «|».
     const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
-    const hashOf = (): unknown => keyStore.asked?.payloadHash;
+    const hashes = (): unknown => [keyStore.asked?.payloadHash, keyStore.asked?.earlierHash];
+    const reason = REASON[1];
 
     await run({ argv: ['entry', 'void', 'JE-0042', ...REASON, '--yes', '--date', '2026-07-15'], setup: posted() }, 'en');
     expect(vi.mocked(voidJournalEntry).mock.calls[0]?.[3]).toEqual({ mirrorDate: '2026-07-15' });
-    expect(hashOf()).toBe(sha('J42|void|2026-07-15'));
+    // MNE-001-1047: the reason is part of the act too; a key recorded before it was still answers.
+    expect(hashes()).toEqual([sha(`J42|void|2026-07-15|reason|${reason}`), sha('J42|void|2026-07-15')]);
 
-    // Without --date the service takes the entity's day, and the key hashes as it did before the option.
+    // Without --date the service takes the entity's day, and a key recorded before the option still answers.
     await run({ argv: ['entry', 'void', 'JE-0042', ...REASON, '--yes'], setup: posted() }, 'en');
     expect(vi.mocked(voidJournalEntry).mock.calls[0]?.[3]).toEqual({ mirrorDate: undefined });
-    expect(hashOf()).toBe(sha('J42|void'));
+    expect(hashes()).toEqual([sha(`J42|void||reason|${reason}`), sha('J42|void')]);
 
     // A day that does not exist is refused before the question, and nothing is voided.
     const bad = await run({ argv: ['entry', 'void', 'JE-0042', ...REASON, '--yes', '--date', '2026-02-30'], setup: posted() }, 'en');

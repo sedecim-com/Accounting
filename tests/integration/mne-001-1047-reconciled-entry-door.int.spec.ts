@@ -167,6 +167,33 @@ async function postedReconciliation(): Promise<{ bank: Bank; session: string; ch
   return { bank, session, charge, fee, minus, plus };
 }
 
+const who = () => ({ tenantId: f.tenantId, entityId: f.entityId });
+/** An imported batch of 15 July, posted: one expense of each amount, paid from its account. */
+async function batchOf(...paid: Array<[Bank, string]>): Promise<{ batchId: string; posted: Posted[] }> {
+  const batchId = uuidv4();
+  await query(
+    `INSERT INTO journal_entry_import_batches (id, tenant_id, entity_id, layout, file_name, file_hash, rows_total, rows_invalid, status, created_by)
+     VALUES ($1, $2, $3, 'ndjson', 'july.ndjson', $4, $6, 0, 'staged', $5)`,
+    [batchId, f.tenantId, f.entityId, (uuidv4() + uuidv4()).replace(/-/g, ''), f.userId, paid.length]
+  );
+  for (const [i, [bank, amount]] of paid.entries()) {
+    await query(
+      `INSERT INTO journal_entry_import_rows (id, tenant_id, batch_id, row_number, payload, parse_error) VALUES ($1, $2, $3, $4, $5, NULL)`,
+      [uuidv4(), f.tenantId, batchId, i + 1, JSON.stringify({
+        date: DAY, description: 'July import', lines: [{ account: '6100', debit: amount }, { account: bank.code, credit: amount }],
+      })]
+    );
+  }
+  await checkBatch(who(), batchId, f.userId);
+  await postBatch(who(), batchId, f.userId);
+  const { rows } = await query<Posted>(
+    `SELECT je.id, je.entry_number FROM journal_entries je JOIN journal_entry_import_rows r ON r.id = je.source_id AND r.batch_id = $1
+      WHERE je.entity_id = $2 ORDER BY r.row_number`,
+    [batchId, f.entityId]
+  );
+  return { batchId, posted: rows };
+}
+
 interface Kept { entry: string; bank_account: string; amount: string; matched_amount: string; matches: string[]; group: { id: string; matches: string[]; movements: string[] } }
 /**
  * The words of the refusal, written from what the act recorded: the audit row
@@ -401,11 +428,15 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     const after = await count();
     expect(await entryCli(...undo, '--keep-match', ...key)).toEqual({ exit: 0, message: '' });
     expect(await entryCli(...undo, ...key)).toMatchObject({ exit: 6 });
+    // The audit row keeps the reason of the first: another one is another act, not a silent success.
+    const reworded = ['reverse', entry.entry_number, '--reason', 'Another reason', '--keep-match', ...key];
+    expect(await entryCli(...reworded)).toMatchObject({ exit: 6 });
     // Without the key the state answers, as before.
     expect(await entryCli(...undo, '--keep-match', '--yes')).toMatchObject({ exit: 5 });
     expect(await count()).toBe(after);
 
-    // A key recorded before the option existed: the hash of the entry and the act alone.
+    // A key recorded before the option existed, or before the reason counted: the hash of the entry and the act alone.
+    // It never said which reason it was, so it answers as it did.
     const plain = await expense('12.00', await account());
     const mirror = await reverseJournalEntry(plain.id, f.userId, { reason: WHY });
     await query(
@@ -416,6 +447,7 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     const old = ['reverse', plain.entry_number, '--reason', WHY, '--idempotency-key', 'K-old', '--yes'];
     const before = await count();
     expect(await entryCli(...old)).toEqual({ exit: 0, message: '' });
+    expect(await entryCli(...old.map((word) => (word === WHY ? 'Another reason' : word)))).toEqual({ exit: 0, message: '' });
     expect(await entryCli(...old, '--keep-match')).toMatchObject({ exit: 6 });
     expect(await count()).toBe(before);
 
@@ -426,6 +458,7 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     const voided = await count();
     expect(await entryCli(...annul)).toEqual({ exit: 0, message: '' });
     expect(await entryCli(...annul, '--date', '2026-07-20')).toMatchObject({ exit: 6 });
+    expect(await entryCli(...annul.map((word) => (word === WHY ? 'Another reason' : word)))).toMatchObject({ exit: 6 });
     expect(await count()).toBe(voided);
   });
 
@@ -749,7 +782,9 @@ describe('an undo is whole or it is nothing, and it is done once', () => {
     const typed = ['reverse', entry.entry_number, '--reason', WHY, '--keep-match', '--idempotency-key', `T-${entry.id}`, '--yes'];
     const streams = [process.stdout.write, process.stderr.write] as const;
     const exits = await Promise.all([entryCli(...typed), entryCli(...typed)]).finally(() => { [process.stdout.write, process.stderr.write] = streams; });
-    expect(exits.map((e) => e.exit).sort()).toEqual([0, 5]);
+    // The second finds the entry reversed (5) or, when the first already recorded its key, that act (0): either way, one mirror.
+    expect([[0, 0], [0, 5]]).toContainEqual(exits.map((e) => e.exit).sort());
+    expect((await query('SELECT 1 FROM journal_entries WHERE entity_id = $1 AND reverses_entry_id = $2', [f.entityId, entry.id])).rowCount).toBe(1);
     expect(await entryCli(...typed)).toEqual({ exit: 0, message: '' });
     expect(await keptIn(entry.id)).toHaveLength(1);
   });
@@ -791,31 +826,10 @@ describe('an undo is whole or it is nothing, and it is done once', () => {
 describe('the other doors', () => {
   it('batch reverse names every reconciled entry, not the first, and mirrors none', async () => {
     const bank = await account();
-    const batchId = uuidv4();
-    await query(
-      `INSERT INTO journal_entry_import_batches (id, tenant_id, entity_id, layout, file_name, file_hash, rows_total, rows_invalid, status, created_by)
-       VALUES ($1, $2, $3, 'ndjson', 'july.ndjson', $4, 3, 0, 'staged', $5)`,
-      [batchId, f.tenantId, f.entityId, 'e'.repeat(64), f.userId]
-    );
-    for (const [i, amount] of ['10.00', '20.00', '30.00'].entries()) {
-      await query(
-        `INSERT INTO journal_entry_import_rows (id, tenant_id, batch_id, row_number, payload, parse_error) VALUES ($1, $2, $3, $4, $5, NULL)`,
-        [uuidv4(), f.tenantId, batchId, i + 1, JSON.stringify({
-          date: DAY, description: 'July import', lines: [{ account: '6100', debit: amount }, { account: bank.code, credit: amount }],
-        })]
-      );
-    }
-    const ctx = { tenantId: f.tenantId, entityId: f.entityId };
-    await checkBatch(ctx, batchId, f.userId);
-    await postBatch(ctx, batchId, f.userId);
-    const posted = (await query<{ id: string; entry_number: string }>(
-      `SELECT je.id, je.entry_number FROM journal_entries je JOIN journal_entry_import_rows r ON r.id = je.source_id AND r.batch_id = $1
-        WHERE je.entity_id = $2 ORDER BY r.row_number`,
-      [batchId, f.entityId]
-    )).rows;
+    const { batchId, posted } = await batchOf([bank, '10.00'], [bank, '20.00'], [bank, '30.00']);
     const matches = [await matched(posted[0].id, bank), await matched(posted[2].id, bank)];
 
-    const undo = () => reverseBatch(ctx, batchId, f.userId, { reason: WHY });
+    const undo = () => reverseBatch(who(), batchId, f.userId, { reason: WHY });
     const said = await refused(undo, 'error.ENTRY_LINE_RECONCILED.batch');
     for (const text of [posted[0].entry_number, posted[2].entry_number, ...matches]) expect(said).toContain(text);
     expect(said).not.toContain(posted[1].entry_number);
@@ -827,6 +841,36 @@ describe('the other doors', () => {
     const after = await count();
     await expect(undo()).rejects.toThrow();
     expect(await count()).toBe(after);
+  });
+
+  it.each(['approved', 'posted'] as const)('entries of a batch in groups of their own, %s with their reconciliation: it is reopened once, each match undone, and the commands as written let the batch go', async (state) => {
+    const [bank, other] = [await account(), await account()];
+    const { batchId, posted } = await batchOf([bank, '28.00'], [bank, '30.00'], [other, '58.00']);
+    const signed = async (of: Bank, entries: Posted[]) => {
+      const statement = await julyStatement(of);
+      const session = (await abrirSesion(scope(), { cuenta: of.id, periodo: '2026-07' }, by())).sesionId;
+      const matches: string[] = [];
+      for (const e of entries) matches.push(await matched(e.id, of, session, statement));
+      await cerrarSesion(scope(), session, {}, by());
+      await aprobarSesion(scope(), session, { motivo: 'July statement' }, { userId: secondUser });
+      if (state === 'posted') await contabilizarSesion(scope(), session, {}, { userId: secondUser });
+      return { session, matches };
+    };
+    const [july, alone] = [await signed(bank, posted.slice(0, 2)), await signed(other, posted.slice(2))];
+
+    const undo = () => reverseBatch(who(), batchId, f.userId, { reason: WHY });
+    const said = await refused(undo, 'error.ENTRY_LINE_RECONCILED.batch');
+    const told = [...said.matchAll(/mnemosine bank (reconciliation reopen|match unapply) (\S+)/g)].map((m) => [m[1], m[2]]);
+    const [reopenings, undoings] = ['reconciliation reopen', 'match unapply'].map((verb) => told.filter(([v]) => v === verb).map(([, id]) => id));
+    // Two reconciliations, the control: each one is reopened, and none of them twice.
+    expect([...reopenings].sort()).toEqual([july.session, alone.session].sort());
+    expect([...undoings].sort()).toEqual([...july.matches, ...alone.matches].sort());
+
+    for (const [verb, id] of told) {
+      if (verb === 'match unapply') await desaplicarCotejo(scope(), id, { ...by(), motivo: 'cotejo-erroneo' });
+      else await reopenSession(scope(), id, { reason: WHY }, by());
+    }
+    expect((await undo()).espejos).toHaveLength(3);
   });
 
   it('asset restore of a sale of 50,000.00 whose deposit is matched: refused, still disposed; with keepMatch it is back and -50,000.00 waits', async () => {

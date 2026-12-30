@@ -207,8 +207,11 @@ function described(s: Seal): KeyedText {
   };
 }
 
-/** How its seal is undone. Undoing one match undoes its whole group, so one command is enough. */
-function undoing(s: Seal): KeyedText {
+/**
+ * How its seal is undone. Undoing one match undoes its whole group, so one command is enough.
+ * With its reconciliation already told to be reopened, only the match is left to undo.
+ */
+function undoing(s: Seal, reopened: boolean): KeyedText {
   const match = matchOf(s);
   const params = {
     entry: s.entry, session: s.session ?? '', status: s.session_status ?? '', match: match ?? '', others: s.others.size,
@@ -216,9 +219,11 @@ function undoing(s: Seal): KeyedText {
   };
   if (s.posted_by_session) return { key: 'accounting.reconciled_entry.undo_session_entry', params };
   if (!match) return { key: 'accounting.reconciled_entry.undo_nothing', params };
-  const signed = s.session_status === 'approved' || s.session_status === 'posted';
+  const signed = !reopened && isSigned(s);
   return { key: signed ? 'accounting.reconciled_entry.undo_signed' : 'accounting.reconciled_entry.undo_match', params };
 }
+
+const isSigned = (s: Seal): boolean => s.session_status === 'approved' || s.session_status === 'posted';
 
 const REFUSAL = {
   reverse: 'error.ENTRY_LINE_RECONCILED',
@@ -228,11 +233,16 @@ const REFUSAL = {
 } as const;
 
 function refusalOf(seals: readonly Seal[], door: UndoDoor): AccountingError {
-  // One command per group, though it holds the lines of several entries of the act.
+  // One command per group, though it holds the lines of several entries of the act, and one reopening
+  // per reconciliation: the second would find it in progress. Reopening undoes all it posted, so it goes first.
   const undo = new Map<string, KeyedText>();
-  for (const s of seals) {
-    const target = s.posted_by_session || !matchOf(s) ? s.entry : s.seal;
-    if (!undo.has(target)) undo.set(target, undoing(s));
+  const reopened = new Set<string>();
+  for (const s of [...seals].sort((a, b) => Number(b.posted_by_session) - Number(a.posted_by_session))) {
+    const already = s.session !== null && reopened.has(s.session);
+    const target = !s.posted_by_session && matchOf(s) ? s.seal : s.entry;
+    if (undo.has(target) || (s.posted_by_session && already)) continue;
+    undo.set(target, undoing(s, already));
+    if (s.session !== null && (s.posted_by_session || (matchOf(s) && isSigned(s)))) reopened.add(s.session);
   }
   return new AccountingError('ENTRY_LINE_RECONCILED', {
     key: REFUSAL[door],

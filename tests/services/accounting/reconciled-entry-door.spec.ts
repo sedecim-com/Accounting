@@ -75,6 +75,23 @@ describe('requireUnreconciledLines', () => {
     expect(e.message).not.toContain('match unapply');
   });
 
+  it('one reopening per reconciliation, though its entries are in groups of their own; each match is undone', async () => {
+    const signed = { session: 's-1', session_status: 'approved' };
+    const second = { entry: 'JE-2', seal: 'g-2', line: 'l-2', item: 'l-2', match: 'm-2', movement: 'b-2' };
+    const e = await refusal([line(signed), line({ ...signed, ...second })], 'batch');
+    expect(e.message.match(/reconciliation reopen s-1/g)).toHaveLength(1);
+    expect(e.localized('es')?.match(/reconciliation reopen s-1/g)).toHaveLength(1);
+    expect(e.message).toMatch(/reopen s-1 .*match unapply m-1 .*match unapply m-2 /);
+    // Another reconciliation is reopened too, and one still open is not.
+    const two = await refusal([line(signed), line({ ...signed, ...second, session: 's-2' })], 'batch');
+    expect(two.message).toMatch(/reopen s-1 .*match unapply m-1 .*reopen s-2 .*match unapply m-2 /);
+    // One that posted an entry of the batch undoes it on being reopened, so it is reopened first and once.
+    const posted = { session: 's-1', session_status: 'posted' };
+    const own = await refusal([line(posted), line({ ...posted, ...second, posted_by_session: true })], 'batch');
+    expect(own.message.match(/reconciliation reopen s-1/g)).toHaveLength(1);
+    expect(own.message).toMatch(/The reconciliation s-1 posted JE-2: .*reopen s-1 .*match unapply m-1 /);
+  });
+
   it('a seal with no live match gives no command that would fail', async () => {
     const e = await refusal([line({ match: null, movement: null, item: null, own: null, day: null, amount: null })], 'reverse');
     expect(e.message).toContain('JE-1, in Operativa, sealed with no live match');
