@@ -14,6 +14,7 @@ import { bootstrap } from '../../src/index.js';
 import { authenticate } from '../../src/api/rest/middleware/auth.js';
 import { resolveIdentity } from '../../src/auth/provisioning.js';
 import { AppError } from '../../src/utils/errors.js';
+import { logger } from '../../src/utils/logger.js';
 import { assertEntityAdministrator } from '../../src/services/accounting/account-service.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
@@ -260,6 +261,66 @@ describe('an administrator gives a person entities of the firm', () => {
       }
     }
   }, 120_000);
+
+  // The column is jsonb with no shape of its own: a list some tool wrote as a text, or with something in it that is no id,
+  // lets the person in through the API. So the terminal reads it, lists the firm, and can take the access away.
+  it.each([
+    ['a text with the JSON inside', (a: string, b: string) => JSON.stringify([a, b]), ['a', 'b']],
+    ['a list that starts with a null', (a: string) => [null, a], ['a']],
+    ['a text with both', (a: string) => JSON.stringify([null, 7, a]), ['a']],
+    ['a text that is no JSON', () => 'Alfa', []],
+  ] as const)('%s: the API and the terminal read the same entities, and what is taken away is gone for both', async (_, shape, names) => {
+    const ids = { a: alfa.entityId, b: beta.entityId };
+    const expected = names.map((n) => ids[n]);
+    const store = () => query('UPDATE users SET accessible_entities = $2::jsonb WHERE id = $1', [ana.id, JSON.stringify(shape(ids.a, ids.b))]);
+    const token = [ids.a, ids.b];
+    /** What each of the two entities answers with the token of both; and what the two commands of the terminal say. */
+    const agree = async (these: readonly string[]) => {
+      for (const id of token) expect((await request(token, id)).error?.statusCode, id).toBe(these.includes(id) ? undefined : 403);
+      expect((await showUser(alfa.tenantId, ana.email)).entities.map((e) => e.id)).toEqual(these);
+      const listed = await listUsers(alfa.tenantId);
+      expect(listed.find((u) => u.id === ana.id)).toMatchObject({ entities: these.length, roles: ['admin'] });
+      expect(listed.find((u) => u.id === owner.id)?.entities).toBe(0);
+    };
+
+    await store();
+    await agree(expected);
+    if (expected.length > 0) expect((await signIn()).entities).toEqual(expected);
+    if (expected.length > 0) {
+      const gone = await change({ action: 'remove', entities: ['Alfa'] });
+      expect(gone.before.map((e) => e.id)).toEqual(expected);
+      const left = expected.filter((id) => id !== ids.a);
+      expect(await listOf(ana.id)).toEqual(left);
+      await agree(left);
+      expect((await trail(ana.id)).at(-1)).toMatchObject({
+        user_id: owner.id, reason: 'keeps its books',
+        old_values: { accessible_entities: expected }, new_values: { accessible_entities: left, revoked: [{ id: ids.a }] },
+      });
+
+      await store();
+      await change({ action: 'remove', entities: 'all' });
+      expect(await listOf(ana.id)).toEqual([]);
+      await agree([]);
+    }
+
+    // Given again, it is stored as a list, which is what the other readers of the column compare with.
+    await store();
+    await change();
+    expect(await listOf(ana.id)).toEqual(expected[0] === ids.a && names.length === 1 && Array.isArray(shape(ids.a, ids.b)) ? [null, ids.a] : [...new Set([...expected, ids.a])]);
+    await withTransaction((client) => assertEntityAdministrator(client, ana.id, ids.a, '1130'));
+  });
+
+  it('a role and permissions stored as a text answer as the API reads them, and give nothing more', async () => {
+    const asText = (permissions: string[]) =>
+      query('UPDATE users SET permissions = $2::jsonb, roles = $3::jsonb WHERE id = $1', [ana.id, JSON.stringify(JSON.stringify(permissions)), JSON.stringify('["admin"]')]);
+    await asText(['users:manage']);
+    expect(await showUser(alfa.tenantId, ana.email)).toMatchObject({ roles: ['admin'], permissions: ['users:manage'] });
+    expect((await listUsers(alfa.tenantId)).find((u) => u.id === ana.id)?.roles).toEqual(['admin']);
+    expect(await change({ actorId: ana.id, email: owner.email })).toMatchObject({ changed: true });
+    // As a text, this one contains the words of the other.
+    await asText(['users:manage_nothing']);
+    expect((await refusal(change({ actorId: ana.id, email: owner.email, action: 'remove' }))).statusCode).toBe(403);
+  });
 
   it('two administrators at the same time lose nothing', async () => {
     for (let round = 0; round < 5; round++) {
@@ -593,6 +654,38 @@ describe('taking an entity away', () => {
       await new Promise<void>((ok) => server.close(() => ok()));
     }
   }, 120_000);
+
+  it('what is logged of a request, from its route and when it ends, names the entity it worked on', async () => {
+    const lines: Array<{ message: unknown; entity_id?: string; path?: string }> = [];
+    const [transport] = logger.transports;
+    const write = transport.log!.bind(transport);
+    transport.log = (info, next) => { lines.push(info as (typeof lines)[number]); next(); };
+    const server = createServer(await bootstrap());
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', () => ok()));
+    const [a, b] = [alfa.entityId, beta.entityId];
+    const logged = async (query: string): Promise<Array<string | undefined>> => {
+      lines.length = 0;
+      const path = `/v1/accounts${query}`;
+      const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, { headers: { authorization: `Bearer ${tokenOf([a, b])}` } });
+      expect(r.status).toBe(200);
+      await r.arrayBuffer();
+      const ends = () => lines.filter((l) => l.message === 'http_request' && l.path === path);
+      for (let i = 0; i < 100 && ends().length === 0; i += 1) await new Promise((ok) => setTimeout(ok, 20));
+      return ends().map((l) => l.entity_id);
+    };
+    try {
+      for (const reached of [[a, b], [b]]) {
+        await setList(ana.id, reached);
+        const twice = `?entity_id=${b}&entity_id=${b.replaceAll('-', '').toUpperCase()}`;
+        for (const query of [`?entity_id=${b}`, `?entity_id=${encodeURIComponent(`{${b}}`)}`, twice]) expect(await logged(query), query).toEqual([b]);
+      }
+      await setList(ana.id, [a, b]);
+      expect(await logged('')).toEqual([a]);
+    } finally {
+      transport.log = write;
+      await new Promise<void>((ok) => server.close(() => ok()));
+    }
+  }, 240_000);
 
   it('the same entity named twice in the query string, or in any spelling in the body, is that entity for the route too', async () => {
     const server = createServer(await bootstrap());

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { assertEntityAccess, requireEntityAccess, ROLES } from '../../../src/api/rest/middleware/auth.js';
 import { ForbiddenError, ValidationError } from '../../../src/utils/errors.js';
+import { logContext } from '../../../src/utils/logger.js';
 
 /**
  * PERMISO Y PERTENENCIA SON DOS EJES DISTINTOS.
@@ -103,6 +104,24 @@ describe('requireEntityAccess mira todas las fuentes', () => {
     expect(() =>
       requireEntityAccess(peticion({ params: { entity_id: AJENA } }), {} as never, (() => undefined) as never)
     ).toThrow(ForbiddenError);
+  });
+
+  it('the log context names the entity the request works on, once it is known to be the person\'s (MNE-001-1403)', () => {
+    const other = '33333333-3333-3333-3333-333333333333';
+    const user = { entities: [MIA, other], permissions: ['*'] };
+    const seen = (query: Record<string, unknown>): string | undefined =>
+      logContext.run({ entity_id: MIA }, () => {
+        let handler: string | undefined;
+        requireEntityAccess(peticion({ user, headers: {}, query }), {} as never, (() => { handler = logContext.getStore()?.entity_id; }) as never);
+        return handler;
+      });
+    for (const named of [other, `{${other.toUpperCase()}}`, [other, other.replaceAll('-', '')]]) expect(seen({ entity_id: named })).toBe(other);
+    expect(seen({})).toBe(MIA);
+    // Refused: what was written stays, the entity named is not the person's.
+    logContext.run({ entity_id: MIA }, () => {
+      expect(() => requireEntityAccess(peticion({ user, headers: {}, query: { entity_id: AJENA } }), {} as never, (() => undefined) as never)).toThrow(ForbiddenError);
+      expect(logContext.getStore()?.entity_id).toBe(MIA);
+    });
   });
 
   it('sin ninguna entidad en la petición, no bloquea', () => {

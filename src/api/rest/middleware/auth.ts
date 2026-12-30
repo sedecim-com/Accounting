@@ -15,6 +15,7 @@ import {
   type VerifiedIdentity,
 } from '../../../auth/oidc.js';
 import { canonicalEntityId, distinctEntityIds } from '../../../utils/entity-id.js';
+import { logContext } from '../../../utils/logger.js';
 import {
   activeUserEntities,
   resolveIdentity,
@@ -491,6 +492,9 @@ export function requireEntityAccess(req: Request, _res: Response, next: NextFunc
   for (const entityId of new Set([...distintas, req.entityId].filter((v): v is string => !!v))) {
     assertEntityAccess(req.user, entityId);
   }
+  // The log context was filled before the route was known (correlation.ts), with the entity of the session.
+  const logged = logContext.getStore();
+  if (logged && distintas.length === 1) logged.entity_id = distintas[0];
   next();
 }
 

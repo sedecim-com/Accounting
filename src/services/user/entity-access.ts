@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { hasPermission } from '../../auth/roles.js';
+import { textsOfStoredList } from '../../auth/stored-list.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { canonicalEntityId, distinctEntityIds, spelledEntityId } from '../../utils/entity-id.js';
 
@@ -44,6 +45,8 @@ export interface UserDetail {
 
 interface UserRow extends Omit<UserDetail, 'entities'> {
   accessible_entities: string[];
+  /** Whether the column holds that list as such, and not as a text with the JSON inside. */
+  stored_as_list: boolean;
   is_service_account: boolean;
   /** Whether the address asked for names this row; the actor's row comes along without it. */
   named: boolean;
@@ -138,7 +141,7 @@ function pickEntity(ref: string, action: 'add' | 'remove', firm: readonly Access
  * people who change each other's access wait instead of blocking each other.
  */
 async function readLogins(client: pg.PoolClient, tenantId: string, email: string, actorId: string | null): Promise<UserRow[]> {
-  const { rows } = await client.query<UserRow>(
+  const { rows } = await client.query<Omit<UserRow, 'roles' | 'permissions' | 'accessible_entities' | 'stored_as_list'> & Record<'roles' | 'permissions' | 'accessible_entities', unknown>>(
     `SELECT id, email, roles, permissions, accessible_entities, is_active, is_service_account, last_login_at, created_at,
             (lower(email) = $2 AND NOT roles @> '["system"]'::jsonb) AS named
        FROM public.users
@@ -146,7 +149,13 @@ async function readLogins(client: pg.PoolClient, tenantId: string, email: string
       ORDER BY id ${actorId === null ? '' : 'FOR NO KEY UPDATE'}`,
     [tenantId, email, actorId]
   );
-  return rows;
+  return rows.map((u) => ({
+    ...u,
+    roles: textsOfStoredList(u.roles),
+    permissions: textsOfStoredList(u.permissions),
+    accessible_entities: textsOfStoredList(u.accessible_entities),
+    stored_as_list: Array.isArray(u.accessible_entities),
+  }));
 }
 
 /** The one login asked for: the active one when an archived one shares the address. Choosing by guess is refused. */
@@ -206,8 +215,9 @@ export async function changeEntityAccess(change: EntityAccessChange): Promise<En
     // Giving one whose id is stored as Postgres writes it changes nothing; taking one away leaves no spelling of it.
     // NOTE: one stored only in another spelling gets the canonical id in its place, because
     // unattended-grants.ts compares the text: giving the access again is the way out of its refusal.
+    // The same goes for a list stored as a text, which that comparison and an administrator's own acts do not read.
     const held = new Set(before.map((id) => canonicalEntityId(id)));
-    const moved = action === 'add' ? [...wanted].filter((id) => !before.includes(id)) : before.filter((id) => wanted.has(canonicalEntityId(id)));
+    const moved = action === 'add' ? [...wanted].filter((id) => !person.stored_as_list || !before.includes(id)) : before.filter((id) => wanted.has(canonicalEntityId(id)));
     const respelled = new Set(action === 'add' ? moved.filter((id) => held.has(id)) : []);
     const after =
       action === 'add'

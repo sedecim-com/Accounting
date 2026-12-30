@@ -3,6 +3,7 @@ import { query, withTenant, withTransaction } from '../database/connection.js';
 import type { JwtPayload } from '../types/index.js';
 import { ForbiddenError } from '../utils/errors.js';
 import type { VerifiedIdentity } from './oidc.js';
+import { textsOfStoredList } from './stored-list.js';
 
 // ============================================================
 // JIT PROVISIONING
@@ -109,7 +110,7 @@ export async function resolveIdentity(
 
   // With no accessible entities there is nothing to do: fail with a message
   // that says what is missing, instead of leaving a session that cannot read anything.
-  const entities = normalizeJsonArray(user.accessible_entities);
+  const entities = textsOfStoredList(user.accessible_entities);
   if (entities.length === 0) {
     throw new NoAccessError(user.email);
   }
@@ -120,8 +121,8 @@ export async function resolveIdentity(
     user_id: user.id,
     tenant_id: user.tenant_id,
     email: user.email,
-    roles: normalizeJsonArray(user.roles),
-    permissions: normalizeJsonArray(user.permissions),
+    roles: textsOfStoredList(user.roles),
+    permissions: textsOfStoredList(user.permissions),
     entities,
     session_id: sessionId,
     iat: Math.floor(Date.now() / 1000),
@@ -207,7 +208,7 @@ export async function activeUserEntities(userId: string, tenantId: string): Prom
       [userId, tenantId]
     )
   );
-  return found.rows[0]?.is_active === true ? normalizeJsonArray(found.rows[0].accessible_entities) : null;
+  return found.rows[0]?.is_active === true ? textsOfStoredList(found.rows[0].accessible_entities) : null;
 }
 
 async function openSession(userId: string, tenantId: string, expiresAt: number): Promise<string> {
@@ -218,18 +219,4 @@ async function openSession(userId: string, tenantId: string, expiresAt: number):
     [id, userId, tenantId, Math.floor(expiresAt / 1000)]
   );
   return id;
-}
-
-/** pg returns jsonb already parsed, but a text column would arrive as a string. */
-function normalizeJsonArray(value: unknown): string[] {
-  if (Array.isArray(value)) return value.filter((v): v is string => typeof v === 'string');
-  if (typeof value === 'string') {
-    try {
-      const parsed = JSON.parse(value);
-      return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
 }

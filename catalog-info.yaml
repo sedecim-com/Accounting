@@ -154,7 +154,8 @@ provides:
     # JWT_SECRET reaches only those it names, and that giving the access again does not change it.
     # Their code and status do not change; their text is written by key, follows Accept-Language and
     # declares Content-Language. The stored list changes only by `user access`: giving an entity
-    # stored in another spelling writes its canonical id in its place. Rollback: revert; nothing is
+    # stored in another spelling writes its canonical id in its place, and a list stored as a text is
+    # written as a list; the API and the terminal read either one alike. Rollback: revert; nothing is
     # migrated.
     # CONTRACT (breaking by refusal): a webhook delivery no longer follows redirects, so a 3xx
     # answer is a failed delivery; and `url` of POST /v1/webhooks is refused with 422 for every

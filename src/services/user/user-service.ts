@@ -5,6 +5,7 @@ import { ValidationError, ConflictError, NotFoundError } from '../../utils/error
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { ensureSystemUser } from '../entity/entity-service.js';
 import { ROLES, type RoleName } from '../../auth/roles.js';
+import { textsOfStoredList } from '../../auth/stored-list.js';
 import { distinctEntityIds } from '../../utils/entity-id.js';
 
 // ============================================================
@@ -169,14 +170,16 @@ export async function createUser(input: CreateUserInput): Promise<{ id: string; 
 
 /** The logins of one firm, oldest first; the system account is not a login. */
 export async function listUsers(tenantId: string): Promise<UserRow[]> {
-  const r = await query<Omit<UserRow, 'entities'> & { accessible_entities: string[] }>(
+  const r = await query<Omit<UserRow, 'entities' | 'roles'> & { roles: unknown; accessible_entities: unknown }>(
     `SELECT id, email, roles, is_active, last_login_at, created_at, accessible_entities
        FROM public.users
       WHERE tenant_id = $1 AND NOT roles @> $2::jsonb
       ORDER BY created_at ASC, id ASC`,
     [tenantId, JSON.stringify([SYSTEM_ROLE])]
   );
-  return r.rows.map(({ accessible_entities: stored, ...login }) => ({ ...login, entities: distinctEntityIds(stored).length }));
+  return r.rows.map(({ accessible_entities: stored, roles, ...login }) => ({
+    ...login, roles: textsOfStoredList(roles), entities: distinctEntityIds(textsOfStoredList(stored)).length,
+  }));
 }
 
 /**
