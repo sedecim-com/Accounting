@@ -1253,7 +1253,7 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       await provisioned(mode);
       return (await approvePayRun(runId, f.userId, scope(), { dryRun })).hallazgos;
     };
-    const codesOf = (findings: { codigo: string }[]) => findings.map((h) => h.codigo).filter((c) => c !== 'pasivo_por_corrida_absorbido_por_el_mensual');
+    const codesOf = (findings: Awaited<ReturnType<typeof approve>>) => findings.map((h) => h.codigo).filter((c) => c !== 'pasivo_por_corrida_absorbido_por_el_mensual');
     const total = async (month: number, status = ['pending', 'deposited']) => (await query<{ imss: string; housing: string }>(
       `SELECT COALESCE(SUM(amount) FILTER (WHERE tax_type = 'imss_employer'), 0)::numeric(14,2)::text AS imss,
               COALESCE(SUM(amount) FILTER (WHERE tax_type = 'infonavit_employer'), 0)::numeric(14,2)::text AS housing
@@ -1263,10 +1263,11 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
     )).rows[0];
     /** What every row of the month adds up to; its sheet has to be generated and to declare the same. */
     const owed = async (month: number) => {
-      const { filing, hallazgos } = await generateSuaFile(f.tenantId, f.entityId, 2026, month, { record: false });
+      const sheet = await generateSuaFile(f.tenantId, f.entityId, 2026, month, { record: false });
+      const { totals } = sheet.filing;
       const rows = await total(month);
-      expect(hallazgos).toEqual([]);
-      expect({ imss: filing.totals.imss_employer.toFixed(2), housing: filing.totals.infonavit_employer.toFixed(2) }).toEqual(rows);
+      expect(sheet.hallazgos).toEqual([]);
+      expect({ imss: totals.imss_employer.toFixed(2), housing: totals.infonavit_employer.toFixed(2) }).toEqual(rows);
       return rows;
     };
     /** Marks the rows of the month as paid. */
