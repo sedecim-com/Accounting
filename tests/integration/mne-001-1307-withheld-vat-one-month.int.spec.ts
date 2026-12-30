@@ -1,10 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
-import { query, closeDatabase } from '../../src/database/connection.js';
+import { query, closeDatabase, withTenant } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { checkWithheldVatCreditMonth } from '../../src/ai/doctor-service.js';
-import { drainAttestations } from '../../src/services/accounting/posting.js';
-import { recordFiledReturn, type FiledReturnFiling } from '../../src/services/fiscal/filed-returns.js';
+import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
+import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
+import { resolveEntity } from '../../src/ai/context.js';
+import { filedResultsOf, recordFiledReturn, type FiledReturnFiling } from '../../src/services/fiscal/filed-returns.js';
+import { draftIvaSettlement } from '../../src/services/fiscal/iva-settlement.js';
 import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
 import { conciliarCheque } from '../../src/services/banking/treasury-posting.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
@@ -88,14 +92,15 @@ async function fees(month: string, billId?: string, amount = '9533.33'): Promise
 
 /** The same, posted as under `payment_month`: the whole IVA in 1130 and a stored 0. */
 const feesCreditedWhole = (month: string, billId?: string, amount?: string): Promise<string> => asBefore(() => fees(month, billId, amount));
-async function asBefore(pay: () => Promise<string>): Promise<string> {
+/** `answered` false: paid with no account to park in, which no answer explains. */
+async function asBefore(pay: () => Promise<string>, answered = true): Promise<string> {
   const role = await query<{ account_id: string }>(
     `DELETE FROM account_roles WHERE entity_id = $1 AND role = 'iva_retenido_por_acreditar' RETURNING account_id`, [f.entityId]
   );
   const paymentId = await pay();
   await query(`INSERT INTO account_roles (tenant_id, entity_id, role, account_id) VALUES ($1, $2, 'iva_retenido_por_acreditar', $3)`,
     [f.tenantId, f.entityId, role.rows[0].account_id]);
-  await query(`UPDATE payment_applications SET withheld_vat_parked = 0 WHERE payment_id = $1`, [paymentId]);
+  if (answered) await query(`UPDATE payment_applications SET withheld_vat_parked = 0 WHERE payment_id = $1`, [paymentId]);
   return paymentId;
 }
 
@@ -721,5 +726,316 @@ describe('the notice says what was released, and of which bill', () => {
     expect([freed.credited16, freed.released.length, freed.releasedEs.length]).toEqual(['1000.0000', 1, 1]);
     expect(freed.released[0]).toMatch(/^500\.0000 of the IVA withheld to vendors in 2026-07/);
     expect(freed.releasedEs[0]).toMatch(/^500\.0000 del IVA retenido a proveedores en 2026-07/);
+  }, 240_000);
+});
+
+/** Drafts and posts a month's determination: the entry and what it moves on each account, debit positive. */
+async function settle(month: number): Promise<{ entryId: string; moves: Record<string, string> }> {
+  const { draftId, plan } = await draftIvaSettlement(scope(), `2026-0${month}`);
+  const email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
+  const { entryId } = await withTenant(f.tenantId, async () =>
+    approveDraft(await resolveEntity(f.entityId), draftId, await resolveReviewer(f.tenantId, email), 'Synthetic determination'));
+  return { entryId, moves: Object.fromEntries(plan.lines.map((l) => [l.accountCode, (Number(l.debit) - Number(l.credit)).toFixed(2)])) };
+}
+const balances = async (day: string): Promise<string[]> => [await auxiliary('1130', day), await auxiliary('1137', day)];
+
+describe('each account is credited for the bills it holds', () => {
+  it('L2 · the determination of August takes 500.00 out of 1137 while the early bill is held, and 500.00 out of each account once it is released; 566.67 of each bill is left', async () => {
+    await tenant('MNE-001-1307 accounts');
+    await answeredBefore();
+    await feesCreditedWhole('2026-07'); // 1,600.00 in 1130
+    await fees('2026-07'); // 533.33 in 1130 and 1,066.67 in 1137
+    await remitted('2026-07', '1000.00');
+    await julyReturn('N0', '3000.00');
+    // July credits 533.33 of each bill, paid to the vendor.
+    expect((await settle(7)).moves).toEqual({ 1130: '-1066.66', 1131: '1066.66' });
+    expect(await balances('2026-07-31')).toEqual(['1066.6700', '1066.6700']);
+    const held = await settle(8);
+    expect(held.moves).toEqual({ 1137: '-500.00', 1131: '500.00' });
+    expect(await balances('2026-08-31')).toEqual(['1066.6700', '566.6700']);
+
+    await julyReturn('C1', '4067.00', 'N0');
+    await reverseJournalEntry(held.entryId, f.userId, { reason: 'Synthetic: July was amended', reversalDate: '2026-08-31' });
+    expect(await balances('2026-08-31')).toEqual(['1066.6700', '1066.6700']);
+    expect((await paper(8)).tieOut[0], 'the 500.00 of the early bill was in 1130 since July').toMatch(/500\.0000/);
+    expect((await settle(8)).moves).toEqual({ 1130: '-500.00', 1137: '-500.00', 1131: '1000.00' });
+    expect(await balances('2026-08-31')).toEqual(['566.6700', '566.6700']);
+  }, 240_000);
+
+  it('L3 · a new payment undone in its own month beside an early one: 1137 ends July and August at zero', async () => {
+    await tenant('MNE-001-1307 undone beside');
+    await answeredBefore();
+    await feesCreditedWhole('2026-07');
+    await reverse(await fees('2026-07'), '2026-07-28');
+    expect((await settle(7)).moves).toEqual({ 1130: '-533.33', 1131: '533.33' });
+    expect(await balances('2026-07-31')).toEqual(['1066.6700', '0.0000']);
+    await remitJuly();
+    await julyReturn('N0', '3000.00');
+    await julyReturn('C1', '4067.00', 'N0');
+    expect((await settle(8)).moves).toEqual({ 1130: '-1066.67', 1131: '1066.67' });
+    expect(await balances('2026-08-31')).toEqual(['0.0000', '0.0000']);
+  }, 240_000);
+
+  /**
+   * THE ORACLE ADDS BILL BY BILL, with none of the program's figures. A bill of `units` is 300.00 + 48.00 of IVA less
+   * 30.00 of ISR and 32.00 of IVA withheld for each unit, so halves, and halves of a remittance, are whole.
+   */
+  type Posted = 'early' | 'new' | 'without_account';
+  interface Paid { units: number; share: 1 | 0.5; month: 7 | 8; posted: Posted; undone: 'no' | 'same_month' | 'next_month'; billId: string }
+  interface World { paid: Paid[]; covered: Record<7 | 8, number>; released: Record<7 | 8, boolean> }
+  const vatOf = (p: Paid) => ({ toVendor: 16 * p.units * p.share, withheld: 32 * p.units * p.share });
+  /** The half of the month before undone in the very month `p` paid the bill again: the month of a bill is its net, and that one is nothing. */
+  const replaced = (w: World, p: Paid): Paid | undefined =>
+    w.paid.find((x) => x.billId === p.billId && x.month === p.month - 1 && x.undone === 'next_month' && p.undone !== 'same_month');
+  /** What a month counts as paid and withheld. */
+  const live = (w: World, month: number) => w.paid.filter((p) => p.month === month && p.undone !== 'same_month' && !replaced(w, p));
+  /** What its payment left in 1130 and in 1137. */
+  const landed = (p: Paid): [number, number] => {
+    const { toVendor, withheld } = vatOf(p);
+    return p.posted === 'new' ? [toVendor, withheld] : [toVendor + withheld, 0];
+  };
+  /** The payments of the month before that a month takes out whole. */
+  const undoneIn = (w: World, month: number): Paid[] =>
+    w.paid.filter((p) => p.month === month - 1 && p.undone === 'next_month' && !w.paid.some((x) => x.month === month && replaced(w, x) === p));
+  /** What the determination of a month takes out of 1130 and of 1137, payment by payment. */
+  function taken(w: World, month: number): [number, number] {
+    const out: [number, number] = [0, 0];
+    for (const p of live(w, month)) out[0] += vatOf(p).toVendor;
+    for (const p of live(w, month - 1)) {
+      const own = p.posted === 'new' ? 1 : 0;
+      if (p.posted !== 'early' || w.released[p.month]) out[own] += vatOf(p).withheld * w.covered[p.month];
+    }
+    for (const p of undoneIn(w, month)) landed(p).forEach((amount, i) => { out[i] -= amount; });
+    // Paid again in the month of its undo: nothing is credited, and each account gives what one left and the other took.
+    for (const p of w.paid.filter((x) => x.month === month)) {
+      const before = replaced(w, p);
+      if (!before) continue;
+      out[0] -= landed(p)[1] - landed(before)[1];
+      out[1] += landed(p)[1] - landed(before)[1];
+    }
+    return out;
+  }
+  function expectedBalances(w: World, month: number): [number, number] {
+    const out: [number, number] = [0, 0];
+    for (const p of w.paid.filter((x) => x.undone !== 'same_month' && x.month <= month)) {
+      if (p.undone === 'no' || p.month === month) landed(p).forEach((amount, i) => { out[i] += amount; });
+    }
+    for (let m = 7; m <= month; m++) taken(w, m).forEach((amount, i) => { out[i] -= amount; });
+    return out;
+  }
+  /** What the DIOT credits in a month: whole at once what the ledger never parked, and the rest after its remittance. */
+  const inDiot = (w: World, month: number): number =>
+    live(w, month).reduce((s, p) => s + landed(p)[0], 0) + live(w, month - 1).reduce((s, p) => s + landed(p)[1] * w.covered[p.month], 0) -
+    undoneIn(w, month).reduce((s, p) => s + vatOf(p).toVendor + vatOf(p).withheld, 0);
+  const cents = (list: number[]): string[] => list.map((v) => v.toFixed(4).replace('-0.0000', '0.0000'));
+
+  it('L4 · bills of the old and the new answer and with no account, whole or in halves, in one or two months, undone or not, remitted in part, held and then released month by month: every entry and both balances are what each bill explains', async () => {
+    let seed = 1307;
+    const pick = <T,>(list: readonly T[]): T => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return list[Math.floor((seed / 2147483648) * list.length)];
+    };
+    for (let i = 0; i < 14; i++) {
+      await tenant(`MNE-001-1307 bills ${i}`);
+      if (i % 2 === 0) await answeredBefore();
+      const w: World = { paid: [], covered: { 7: pick([1, 1, 0.5, 0.25]), 8: pick([1, 1, 0.5, 0]) }, released: { 7: false, 8: false } };
+      const draw = (units: number, share: 1 | 0.5, month: 7 | 8): Paid => ({
+        units, share, month, posted: pick(['early', 'early', 'new', 'new', 'without_account']), undone: pick(['no', 'no', 'no', 'same_month', 'next_month']), billId: '',
+      });
+      for (let b = 0; b < 3; b++) {
+        const units = pick([1, 2, 5]);
+        const paid = pick([true, false])
+          ? [draw(units, 1, pick([7, 7, 8] as const))]
+          : [draw(units, 0.5, 7), draw(units, 0.5, pick([7, 8] as const))];
+        const billId = (await seedBill(f, {
+          vendorId, method: 'PPD', vatCode: '1135', date: '2026-07-08', subtotal: `${300 * units}.00`, vat: `${48 * units}.00`,
+          withheld: { isr: `${30 * units}.00`, vat: `${32 * units}.00` },
+        })).id;
+        w.paid.push(...paid.map((p) => ({ ...p, billId })));
+      }
+      const said = `${i}: ${JSON.stringify({ ...w, paid: w.paid.map(({ billId, ...p }) => ({ ...p, billId: billId.slice(0, 4) })) })}`;
+      const pay = async (p: Paid): Promise<void> => {
+        const at = `2026-0${p.month}`;
+        const amount = (286 * p.units * p.share).toFixed(2);
+        const id = p.posted === 'new' ? await fees(at, p.billId, amount) : await asBefore(() => fees(at, p.billId, amount), p.posted === 'early');
+        if (p.undone !== 'no') await reverse(id, p.undone === 'same_month' ? `${at}-28` : `2026-0${p.month + 1}-12`);
+      };
+      const withheldIn = (month: 7 | 8, posted?: Posted): number =>
+        live(w, month).filter((p) => posted === undefined || p.posted === posted).reduce((s, p) => s + vatOf(p).withheld, 0);
+      const entries: Record<number, string> = {};
+      const determined = async (month: number): Promise<void> => {
+        const moves = taken(w, month);
+        const total = moves[0] + moves[1];
+        const tie = (await buildIvaWorkpaper({ ...scope(), year: 2026, month })).findings.find((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER');
+        if (tie) {
+          const { gap, named } = (tie.mensaje as { params: Record<string, string> }).params;
+          expect(named, `what differs in month ${month} is explained whole, ${said}`).toBe(gap);
+        }
+        if (moves.every((v) => v === 0)) return;
+        const done = await settle(month);
+        entries[month] = done.entryId;
+        const expected: Record<string, string> = {};
+        for (const [code, amount] of [['1130', -moves[0]], ['1137', -moves[1]], [total > 0 ? '1131' : '2122', total]] as const) if (amount !== 0) expected[code] = amount.toFixed(2);
+        expect(done.moves, `month ${month}, ${said}`).toEqual(expected);
+        expect(Object.values(done.moves).reduce((s, v) => s + Math.round(Number(v) * 100), 0)).toBe(0);
+      };
+      const checked = async (month: number, day: string): Promise<void> => {
+        const declared = await construirDiot({ ...scope(), anio: 2026, mes: month });
+        // What the layout has no box for, in a month with no act of the vendor, the DIOT names with its amount.
+        const named = declared.hallazgos.filter((h) => (h.mensaje as { key?: string }).key === 'diot.finding.withheld_vat_without_acts')
+          .reduce((s, h) => s + Number((h.mensaje as { params: Record<string, string> }).params.amount), 0);
+        expect(declared.renglones.reduce((s, x) => s + Number(x.desglose.tasa16.iva), 0) + named, `DIOT of ${month}, ${said}`).toBeCloseTo(inDiot(w, month), 4);
+        await determined(month);
+        expect(await balances(day), `after month ${month}, ${said}`).toEqual(cents(expectedBalances(w, month)));
+      };
+      const DAYS: Record<number, string> = { 7: '2026-07-31', 8: '2026-08-31', 9: '2026-09-30' };
+
+      for (const month of [7, 8] as const) {
+        for (const p of w.paid.filter((x) => x.month === month)) await pay(p);
+        const vat = withheldIn(month) * w.covered[month];
+        if (vat > 0) await remitted(`2026-0${month}`, vat.toFixed(2));
+        if (withheldIn(month, 'early') > 0) await file({ obligation: 'iva_monthly', period: `2026-0${month}`, acknowledgementNumber: `N${month}`, amountPayable: '3000.00' });
+      }
+      for (const month of [7, 8, 9]) await checked(month, DAYS[month]);
+      for (const month of [7, 8] as const) {
+        const early = withheldIn(month, 'early');
+        if (early === 0) continue;
+        await file({
+          obligation: 'iva_monthly', period: `2026-0${month}`, acknowledgementNumber: `C${month}`, replacesAcknowledgement: `N${month}`, amountPayable: (3000 + early).toFixed(2),
+        });
+        w.released[month] = true;
+        const next = month + 1;
+        if (entries[next]) await reverseJournalEntry(entries[next], f.userId, { reason: 'Synthetic: amended', reversalDate: DAYS[next] });
+        delete entries[next];
+        await determined(next);
+        expect(await balances(DAYS[9]), `released ${month}, ${said}`).toEqual(cents(expectedBalances(w, 9)));
+      }
+    }
+  }, 900_000);
+});
+
+describe('how a return splits an earlier balance says nothing of its result', () => {
+  /** Months of 2025 left in favour, for the returns below to credit. */
+  const SOURCES = ['2025-01', '2025-02', '2025-03', '2025-04', '2025-05'];
+  const withSources = async (): Promise<void> => {
+    for (const period of SOURCES) await file({ obligation: 'iva_monthly', period, acknowledgementNumber: `FAV-${period}`, balanceInFavor: '9000.00' });
+  };
+  const credited = (parts: readonly string[]) => parts.map((amount, i) => ({ sourceAcknowledgement: `FAV-${SOURCES[i]}`, amount }));
+
+  it('M1 · 1.07 credited early, 3,000.00 paid with 201.00 of earlier balances, amended to 3,201.00 with none: nothing was taken out, whatever the acuses; amended to 3,202.00, it was', async () => {
+    for (const parts of [['201.00'], ['100.50', '100.50'], ['50.25', '50.25', '50.25', '50.25'], ['0.51', '0.51', '199.98']]) {
+      const said = parts.join(' + ');
+      await tenant(`MNE-001-1307 split ${said}`);
+      await answeredBefore();
+      const billId = (await seedBill(f, {
+        vendorId, method: 'PPD', vatCode: '1135', date: '2026-07-08', subtotal: '10.03', vat: '1.60', withheld: { isr: '1.00', vat: '1.07' },
+      })).id;
+      await feesCreditedWhole('2026-07', billId, '9.56');
+      await remitted('2026-07', '1.00');
+      await withSources();
+      await julyReturn('N0', '3000.00', undefined, credited(parts));
+      await julyReturn('C1', '3201.00', 'N0');
+      const held = await paper(8);
+      expect([held.credited16, held.withheld.notCredited], said).toEqual(['0.0000', [{ period: '2026-07', amount: '1.0700' }]]);
+      await julyReturn('C2', '3202.00', 'C1');
+      expect(await august(), said).toBe('1.0700');
+    }
+  }, 480_000);
+
+  it('M3 · July filed with the IVA of one of its two bills credited early and amended with the figures of its paper, under both roundings and with earlier balances in cents: the return is the paper, August credits it once and paper, entry and DIOT agree', async () => {
+    const units = (amount: number): number => { const c = Math.round(amount * 100); return Math.floor(c / 100) + (c % 100 > 50 ? 1 : 0); };
+    // [rounding, price of the sale at 16 %, earlier balances]
+    const cases: Array<['cada_renglon' | 'solo_el_pago', string, string[]]> = [
+      ['cada_renglon', '40002.31', []], ['cada_renglon', '40003.19', ['100.50', '100.50']], ['cada_renglon', '40001.25', ['100.75', '100.25', '50.51']],
+      ['solo_el_pago', '40002.31', []], ['solo_el_pago', '40003.19', ['100.50', '100.50']], ['solo_el_pago', '40001.25', ['100.75', '100.25', '50.51']],
+    ];
+    for (const [rounding, price, balancesBefore] of cases) {
+      const said = `${rounding} ${price} ${balancesBefore.join(' + ')}`;
+      await tenant(`MNE-001-1307 return ${said}`);
+      await answeredBefore();
+      await resolvePolicy(scope(), 'declaracion_redondeo_a_pesos', rounding, 'it@example.test');
+      const customerId = uuidv4();
+      await query(`INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by) VALUES ($1, $2, 'C-1307', 'Synthetic Customer', 'MXN', $3)`,
+        [customerId, f.entityId, f.userId]);
+      const invoice = await createInvoice({
+        entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-07-05', due_date: '2026-07-05', currency_code: 'MXN', terms: 'PUE',
+        lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Service', quantity: '1', unit_price: price, tax_rate: '16' }], created_by: f.userId,
+      });
+      await issueInvoice(invoice.id, f.userId, { entityId: f.entityId });
+      await feesCreditedWhole('2026-07');
+      await fees('2026-07');
+      await plainBill('2026-08');
+      await remitted('2026-07', '2133.00');
+      for (const [i, amount] of balancesBefore.entries()) await file({ obligation: 'iva_monthly', period: SOURCES[i], acknowledgementNumber: `FAV-${SOURCES[i]}`, balanceInFavor: amount });
+
+      // By hand, as July was filed: the IVA charged, less 1,600.00 of a bill and 533.33 of the other, less the earlier balances.
+      const charged = Number((Number(price) * 0.16).toFixed(2));
+      const before = balancesBefore.reduce((s, v) => s + Number(v), 0);
+      const [paidFirst, paidNow] = [2133.33, 1066.66].map((creditable) => {
+        const credited = rounding === 'cada_renglon' ? Math.floor(before) : before;
+        return (rounding === 'cada_renglon' ? units(charged) - units(creditable) - units(credited) : units(charged - creditable - credited)).toFixed(2);
+      });
+      const wp = () => buildIvaWorkpaper({ ...scope(), year: 2026, month: 7 });
+      const taken = (await wp()).priorBalance.balances.filter((b) => Number(b.creditedHere) > 0)
+        .map((b) => ({ sourceAcknowledgement: b.acknowledgementNumber, amount: b.creditedHere }));
+      await julyReturn('N0', paidFirst, undefined, taken);
+      expect((await paper(8)).credited16, `held, ${said}`).toBe('1226.6700');
+      const july = await wp();
+      expect([july.settlement!.resultWhole, july.priorBalance.credited], `July's paper, ${said}`).toEqual([Number(paidNow).toFixed(0), (rounding === 'cada_renglon' ? Math.floor(before) : before).toFixed(2)]);
+      await julyReturn('C1', paidNow, 'N0', taken);
+      expect((await wp()).settlement!.resultWhole, `the return of July and its paper, ${said}`).toBe(july.settlement!.resultWhole);
+      expect(await credits([7, 8, 9, 10]), said).toEqual(['1066.6600', '2293.3400', '0.0000', '0.0000']);
+
+      const [first, second] = [await settle(7), await settle(8)];
+      expect([first.moves['1130'], second.moves['1130'], second.moves['1137']], `the entries, ${said}`).toEqual(['-1066.66', '-1226.67', '-1066.67']);
+      expect(await balances('2026-08-31'), said).toEqual(['0.0000', '0.0000']);
+      // The DIOT declared the early bill whole in July, as the ledger credited it: over the two months, 3,360.00 there and here.
+      expect([(await diot(7)).credited16, (await diot(8)).credited16], said).toEqual(['2133.3300', '1226.6700']);
+    }
+  }, 480_000);
+
+  it('M4 · 100.50 at 16 % and 100.50 at 8 % credited early are two lines of the return, 100 each: amended by 199.00 it is held, and by the 200.00 of the two lines, released', async () => {
+    await tenant('MNE-001-1307 two rates');
+    await answeredBefore();
+    const billId = (await seedBill(f, {
+      vendorId, method: 'PPD', vatCode: '1135', date: '2026-07-08', subtotal: '1884.38', vat: '201.00', withheld: { isr: '1.00', vat: '201.00' },
+    })).id;
+    await query(`UPDATE bill_lines SET unit_price = 628.13, line_amount = 628.13, tax_amount = 100.50, total_amount = 728.63, valor_actos = 628.13 WHERE bill_id = $1`, [billId]);
+    await query(
+      `INSERT INTO bill_lines (bill_id, line_number, account_id, description, unit_price, line_amount, tax_amount, total_amount, tax_rate, tipo_factor, valor_actos)
+       VALUES ($1, 2, $2, 'Expense', 1256.25, 1256.25, 100.50, 1356.75, 8, 'tasa', 1256.25)`, [billId, f.cuentas['6100']]
+    );
+    await feesCreditedWhole('2026-07', billId, '1883.38');
+    await remitted('2026-07', '201.00');
+    const rates = async () => {
+      const { tasa16, tasa8 } = (await buildIvaWorkpaper({ ...scope(), year: 2026, month: 8 })).figures.creditable;
+      return [tasa16.iva, tasa8.iva];
+    };
+    await julyReturn('N0', '3000.00');
+    await julyReturn('C1', '3199.00', 'N0');
+    expect(await rates()).toEqual(['0.0000', '0.0000']);
+    await julyReturn('C2', '3399.00', 'C1');
+    expect(await rates()).toEqual(['100.5000', '100.5000']);
+  }, 240_000);
+
+  it('M2 · the record gives one result for every split of a total that ends in .00, .49, .50 or .51: the line of the paper, rounded once', async () => {
+    await tenant('MNE-001-1307 splits of a balance');
+    await withSources();
+    // By hand (CFF art. 20): 201.00, 201.49 and 201.50 go to 201; 201.51 to 202. Beside 3,000.00 payable.
+    const cases: Array<[string, string[][]]> = [
+      ['3201', [['201.00'], ['100.50', '100.50'], ['0.50', '0.50', '200.00'], ['40.20', '40.20', '40.20', '40.20', '40.20']]],
+      ['3201', [['201.49'], ['100.75', '100.74'], ['0.51', '0.51', '200.47']]],
+      ['3201', [['201.50'], ['100.75', '100.75'], ['0.51', '0.51', '0.51', '199.97'], ['0.50', '201.00']]],
+      ['3202', [['201.51'], ['100.50', '101.01'], ['0.50', '0.50', '200.51']]],
+    ];
+    let month = 0;
+    for (const [result, splits] of cases) {
+      for (const parts of splits) {
+        const at = `${2025 + Math.floor((5 + month) / 12)}-${String(((5 + month) % 12) + 1).padStart(2, '0')}`;
+        month++;
+        await file({ obligation: 'iva_monthly', period: at, acknowledgementNumber: `R-${at}`, amountPayable: '3000.00', credits: credited(parts) });
+        expect((await filedResultsOf(entityScope(f.tenantId, f.entityId), 'iva_monthly', at)).map((r) => r.result), parts.join(' + ')).toEqual([result]);
+      }
+    }
   }, 240_000);
 });

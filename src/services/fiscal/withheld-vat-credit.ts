@@ -10,6 +10,7 @@ import {
 } from '../sat/diot/index.js';
 import { entityScope } from '../../database/scope.js';
 import { filedResultsOf, withholdingsRemittedIn, type FiledResult, type WithholdingsRemitted } from './filed-returns.js';
+import { roundToWhole, toCents } from './whole-units.js';
 
 // ============================================================
 // THE IVA WITHHELD TO A VENDOR IS CREDITED AFTER ITS REMITTANCE (#1075, MNE-001-909)
@@ -186,8 +187,8 @@ function vatRemitted(r: WithholdingsRemitted): Decimal {
   return Decimal.max(0, new Decimal(r.withheldVatPayable).minus(unpaid));
 }
 
-/** CFF art. 20: 1 to 50 cents go down, 51 to 99 up. */
-const wholeUnits = (amount: Decimal): Decimal => amount.toDecimalPlaces(2).toDecimalPlaces(0, Decimal.ROUND_HALF_DOWN);
+/** The IVA of a split, rate by rate: the lines of the return it is part of. */
+const byRate = (d: Desglose): Decimal[] => [d.tasa16, d.tasa8, d.tasa0, d.exento, ...d.otras].map((box) => new Decimal(box.iva));
 
 /** `part` of the bills' `whole`, box by box on the cumulative, so the boxes add up to `part` exactly. */
 function shareOf<B extends WithheldOfBill>(bills: readonly B[], part: Decimal, whole: Decimal): B[] {
@@ -250,13 +251,16 @@ function creditedAtOnce(h: HechoPagado, retiredAnswer: boolean): Decimal {
  * it replaces, and above every earlier one that may have carried it, or it only undid another amendment. And none
  * since may have put it back: each stayed above those by that IVA, and none fell by it from the highest since. Any
  * other chain can be read two ways, and says nothing.
- * NOTE: a return is in whole units (CFF art. 20), so two of them part by the IVA rounded down or up and by no other
- * figure. Under one unit no return can say it.
+ * NOTE: `early` is that IVA by rate, because each rate is a line of the return, rounded apart (CFF art. 20): each line
+ * moves by its IVA rounded down or up and by no other figure. A rise that rounding alone explains says nothing: under
+ * one unit, or under two when the chain credited balances with cents (`FiledResult.withinOneUnit`).
  */
-export function earlyCreditTakenOut(chain: readonly FiledResult[], early: Decimal): boolean {
-  if (early.lessThan(1)) return false;
-  const least = early.toDecimalPlaces(2).floor();
-  const most = early.toDecimalPlaces(2).ceil();
+export function earlyCreditTakenOut(chain: readonly FiledResult[], early: readonly Decimal[]): boolean {
+  const cents = early.map(toCents);
+  const least = cents.reduce((sum, c) => sum.plus(c.floor()), new Decimal(0));
+  const most = cents.reduce((sum, c) => sum.plus(c.ceil()), new Decimal(0));
+  const rounding = chain.some((r) => r.withinOneUnit) ? 1 : 0;
+  if (least.lessThanOrEqualTo(rounding)) return false;
   let carried: Decimal | null = null; // The highest result of a return that may carry it.
   let without: Decimal | null = null; // The highest result since it was taken out; null while it may be carried.
   let previous = new Decimal(0);
@@ -266,7 +270,7 @@ export function earlyCreditTakenOut(chain: readonly FiledResult[], early: Decima
     const above = carried !== null && result.minus(carried).greaterThanOrEqualTo(least);
     if (without !== null) {
       without = Decimal.max(without, result);
-      if (!above || without.minus(result).greaterThanOrEqualTo(least)) without = null;
+      if (!above || without.minus(result).greaterThanOrEqualTo(least.minus(rounding))) without = null;
     } else if (above && change.greaterThanOrEqualTo(least) && change.lessThanOrEqualTo(most)) {
       without = result;
     }
@@ -336,7 +340,10 @@ export interface WithheldBefore {
   credited: WithheldVatCredit['credited'];
   notCredited: WithheldVatCredit['notCredited'];
   remittance: WithheldVatCredit['remittance'];
-  /** Of `contributions`, what the ledger parked on payment: the DIOT declared the rest whole in its month. */
+  /**
+   * Of `contributions`, bill by bill, what the ledger parked on payment: the DIOT declared the rest whole in its month,
+   * and the month's determination takes only this out of the parked account.
+   */
   parked: WithheldOfSupplier[];
   /** Parked by the ledger and not credited, for want of a remittance or of all of it. */
   parkedNotRemitted: Decimal;
@@ -402,13 +409,16 @@ export async function withheldOfMonthBefore(
   }
   const amount = bills.reduce((s, b) => s.plus(ivaDelDesglose(b.breakdown)), new Decimal(0));
   const remitted = record ? vatRemitted(record) : null;
-  const covered = remitted ? remitted.greaterThanOrEqualTo(wholeUnits(amount)) : stated !== null;
+  const covered = remitted ? remitted.greaterThanOrEqualTo(roundToWhole(amount)) : stated !== null;
   const credit = covered ? amount : Decimal.min(amount, remitted ?? 0);
   const missing = amount.minus(credit);
   const early = answer ? bills.reduce((s, b) => s.plus(b.earlyVat), new Decimal(0)) : new Decimal(0);
   const chain = early.isZero() ? [] : await filedResultsOf(entityScope(scope.tenantId, scope.entityId), 'iva_monthly', period, client);
   const filed = chain.at(-1);
-  const amended = earlyCreditTakenOut(chain, early);
+  const earlyBreakdown = chain.length === 0
+    ? desgloseCero()
+    : bills.flatMap((b) => shareOf([b], b.earlyVat, b.vat)).reduce((sum, b) => sumarDesgloses(sum, b.breakdown), desgloseCero());
+  const amended = earlyCreditTakenOut(chain, byRate(earlyBreakdown));
   // Reopened or dismissed, the key has no answer: only one a person gives says that the months are settled.
   const answeredAgain = answer !== null && answer.defined && answer.retired === null;
   const mayHaveCarried = !early.isZero() && !amended && !answeredAgain;
@@ -438,10 +448,11 @@ export async function withheldOfMonthBefore(
   if (credit.greaterThan(0)) {
     for (const b of shareOf(bills, credit, amount)) {
       const whole = new Decimal(ivaDelDesglose(b.breakdown));
-      const parkedShare = Decimal.min(b.parkedVat.times(credit).dividedBy(amount).toDecimalPlaces(4), whole);
       // Of the bill's share, what its payments credited at once: left out, or released.
       const atOnce = whole.minus(whole.times(b.vat.minus(b.earlyVat)).dividedBy(b.vat).toDecimalPlaces(4));
       const now = mayHaveCarried ? whole.minus(atOnce) : whole;
+      // Of the same share, what they parked: it comes out of the parked account, and the rest of `now` was in the creditable one.
+      const parkedShare = Decimal.min(whole.times(b.parkedVat).dividedBy(b.vat).toDecimalPlaces(4), now);
       if (mayHaveCarried) already = already.plus(atOnce);
       else released = released.plus(atOnce);
       if (now.isZero()) continue;
@@ -497,37 +508,49 @@ interface Cause {
  * `settled` is what the paper's creditable figure takes out of the parked account, for the month's determination
  * (MNE-001-915): what it credits from the month before, plus what the month parked and the paper credits at once,
  * less what an undo already took out. Negative when the month only undid. The rest of the figure is in 1130.
+ *
+ * WHICH ACCOUNT HOLDS IT IS SAID BILL BY BILL (`parkedOfBills`), never by netting two totals (MNE-001-1307): a total of
+ * the parked account does not say whether the bills credited are the ones it holds, and beside a bill credited with its
+ * payment, or one undone in the month, it emptied 1137 for IVA that was in 1130. The ledger's own total is only the cap.
  */
 export async function withheldInLedger(
   client: pg.PoolClient,
   entityId: string,
   range: { from: string; to: string },
   before: { from: string; to: string },
-  credit: Pick<WithheldVatCredit, 'key' | 'value' | 'awaitingRemittance' | 'credited'>
+  credit: Pick<WithheldVatCredit, 'key' | 'value' | 'awaitingRemittance' | 'credited'>,
+  /** By the bills: of `awaitingRemittance`, and of what `credit` takes from the month before, what their payments parked. */
+  parkedOfBills: { awaiting: Decimal; credited: Decimal }
 ): Promise<{ waiting: Decimal; settled: Decimal; causes: Cause[] }> {
   const zero = new Decimal(0);
   const now = await parkedVatMovement(client, entityId, range.from, range.to);
   const causes: Cause[] = [];
+  const waits = Decimal.min(parkedOfBills.awaiting, now.parked);
+  const onPayment = waits.minus(credit.awaitingRemittance);
+  if (onPayment.abs().greaterThan('0.01')) {
+    causes.push({
+      amount: onPayment,
+      text: `IVA withheld to vendors on this month's payments (${credit.key} = ${credit.value}: the ledger credited it on payment, and the paper credits it after its remittance)`,
+    });
+  }
   // An application undone in its own month nets to nothing on both sides.
-  const extra = now.parked.minus(credit.awaitingRemittance);
-  const netted = Decimal.max(0, Decimal.min(extra, now.givenBack.negated()));
+  const extra = now.parked.minus(waits);
+  const netted = Decimal.min(extra, now.givenBack.negated());
   const apart = extra.minus(netted);
-  if (apart.abs().greaterThan('0.01')) {
+  if (apart.greaterThan('0.01')) {
     causes.push({
       amount: apart,
-      text: apart.isNegative()
-        ? `IVA withheld to vendors on this month's payments (${credit.key} = ${credit.value}: the ledger credited it on payment, and the paper credits it after its remittance)`
-        : `IVA withheld to vendors that this month's payments parked in iva_retenido_por_acreditar and the paper credits in the month (${credit.key} = ${credit.value})`,
+      text: `IVA withheld to vendors that this month's payments parked in iva_retenido_por_acreditar and the paper credits in the month (${credit.key} = ${credit.value})`,
     });
   }
   const undone = now.givenBack.plus(netted);
   if (undone.abs().greaterThan('0.01')) {
     causes.push({ amount: undone, text: `IVA withheld to vendors of payments undone in the month: the ledger takes it out of iva_retenido_por_acreditar` });
   }
-  const ofMonth = undone.plus(Decimal.max(0, apart));
+  const ofMonth = undone.plus(apart);
   if (credit.credited.length === 0) return { waiting: zero, settled: ofMonth, causes };
-  const earlier = (await parkedVatMovement(client, entityId, before.from, before.to)).parked;
-  let left = earlier;
+  const fromParked = Decimal.min(parkedOfBills.credited, (await parkedVatMovement(client, entityId, before.from, before.to)).parked);
+  let left = fromParked;
   for (const c of credit.credited) {
     const legacy = Decimal.max(0, new Decimal(c.amount).minus(left));
     left = Decimal.max(0, left.minus(c.amount));
@@ -537,6 +560,6 @@ export async function withheldInLedger(
       text: `IVA withheld to vendors in ${c.period}, remitted with acuse ${c.acknowledgement} (the ledger credited it on payment, and the paper credits it this month)`,
     });
   }
-  const waiting = Decimal.max(0, earlier.minus(left).minus(now.transferred));
+  const waiting = Decimal.max(0, fromParked.minus(now.transferred));
   return { waiting, settled: waiting.plus(ofMonth), causes };
 }

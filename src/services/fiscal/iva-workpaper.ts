@@ -27,6 +27,7 @@ import {
   type WithheldOfBill, type WithheldVatCredit, type WithheldVatRemittance,
 } from './withheld-vat-credit.js';
 import { withheldVatToRemit, type WithheldOnPayment } from './withheld-vat-to-remit.js';
+import { roundToWhole, toCents } from './whole-units.js';
 import { PARKED_WITHHELD_VAT_ROLE } from '../accounting/withheld-vat-parking.js';
 import { backAsAdvance, HELD_RESTITUTION_TAG, keptCashOf, KEPT_RESTITUTION_TAG, restitutedCash, storedAdvanceTreatment } from '../payments/customer-advance.js';
 import {
@@ -258,22 +259,7 @@ export async function readCreditableProration(
   return value;
 }
 
-/** The ledger's four decimals to the cent, half up. */
-export function toCents(amount: Decimal.Value): Decimal {
-  return new Decimal(amount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-}
-
-/**
- * CFF art. 20: amounts are adjusted to the nearest peso, 1–50 cents down and
- * 51–99 up. The cent comes first, so 10.5049 is 10.50 and goes DOWN to 10.
- * A negative amount is adjusted on its magnitude.
- */
-export function roundToWhole(amount: Decimal.Value): Decimal {
-  const cents = toCents(amount);
-  const units = cents.abs().floor();
-  const whole = cents.abs().minus(units).greaterThan('0.50') ? units.plus(1) : units;
-  return cents.isNegative() ? whole.negated() : whole;
-}
+export { roundToWhole, toCents };
 
 // ------------------------------------------------------------
 // SETTLEMENT: the pure arithmetic, with both columns
@@ -2946,6 +2932,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     const withheldPolicy = await readWithheldVatCreditMonth(ctx, client);
     const remitted = checkedRemittance(opts.withheldVatRemittances, { year, month });
     const heldBack: WithheldOfBill[] = [];
+    let heldInParked = new Decimal(0); // Of it, what each bill's own payments parked (1137); the rest is in 1130.
     let creditable = desgloseCero();
     const billEntries = await billEntryIds(client, entityId, facts, range);
     const creditableContributions: DocumentContribution[] = [];
@@ -2961,7 +2948,10 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
         unstatedRegime,
       });
       const { paid, withheld } = splitWithheld(h, r.desglose);
-      if (paid !== r.desglose) heldBack.push({ documentId: h.billId, documentNumber: h.billNumber, breakdown: withheld });
+      if (paid !== r.desglose) {
+        heldBack.push({ documentId: h.billId, documentNumber: h.billNumber, breakdown: withheld });
+        heldInParked = heldInParked.plus(Decimal.min(ivaDelDesglose(withheld), h.withheldParked));
+      }
       creditable = sumarDesgloses(creditable, paid);
       findings.push(...r.hallazgos);
       creditableContributions.push({
@@ -2993,7 +2983,8 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     // Part 2: the payment parks what it withheld apart from the creditable account, so the tie-out reads both accounts.
     const monthBefore = rangoDelMes(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1);
     const withheldLedger = await withheldInLedger(
-      client, entityId, { from: range.desde, to: range.hasta }, { from: monthBefore.desde, to: monthBefore.hasta }, withheldVat
+      client, entityId, { from: range.desde, to: range.hasta }, { from: monthBefore.desde, to: monthBefore.hasta }, withheldVat,
+      { awaiting: heldInParked, credited: earlier.parked.reduce((sum, b) => sum.plus(ivaDelDesglose(b.breakdown)), new Decimal(0)) }
     );
     const fees = await bankFeesOfRange(client, entityId, range);
     creditable = sumarDesgloses(creditable, fees.breakdown);
