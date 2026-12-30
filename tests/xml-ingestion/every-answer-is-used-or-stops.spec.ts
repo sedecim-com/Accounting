@@ -296,15 +296,17 @@ describe('the merchandise of a vendor that supplies it, and an advance', () => {
   it.each(['periodico', 'perpetuos'])('%s inventories, merchandise beside an oven and beside catering: each answer is shown, or it waits', async (inventory) => {
     for (const cs of [[oven, goods], [gas, goods], [catering, goods], [computer, catering, goods]]) for (const form of FORMS) for (const order of [cs, [...cs].reverse()]) {
       const b: Bill = { cs: order, form, merchandise: true, inventory };
-      let posted = 0;
+      let [posted, tried] = [0, 0];
       for (const a of await everySet(b)) for (const policy of [HOLD, TO_EXPENSE]) {
         const p = await planOf(b, a, policy);
+        tried += 1;
         if (!posts(p, a, policy)) continue;
         posted += 1;
         // On periodic books what a concept keeps whole is on 5100, so a share is told by its amount alone, in `coded-`.
         expect(shown(p, b, a), `${JSON.stringify(b)} ${policy} ${JSON.stringify(a)}`).toEqual([]);
       }
-      expect(posted).toBeGreaterThan(5);
+      // On credit nobody asks about the gas: its IEPS is the only question, and all of its four sets post.
+      expect(posted).toBeGreaterThan(Math.min(5, tried - 1));
     }
   }, 300_000);
 
