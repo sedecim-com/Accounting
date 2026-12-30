@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { withTransaction } from '../../../database/connection.js';
-import { daysBetween, toCalendarDate } from '../../../utils/calendar-date.js';
+import { addCalendarDays, daysBetween, toCalendarDate } from '../../../utils/calendar-date.js';
 import type { Scope } from '../../../database/scope.js';
 import { AppError, ConflictError, NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
 import { logger } from '../../../utils/logger.js';
@@ -365,22 +365,30 @@ async function stampHoldingThePaycheck(
       ? () => {
         const daysWith = (employment: EmploymentDates): number => ordinaryPaidDays({
           periodStart, periodEnd, ...employment,
-          earnings: earnings.rows.map((e) => ({ ...e, leave_from: e.disability_from ? toCalendarDate(e.disability_from) : null })),
+          // The amount in the cents the receipt writes: what it leaves out pays no day.
+          earnings: earnings.rows.map((e) => ({
+            ...e, amount: centsPaidBy(e), leave_from: e.disability_from ? toCalendarDate(e.disability_from) : null,
+          })),
           discountedLeaves: discountedLeavesOf(deductions.rows),
         });
         if (r.calculated_employment) return daysWith(r.calculated_employment);
         // A paycheck of an earlier version did not record its dates: the employee's of today.
         const terminated = r.termination_date ? toCalendarDate(r.termination_date) : null;
         const days = daysWith({ hired: hireDate, terminated });
-        // CONTRACT: they are those of its calculation while nothing was written on the employee since. After that the
-        // end may be a later one (the hire date never is: no door rewrites it), and when it changes the days nothing
-        // stored says which ones were paid: 409 before the PAC, never a figure that may be false.
-        const withNoEnd = daysWith({ hired: hireDate, terminated: null });
-        if (r.employee_written_since && days !== withNoEnd) {
-          throw new ConflictError({
-            key: 'payrun.cfdi.employment_end_unproven',
-            params: { id: paycheckId, employee: r.emp_number, left: terminated ?? '-', days, days_with_no_end: withNoEnd },
-          });
+        // CONTRACT: they are those of its calculation while nothing was written on the employee since. After that the end
+        // of today may have been written over none or over ANY other one, whichever it is today: only what every end gives
+        // is proven, and otherwise it is 409 before the PAC, never a figure that may be false. The hire date is always
+        // that of the calculation (no door rewrites it), and so is having no end (none takes one away).
+        if (r.employee_written_since && terminated !== null) {
+          const ends = [null, ...Array.from({ length: daysBetween(periodStart, periodEnd) + 2 }, (_, i) => addCalendarDays(periodStart, i - 1))];
+          const possible = ends.map((end) => daysWith({ hired: hireDate, terminated: end }));
+          const [fewest, most] = [Math.min(...possible), Math.max(...possible)];
+          if (fewest !== most) {
+            throw new ConflictError({
+              key: 'payrun.cfdi.employment_end_unproven',
+              params: { id: paycheckId, employee: r.emp_number, left: terminated, days, fewest, most },
+            });
+          }
         }
         return days;
       }
@@ -749,7 +757,7 @@ export function perceptionTotals(
  * before anything is sent: a line with no key, a stored key outside the
  * catalogue or other than its type's, a key whose node is not written yet
  * an overtime line whose node cannot be written, a leave line (014, or a
- * deduction 006) that does not state its days and type, and both on one receipt.
+ * deduction 006) that does not state its days and type or is under a cent, and both on one receipt.
  *
  * The overtime node (019): the standard asks for it with the key and not
  * otherwise. The filling guide (CFDI 4.0, complement 1.2, read 2026-12-17,
@@ -776,6 +784,10 @@ export function payrollPerceptionsNode(
     return taxable.toFixed(2) !== '0.00' || exempt.toFixed(2) !== '0.00';
   });
   if (rows.length > 0 && paid.length === 0) refused.push({ key: 'payroll.cfdi.perception.nothing_paid' });
+  // CONTRACT (MNE-001-1457): the leave node would state days that neither the perception nor NumDiasPagados carries.
+  for (const row of rows.filter((x) => leaveKeyOf(x) === LEAVE_PERCEPTION_KEY && centsPaidBy(x).isZero())) {
+    refused.push({ key: 'payroll.cfdi.line.leave_under_a_cent', params: { kind: 'perception', type: row.earning_type, key: LEAVE_PERCEPTION_KEY, amount: row.amount } });
+  }
   const lines = paid.map((row) => {
     const parts = storedIsrParts(row);
     const type = row.earning_type;
@@ -820,6 +832,9 @@ export function payrollPerceptionsNode(
   const discounted = deductions.filter((d) => leaveKeyOf(d) === LEAVE_DEDUCTION_KEY);
   for (const d of discounted.filter((x) => !statesItsLeave(x))) {
     refused.push({ key: 'payroll.cfdi.line.leave_not_recorded', params: { kind: 'deduction', type: d.deduction_type, key: LEAVE_DEDUCTION_KEY } });
+  }
+  for (const d of discounted.filter((x) => centsOf([x.amount]).isZero())) {
+    refused.push({ key: 'payroll.cfdi.line.leave_under_a_cent', params: { kind: 'deduction', type: d.deduction_type, key: LEAVE_DEDUCTION_KEY, amount: d.amount } });
   }
   if (discounted.length > 0 && lines.some((l) => l.key === LEAVE_PERCEPTION_KEY)) refused.push({ key: 'payroll.leave.two_keys' });
   if (refused.length > 0) {
@@ -868,6 +883,12 @@ const statesItsLeave = (line: { days?: number | null; disability_type?: string |
 /** A sum of amounts, each to the cent first: what several nodes that state their own cents add up to. */
 const centsOf = (amounts: readonly Decimal.Value[]): Decimal =>
   Decimal.sum(0, ...amounts.map((a) => new Decimal(a).toDecimalPlaces(2)));
+
+/** What a perception states on the receipt: its two parts, each to the cent. A line with neither is not on it. */
+function centsPaidBy(row: StoredPerception): Decimal {
+  const parts = storedIsrParts(row);
+  return centsOf([parts.taxable, parts.exempt]);
+}
 
 /**
  * CONTRACT: the leaves node of the payroll CFDI (#1340, MNE-001-1258), the

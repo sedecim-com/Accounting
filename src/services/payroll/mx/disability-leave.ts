@@ -131,7 +131,8 @@ export function disabilityLeavesOf(
     ) {
       refused.push({ key: 'payroll.leave.indemnity', params: { ...at, value: String(dueBy) } });
     }
-    if (!(amount > 0)) refused.push({ key: 'payroll.leave.amount', params: { ...at, value: String(amount) } });
+    // Under a cent it is 0.00 on the receipt, beside a node that states its days (NOM96).
+    if (!(amount > 0) || new Decimal(amount).toDecimalPlaces(2).isZero()) refused.push({ key: 'payroll.leave.amount', params: { ...at, value: String(amount) } });
     if (refused.length > before) return;
     const first = from as string;
     const to = addCalendarDays(first, (days as number) - 1);

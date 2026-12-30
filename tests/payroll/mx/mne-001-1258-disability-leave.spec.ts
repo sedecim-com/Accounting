@@ -282,9 +282,15 @@ describe('MNE-001-1258 · the line of the run states the leave', () => {
     ['a leave that begins before it', { disability_from: '2026-11-30' }, 'payroll.leave.outside_period'],
     ['nobody says whether the IMSS certified it', { disability_imss_certified: undefined }, 'payroll.leave.certified'],
     ['an amount of zero (NOM96)', { amount: 0 }, 'payroll.leave.amount'],
+    ['an amount that is 0.00 in cents', { amount: 0.0049 }, 'payroll.leave.amount'],
   ])('refused by key: %s', (_case, more, key) => {
     expect(keysRefused([paid(more)])).toEqual([key]);
     expect(keysRefused([], [taken(more)])).toEqual([key]);
+  });
+
+  it('half a cent is a cent, and it is enough', () => {
+    expect(keysRefused([paid({ amount: 0.005 })])).toBeNull();
+    expect(keysRefused([], [taken({ amount: 0.005 })])).toBeNull();
   });
 
   it('every missing datum of a line is named at once', () => {

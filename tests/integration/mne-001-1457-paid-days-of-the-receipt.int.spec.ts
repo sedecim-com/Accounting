@@ -234,7 +234,8 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
   // Wages of the 1st to the 10th and a paid leave of the 11th to the 15th: 15 days, stated so or not at all.
   it.each<[string, 'after' | 'before', boolean, string[]]>([
     ['recorded after the calculation, which kept its dates', 'after', true, ['15', '15', '15', '15', '15']],
-    ['recorded after the calculation of an earlier version', 'after', false, ['15', '15', '15', REFUSED, '15']],
+    // Whatever the end is today, one before the 10th may have been there: then it pays fewer than 15.
+    ['recorded after the calculation of an earlier version', 'after', false, [REFUSED, REFUSED, REFUSED, REFUSED, REFUSED]],
     // The calculation knew the end: wages of 10 days cannot be paid of an employment of 5.
     ['recorded before the calculation, which kept its dates', 'before', true, ['15', '15', '15', '10', '15']],
     ['recorded before the calculation of an earlier version', 'before', false, ['15', '15', '15', '10', '15']],
@@ -255,7 +256,8 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
 
   it.each<[string, string, Line[], string]>([
     ['a paid leave alone', '2026-12-02', [paidLeave('2026-12-01', 5)], '5'],
-    ['wages that state fewer days than both employments', '2026-12-05', [wages(3, 1650)], '3'],
+    ['wages of the one day that any employment covers', '2026-12-05', [wages(1, 550)], '1'],
+    ['wages of three days, which an end on the 2nd would cut', '2026-12-05', [wages(3, 1650)], REFUSED],
     ['wages of the fortnight', '2026-12-05', [wages(15, 8250)], REFUSED],
     ['wages with no days', '2026-12-05', [wages(undefined, 8250)], REFUSED],
     ['wages with no days', '2026-11-30', [wages(undefined, 8250)], REFUSED],
@@ -266,16 +268,16 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     expect(await statedOrRefused(id)).toBe(answer);
   });
 
-  it('an earlier version: the refusal names both figures, the right date lets it through, and any other change of the employee counts only if there is an end', async () => {
+  it('an earlier version: the refusal names the figures, another date proves nothing, and any other change of the employee counts only if there is an end', async () => {
     const employee = await hire();
     const id = await ofAnEarlierVersion(await calculated({ employee, earnings: [wages(undefined, 8250)] }));
     await terminateEmployee(employee, '2026-12-04', 'resignation', scope());
     const refusal = await stamped(id).then(() => null, (e: unknown) => e as ConflictError);
     expect(refusal).toMatchObject({
-      statusCode: 409, messageKey: { key: REFUSED, params: { id, left: '2026-12-04', days: 4, days_with_no_end: 15 } },
+      statusCode: 409, messageKey: { key: REFUSED, params: { id, left: '2026-12-04', days: 4, fewest: 1, most: 15 } },
     });
     await terminateEmployee(employee, '2026-12-28', 'resignation', scope());
-    expect(attribute(await stamped(id), 'NumDiasPagados')).toBe('15');
+    expect(await statedOrRefused(id)).toBe(REFUSED);
 
     // Hired inside the period and never left: the hire date is not rewritten, so its 6 days are proven.
     const hired = await hire({ hired: '2026-12-10' });
@@ -288,6 +290,63 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     const third = await ofAnEarlierVersion(await calculated({ employee: left, earnings: [wages(undefined, 2200)] }));
     await setEmployeeFiscalData(left, { postal_code: '76030' }, scope(), { userId: f.userId });
     expect(await statedOrRefused(third)).toBe(REFUSED);
+  });
+
+  // The end known to the calculation, and another one written over it before the stamp.
+  it.each<[string, Line[], string, string]>([
+    ['wages with no days', [wages(undefined, 2200)], '2026-12-04', '4'],
+    ['two wage lines of 3 and 5 days', [wages(3, 1650), { ...wages(5, 2750), earning_type: 'hourly' }], '2026-12-06', '6'],
+    ['wages with no days, of a person who had left before the period', [wages(undefined, 550)], '2026-11-30', '1'],
+  ])('an end corrected after the calculation: %s', async (_case, lines, first, days) => {
+    for (const second of ['2026-12-28', '2026-12-15', '2026-12-08', '2026-11-28', first]) {
+      const answers: (string | undefined)[] = [];
+      for (const kept of [true, false]) {
+        const employee = await hire({ left: first });
+        const id = await calculated({ employee, earnings: lines });
+        if (!kept) await ofAnEarlierVersion(id);
+        await terminateEmployee(employee, second, 'resignation', scope());
+        answers.push(await statedOrRefused(id));
+      }
+      expect([second, ...answers]).toEqual([second, days, REFUSED]);
+    }
+  });
+
+  const UNDER_A_CENT = 'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused';
+  /** The amount of the leave lines of a paycheck already stored, as a version that took any amount left them. */
+  const storeLeaveOf = async (id: string, table: 'paycheck_earnings' | 'paycheck_deductions', from: string, amount: string): Promise<string> => {
+    const parts = table === 'paycheck_earnings' ? ', isr_taxable_amount = 0, isr_exempt_amount = $2' : '';
+    const { rowCount } = await query(
+      `UPDATE ${table} SET amount = $2${parts} WHERE paycheck_id = $1 AND disability_from = $3::date
+          AND EXISTS (SELECT 1 FROM paychecks p WHERE p.id = $1 AND p.tenant_id = $4)`, [id, amount, from, f.tenantId]
+    );
+    expect(rowCount).toBe(1);
+    return id;
+  };
+
+  it('a leave under a cent already stored is refused before the PAC, and from half a cent its days are in the count and in its node', async () => {
+    const one = async (amount: string) => storeLeaveOf(
+      await calculated({ earnings: [wages(3, 1650), paidLeave('2026-12-04', 5)] }), 'paycheck_earnings', '2026-12-04', amount
+    );
+    expect(await statedOrRefused(await one('0.0049'))).toBe(UNDER_A_CENT);
+    const xml = await xmlOf(await one('0.0050'));
+    expect([attribute(xml, 'NumDiasPagados'), attribute(xml, 'DiasIncapacidad'), attribute(xml, 'ImporteMonetario')]).toEqual(['8', '5', '0.01']);
+
+    // Beside another leave that does pay, on the side of the discounts too.
+    const two = await calculated({ earnings: [wages(3, 1650), paidLeave('2026-12-04', 5), paidLeave('2026-12-10', 1)] });
+    expect(await statedOrRefused(await storeLeaveOf(two, 'paycheck_earnings', '2026-12-04', '0.0049'))).toBe(UNDER_A_CENT);
+    const less = await calculated({ earnings: [wages(undefined, 8250)], deductions: [discount('2026-12-04', 5)] });
+    expect(await statedOrRefused(await storeLeaveOf(less, 'paycheck_deductions', '2026-12-04', '0.0049'))).toBe(UNDER_A_CENT);
+  });
+
+  it('the calculation takes no leave under a cent, and writes nothing', async () => {
+    const employee = await hire();
+    await expect(calculated({ employee, earnings: [wages(3, 1650), { ...paidLeave('2026-12-04', 5), amount: 0.0049 }] })).rejects.toMatchObject({
+      messageKey: { key: 'error.VALIDATION_ERROR.payroll.disability_leave_refused' }, details: { refused: ['payroll.leave.amount'] },
+    });
+    expect((await query('SELECT 1 FROM paychecks WHERE employee_id = $1 AND tenant_id = $2', [employee, f.tenantId])).rows).toEqual([]);
+    const id = await calculated({ employee, earnings: [wages(3, 1650), { ...paidLeave('2026-12-04', 5), amount: 0.005 }] });
+    const xml = await xmlOf(id);
+    expect([attribute(xml, 'NumDiasPagados'), attribute(xml, 'DiasIncapacidad')]).toEqual(['8', '5']);
   });
 
   it('the dates kept are of ordinary receipts only, and no answer carries them', async () => {

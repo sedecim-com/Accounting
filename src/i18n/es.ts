@@ -2010,7 +2010,7 @@ export const ES: Record<keyof typeof EN, string> = {
     '`disability_imss_certified`: true si el IMSS expidió el certificado, false si no',
   'payroll.leave.amount':
     'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita un ' +
-    'importe mayor que cero (dice {value})',
+    'importe de 0.01 o más ya redondeado al centavo (dice {value})',
   'payroll.leave.indemnity':
     'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} dice `disability_indemnity_due_by` = ' +
     '{value}, que sólo va en una percepción con `cfdi_clave_sat` «014» cuyo `disability_type` es «01» (riesgo de trabajo) ' +
@@ -2030,6 +2030,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key}, que necesita el ' +
     'nodo Incapacidades, y su línea no declara la incapacidad; la corrida se calcula de nuevo con `days`, ' +
     '`disability_type`, `disability_from` y `disability_imss_certified` en esa línea',
+  'payroll.cfdi.line.leave_under_a_cent':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} con un importe de ' +
+    '{amount}: el recibo declararía los días de una incapacidad sin importe; la corrida se calcula de nuevo con el ' +
+    'importe de esa incapacidad, o sin la línea',
   // ---- end of MNE-001-1258 ----
   // ---- MNE-001-1273 · a receipt whose leave takes all it paid is not stamped; see en.ts ----
   'error.VALIDATION_ERROR.payroll.cfdi_nothing_paid':
@@ -15231,9 +15235,9 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.cfdi.employment_end_unproven':
     'El recibo {id} del empleado {employee} no se timbró: nada de lo guardado dice qué días paga. Lo calculó una versión ' +
     'anterior, que no grababa las fechas de la relación laboral, y el empleado se modificó después de ese cálculo. ' +
-    'Hoy la relación termina el {left}: con esa baja el recibo declara {days} como días pagados, y sin ella ' +
-    '{days_with_no_end}. Si {left} está mal, registra la fecha correcta y timbra otra vez. Si está bien, este sistema no ' +
-    'puede emitir este recibo: emítelo por fuera, con los días que se pagaron. No se envió nada al PAC ni se escribió nada.',
+    'Hoy la relación termina el {left}, que da {days} como días pagados, pero el cálculo pudo leer otra baja o ninguna, ' +
+    'y con ellas salen de {fewest} a {most}. Registrar otra vez la baja no lo prueba. Este sistema no puede ' +
+    'emitir este recibo: emítelo por fuera, con los días que se pagaron. No se envió nada al PAC ni se escribió nada.',
   'payrun.cfdi.stamp_in_progress':
     'Este intento no timbró el recibo {id}: otro timbrado del mismo recibo, u otro cambio sobre él, sigue en ' +
     'curso y este intento dejó de esperar. No envió nada al PAC ni escribió nada. Lee el recibo antes de ' +

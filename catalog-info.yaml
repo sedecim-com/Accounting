@@ -766,9 +766,11 @@ external:
     # and never above the days of the period. Two wage lines that together cannot cover those days
     # state 1; the days of a 014 are never cut, and those out of the
     # employment are added to it. The employment is the one the run was calculated with, which an ordinary receipt now records. One of an earlier version has no record and reads
-    # the employee's dates; when the employee was written after that calculation and the end of the
-    # employment changes the days, POST /v1/payroll/paychecks/:id/cfdi-nomina answers 409
-    # payrun.cfdi.employment_end_unproven before the PAC. It was the calendar days of
+    # the employee's dates; when the employee was written after that calculation and has an end,
+    # that end may have replaced none or any other: unless they all give the same days,
+    # POST /v1/payroll/paychecks/:id/cfdi-nomina answers 409 payrun.cfdi.employment_end_unproven
+    # before the PAC. A leave line (014 or 006) that rounds to 0.00 is refused: 422 payroll.leave.amount
+    # by the calculation, payroll.cfdi.line.leave_under_a_cent by the stamp. It was the calendar days of
     # the period less those leaves, so a worker hired inside it got the whole period. A receipt
     # of a whole period whose line states no days, and an extraordinary one, do not change; no
     # amount, date or other attribute does. A stamped receipt keeps its number. `days` of a

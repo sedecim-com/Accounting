@@ -2269,7 +2269,7 @@ export const EN = {
     '`disability_imss_certified`: true if the IMSS issued the certificate, false if it did not',
   'payroll.leave.amount':
     'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs an ' +
-    'amount above zero (it says {value})',
+    'amount of 0.01 or more once rounded to the cent (it says {value})',
   'payroll.leave.indemnity':
     'the {kind, select, deduction {deduction} other {perception}} of type {type} says `disability_indemnity_due_by` = ' +
     '{value}, which goes only on an earning with `cfdi_clave_sat` "014" whose `disability_type` is "01" (work risk) or ' +
@@ -2289,6 +2289,10 @@ export const EN = {
     'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key}, which needs ' +
     'the node Incapacidades, and its line does not state the leave; calculate the run again with `days`, ' +
     '`disability_type`, `disability_from` and `disability_imss_certified` on that line',
+  'payroll.cfdi.line.leave_under_a_cent':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} with an amount of ' +
+    '{amount}: the receipt would state the days of a leave with no amount; calculate the run again with the amount of ' +
+    'that leave, or without the line',
   // ---- end of MNE-001-1258 ----
   // ---- MNE-001-1273 · a receipt whose leave takes all it paid is not stamped (issue #1769) ----
   'error.VALIDATION_ERROR.payroll.cfdi_nothing_paid':
@@ -16559,8 +16563,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payrun.cfdi.employment_end_unproven':
     'Paycheck {id} of employee {employee} was not stamped: nothing stored says which days it pays. An earlier version ' +
     'calculated it and did not record the dates of the employment, and the employee was changed after that calculation. ' +
-    'Today the employment ends on {left}: with that end the receipt states {days} as the days paid, and without it ' +
-    '{days_with_no_end}. If {left} is wrong, record the right date and stamp again. If it is right, this system cannot ' +
+    'Today the employment ends on {left}, which gives {days} as the days paid, but the calculation may have read another ' +
+    'end or none, and those give from {fewest} to {most}. Recording the end again does not prove it. This system cannot ' +
     'issue this receipt: issue it outside, with the days that were paid. Nothing was sent to the PAC and nothing was written.',
   'payrun.cfdi.stamp_in_progress':
     'Paycheck {id} was not stamped by this attempt: another stamp of it, or another change to it, is still in ' +
