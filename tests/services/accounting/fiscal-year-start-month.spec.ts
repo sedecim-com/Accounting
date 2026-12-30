@@ -97,8 +97,9 @@ describe('ensureFiscalYear reads fiscal_year_start_month', () => {
     expect(read).toMatch(/le\.fiscal_year_start_month/);
     // MNE-001-1175: the tenant of the year's audit row comes from this read, with the entity.
     expect(read).toMatch(/le\.tenant_id/);
-    expect(read).toMatch(/FROM legal_entities le WHERE le\.id = \$1 FOR NO KEY UPDATE$/);
-    expect(client.query.mock.calls[0][1]).toEqual([ENTITY]);
+    // MNE-001-348: inside a firm, only its own entity is locked.
+    expect(read).toMatch(/FROM legal_entities le WHERE le\.id = \$1 AND \(\$2::uuid IS NULL OR le\.tenant_id = \$2::uuid\) FOR NO KEY UPDATE$/);
+    expect(client.query.mock.calls[0][1]).toEqual([ENTITY, 'tenant-1']);
     expect(kept).toMatch(/WHERE fy\.entity_id = \$1 AND fy\.year_number = \$2/);
     expect(client.query.mock.calls[1][1]).toEqual([ENTITY, 2027]);
   });
