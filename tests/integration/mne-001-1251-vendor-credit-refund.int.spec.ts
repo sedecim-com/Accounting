@@ -1041,10 +1041,10 @@ describe('the command the refusal of a mirror gives records the same refund agai
       const [withTrace, without] = [await throughA(), await throughA()];
       await trace(withTrace, bankId);
       const kept = await inFile(withTrace);
-      expect(kept).toMatchObject({ transfer: expect.stringContaining(ourSide(CLABE.a)) });
+      expect(kept).toMatchObject({ transfer: expect.stringContaining(ourSide(CLABE.a)) as string });
       expect(kept.transfer).toContain('Monto="50.00"');
       const asked = await inFile(without);
-      expect(asked.findings).toMatchObject([{ check: MISSING, text: expect.stringContaining('entry trace record') }]);
+      expect(asked.findings).toMatchObject([{ check: MISSING, text: expect.stringContaining('entry trace record') as string }]);
 
       await link(bankId, spare);
       try {
