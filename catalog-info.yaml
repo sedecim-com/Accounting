@@ -674,10 +674,12 @@ provides:
     # without --apply, and ends with exit code 1. It used to write it and say `resplit`.
     # An entry of the run reversed by hand, and its mirror too, stands again: the void reverses
     # the last mirror, so nothing of the run stays in the books.
-    # A void also answers with exit code 5 (payrun.void.month_undetermined) when a worker has
-    # changed company and the amount of the month's row does not say whom it counted: no
-    # choice of workers adds up to it, or two choices leave the other runs different amounts, also
-    # when it cannot be told whether the month had counted a run that holds its own rows. The
+    # A void also answers with exit code 5 (payrun.void.month_undetermined) when the amount of
+    # the month's row does not say what it holds of each run: nothing adds up to it, or two
+    # ways of reading it leave the other runs different amounts, because a worker has changed
+    # company, a run across two months may be split or whole in the last one, or a run that
+    # holds its own rows may be in the month as well. The months beside those of the run are
+    # read too. The months change by exactly what the voided run charged, or not at all. The
     # run is the same however its id is typed (capitals, braces, no hyphens).
     # Approving a run, or booking it again, waits for a payment of the month's row under way and
     # makes the next one wait: the quota of the run was in neither what was paid nor its own row.

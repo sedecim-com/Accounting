@@ -855,7 +855,15 @@ describe('the employer quotas booked once a month', () => {
     expect((await undo(bonus)).quotas).toEqual([]);
     expect(await statusOf(bonus)).toBe('voided');
     await query(`UPDATE employer_tax_liabilities SET status = 'pending' WHERE entity_id = $1 AND period_start = '2026-12-01'`, [f.entityId]);
-    for (const id of [second, first]) await undo(id);
+    // Pending again by hand, with the quota of one of the two: nothing says of which. Once it has both, each goes.
+    for (const id of [second, first]) {
+      await expect(undo(id)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.month_undetermined' } });
+      expect((await book()).rows).toEqual(paid);
+    }
+    await query(`UPDATE employer_tax_liabilities SET amount = amount * 2 WHERE entity_id = $1 AND pay_run_id IS NULL AND period_start = '2026-12-01'`, [f.entityId]);
+    await undo(second);
+    expect(await taxes(null, '2026-12')).toEqual(paid);
+    await undo(first);
     expect(await taxes(null, '2026-12')).toEqual([]);
   });
 
@@ -952,8 +960,15 @@ describe('the employer quotas booked once a month', () => {
         expect(r.err).toContain('infonavit_employer MX 2026-11');
         expect(await everything(id)).toEqual(before);
       }
-      // All of them here: what stays is what an approval would count today.
+      // All of them here again: who is here today still says nothing of the day of each approval.
       await move([worker[1]], f.entityId);
+      for (const id of [a, b]) {
+        const before = await everything(id);
+        await expect(undo(id)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.month_undetermined' } });
+        expect(await everything(id)).toEqual(before);
+      }
+      // Put right by hand, with the quota of the two: each one is voided and the other stays.
+      await query(`UPDATE employer_tax_liabilities SET amount = amount * 2 WHERE entity_id = $1 AND pay_run_id IS NULL AND period_start = '2026-11-01'`, [f.entityId]);
       await undo(a);
       expect(await taxes(null, '2026-11')).toEqual(row);
       await undo(b);
@@ -1041,15 +1056,18 @@ describe('the employer quotas booked once a month', () => {
       });
     });
 
-    it('one who came after the approval would leave the month owing more than it did: refused', async () => {
+    it('one who came back after the approval was not in the row, and the amount says so: the month is left owing nothing', async () => {
       const stays = await leftBeforeApproval('2026-11-01', '2026-11-15', [worker[1]], worker[1]);
       const id = await of('2026-11-16', '2026-11-20', [worker[0]]);
       const row = await taxes(null, '2026-11');
       await move([worker[1]], f.entityId);
-      await expect(undo(id)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.month_undetermined' } });
-      expect(await taxes(null, '2026-11')).toEqual(row);
-      await move([worker[1]], sister);
-      for (const run of [id, stays]) await undo(run);
+      const mine = async (paycheckOf: string) => (await query<{ q: string }>(
+        'SELECT imss_employer::text AS q FROM paychecks WHERE pay_run_id = $1', [paycheckOf])).rows[0].q;
+      expect([amount(row, 'imss_employer'), amount(row, 'imss_employer') < Number(await mine(stays))]).toEqual([Number(await mine(id)), true]);
+      // Never what the other run would owe today: that would be more than the month had.
+      expect((await undo(id)).quotas.map((q) => [q.was, q.now])).toEqual(row.map((r) => [r.split(' ')[2], null]));
+      expect(await taxes(null, '2026-11')).toEqual([]);
+      expect((await undo(stays)).quotas).toEqual([]);
       expect(await taxes(null, '2026-11')).toEqual([]);
     });
   });

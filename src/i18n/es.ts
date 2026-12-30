@@ -1767,9 +1767,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
     '{count} renglón(es) de cuotas patronales que esta corrida había apuntado por su cuenta se retiraron: `provision_cuotas_patronales` dice ahora «mensual_al_cierre» y el renglón del mes ya los incluye. Dejarlos habría duplicado el IMSS patronal del mes.',
   'payroll.finding.run_quotas_kept_beside_the_month':
-    '{count, plural, one {# renglón de cuotas patronales que esta corrida apuntó por su cuenta se conserva, aunque} other {# renglones de cuotas patronales que esta corrida apuntó por su cuenta se conservan, aunque}} `provision_cuotas_patronales` dice «mensual_al_cierre»: no {count, plural, one {es} other {son}} lo que deben por la corrida los trabajadores que hoy son de esta entidad, porque alguno de ella es ahora de otra. El renglón del mes no suma la corrida por esos días, así que nada se cuenta dos veces ni se pierde ninguna cuota.',
+    '{count, plural, one {# renglón de cuotas patronales que esta corrida apuntó por su cuenta se conserva, aunque} other {# renglones de cuotas patronales que esta corrida apuntó por su cuenta se conservan, aunque}} `provision_cuotas_patronales` dice «mensual_al_cierre»: no {count, plural, one {es} other {son}} lo que deben por la corrida los trabajadores que hoy son de esta entidad, porque alguno de ella cambió de entidad desde que se aprobó. El renglón del mes no suma la corrida por esos días, así que nada se cuenta dos veces ni se pierde ninguna cuota.',
   'payroll.finding.run_quotas_undetermined':
-    'La corrida {run} no se volvió a apuntar: no se puede saber qué está ya apuntado o pagado de sus cuotas patronales ({rows}), y escribirlo podría deberlas dos veces o perderlas. El renglón de un mes no dice qué corridas ni qué trabajadores contó: ésta puede estar en él, también si ya se depositó, o alguien del mes es ahora de otra entidad. Compara los renglones de esos meses, pagados y pendientes, con los recibos y resuelve la diferencia a mano. No se escribió nada.',
+    'La corrida {run} no se volvió a apuntar: no se puede saber qué está ya apuntado o pagado de sus cuotas patronales ({rows}), y escribirlo podría deberlas dos veces o perderlas. El renglón de un mes no dice qué corridas ni qué trabajadores contó: ésta puede estar en él, también si ya se depositó, o alguien del mes cambió de entidad desde entonces. Compara los renglones de esos meses, pagados y pendientes, con los recibos y resuelve la diferencia a mano. No se escribió nada.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
     'Hay {count} renglón(es) de cuotas patronales provisionados AL CIERRE DEL MES en los meses que toca esta corrida ({rows}), y esta corrida los está apuntando además POR CORRIDA porque `provision_cuotas_patronales` cambió a «por_corrida». Lo provisionado queda contado dos veces. El renglón mensual agrega varias corridas y este cierre no lo puede retirar sin llevarse el pasivo de las demás: resuélvelo a mano antes de declarar.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} del mes que inicia el {monthStart}',
@@ -15774,9 +15774,10 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'ésta puede estar en él: {rows}. Aclara el pago con la autoridad y conserva la corrida; lo que todavía se le deba a un trabajador va ' +
     'en otra corrida del periodo. No se escribió nada.',
   'payrun.void.month_undetermined':
-    'La corrida {run} no se anula: un trabajador de las corridas del mes cambió de empresa, y el importe del renglón del mes con las cuotas ' +
-    'patronales no dice a quiénes contó, así que no se puede saber qué deben las demás corridas: {rows}. Conserva la corrida; lo que ' +
-    'todavía se le deba a un trabajador va en otra corrida del periodo. No se escribió nada.',
+    'La corrida {run} no se anula: el importe del renglón del mes con las cuotas patronales no dice qué tiene de cada corrida, así que ' +
+    'no se puede saber qué deben las demás: {rows}. O un trabajador de las corridas del mes cambió de empresa, o una corrida entre dos ' +
+    'meses puede estar repartida entre ellos o completa en el último. Conserva la corrida; lo que todavía se le deba a un trabajador va ' +
+    'en otra corrida del periodo. No se escribió nada.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} no es válido: usa uno de {allowed}. No se escribió nada.',
   'paycalendar.number_invalid': '{flag} {value} no es válido: usa un número entero de {min} a {max}.',

@@ -2000,9 +2000,9 @@ export const EN = {
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
     '{count} employer contribution row(s) this run had booked on its own were removed: `provision_cuotas_patronales` now says «mensual_al_cierre» and the month\'s row already includes them. Leaving them would have doubled the employer IMSS of the month.',
   'payroll.finding.run_quotas_kept_beside_the_month':
-    '{count, plural, one {# employer contribution row this run booked on its own stays, although} other {# employer contribution rows this run booked on its own stay, although}} `provision_cuotas_patronales` says «mensual_al_cierre»: {count, plural, one {it is} other {they are}} not what the workers of this entity today owe for the run, because a worker of it is of another entity now. The month\'s row does not add the run for those days, so nothing is counted twice and no contribution is lost.',
+    '{count, plural, one {# employer contribution row this run booked on its own stays, although} other {# employer contribution rows this run booked on its own stay, although}} `provision_cuotas_patronales` says «mensual_al_cierre»: {count, plural, one {it is} other {they are}} not what the workers of this entity today owe for the run, because a worker of it has changed entity since it was approved. The month\'s row does not add the run for those days, so nothing is counted twice and no contribution is lost.',
   'payroll.finding.run_quotas_undetermined':
-    'Run {run} was not booked again: what is already booked or paid of its employer contributions cannot be told ({rows}), and writing it could owe them twice or lose them. The row of a month does not say which runs or which workers it counted: this run may be in it, also if it is already deposited, or a worker of the month is of another entity now. Compare the rows of those months, paid and pending, with the payslips and settle the difference by hand. Nothing was written.',
+    'Run {run} was not booked again: what is already booked or paid of its employer contributions cannot be told ({rows}), and writing it could owe them twice or lose them. The row of a month does not say which runs or which workers it counted: this run may be in it, also if it is already deposited, or a worker of the month has changed entity since. Compare the rows of those months, paid and pending, with the payslips and settle the difference by hand. Nothing was written.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
     'There are {count} employer contribution row(s) provisioned AT MONTH END in the months this run touches ({rows}), and this run is also booking them PER RUN because `provision_cuotas_patronales` changed to «por_corrida». The provision is counted twice. The monthly row adds up several runs and this close cannot remove it without taking the liability of the others with it: resolve it by hand before filing.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} of the month starting {monthStart}',
@@ -17117,9 +17117,10 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'paid, so this one may be in it: {rows}. Settle the payment with the authority and keep the run; what a worker is still owed goes ' +
     'in another run of the period. Nothing was written.',
   'payrun.void.month_undetermined':
-    'Pay run {run} is not voided: a worker of the runs of the month has changed company, and the amount of the row of the month with ' +
-    'the employer quotas does not say whom it counted, so what the other runs owe cannot be told: {rows}. Keep the run; what a worker ' +
-    'is still owed goes in another run of the period. Nothing was written.',
+    'Pay run {run} is not voided: the amount of the row of the month with the employer quotas does not say what it holds of each run, ' +
+    'so what the other runs owe cannot be told: {rows}. Either a worker of the runs of the month has changed company, or a run across ' +
+    'two months may be split between them or whole in the last one. Keep the run; what a worker is still owed goes in another run of ' +
+    'the period. Nothing was written.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} is not valid: use one of {allowed}. Nothing was written.',
   'paycalendar.number_invalid': '{flag} {value} is not valid: use a whole number from {min} to {max}.',

@@ -262,9 +262,10 @@ describe('what is deposited plus what is pending, by worker and month', () => {
   // Before the split each run was booked whole, in the month it ends in: 7 days of each payslip, in its row or in the month's.
   it.each(['por_corrida', 'mensual_al_cierre'])('of what an earlier version booked whole (%s): each payslip is there once after the backfill, whatever was paid and whoever left', async (mode) => {
     const outcomes = new Set<string>();
-    for (const paid of ['nothing', '2026-03', '2026-04']) for (const left of [[], [0], [1], [0, 1]]) for (const late of [[0, 1, 2, 3], [0, 2, 3], [0, 1], [2]]) for (const only of [0, 3]) {
+    for (const paid of ['nothing', '2026-03', '2026-04']) for (const left of [[], [0], [1], [0, 1]]) for (const late of [[0, 1, 2, 3], [0, 2, 3], [0, 1], [2]]) for (const only of [0, 3]) for (const same of [false, true]) {
       // The second worker is paid from the run `only` on: from the fourth, none of the runs across two months has them.
-      const cents = (r: number, w: number) => (w === 1 && r < only ? 0 : 7 * 16 ** place(r, w));
+      // `same`: every payslip of 500.00, where a total that adds up says the least of whom and what it counted.
+      const cents = (r: number, w: number) => (w === 1 && r < only ? 0 : same ? 500_00 : 7 * 16 ** place(r, w));
       await reset(cents);
       await setMode(mode);
       await query(`UPDATE pay_runs SET status = 'approved' WHERE id = ANY($1::uuid[])`, [late.map((r) => runs[r])]);
@@ -285,7 +286,7 @@ describe('what is deposited plus what is pending, by worker and month', () => {
       }
       await query(`UPDATE employer_tax_liabilities SET status = 'deposited' WHERE tenant_id = $1 AND to_char(period_end, 'YYYY-MM') = $2`, [f.tenantId, paid]);
       for (const w of left) await query('UPDATE employees SET entity_id = $2 WHERE id = $1', [workers[w], sister]);
-      const what = `paid ${paid}, left ${left.join(' and ')}, runs ${late.join(', ')}, the second worker from ${only}`;
+      const what = `paid ${paid}, left ${left.join(' and ')}, runs ${late.join(', ')}, the second worker from ${only}${same ? ', all of 500.00' : ''}`;
       const owed = async () => Object.entries(await totals()).reduce<Record<string, number>>((sum, [key, cents]) => {
         const [tax] = key.split(' ');
         return { ...sum, [tax]: (sum[tax] ?? 0) + cents };
@@ -294,7 +295,7 @@ describe('what is deposited plus what is pending, by worker and month', () => {
       const results = await backfill(true);
       for (const r of results) outcomes.add(r.outcome);
       expect(await owed(), what).toEqual(before);
-      if (paid === 'nothing' && left.length === 0) for (const [key, times] of await counted()) expect(times, `${what}: ${key}`).toBe(Number(late.includes(Number(key.split(' ')[2])) && cents(Number(key.split(' ')[2]), Number(key.split(' ')[3])) > 0));
+      if (!same && paid === 'nothing' && left.length === 0) for (const [key, times] of await counted()) expect(times, `${what}: ${key}`).toBe(Number(late.includes(Number(key.split(' ')[2])) && cents(Number(key.split(' ')[2]), Number(key.split(' ')[3])) > 0));
       const once = await rowsNow();
       await backfill(true);
       expect(await rowsNow(), what).toEqual(once);
