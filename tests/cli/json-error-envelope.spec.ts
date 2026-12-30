@@ -247,9 +247,9 @@ describe('MNE-001-787 · with JSON asked for, a refused line leaves the envelope
     expect(stderr).toMatch(/^Usage: mnemosine /);
     expect(en).toMatchObject({
       key: 'cli.error.usage_help_shown', params: {}, remedy: null,
-      message: 'error: that command does not exist; the help above shows the ones that do',
+      message: 'error: that line has no command to run; the help above shows the ones there are',
     });
-    expect(es.message).toBe('error: ese comando no existe; la ayuda de arriba enseña los que hay');
+    expect(es.message).toBe('error: esa línea no tiene ningún comando que ejecutar; la ayuda de arriba enseña los que hay');
   }, 240_000);
 
   it.each([[['bill', 'list', '--json', '--help']], [['--version', '--json']]])(
