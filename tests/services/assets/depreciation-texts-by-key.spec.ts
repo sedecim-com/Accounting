@@ -69,9 +69,16 @@ interface Ledger {
   rowOfTheMonth?: Array<Record<string, unknown>>;
 }
 
+/** The entries of the month, one per live row: standing, and held at its end. */
+const chargedThisMonth = (l: Ledger) => (l.thisMonth ?? []).map((r) => ({
+  subject: r.asset_id, id: `je-${String(r.asset_id)}`, of_month: true, recorded: true, stands: true, net: 1,
+  month_end: '2026-03-31', day_after: '2026-04-01', entry: 'JE-1', entry_date: '2026-03-31', ...(r.returned as object | undefined),
+}));
+
 function ledger(l: Ledger): void {
   (query as unknown as Mock).mockImplementation(async (sql: string) => {
     if (sql.includes('period_number, period_type')) return { rows: [PERIOD] };
+    if (sql.includes('WITH RECURSIVE own')) return { rows: chargedThisMonth(l) };
     if (sql.includes('EXTRACT(MONTH')) return { rows: [{ month: 1 }] };
     if (sql.includes('DISTINCT ON (ds.asset_id)')) return { rows: [] };
     if (sql.includes('ds.schedule_type AS book')) return { rows: l.posted ?? [] };
@@ -217,6 +224,18 @@ describe('why the plan skips an asset', () => {
     ]);
   });
 
+  it('a charge a later date returned, and one that cannot be proven (MNE-001-1433)', async () => {
+    const entry = (over: Record<string, unknown>) => ({ asset_id: 'fa-1', schedule_type: 'book', is_posted: true, returned: over });
+    const [returned] = await skipped({ assets: [row(1)], thisMonth: [entry({ stands: false, entry: 'JE-2', entry_date: '2026-04-15' })] });
+    expect(returned).toEqual(['ya_corrido',
+      'entry JE-2 returned its charge after Marzo 2026, which still holds it: it is not posted again. If the month was right, reverse JE-2 dated 2026-04-15',
+      'la póliza JE-2 devolvió su cargo después de Marzo 2026, que todavía lo tiene: no se contabiliza otra vez. Si el mes estaba bien, reversa la JE-2 con fecha 2026-04-15']);
+    const [unproven] = await skipped({ assets: [row(1)], thisMonth: [entry({ recorded: false })] });
+    expect(unproven[0]).toBe('unproven_charge');
+    expect(unproven[1]).toContain('Reverse JE-1 dated 2026-03-31');
+    expect(unproven[2]).toContain('Reversa la JE-1 con fecha 2026-03-31');
+  });
+
   it('the reason of a refusal written by key travels as that key', async () => {
     const [[reason, en, es]] = await skipped({ assets: [row(7, { book_depreciation_method: 'macrs' })] });
     expect(reason).toBe('sin_calendario');
@@ -262,7 +281,10 @@ describe('the errors per asset of the run', () => {
     (withTransaction as unknown as Mock).mockImplementation(async (fn: (client: unknown) => Promise<unknown>) =>
       fn({
         query: async (sql: string) => {
-          if (sql.includes('FOR UPDATE')) return { rows: answers.locked ?? [row(1)] };
+          if (sql.includes('FOR UPDATE')) return { rows: [{ id: 'fa-1' }] };
+          if (sql.startsWith('SELECT * FROM fixed_assets')) return { rows: answers.locked ?? [row(1)] };
+          // Read again under the lock (MNE-001-1433): the same as before it.
+          if (/^\s*(SELECT|WITH)/.test(sql)) return query(sql);
           if (sql.includes('DELETE FROM depreciation_schedules')) return { rowCount: answers.deleted ?? 1 };
           if (sql.includes('INSERT INTO depreciation_schedules')) return { rowCount: answers.inserted ?? 1 };
           if (sql.includes('UPDATE fixed_assets')) return { rowCount: answers.card ?? 1 };

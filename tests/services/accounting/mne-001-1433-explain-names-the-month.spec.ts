@@ -14,7 +14,9 @@ vi.mock('../../../src/services/accruals/prepaid-service.js', () => ({
 }));
 vi.mock('../../../src/services/assets/depreciation.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../src/services/assets/depreciation.js')>()),
-  assetsOwingNothing: vi.fn(() => Promise.resolve(['fa-0'])),
+  monthOfTheAssets: vi.fn(() => Promise.resolve({
+    owingNothing: ['fa-0'], settled: new Map([['fa-2', { after: 'reversed', entry: 'JE-9', entry_date: '2026-01-15' }]]),
+  })),
 }));
 
 import { query } from '../../../src/database/connection.js';
@@ -23,7 +25,7 @@ import { explainCloseCheck } from '../../../src/services/accounting/close-explai
 const answering = (month: string | null): void => {
   vi.mocked(query).mockImplementation((async (sql: string) => {
     if (sql.includes('AS month')) return { rows: month === null ? [] : [{ month }] };
-    if (sql.includes('FROM fixed_assets')) return { rows: [{ asset_number: 'AF-1', total_ofensores: '1' }] };
+    if (sql.includes('FROM fixed_assets')) return { rows: [{ id: 'fa-1', asset_number: 'AF-1', total_ofensores: '2' }, { id: 'fa-2', asset_number: 'AF-2', total_ofensores: '2' }] };
     return { rows: [{ id: 'p', end: '2025-12-31' }], rowCount: 1 };
   }) as never);
 };
@@ -34,8 +36,10 @@ describe('closing explain', () => {
     expect((await explainCloseCheck('ent-1', 'p', 'deferred-revenue-recognized')).renglones).toEqual([
       { ...named, id: 's-1' }, { ...named, account_id: 'a-1', ledger: '-1000.0000', scheduled: '0.0000' },
     ]);
-    expect((await explainCloseCheck('ent-1', 'p', 'depreciation-posted')).renglones).toEqual([{ ...named, asset_number: 'AF-1' }]);
+    expect((await explainCloseCheck('ent-1', 'p', 'depreciation-posted')).renglones).toEqual([
+      { ...named, asset_number: 'AF-1' }, { ...named, asset_number: 'AF-2', after: 'reversed', entry: 'JE-9', entry_date: '2026-01-15' },
+    ]);
     const asked = vi.mocked(query).mock.calls.filter(([sql]) => sql.includes('FROM fixed_assets'));
-    expect(asked[asked.length - 1][1]).toContainEqual(['fa-0']);
+    expect(asked[asked.length - 1][1]?.slice(3)).toEqual([['fa-0'], ['fa-2']]);
   });
 });

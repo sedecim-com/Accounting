@@ -175,7 +175,7 @@ describe('a reversed depreciation entry no longer counts', () => {
 
   it('a voided entry counts the same as a reversed one', async () => {
     const [february] = await rowsOf(f, a, 2);
-    await voidJournalEntry(february.entry, f.userId, 'posted before the invoice was corrected');
+    await voidJournalEntry(february.entry, f.userId, 'posted before the invoice was corrected', { mirrorDate: '2026-02-28' });
 
     expect(await card(f, a)).toEqual({ accumulated: '900.0000', book_value: '35100.0000', last: '2026-01-31' });
     expect((await box(f, 2)).is_complete).toBe(false);

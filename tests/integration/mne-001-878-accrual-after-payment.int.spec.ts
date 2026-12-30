@@ -280,7 +280,7 @@ describe('paid on the 15th against eleven closes', () => {
   });
 
   it('the accrual reversed and run again gives the same figure', async () => {
-    await reverseJournalEntry(decemberEntryId, before.f.userId, { reason: 'MNE-001-878 spec' });
+    await reverseJournalEntry(decemberEntryId, before.f.userId, { reason: 'MNE-001-878 spec', reversalDate: '2026-12-31' });
     const r = await close(before, 12);
     decemberEntryId = r.journalEntryId as string;
     expect(r.aguinaldo).toBe('0.0000');
@@ -289,7 +289,7 @@ describe('paid on the 15th against eleven closes', () => {
 
   it('a reversed run no longer counts: December accrues its 1,273.97 whole', async () => {
     await reverseJournalEntry(runEntryId, before.f.userId, { reason: 'MNE-001-878 spec' });
-    await reverseJournalEntry(decemberEntryId, before.f.userId, { reason: 'MNE-001-878 spec' });
+    await reverseJournalEntry(decemberEntryId, before.f.userId, { reason: 'MNE-001-878 spec', reversalDate: '2026-12-31' });
     const r = await close(before, 12);
     expect(r.aguinaldo).toBe(DECEMBER_ALONE);
     expect(r.paidOverProvision).toEqual([]);
@@ -301,7 +301,7 @@ describe('paid on the 15th against eleven closes', () => {
   it('that reversal reversed too, the bonus is paid again and December takes it off: with two reversals as with none (MNE-001-1433)', async () => {
     const { rows: [run] } = await query<{ mirror: string }>('SELECT reversed_by_entry_id AS mirror FROM journal_entries WHERE id = $1', [runEntryId]);
     await reverseJournalEntry(run.mirror, before.f.userId, { reason: 'MNE-001-1433 spec' });
-    await reverseJournalEntry(decemberEntryId, before.f.userId, { reason: 'MNE-001-1433 spec' });
+    await reverseJournalEntry(decemberEntryId, before.f.userId, { reason: 'MNE-001-1433 spec', reversalDate: '2026-12-31' });
     const r = await close(before, 12);
     expect(r.aguinaldo).toBe('0.0000');
     expect(await owed(before, 'provision_aguinaldo')).toBe('0.0000');
@@ -330,7 +330,7 @@ describe('20,000.00 paid on the 15th, booked after the close of December', () =>
     expect(debitsTo(late, entry, 'sueldos_gasto')).toEqual({ 'Gross wages': '15000.00', [OVER]: '5000.00' });
 
     // Reversed, the accrual leaves 2202 in debit by the 1,273.97 the run took of it.
-    await reverseJournalEntry(december.journalEntryId as string, late.f.userId, { reason: 'MNE-001-878 spec' });
+    await reverseJournalEntry(december.journalEntryId as string, late.f.userId, { reason: 'MNE-001-878 spec', reversalDate: '2026-12-31' });
     expect(await owed(late, 'provision_aguinaldo')).toBe(`-${DECEMBER_ALONE}`);
     // Run again it gives the same figure: nothing of the 5,000.00 comes off,
     // because the provision the run measured it against already held December.

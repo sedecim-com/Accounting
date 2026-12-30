@@ -104,7 +104,7 @@ describe('a cost typed wrong, already posted', () => {
 
   it('once the month is reversed the edit goes through, keeps both values, and January posts 10,187.50', async () => {
     const [wrong] = await january(pickup.id);
-    await reverseJournalEntry(wrong.entry, f.userId, { reason: 'Depreciation computed on a mistyped cost' });
+    await reverseJournalEntry(wrong.entry, f.userId, { reason: 'Depreciation computed on a mistyped cost', reversalDate: '2026-01-31' });
 
     const done = await edit(pickup.asset_number, { acquisition_cost: '489000.00' });
     expect(done.changes).toEqual([{ field: 'acquisition_cost', before: '4890000.0000', after: '489000.0000' }]);

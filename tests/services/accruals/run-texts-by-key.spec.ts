@@ -65,7 +65,7 @@ const WORKER = {
 const SCHEDULE = {
   id: 'pe-1', description: 'Policy 77', total_amount: '1200', coverage_start_date: new Date(2026, 6, 1),
   coverage_end_date: new Date(2026, 6, 31), amortization_convention: 'meses_completos', posted_to_date: '0',
-  ran_in_period: false, expense_account_id: 'a-6100', prepaid_account_id: 'a-1160',
+  expense_account_id: 'a-6100', prepaid_account_id: 'a-1160',
 };
 const ROLES = ['provision_prestaciones_gasto', 'provision_aguinaldo', 'provision_vacaciones', 'provision_prima_vacacional'];
 
@@ -82,7 +82,8 @@ interface Books {
 function books(b: Books = {}): void {
   const answers: ReadonlyArray<readonly [fragment: string, rows: Rows]> = [
     // Before the periods: this query names them too (MNE-001-1433).
-    ['ran_in_period', b.schedules ?? []],
+    ['WITH RECURSIVE own', []],
+    ['AS posted_to_date', b.schedules ?? []],
     ['FROM fiscal_periods', [{ ...PERIOD, ...b.period }]],
     ['FROM account_roles', (b.roles ?? []).map((role) => ({ role, account_id: `a-${role}` }))],
     ['FROM employees e', b.workers ?? []],

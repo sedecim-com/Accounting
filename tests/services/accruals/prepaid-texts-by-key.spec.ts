@@ -155,8 +155,9 @@ const SITES: ReadonlyArray<readonly [name: string, act: () => Promise<Said>]> = 
   ['the close review with a schedule not run', async () => {
     database(
       TENANT_ROW,
-      // First: this query names the periods too (MNE-001-1433).
-      ['FROM prepaid_expenses', [{ id: 'pe-1' }, { id: 'pe-2' }]],
+      // First: these queries name the periods too (MNE-001-1433).
+      ['WITH RECURSIVE own', []],
+      ['FROM prepaid_expenses', [{ id: 'pe-1', remaining_amount: '10.0000' }, { id: 'pe-2', remaining_amount: '10.0000' }]],
       ['FROM fiscal_periods', [{ period_name: 'July 2026', start_date: new Date(2026, 6, 1), end_date: new Date(2026, 6, 31) }]]
     );
     return said((await revisionDeAmortizacionAlCierre(ENTITY, 'p-7')).mensaje!);

@@ -16,7 +16,7 @@ vi.mock('../../../src/services/policy/policy-service.js', async (importOriginal)
 
 import { query } from '../../../src/database/connection.js';
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
-import { assetsOwingNothing, monthInstalment, monthsOwed, type DepreciationFacts } from '../../../src/services/assets/depreciation.js';
+import { monthInstalment, monthOfTheAssets, monthsOwed, type DepreciationFacts } from '../../../src/services/assets/depreciation.js';
 import type { FixedAsset } from '../../../src/types/index.js';
 
 const POLICIES: Record<string, string> = { base_depreciacion: 'vida_util_nif', convencion_primer_mes: 'mes_completo' };
@@ -30,13 +30,14 @@ const asset = (id: string, over: Record<string, unknown> = {}): FixedAsset => ({
 
 interface Register { assets: FixedAsset[]; posted?: Array<Record<string, string>> }
 const answering = ({ assets, posted = [] }: Register) => async (sql: string) => {
+  if (sql.includes('WITH RECURSIVE own')) return { rows: [] };
   if (sql.includes('EXTRACT(MONTH')) return { rows: [{ month: 1 }] };
   if (sql.includes('ds.schedule_type AS book')) return { rows: posted };
   if (sql.includes('DISTINCT ON')) return { rows: [] };
   return { rows: assets };
 };
 const register = (r: Register): void => { vi.mocked(query).mockImplementation(answering(r) as never); };
-const owingNothing = () => assetsOwingNothing('ten-1', 'ent-1', 'p-12');
+const owingNothing = async () => (await monthOfTheAssets('ten-1', 'ent-1', 'p-12')).owingNothing;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -84,7 +85,7 @@ describe('the assets a month asks nothing for', () => {
     await expect(owingNothing()).rejects.toThrow('connection lost');
   });
 
-  it('with every asset posted, nothing else is read', async () => {
+  it('with no asset in use, nothing else is read', async () => {
     register({ assets: [] });
     expect(await owingNothing()).toEqual([]);
     expect(query).toHaveBeenCalledTimes(1);

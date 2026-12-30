@@ -206,7 +206,8 @@ describe('prepaid run honours its idempotency key', () => {
     expect(first.exitCode, first.err).toBe(ExitCode.OK);
     const entry = await standingEntryOf(f.periodos[3]);
     expect(entry).toBeDefined();
-    await reverseJournalEntry(entry as string, f.userId, { reason: 'wrong premium' });
+    // Inside March: returned by a later date, the month would keep its charge and not be accrued again (MNE-001-1433).
+    await reverseJournalEntry(entry as string, f.userId, { reason: 'wrong premium', reversalDate: '2026-03-31' });
     const before = await journalEntries();
 
     // Replaying "1 accrued" would be false: the month is no longer accrued.
