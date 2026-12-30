@@ -12,6 +12,10 @@ import path from 'node:path';
 // prompt is mocked. The texts below were read off the code from before the
 // change and pass on it: with no option each leaf prints the same bytes. All
 // data is synthetic.
+//
+// `stdout.write`, `process.exit` and the selector of the entity are replaced
+// here. That the bytes reach a slow reader, and which entity is read, is in
+// tests/integration/mne-001-699-root-leaves-real-binary.int.spec.ts.
 // ============================================================
 
 const world = vi.hoisted(() => {
@@ -448,3 +452,13 @@ it('a token count is not printed as money in the table of --fields', async () =>
   expect((await cli(['compact', '--keep', '8000', '--fields', 'transcript_tokens'])).out).toContain('12345');
   expect((await cli(['prompt-size', '--fields', 'name,tokens'])).out).toMatch(/^total +186$/m);
 });
+
+it('drafts --fields id prints a table of 150,000 rows whole', async () => {
+  const [one] = world.drafts;
+  world.drafts = Array.from({ length: 150_000 }, (_, i) => ({ ...one, id: `d${i}` }));
+  const { out, code } = await cli(['drafts', '--fields', 'id']);
+  const lines = out.split('\n');
+  expect(code).toBe(0);
+  expect(lines.slice(0, 2)).toEqual(['id', '─'.repeat('d149999'.length)]);
+  expect(lines.slice(2)).toEqual([...world.drafts.map((_, i) => `d${i}`), '']);
+}, 60_000);
