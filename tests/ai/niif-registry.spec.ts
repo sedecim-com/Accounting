@@ -126,7 +126,8 @@ describe('ifrs-registry.json — la fuente de verdad del corpus NIIF', () => {
 // The bare list-of-standards/ index counts for no card, and the cinif.org.mx
 // homepage counts for no NIF card; nor do the ifrs.org homepage and the CINIF
 // pages behind a sign-up screen. The cards' pages come from table §8.1 of
-// docs/investigacion/2026-09-06-normas-y-motores/normas/ifrs-nif-delta.md, where
+// docs/investigacion/2026-09-06-normas-y-motores/normas/ifrs-nif-delta.md (read at the
+// commit docs/historical-documents.md names), where
 // each one answered HTTP 200 on 2026-09-06.
 const IFRS_HOST = 'www.ifrs.org';
 const STANDARDS_INDEX = '/issued-standards/list-of-standards/';

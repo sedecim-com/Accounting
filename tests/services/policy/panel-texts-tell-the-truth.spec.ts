@@ -256,7 +256,7 @@ describe('year_seal_with_unsealed_months — the text says what the seal does, a
 describe('separate_payment_isr — the text says what the reader does, and cites only what the repository carries', () => {
   const s = spec('separate_payment_isr');
   const research = fs.readFileSync(
-    path.join(ROOT, 'docs/investigacion/2026-09-06-normas-y-motores/normas/fiscal-mx.md'), 'utf8'
+    path.join(ROOT, 'docs/wiki/Normas-contables.md'), 'utf8'
   );
 
   it('names separate-payment-isr.ts as its reader, and that file reads the key', () => {

@@ -350,7 +350,7 @@ export const E1_3: Criterio[] = [
     //
     // It reads the RAW source and skips comment lines itself instead of using
     // `codigoDe`: `sinComentarios` fails on large files and on comments with
-    // backticks (docs/auditorias/I6.md, I7.md), and a criterion that counts
+    // backticks (audits I6 and I7, docs/historical-documents.md), and a criterion that counts
     // reads "in code" would inherit that blindness.
     enunciado:
       'El texto del panel de políticas sale del catálogo: ninguna pantalla lee la copia sembrada en la fila, y la costura es su único lector',

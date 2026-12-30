@@ -509,7 +509,7 @@ le entrega al navegador sólo una cookie `__Host-` opaca: `HttpOnly`, `Secure`,
   el gateway corre en **una** instancia. No hay secreto de sesión que configurar.
 - **Lo que el gateway no es**: no firma tokens, no habla con la base y no agrega
   nada. Seis criterios ejecutables lo sostienen (`E2.1`), y el registro de la
-  auditoría está en `docs/auditorias/W0.md`.
+  auditoría está en [docs/auditorias/W0.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/W0.md).
 
 **Credenciales del CLI.** Llavero del sistema primero; archivo con permisos 0600
 como último recurso — el patrón de `gh`

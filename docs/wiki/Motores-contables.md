@@ -1,6 +1,6 @@
 # Motores contables
 
-Qué motor existe para cada jurisdicción, con qué huecos, y cuál no existe bajo ningún nombre. La fuente es el inventario verificado del 2026-09-06 —nueve lectores de código y nueve escépticos con la instrucción de refutar—: [`motores-inventario.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md), con un informe largo por subsistema en [`motores/`](https://github.com/sedecim-com/Accounting/tree/main/docs/investigacion/2026-09-06-normas-y-motores/motores). Esta página es el resumen, puesto al día con la 1.0; las tablas con `archivo:línea` de aquella fecha están allí.
+Qué motor existe para cada jurisdicción, con qué huecos, y cuál no existe bajo ningún nombre. La fuente es el inventario verificado del 2026-09-06 —nueve lectores de código y nueve escépticos con la instrucción de refutar—: [`motores-inventario.md`](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md), con un informe largo por subsistema en [`motores/`](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/motores). Esta página es el resumen, puesto al día con la 1.0; las tablas con `archivo:línea` de aquella fecha están allí.
 
 ## Cómo se lee el inventario
 

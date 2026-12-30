@@ -19,7 +19,7 @@
 
 Un sistema contable **internacional, AI-first y operado desde la terminal**, con un agente de IA que **propone y nunca dispone**. Lleva partida doble sobre PostgreSQL — catálogo, pólizas, clientes y proveedores, bancos, periodos, reportes — y opera de forma automática al recibir la información de las fuentes definidas para cada jurisdicción (CFDI del SAT, estados de cuenta, nómina), cumpliendo las normas contables generales (NIF, US GAAP, IFRS/NIIF) — salvo que el agente aún no tiene corpus US GAAP: para una entidad con libros US GAAP lo dice, no cita NIF como fundamento y pregunta (MNE-001-993, hasta MNE-001-355 a 360) — y las particulares de cada país **dentro del motor, no encima de él**.
 
-Empieza por **México y Estados Unidos**. México es la jurisdicción de origen y la más completa (CFDI 4.0, catálogos del SAT, IVA sobre base de flujo, nómina LFT/LSS); Estados Unidos tiene hoy la nómina federal y estatal —con tablas por corregir— y poco más. El diseño hace de cada jurisdicción un **paquete configurable** sobre un motor común, con un panel que permite ajustar sus diferencias ([`docs/jurisdicciones.md`](jurisdicciones.md)); en el código esa frontera todavía no existe (ver «El objetivo»). El inventario verificado de qué motor existe para cada país está en [`docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md`](investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
+Empieza por **México y Estados Unidos**. México es la jurisdicción de origen y la más completa (CFDI 4.0, catálogos del SAT, IVA sobre base de flujo, nómina LFT/LSS); Estados Unidos tiene hoy la nómina federal y estatal —con tablas por corregir— y poco más. El diseño hace de cada jurisdicción un **paquete configurable** sobre un motor común, con un panel que permite ajustar sus diferencias ([`docs/jurisdicciones.md`](jurisdicciones.md)); en el código esa frontera todavía no existe (ver «El objetivo»). El inventario verificado de qué motor existe para cada país está en [docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
 
 ## El problema
 
@@ -59,7 +59,7 @@ npm run catalogo:estado   # cuántos comandos responde el binario, de cuántos d
 npm run plan:status       # qué paquetes de trabajo tienen todos sus criterios en verde
 ```
 
-Un resumen de alto nivel, agrupado por área del oficio (catálogo y asiento, banco y tesorería, clientes y cobranza, proveedores y pagos, lo fiscal mexicano, el agente, informes, activos y diferidos, puesta en marcha) vive en el artefacto **Brechas de usabilidad de mnemosine**, archivado en `docs/archive/claude-artifacts/brechas-de-usabilidad.html`.
+Un resumen de alto nivel, agrupado por área del oficio (catálogo y asiento, banco y tesorería, clientes y cobranza, proveedores y pagos, lo fiscal mexicano, el agente, informes, activos y diferidos, puesta en marcha) vive en el artefacto **Brechas de usabilidad de mnemosine**, archivado en [docs/archive/claude-artifacts/brechas-de-usabilidad.html](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/archive/claude-artifacts/brechas-de-usabilidad.html).
 
 ## El MVP
 
@@ -99,7 +99,7 @@ El MVP es el primer hito, no el producto. El objetivo lo dictó el owner el 2026
 
 > un sistema contable CLI completo y multijurisdicción nativo para IA que tenga un core contable y módulos de cálculo de nóminas y cumplimiento de las reglas contables NIF y NIIF
 
-Son siete dimensiones: núcleo contable, multijurisdicción, nómina, NIF, NIIF, CLI completo y nativo para IA. Cada una se mide con un instrumento, no con este párrafo. Qué quiere decir «completo» en cada una, sus requisitos y las decisiones del owner están en [PRD-003](prd/PRD-003-producto-completo.md), aprobado el 2026-12-12 en su versión 0.2. La foto del árbol contra el objetivo, con su evidencia, es [`docs/auditorias/2026-11-13-contra-el-objetivo/`](auditorias/2026-11-13-contra-el-objetivo/README.md).
+Son siete dimensiones: núcleo contable, multijurisdicción, nómina, NIF, NIIF, CLI completo y nativo para IA. Cada una se mide con un instrumento, no con este párrafo. Qué quiere decir «completo» en cada una, sus requisitos y las decisiones del owner están en [PRD-003](prd/PRD-003-producto-completo.md), aprobado el 2026-12-12 en su versión 0.2. La foto del árbol contra el objetivo, con su evidencia, es [docs/auditorias/2026-11-13-contra-el-objetivo/](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-11-13-contra-el-objetivo/README.md).
 
 Lo que esa revisión deja dicho, para no confundir la visión con el estado:
 
@@ -235,7 +235,7 @@ Las cinco que un cambio no debe romper jamás. Cada una tiene criterios en `src/
 - Plan ejecutable vivo: `src/plan/criterios.ts` (índice) + `src/plan/criteria/` + `npm run plan:status`.
 - Historia de entrega: [`docs/HISTORY.md`](HISTORY.md).
 - La jurisdicción como dimensión (diseño rector del panel por jurisdicción): [`docs/jurisdicciones.md`](jurisdicciones.md).
-- Investigación normativa y de motores (2026-09-06): [`docs/investigacion/2026-09-06-normas-y-motores/`](investigacion/2026-09-06-normas-y-motores/).
+- Investigación normativa y de motores (2026-09-06): [docs/investigacion/2026-09-06-normas-y-motores/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores).
 - Cómo trabajamos: [`docs/PROCESS.md`](PROCESS.md).
 - Quién ejecuta cada nivel: [`docs/ROUTING.md`](ROUTING.md).
 
