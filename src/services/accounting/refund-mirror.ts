@@ -121,6 +121,25 @@ export async function refundMirrorRefusal(
   });
 }
 
+/**
+ * The bank account the audit row of this refund says it moved: null for any other entry, for a refund that named none, and
+ * for one whose row is from before its id was kept, which says a name and proves no account.
+ */
+export async function bankAccountOfRefund(db: Queryable, entityId: string, entryId: string): Promise<{ id: string; name: string } | null> {
+  const { rows: [said] } = await db.query<{ id: string; name: string }>(
+    `SELECT b.id, b.account_name AS name
+       FROM journal_entries e
+       JOIN legal_entities le ON le.id = e.entity_id
+       JOIN audit_log al ON al.tenant_id = le.tenant_id AND al.entity_type = CASE WHEN e.source_type = $3 THEN 'vendor_payments' ELSE 'credit_notes' END
+        AND al.entity_id = e.source_id AND al.new_values ->> 'evento' = 'refund' AND al.new_values ->> 'entry' = e.entry_number
+       JOIN bank_accounts b ON b.id::text = al.new_values ->> 'bank_account_id' AND b.entity_id = e.entity_id
+      WHERE e.id = $1 AND e.entity_id = $2 AND e.source_type IN ($3, $4)
+      LIMIT 1`,
+    [entryId, entityId, VENDOR_CREDIT_REFUND_SOURCE, CREDIT_NOTE_REFUND_SOURCE]
+  );
+  return said ?? null;
+}
+
 interface Undone {
   refund: string; source: string; document: string; amount: string; currency: string; functional: string;
   /** The account of the ledger its money line moved. */

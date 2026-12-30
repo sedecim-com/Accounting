@@ -7101,6 +7101,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La póliza {number} mueve varias cuentas bancarias ({accounts}) y ningún nodo de pago dice solo ese movimiento. No se escribió nada.',
   'entry.trace.bank_not_in_entry':
     'La póliza {number} movió {moved}; «{account}» postea a {candidate}. Registrarla haría que el comprobante declarara un banco que el mayor no movió. No se escribió nada.',
+  'entry.trace.bank_not_of_refund':
+    'La devolución {number} se registró en «{said}», no en «{account}»: un rastro en otra cuenta haría que el comprobante declarara un banco que no movió el dinero. Registra el rastro en «{said}» ({id}). Si el dinero se movió por «{account}», reversa la póliza y registra la devolución ahí. No se escribió nada.',
   'entry.trace.money_in':
     'La póliza {number} metió dinero a {moved}: da el lado de quien pagó, --payer-bank (o --payer-foreign-bank) y --payer-account, en vez de un destino. No se escribió nada.',
   'entry.trace.money_out':
@@ -13858,8 +13860,8 @@ QUÉ QUEDA REGISTRADO
     'La devolución de {credit} se fecha del {from}, el día de la nota, al {to}: {date} queda fuera. No se escribió nada.',
   'vendor_credit.refund.not_free_on_date':
     'La devolución de {credit} es de {amount} y desde el {date} no los tuvo libres siempre: hubo un día en que sólo le quedaban {free}, porque lo demás liquidaba un gasto o ya estaba devuelto. Los tiene libres desde el {since}: fecha la devolución ese día o después. No se escribió nada.',
-  'vendor_credit.refund.accounts_changed':
-    'La póliza de la devolución de {credit} se confirmó con las cuentas {before} y ahora movería {now}. No se escribió nada: vuelve a correrlo para verla como está ahora.',
+  'refund.accounts_changed':
+    'La póliza de la devolución de {document} se confirmó con las cuentas {before} y ahora movería {now}. No se escribió nada: vuelve a correrlo para verla como está ahora.',
   'ap.vendor_credit.refund.confirm':
     '¿Registrar que el proveedor devolvió {amount} {currency} de {credit} el {date}? Al saldo le quedan {before} → {after}. Contabiliza una póliza: bancos contra anticipo a proveedores.',
   'ap.vendor_credit.refund.idempotency_hit': '↩ Llave repetida: "{key}" ya registró esta devolución ({entry}). No se volvió a escribir nada; éste es el resultado registrado.',

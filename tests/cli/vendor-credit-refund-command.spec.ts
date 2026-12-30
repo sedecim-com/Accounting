@@ -91,8 +91,8 @@ describe('vendor-credit refund record', () => {
 
   it('the write takes the accounts of the rehearsal; one that finds the key recorded asks nothing and writes nothing', async () => {
     await refund(['--yes', '--idempotency-key', 'refund-2']);
-    expect(service.mock.calls.map((c) => [c[4]?.dryRun, c[4]?.key?.clave, c[4]?.confirmed?.map((a) => a.id)]))
-      .toEqual([[true, 'refund-2', undefined], [false, 'refund-2', ['a1', 'a2']]]);
+    expect(service.mock.calls.map((c) => [c[4]?.dryRun, c[4]?.key?.clave, c[4]?.confirmed?.accounts.map((a) => a.id), c[4]?.confirmed?.bankAccount?.id]))
+      .toEqual([[true, 'refund-2', undefined, undefined], [false, 'refund-2', ['a1', 'a2'], 'b1']]);
     service.mockClear();
     const recorded = await service('ent-1', 'VCR-2026-00001', {}, 'usr-1');
     service.mockReset();

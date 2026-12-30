@@ -6,6 +6,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { CHECK_NUMBER_MAX, officialEnumeration, xsdLength } from '../sat/anexo24/official-enumerations.js';
 import { moneyLegsOf, movementOf, takesOwnTrace, transferredLeg, type MoneyLeg, type MoneyLine } from '../sat/anexo24/traceable-entry.js';
 import { assertBankCurrency, bankAccountOf } from '../accounting/ar-ap-posting.js';
+import { bankAccountOfRefund } from '../accounting/refund-mirror.js';
 import { rfcDeclarable } from '../sat/anexo24/polizas-service.js';
 import { assertPayerTrace, assertRastroDePago } from './payment-service.js';
 
@@ -354,6 +355,9 @@ export async function recordEntryTrace(
     const [near, far] = movement.direction === 'own' ? [movement.from, movement.to] : [movement.leg, null];
     assertDirection(direction, v, { number, moved: far === null ? near.code : `${near.code}, ${far.code}` });
 
+    // CONTRACT (MNE-001-1251): another bank account can inherit the ledger account a refund moved, so the ledger alone does not tell which of them moved the money:
+    // its audit row does, whatever each one is linked to now.
+    const refunded = await bankAccountOfRefund(client, entityId, entryId);
     /** One of our bank accounts, checked against the ledger account the entry moved on that side. */
     const ours = async (id: string, moved: MoneyLeg) => {
       const account = (await client.query<{ id: string; account_name: string }>(
@@ -361,7 +365,7 @@ export async function recordEntryTrace(
       )).rows[0];
       if (account === undefined) throw new NotFoundError('Bank Account', id);
       const candidate = await bankAccountOf(client, entityId, account.id);
-      if (candidate.glAccountId !== moved.accountId) {
+      if (candidate.glAccountId !== moved.accountId && account.id !== refunded?.id) {
         const code = (await client.query<{ code: string }>(
           'SELECT code FROM accounts WHERE id = $1 AND entity_id = $2', [candidate.glAccountId, entityId]
         )).rows[0]?.code ?? candidate.glAccountId;
@@ -372,6 +376,11 @@ export async function recordEntryTrace(
       return { ...account, currency: candidate.currency };
     };
     const account = await ours(v.bankAccountId, near);
+    if (refunded !== null && refunded.id !== account.id) {
+      throw new ValidationError({
+        key: 'entry.trace.bank_not_of_refund', params: { number, said: refunded.name, id: refunded.id, account: account.account_name },
+      });
+    }
     const other = far !== null && v.toOwnAccountId !== null ? await ours(v.toOwnAccountId, far) : null;
     const foreign = foreignOf(
       far !== null && other !== null ? transferredLeg(near, far, account.currency === other.currency) : near, v, number

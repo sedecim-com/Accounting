@@ -631,8 +631,8 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
       const note = await resolveCreditNote(ctx.entityId, ref);
       const bankAccountId = opts.bank ? (await resolverCuentaBancaria(ctx.entityId, opts.bank)).id : null;
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-      const act = (rehearse: boolean, date?: string, account = bankAccountId) =>
-        refundCreditNote(ctx.entityId, note.id, { amount: opts.amount, date, bankAccountId: account }, reviewer.userId, { dryRun: rehearse });
+      const act = (rehearse: boolean, date?: string, account = bankAccountId, confirmed?: CreditNoteRefundResult) =>
+        refundCreditNote(ctx.entityId, note.id, { amount: opts.amount, date, bankAccountId: account }, reviewer.userId, { dryRun: rehearse, ...(confirmed && { confirmed }) });
       const said = (r: Awaited<ReturnType<typeof act>>) => ({
         note: r.creditNoteNumber, amount: r.amount, currency: note.currency_code, date: r.date, before: r.availableBefore, after: r.availableAfter,
       });
@@ -646,13 +646,13 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
       let result = hit?.refund;
       let repeated = hit !== undefined;
       if (!result) {
-        // The rehearsal is the real act, rolled back; the write takes its day, so the two agree at midnight, and its account.
+        // The rehearsal is the real act, rolled back; the write takes its day, so the two agree at midnight, and its accounts.
         const preview = await act(true, opts.date);
         result = preview;
         sayOwnAccount(preview, deps.palette);
         if (!dryRun) {
           await confirmOrAbort(opts, t('ar.credit_note.refund.confirm', said(preview)));
-          const done = await conLlave({ tenantId: ctx.tenantId, entityId: ctx.entityId }, key, async () => ({ refund: await act(false, preview.date, preview.bankAccount?.id ?? null) }));
+          const done = await conLlave({ tenantId: ctx.tenantId, entityId: ctx.entityId }, key, async () => ({ refund: await act(false, preview.date, preview.bankAccount?.id ?? null, preview) }));
           result = done.resultado.refund;
           repeated = done.repetido;
         }

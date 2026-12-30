@@ -224,7 +224,7 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
           if (!opts.yes) await ask(question, { key: 'ap.payment.confirm.no_terminal', params: { question } });
           result = await refundVendorCredit(
             ctx.entityId, credit, { amount: preview.amount, date: preview.date, bank: preview.bankAccount?.id },
-            reviewer.userId, { dryRun: false, key, confirmed: preview.accounts }
+            reviewer.userId, { dryRun: false, key, confirmed: preview }
           );
           repeated = result.repeated;
         }

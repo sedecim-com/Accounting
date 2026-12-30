@@ -14,9 +14,11 @@ import { query, closeDatabase, withTransaction } from '../../src/database/connec
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe } from './helpers/servidor.js';
 import { drainAttestations, reverseJournalEntry, reverseWithinTransaction, voidJournalEntry } from '../../src/services/accounting/posting.js';
+import { postVendorCreditRefundEntry } from '../../src/services/accounting/ar-ap-posting.js';
 import { addEntrySupport } from '../../src/services/accounting/entry-support-service.js';
 import { refundVendorCredit } from '../../src/services/ap/vendor-credit-refund.js';
 import { unapplyReceivedCreditNote } from '../../src/services/ap/vendor-credit-unapply.js';
+import { refundCreditNote } from '../../src/services/ar/credit-note-refund.js';
 import { createCreditNote, issueCreditNote } from '../../src/services/ar/credit-note-service.js';
 import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
 import { crearGrupoDeCotejo } from '../../src/services/banking/match-service.js';
@@ -30,6 +32,7 @@ import { construirDiot } from '../../src/services/sat/diot/index.js';
 import { generarPolizas } from '../../src/services/sat/anexo24/polizas-service.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 import type { AppError } from '../../src/utils/errors.js';
+import { encrypt } from '../../src/utils/encryption.js';
 
 // ============================================================
 // MNE-001-1251 (#1529) · THE VENDOR GIVES BACK IN MONEY WHAT ITS NOTE LEFT
@@ -600,13 +603,13 @@ describe('the accounts of the entry that was confirmed', () => {
     await setActive(false);
     try {
       const moved = await record(c, () => setActive(true));
-      expect(moved).toMatchObject({ code: 6, key: 'vendor_credit.refund.accounts_changed' });
+      expect(moved).toMatchObject({ code: 6, key: 'refund.accounts_changed' });
 
       const [{ ledger }] = await rows<{ ledger: string }>('SELECT gl_account_id AS ledger FROM bank_accounts WHERE id = $1', [bankId]);
       const link = (id: string) => query('UPDATE bank_accounts SET gl_account_id = $2 WHERE id = $1', [bankId, id]);
       const relinked = await record(c, () => link(f.cuentas['1120'] ?? f.cuentas['1110']));
       await link(ledger);
-      expect(relinked).toMatchObject({ code: 6, key: 'vendor_credit.refund.accounts_changed' });
+      expect(relinked).toMatchObject({ code: 6, key: 'refund.accounts_changed' });
       expect([await refundsPosted(c), await left(c)]).toEqual([0, '116.00']);
 
       await setActive(false);
@@ -928,6 +931,155 @@ describe('the command the refusal of a mirror gives records the same refund agai
         await query('DELETE FROM bank_accounts WHERE id = $1', [second]);
         await set('gl_account_id', ledger);
       }
+    }, 180_000);
+  });
+
+  describe.each(['a vendor', 'a customer'] as const)('%s: a second bank account, and the ledger account of the first one', (whose) => {
+    const family = whose === 'a vendor' ? 'vendor-credit' : 'credit-note';
+    const documentOf = () => (whose === 'a vendor' ? credit() : customerNote());
+    const CLABE = { a: '012180001234567895', b: '014180000000004447' };
+    const OTHER_SIDE = '072180000000003331';
+    const PARTY = { beneficiary: 'Contraparte Sintetica SA', beneficiaryRfc: 'CSI010101AB2' };
+    const second = uuidv4();
+    const [home, spare] = [uuidv4(), uuidv4()];
+    let ledger: string;
+    const link = (id: string, to: string) => query('UPDATE bank_accounts SET gl_account_id = $2 WHERE id = $1', [id, to]);
+    const active = (id: string, yes: boolean) => query('UPDATE bank_accounts SET is_active = $2 WHERE id = $1', [id, yes]);
+    /** The first one posts elsewhere from now on, and the second one to the ledger account it had: a ledger account has one bank account at a time. */
+    const inherit = async () => { await link(bankId, spare); await link(second, ledger); };
+    const giveBack = async () => { await link(second, home); await link(bankId, ledger); };
+    /** A transfer with the other party, received from the vendor or sent to the customer, on this account of ours. */
+    const trace = (entryId: string, on: string) => recordEntryTrace(f.entityId, entryId, {
+      bankAccountId: on, method: 'transfer', ...PARTY,
+      ...(whose === 'a vendor' ? { payerBank: '072', payerAccount: OTHER_SIDE } : { toBank: '072', toAccount: OTHER_SIDE }),
+    } as never, 'bank statement', f.userId);
+    const traced = async (entryId: string) => (await rows<{ bank: string }>(
+      'SELECT bank_account_id AS bank FROM journal_entry_payment_traces WHERE journal_entry_id = $1 AND entity_id = $2', [entryId, f.entityId]
+    )).map((r) => r.bank);
+    /** The transfer the voucher file of October declares for this entry. */
+    const declared = async (entryId: string): Promise<string> => {
+      const [{ number }] = await rows<{ number: string }>('SELECT entry_number AS number FROM journal_entries WHERE id = $1', [entryId]);
+      const { xml } = await generarPolizas(f.entityId, { periodo: f.periodos[10], solicitud: { tipo: 'AF', numOrden: 'ABC1234567/26' }, dryRun: true });
+      const voucher = xml.split('<PLZ:Poliza ').find((v) => v.includes(`NumUnIdenPol="${number}"`)) ?? '';
+      return /<PLZ:Transferencia [^>]*>/.exec(voucher)?.[0] ?? '';
+    };
+    const ourSide = (clabe: string) => (whose === 'a vendor' ? `CtaDest="${clabe}"` : `CtaOri="${clabe}"`);
+    const throughA = async () => entryIn(await leaf(family, [
+      'refund', 'record', (await documentOf()).number, '--date', DAY, '--amount', '50.00', '--bank', bankId, '--yes', '--json', '--user', user,
+    ]));
+
+    beforeAll(async () => {
+      [{ ledger }] = await rows<{ ledger: string }>('SELECT gl_account_id AS ledger FROM bank_accounts WHERE id = $1', [bankId]);
+      const side = whose === 'a vendor' ? 'V' : 'C';
+      for (const [id, code] of [[home, `1113-${side}`], [spare, `1114-${side}`]]) {
+        await query(
+          `INSERT INTO accounts (id, code, name, account_type, fs_category, entity_id, normal_balance, created_by)
+           VALUES ($1, $2, $3, 'asset', 'current_assets', $4, 'debit', $5)`, [id, code, `Banco ${code}`, f.entityId, f.userId]
+        );
+      }
+      const keep = (id: string, code: string, clabe: string) =>
+        query('UPDATE bank_accounts SET sat_bank_code = $2, clabe_encrypted = $3, clabe_last4 = $4 WHERE id = $1', [id, code, encrypt(clabe), clabe.slice(-4)]);
+      await query(
+        `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
+         VALUES ($1, $2, $3, 'Banco', $4, 'MXN', 'checking')`, [second, f.entityId, `Gemela de ${whose}`, home]
+      );
+      await keep(bankId, '012', CLABE.a);
+      await keep(second, '014', CLABE.b);
+    });
+    afterAll(async () => { await active(second, false); });
+
+    it('the trace takes the one the refund was recorded through, also with its ledger account in the hands of the second one, and the voucher declares that one', async () => {
+      const [before, entryId] = [await throughA(), await throughA()];
+      expect(await keyOf(trace(before, second))).not.toBe('');
+      await trace(before, bankId);
+      expect(await declared(before)).toContain(ourSide(CLABE.a));
+      await inherit();
+      try {
+        const refusal = await trace(entryId, second).then(() => undefined, (e: AppError) => e);
+        expect(refusal).toMatchObject({ messageKey: { key: 'entry.trace.bank_not_of_refund', params: { id: bankId, said: 'Operativa 1251', account: `Gemela de ${whose}` } } });
+        expect(await traced(entryId)).toEqual([]);
+        await trace(entryId, bankId);
+        expect(await traced(entryId)).toEqual([bankId]);
+        expect(await declared(entryId)).toContain(ourSide(CLABE.a));
+      } finally {
+        await giveBack();
+      }
+    }, 180_000);
+
+    it('a refund that named none, or whose record names none, takes the one the person states', async () => {
+      const document = await documentOf();
+      await link(second, f.roles['banco']);
+      await active(second, false);
+      await active(bankId, false);
+      try {
+        const entryId = await entryIn(await leaf(family, ['refund', 'record', document.number, '--date', DAY, '--amount', '50.00', '--yes', '--json', '--user', user]));
+        expect(await accountSaid(entryId)).toBeNull();
+        await active(second, true);
+        await trace(entryId, second);
+        expect(await traced(entryId)).toEqual([second]);
+      } finally {
+        await active(bankId, true);
+        await active(second, true);
+        await link(second, home);
+      }
+      if (whose === 'a customer') return;
+      // An entry posted without the audit row of the refund stands for one whose row is from before the id was kept.
+      const c = document as Credit;
+      const old = await withTransaction((client) => postVendorCreditRefundEntry(client, {
+        id: c.id, entity_id: f.entityId, number: c.number, note: c.note, currency: 'MXN', amount: '6.00', date: DAY, bank_account_id: bankId,
+      }, f.userId));
+      await inherit();
+      try {
+        await trace(old.id, second);
+        expect(await traced(old.id)).toEqual([second]);
+      } finally {
+        await giveBack();
+      }
+    }, 180_000);
+
+    it('one that appears on the account of the bank role while the question waits stops the act: no entry, no audit row, and the key stays free', async () => {
+      const document = await documentOf();
+      const key = uuidv4();
+      const record = (asked?: () => Promise<unknown>) => leaf(
+        family, ['refund', 'record', document.number, '--date', DAY, '--amount', '50.00', '--idempotency-key', key, '--user', user], f.entityId, asked
+      );
+      const written = async () => (await rows<{ entries: number; audits: number; keys: number }>(
+        `SELECT (SELECT COUNT(*) FROM journal_entries WHERE entity_id = $1 AND source_id = $2 AND source_type LIKE '%credit%refund')::int AS entries,
+                (SELECT COUNT(*) FROM audit_log WHERE entity_id = $2 AND new_values->>'evento' = 'refund')::int AS audits,
+                (SELECT COUNT(*) FROM idempotency_keys WHERE tenant_id = $3 AND clave = $4)::int AS keys`, [f.entityId, document.id, f.tenantId, key]
+      ))[0];
+      await link(second, f.roles['banco']);
+      await active(second, false);
+      await active(bankId, false);
+      try {
+        const stopped = await record(() => active(second, true));
+        expect(stopped).toMatchObject({ code: 6, key: 'refund.accounts_changed', out: '' });
+        expect(await written()).toEqual({ entries: 0, audits: 0, keys: 0 });
+        // Shown and confirmed again, it is recorded through that account.
+        expect(await record()).toMatchObject({ code: 0 });
+        expect(await written()).toEqual({ entries: 1, audits: 1, keys: 1 });
+      } finally {
+        await active(bankId, true);
+        await link(second, home);
+      }
+    }, 180_000);
+
+    it('one linked elsewhere, or closed, while the question waits stops it too; a new name does not', async () => {
+      const document = await documentOf();
+      const act = (confirmed?: Awaited<ReturnType<typeof refundVendorCredit>>, dryRun = false) => (whose === 'a vendor'
+        ? refundVendorCredit(f.entityId, document.id, { amount: '50.00', date: DAY, bank: second }, f.userId, { dryRun, confirmed })
+        : refundCreditNote(f.entityId, document.id, { amount: '50.00', date: DAY, bankAccountId: second }, f.userId, { dryRun, confirmed })
+      ) as Promise<Awaited<ReturnType<typeof refundVendorCredit>>>;
+      const shown = await act(undefined, true);
+      expect(shown.bankAccount).toMatchObject({ id: second });
+      await link(second, spare);
+      expect(await keyOf(act(shown))).toBe('refund.accounts_changed');
+      await link(second, home);
+      await active(second, false);
+      expect(await keyOf(act(shown))).toBe('error.VALIDATION_ERROR.payment.bank_account_inactive');
+      await active(second, true);
+      await query('UPDATE bank_accounts SET account_name = $2 WHERE id = $1', [second, `Otro nombre de ${whose}`]);
+      expect(await act(shown)).toMatchObject({ amount: '50.00', bankAccount: { id: second } });
     }, 180_000);
   });
 });

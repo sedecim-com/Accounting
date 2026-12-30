@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
 
 // ============================================================
 // WHICH ACCOUNT OF OURS A RECEIPT, A PAYMENT OR A REFUND MOVED (MNE-001-1332)
@@ -109,6 +109,35 @@ export async function resolveOwnAccount(client: pg.PoolClient, request: OwnAccou
     }, 'bank_account_id');
   }
   return linked(only);
+}
+
+/** What the entry of a refund moves, and a confirmation covers: its accounts, the one debited first, and our bank account. */
+export interface MovedAccounts {
+  accounts: { id: string; code: string }[];
+  /** Null when the entry moved the bank role's. */
+  bankAccount: { id: string; name: string } | null;
+}
+
+/**
+ * CONTRACT (MNE-001-1251): what `entryId` moved through `bankAccount`. With `confirmed`, what the rehearsal showed, anything else is refused: another
+ * account of the ledger, or another bank account on the same one, where there was none too. The audit row, the trace and the
+ * command that records the refund again all name the bank account, so none enters that nobody was shown.
+ */
+export async function movedAccounts(
+  client: pg.PoolClient, entityId: string, entryId: string, document: string, bankAccount: MovedAccounts['bankAccount'], confirmed?: MovedAccounts
+): Promise<MovedAccounts> {
+  const { rows: accounts } = await client.query<{ id: string; code: string }>(
+    `SELECT a.id, a.code FROM journal_entry_lines l JOIN accounts a ON a.id = l.account_id
+      WHERE l.journal_entry_id = $1 AND a.entity_id = $2 ORDER BY l.line_number`,
+    [entryId, entityId]
+  );
+  const now: MovedAccounts = { accounts, bankAccount };
+  const ids = (m: MovedAccounts): string => [...m.accounts.map((a) => a.id), m.bankAccount?.id ?? ''].join();
+  const said = (m: MovedAccounts): string => m.accounts.map((a) => a.code).join(' / ') + (m.bankAccount ? ` («${m.bankAccount.name}»)` : '');
+  if (confirmed && ids(confirmed) !== ids(now)) {
+    throw new ConflictError({ key: 'refund.accounts_changed', params: { document, before: said(confirmed), now: said(now) } });
+  }
+  return now;
 }
 
 function linked(account: AccountRow): OwnAccount {

@@ -5,7 +5,7 @@ import { ConflictError, NotFoundError, ValidationError, type ErrorMessageKey } f
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { attestEntryAsync } from '../accounting/posting.js';
 import { postCreditNoteRefundEntry } from '../accounting/ar-ap-posting.js';
-import { resolveOwnAccount } from '../payments/own-bank-account.js';
+import { movedAccounts, resolveOwnAccount, type MovedAccounts } from '../payments/own-bank-account.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { todayFor } from '../policy/today.js';
 import { CREDIT_NOTE_REFUND_SOURCE, noteRefundedSql } from './customer-service.js';
@@ -27,7 +27,7 @@ import { CREDIT_NOTE_REFUND_SOURCE, noteRefundedSql } from './customer-service.j
 // reverse` on it is the whole undo, from the day of its mirror.
 // ============================================================
 
-export interface CreditNoteRefundResult {
+export interface CreditNoteRefundResult extends MovedAccounts {
   creditNoteNumber: string;
   amount: string;
   date: string;
@@ -35,8 +35,6 @@ export interface CreditNoteRefundResult {
   entryNumber: string;
   availableBefore: string;
   availableAfter: string;
-  /** MNE-001-1332 · our account the money left; null when the entry moved the bank role's. */
-  bankAccount?: { id: string; name: string } | null;
   warnings?: ErrorMessageKey[];
   dryRun: boolean;
 }
@@ -76,13 +74,15 @@ export async function noteRefunds(
  * exchange difference nothing here computes. A closed period refuses the entry.
  * Without `bankAccountId`, the entity's only bank account, or a refusal naming
  * them (`resolveOwnAccount`): the note keeps no method, so cash names its box.
+ * With `confirmed`, the accounts of the rehearsal, an entry that would move
+ * others is refused (`movedAccounts`).
  */
 export async function refundCreditNote(
   entityId: string,
   noteId: string,
   args: { amount?: string; date?: string; bankAccountId?: string | null },
   userId: string,
-  opts: { dryRun?: boolean } = {}
+  opts: { dryRun?: boolean; confirmed?: MovedAccounts } = {}
 ): Promise<CreditNoteRefundResult> {
   let tenantId = '';
   const run = async (client: pg.PoolClient): Promise<CreditNoteRefundResult> => {
@@ -132,10 +132,11 @@ export async function refundCreditNote(
       id: noteId, entity_id: entityId, credit_note_number: note.credit_note_number, currency: note.currency_code,
       amount: amount.toFixed(2), date, bank_account_id: own.account?.id ?? null,
     }, userId);
+    const moved = await movedAccounts(client, entityId, entry.id, note.credit_note_number, own.account, opts.confirmed);
     const out: CreditNoteRefundResult = {
       creditNoteNumber: note.credit_note_number, amount: amount.toFixed(2), date, entryId: entry.id, entryNumber: entry.entry_number,
       availableBefore: available.toFixed(2), availableAfter: available.minus(amount).toFixed(2),
-      bankAccount: own.account, warnings: own.warning ? [own.warning] : [], dryRun: opts.dryRun === true,
+      ...moved, warnings: own.warning ? [own.warning] : [], dryRun: opts.dryRun === true,
     };
     await registrarAuditoria(client, {
       tenantId, legalEntityId: entityId, userId, action: 'update', entityType: 'credit_notes', entityId: noteId,

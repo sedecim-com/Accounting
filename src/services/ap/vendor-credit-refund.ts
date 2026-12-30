@@ -6,7 +6,7 @@ import { toCalendarDate } from '../../utils/calendar-date.js';
 import { attestEntryAsync } from '../accounting/posting.js';
 import { postVendorCreditRefundEntry } from '../accounting/ar-ap-posting.js';
 import { resolverCuentaBancaria } from '../banking/bank-statement-service.js';
-import { resolveOwnAccount } from '../payments/own-bank-account.js';
+import { movedAccounts, resolveOwnAccount, type MovedAccounts } from '../payments/own-bank-account.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { withKeyInTransaction, type KeyOfTheAct } from '../idempotency/idempotency-store.js';
 import { todayFor } from '../policy/today.js';
@@ -35,7 +35,7 @@ import { VENDOR_CREDIT_METHOD, vendorCreditLeftFrom, vendorCreditUse } from './v
 // not tell those apart, and the note decided the month when it was posted.
 // ============================================================
 
-export interface VendorCreditRefundResult {
+export interface VendorCreditRefundResult extends MovedAccounts {
   creditNumber: string;
   /** The UUID of the note the balance came from. */
   note: string;
@@ -46,10 +46,6 @@ export interface VendorCreditRefundResult {
   entryNumber: string;
   leftBefore: string;
   leftAfter: string;
-  /** Our account the money reached; null when the entry moved the bank role's. */
-  bankAccount: { id: string; name: string } | null;
-  /** The two accounts of the entry, the one debited first: what the confirmation covers, by id. */
-  accounts: { id: string; code: string }[];
   warnings: ErrorMessageKey[];
   dryRun: boolean;
   /** True when the key of the act had already recorded this refund, and nothing was posted now. */
@@ -78,15 +74,16 @@ class RefundDryRunRollback extends Error {
  * key comes before anything is resolved, `bank` too: another account may have
  * come to match its text since the same request was recorded.
  * With `confirmed`, the accounts of the rehearsal, an entry that would move
- * others is refused: with no bank account named the bank role takes the money,
- * and one registered, or linked elsewhere, since then would take it instead.
+ * others is refused (`movedAccounts`): with no bank account named the bank role
+ * takes the money, and one registered, or linked elsewhere, since then would
+ * take it instead.
  */
 export async function refundVendorCredit(
   entityId: string,
   ref: string,
   args: { amount?: string; date?: string; bank?: string | null },
   userId: string,
-  opts: { dryRun?: boolean; key?: KeyOfTheAct; confirmed?: VendorCreditRefundResult['accounts'] } = {}
+  opts: { dryRun?: boolean; key?: KeyOfTheAct; confirmed?: MovedAccounts } = {}
 ): Promise<VendorCreditRefundResult> {
   let tenantId = '';
   const record = async (client: pg.PoolClient): Promise<VendorCreditRefundResult> => {
@@ -144,21 +141,11 @@ export async function refundVendorCredit(
       id: credit.id, entity_id: entityId, number: credit.number, note: credit.note, currency: credit.currency,
       amount: amount.toFixed(2), date, bank_account_id: own.account?.id ?? null,
     }, userId);
-    const { rows: accounts } = await client.query<{ id: string; code: string }>(
-      `SELECT a.id, a.code FROM journal_entry_lines l JOIN accounts a ON a.id = l.account_id
-        WHERE l.journal_entry_id = $1 AND a.entity_id = $2 ORDER BY l.line_number`,
-      [entry.id, entityId]
-    );
-    const said = (of: VendorCreditRefundResult['accounts']) => of.map((a) => a.code).join(' / ');
-    if (opts.confirmed && opts.confirmed.map((a) => a.id).join() !== accounts.map((a) => a.id).join()) {
-      throw new ConflictError({
-        key: 'vendor_credit.refund.accounts_changed', params: { ...named, before: said(opts.confirmed), now: said(accounts) },
-      });
-    }
+    const moved = await movedAccounts(client, entityId, entry.id, credit.number, own.account, opts.confirmed);
     const out: VendorCreditRefundResult = {
       creditNumber: credit.number, note: credit.note, currency: credit.currency, amount: amount.toFixed(2), date,
       entryId: entry.id, entryNumber: entry.entry_number, leftBefore: left.toFixed(2), leftAfter: left.minus(amount).toFixed(2),
-      bankAccount: own.account, accounts, warnings: own.warning ? [own.warning] : [], dryRun: opts.dryRun === true,
+      ...moved, warnings: own.warning ? [own.warning] : [], dryRun: opts.dryRun === true,
       repeated: false,
     };
     await registrarAuditoria(client, {
