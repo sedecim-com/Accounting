@@ -424,7 +424,7 @@ describe('§3 el cuerpo que la especificación declara, contra el que la ruta ad
    * lee como «esta operación no lleva cuerpo».
    *
    * El caso más caro es `POST /v1/invoices/:id/cfdi/cancel` —declarada
-   * `externo`, «cancela el CFDI ante el PAC y el SAT»—: exige
+   * `externo`, por el acto que nombra; hoy contesta 501—: exige
    * `cancellation_reason` en el cuerpo (routes/invoices.ts:305) y no
    * publica nada. Un cliente generado de este documento no puede cancelar
    * un CFDI: manda la petición sin cuerpo y se lleva un 422.

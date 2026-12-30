@@ -551,7 +551,7 @@ La regla del sistema, que es la regla del oficio: **una póliza contabilizada no
 | Póliza **en borrador** con un renglón mal | `entry edit`, o anúlala con `entry void <folio> --reason "..."` |
 | Póliza **contabilizada** mal, capturada a mano | `entry reverse <folio> --reason "..."` y captura la correcta |
 | Factura de cliente local, sin timbrar ni cobrar | `invoice void <folio> --reason "..."` |
-| Factura de cliente **ya timbrada** | Cancelar en el PAC, `cfdi status sync --live` y después `invoice void` con el acuse en el motivo |
+| Factura de cliente **ya timbrada** | Cancelar en el PAC, `cfdi status show <uuid> --refresh` y después `invoice void` con el acuse en el motivo |
 | Factura de cliente emitida, con un renglón **sin IVA que no dice** si va al 0 %, si es exento o no objeto | `invoice line set <folio> --line <n> --vat 0\|exento\|no_objeto --reason "..."` (no toca la póliza) |
 | Factura de proveedor **ya aprobada**, que se debe entera | `bill void <factura> --reason "..."` (contabiliza el espejo) y captura otra factura |
 | Renglón mal codificado en una factura **no aprobada** | `bill line set <factura> --line <n> --account <cuenta>` |

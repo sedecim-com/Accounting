@@ -126,7 +126,7 @@ describe('POST /v1/invoices/:id/void and an invoice registered from an issued CF
       const r = await voidOverRest(inv.id, language);
       expect(r.status, JSON.stringify(r.body).slice(0, 400)).toBe(409);
       const error = (r.body as ErrorBody).errors[0];
-      expect(error.message).toBe(t(IN_FORCE, { number: inv.number, uuid: inv.uuid }, language));
+      expect(error.message).toBe(t(IN_FORCE, { number: inv.number, uuid: inv.uuid, state: 'real', status: 'stamped' }, language));
     }
 
     expect(await invoiceRow(inv.id)).toEqual({ status: 'sent', cfdi_status: 'stamped' });
