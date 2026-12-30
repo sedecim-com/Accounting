@@ -78,7 +78,7 @@ async function cfdiPost({ f }: Books, ieps = false): Promise<{ invoiceId: string
   enterTenant(f.tenantId);
   const uuid = uuidv4().toUpperCase();
   await svc.processXMLUpload(f.entityId, sale(uuid, ieps), 'manual_upload', f.userId);
-  const posted = await svc.postIssuedCfdiByHand({ entityId: f.entityId, cfdiUuid: uuid, userId: f.userId, revenueAccountId: f.cuentas['4100'] });
+  const posted = await svc.postIssuedCfdiByHand({ entityId: f.entityId, cfdiUuid: uuid, userId: f.userId, revenueAccountId: f.cuentas['4100'], anotherSaleReason: 'the second sale of the case' });
   return { invoiceId: posted.invoice.id, lines: await linesOf(f, posted.entry.id) };
 }
 

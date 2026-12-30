@@ -8,6 +8,7 @@ import { createCreditNote, issueCreditNote, applyCreditNote } from '../../src/se
 import { recordCustomerPayment } from '../../src/services/payments/payment-service.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { textIn } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-575 (#801) · AN ISSUED CREDIT NOTE TAKES ITS IVA FROM WHERE ITS
@@ -183,7 +184,7 @@ describe('an issued credit note takes its IVA from where its invoice\'s IVA sits
       iva: Number(november.figures.charged.tasa16.iva).toFixed(2),
     }).toEqual({ base: '4700.00', iva: '752.00' });
     const pending = JSON.stringify(november.findings.find((h) => h.codigo === 'IVA-WP-CREDIT-NOTE-PENDING-RESTITUTION'));
-    const gap = november.findings.find((h) => h.codigo === 'IVA-WP-CHARGED-VS-LEDGER')?.mensaje;
+    const gap = textIn(november.findings.find((h) => h.codigo === 'IVA-WP-CHARGED-VS-LEDGER')!.mensaje, 'es');
     expect(pending).toContain('"total":"88.00"');
     expect(gap).toContain('De la diferencia de 88.0000, estos documentos explican 88.0000');
     for (const [key, iva] of [['N1', '16.00'], ['N2', '40.00'], ['N5b', '16.00'], ['N6', '16.00']]) {

@@ -2892,8 +2892,8 @@ Options:
 Examples:
   # Every active account with its statutory mappings.
   mnemosine account map list
-  # Only the SAT agrupador column, as CSV.
-  mnemosine account map list --scheme sat-agrupador --format csv
+  # The SAT agrupador codes as the CSV that account map import reads.
+  mnemosine account map list --scheme sat-agrupador --fields code,sat-agrupador --format csv
 ```
 
 #### `mnemosine account map import` (alias: importar)
@@ -3339,8 +3339,7 @@ Options:
 
 Examples:
   # Every posted line on the peso bank account during July 2026.
-  # This leaf filters by DATE RANGE; --period is not the flag it reads.
-  mnemosine entry line list 1111 --since 2026-07-01 --until 2026-07-31
+  mnemosine entry line list 1111 --period 2026-07
   # The receivables control account over a quarter, newest 50 rows.
   mnemosine entry line list 1120 --since 2026-07-01 --until 2026-09-30 --limit 50
 ```
@@ -6011,7 +6010,7 @@ Options:
 
 Examples:
   # Collections from one customer during July 2026.
-  mnemosine receipt list --customer "Grupo Alameda" --since 2026-07-01 --until 2026-07-31
+  mnemosine receipt list --customer "Grupo Alameda" --period 2026-07
   # Cash still sitting on account, and completed collections with no REP linked.
   mnemosine receipt list --unapplied --needs-rep
 ```
@@ -6518,6 +6517,8 @@ Examples:
   mnemosine credit-note list --open
   # Returns only, for one customer.
   mnemosine credit-note list --type devolucion --customer "Grupo Alameda"
+  # The notes dated in July 2026.
+  mnemosine credit-note list --period 2026-07
 ```
 
 ### `mnemosine credit-note issue` (alias: emitir)
@@ -14872,7 +14873,7 @@ Options:
 
 Examples:
   # Everything this entity issued during July 2026.
-  mnemosine cfdi list --direction emitido --since 2026-07-01 --until 2026-07-31
+  mnemosine cfdi list --direction emitido --period 2026-07
   # Received payment receipts (REP) only, as CSV.
   mnemosine cfdi list --direction recibido --type cfdi_pago --format csv
 ```
@@ -15032,6 +15033,9 @@ Options:
   -u, --user <email>       acting user, for attribution and permissions
   --account <code>         revenue account, by code or id, of every concept with
                            no account of its own
+  --another-sale <reason>  why this CFDI is not the sale already typed by hand
+                           with the same month, customer and total; it stays on
+                           the invoice
   --json                   one row: invoice number, status, amount due, entry
                            number and dry_run; for an issued credit note, also
                            its number
@@ -15047,6 +15051,8 @@ Examples:
   mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --dry-run
   # Post it, with 4200 as the revenue account of every concept not coded on its own.
   mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --account 4200 --yes
+  # Another sale of the same amount to the same customer, not the invoice typed by hand.
+  mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --another-sale "second visit of the month" --yes
 ```
 
 ## `mnemosine rep`

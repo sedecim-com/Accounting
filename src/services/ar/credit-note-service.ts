@@ -370,6 +370,9 @@ export interface FiltroNotas {
   /** Emitidas con saldo por aplicar: el saldo a favor vivo. */
   open?: boolean;
   type?: string;
+  /** The note's own date, both days included. */
+  since?: string;
+  until?: string;
   limit?: number;
   offset?: number;
 }
@@ -405,6 +408,14 @@ export async function listCreditNotes(
   if (filtro.type) {
     params.push(filtro.type);
     where.push(`cn.type = $${params.length}`);
+  }
+  if (filtro.since) {
+    params.push(filtro.since);
+    where.push(`cn.credit_date >= $${params.length}`);
+  }
+  if (filtro.until) {
+    params.push(filtro.until);
+    where.push(`cn.credit_date <= $${params.length}`);
   }
   if (filtro.open) {
     where.push(`cn.status = 'issued' AND ${noteAvailableSql()} > 0`);

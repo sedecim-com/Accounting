@@ -8,6 +8,7 @@ import { contabilizarComisiones, FEE_VAT_RELEASE_SOURCE } from '../../src/servic
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
+import { textIn } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-566 (#799, part 2 of 2) · A BANK FEE'S IVA IS CREDITABLE IN THE
@@ -45,7 +46,7 @@ const box = (wp: IvaWorkpaper, rate: 'tasa16' | 'tasa8') => ({
   base: Number(wp.figures.creditable[rate].base).toFixed(2),
   iva: Number(wp.figures.creditable[rate].iva).toFixed(2),
 });
-const finding = (wp: IvaWorkpaper, code: string) => wp.findings.find((h) => h.codigo === code)?.mensaje ?? '';
+const finding = (wp: IvaWorkpaper, code: string) => textIn(wp.findings.find((h) => h.codigo === code)?.mensaje ?? '', 'es');
 
 async function fee(key: string, date: string, amount: string): Promise<void> {
   const id = uuidv4();

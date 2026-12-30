@@ -4,7 +4,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { config } from './config/index.js';
-import { closeDatabase, initDatabase } from './database/connection.js';
+import { closeDatabase, initDatabase, query } from './database/connection.js';
+import { newerDatabaseText, newerMigrationsIfItSays } from './database/newer-database.js';
 import { verificarRolSujetoARls } from './database/rls-guard.js';
 import { drainAttestations } from './services/accounting/posting.js';
 import { authenticate } from './api/rest/middleware/auth.js';
@@ -42,6 +43,17 @@ export async function bootstrap(): Promise<Express> {
   const { tunneled, warning } = await initDatabase();
   if (tunneled) logger.info('db_tunnel_open');
   if (warning) logger.warn('db_tls_warning', { warning });
+
+  // Before anything else is asked: this copy does not serve a database a newer
+  // version migrated (MNE-001-1391). The log is for the platform and stderr for
+  // whoever started it. When the database cannot say, the start goes on as always;
+  // a copy without its own migrations does not start.
+  const newer = await newerMigrationsIfItSays(query);
+  if (newer) {
+    logger.error('newer_database', { key: 'database.newer.refused', ...newer });
+    console.error(newerDatabaseText(newer));
+    throw new Error(newerDatabaseText(newer, 'en'));
+  }
 
   // Falla cerrado en producción ante un rol que ignora RLS (S1); advierte en
   // desarrollo. `mnemosine doctor` lo reporta también (checkTenantIsolation).
