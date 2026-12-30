@@ -68,7 +68,7 @@ describe('any other key', () => {
     for (const [key, value] of [['umbral_capitalizacion_mxn', '7321'], ['zona_horaria', 'America/Monterrey'], ['fuente_tipo_cambio', 'otro']]) {
       mockQuery.mockResolvedValue({ rowCount: 1, rows: [] });
       await expect(resolvePolicy(CTX, key, value, 'it@example.test'), key).resolves.toEqual([]);
-      expect(mockQuery.mock.lastCall![1].slice(0, 3)).toEqual([value, 'it@example.test', '[value outside the catalog]']);
+      expect((mockQuery.mock.lastCall as [string, unknown[]])[1].slice(0, 3)).toEqual([value, 'it@example.test', '[value outside the catalog]']);
       stored(key, value);
       expect(await getPolicy(CTX, key)).toMatchObject({ value, defined: true });
       expect([isAnswer(getPolicySpec(key), value), staleAnswer(getPolicySpec(key), value)]).toEqual([true, null]);

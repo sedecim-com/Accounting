@@ -100,7 +100,7 @@ async function asBefore(pay: () => Promise<string>): Promise<string> {
 }
 
 /** Fees paid by a cheque signed on one day and cashed by the bank on another. */
-async function feesByCheque(signedOn: string, cashedOn: string): Promise<string> {
+async function feesByCheck(signedOn: string, cashedOn: string): Promise<string> {
   const documentId = await billed('2026-06');
   const { paymentId } = await recordVendorPayment({
     entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '9533.33', paymentDate: signedOn, paymentMethod: 'check',
@@ -595,7 +595,7 @@ describe('a cheque counts in the month the bank cashed it', () => {
     for (const signedOn of ['2026-06-20', '2026-07-01']) {
       await tenant(`MNE-001-1307 old cheque ${signedOn}`);
       await answeredBefore();
-      const paymentId = await asBefore(() => feesByCheque(signedOn, '2026-07-06'));
+      const paymentId = await asBefore(() => feesByCheck(signedOn, '2026-07-06'));
       expect((await query(`SELECT iva_reclass_amount::numeric(19,2)::text AS released, withheld_vat_parked::numeric(19,2)::text AS parked FROM payment_applications WHERE payment_id = $1`, [paymentId])).rows)
         .toEqual([{ released: '1600.00', parked: '0.00' }]);
       const said = [(await paper(7)).early[0], (await diot(7)).early[0], (await checkWithheldVatCreditMonth(scope())).detail];
@@ -612,7 +612,7 @@ describe('a cheque counts in the month the bank cashed it', () => {
 
     await tenant('MNE-001-1307 new cheque');
     await answeredBefore();
-    await feesByCheque('2026-06-20', '2026-07-06');
+    await feesByCheck('2026-06-20', '2026-07-06');
     await julyReturn('OP-SYN-IVA07', '3000.00');
     await remitJuly();
     const july = await paper(7);
