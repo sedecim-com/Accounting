@@ -52,7 +52,7 @@ const SPANISH_AS_BEFORE: ReadonlyArray<readonly [TranslationKey, MessageParams, 
   ['error.FX_POLITICA_DESCONOCIDA.rate_source', { value: 'bce', known: 'dof, banxico' },
     'La política fuente_tipo_cambio vale "bce" y este lector solo entiende dof, banxico. Corrige la política en mnemosine pending.'],
   ['error.FX_RATE_MISSING.policy_source', { from: 'USD', to: 'MXN', source: 'dof', date: '2026-08-21', policy: 'dof' },
-    "No hay tipo de cambio USD→MXN de la fuente 'dof' para 2026-08-21. Captúralo con: mnemosine fx rate set USD/MXN 2026-08-21 <tasa> --source dof — o descárgalo con: mnemosine fx rate download. No se toma otra fuente ni otra fecha en silencio: la política fuente_tipo_cambio (dof) es un criterio fiscal del despacho, no una preferencia de esta función."],
+    "No hay tipo de cambio USD→MXN de la fuente 'dof' para 2026-08-21. Captúralo con: mnemosine fx rate set USD/MXN 2026-08-21 <tasa> --source dof. No se toma otra fuente ni otra fecha en silencio: la política fuente_tipo_cambio (dof) es un criterio fiscal del despacho, no una preferencia de esta función."],
   // period-close.ts
   ['error.TENANT_NO_RESUELTO.close', { entity: 'e-1' },
     'No se pudo determinar el inquilino de la entidad e-1: el cierre no se registra sin rastro.'],

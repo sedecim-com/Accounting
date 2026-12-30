@@ -3,6 +3,7 @@ import path from 'path';
 import pg from 'pg';
 import { config } from '../config/index.js';
 import { logOperatorError } from '../utils/safe-error-log.js';
+import { newerDatabaseText, newerMigrations, ownMigrations } from './newer-database.js';
 
 // __dirname is available natively under CommonJS output (tsx/node)
 
@@ -117,7 +118,11 @@ export interface MigrationRunOptions {
 
 /**
  * Re-applies the hardening script; false when it failed. Called from the
- * finally of applyMigrations, never from inside its try.
+ * finally of applyMigrations, never from inside its try. The runs without it are
+ * those that did not get to know that the database is not a newer one
+ * (MNE-001-1391): it is, or this copy has no migrations, or the question failed.
+ * These are the policies of this copy, and on a newer database they would be put
+ * over tables it does not know.
  *
  * El endurecimiento corre SIEMPRE — su comentario decía «ALWAYS» y vivía
  * dentro del try, así que un fallo a mitad de la corrida se lo saltaba:
@@ -147,6 +152,7 @@ export async function applyMigrations(
   options: MigrationRunOptions
 ): Promise<boolean> {
   let fallo = false;
+  let compatible = false;
   // ============================================================
   // ONE RUNNER AT A TIME PER DATABASE (#373).
   //
@@ -196,10 +202,15 @@ export async function applyMigrations(
       )
     `);
 
+    // Inside the lock, because a newer version may be migrating at this moment.
     const { migrationsDir } = options;
-    const files = fs.readdirSync(migrationsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
+    const files = ownMigrations(migrationsDir);
+    const newer = await newerMigrations((sql, params) => client.query(sql, params), files);
+    if (newer) {
+      console.error(newerDatabaseText(newer));
+      return false;
+    }
+    compatible = true;
 
     assertNumeracionUnica(files);
     assertNextIsMaxPlusOne(files);
@@ -245,10 +256,12 @@ export async function applyMigrations(
     logOperatorError(error, 'Migration failed:');
     fallo = true;
   } finally {
-    if (!(await applyHardening(client, options.hardeningPath))) {
+    if (compatible && !(await applyHardening(client, options.hardeningPath))) {
       console.error(RUN_AGAIN);
       fallo = true;
     }
+    // It failed before it knew whether the database is newer: the policies did not run either.
+    if (fallo && !compatible) console.error(RUN_AGAIN);
     // After the hardening, which also must not interleave with another run.
     // If the connection is gone the server already dropped the lock with it.
     // A false here means this session never held it: the lock was taken on

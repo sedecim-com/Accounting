@@ -1,3 +1,4 @@
+import { closeSync, constants, openSync, writeFileSync } from 'node:fs';
 import type { Command } from 'commander';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
@@ -6,6 +7,7 @@ import { PreRegistrationService } from '../services/xml-ingestion/pre-registrati
 import { listRepAparcados } from '../services/xml-ingestion/rep-pendientes.js';
 import { AppError } from '../utils/errors.js';
 import { t } from '../i18n/index.js';
+import { listDates } from './list-period.js';
 import readline from 'node:readline/promises';
 import {
   listCfdis,
@@ -41,6 +43,7 @@ import {
   type Row,
 } from './kernel/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
+import { maskIdentifier } from './employee-show-command.js';
 
 // ============================================================
 // mnemosine cfdi
@@ -56,6 +59,36 @@ import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirma
 // PAC. `cfdi post` books a CFDI the entity issued to receivables, with no
 // model (MNE-001-418). Stamping and cancelling do not live here yet.
 // ============================================================
+
+/**
+ * CONTRACT (MNE-001-1438): the receiver of a payroll receipt is a person: the terminal prints their RFC
+ * as `employee show` does (docs/SCOPE.md).
+ */
+const isPayrollReceipt = (doc: { document_type?: string }): boolean => doc.document_type === 'cfdi_nomina';
+const asPrinted = <T extends { document_type?: string; receptor_rfc: string }>(doc: T): T =>
+  isPayrollReceipt(doc) ? { ...doc, receptor_rfc: maskIdentifier(doc.receptor_rfc, false) } : doc;
+
+/**
+ * The bytes of a payroll receipt go only to a file this call creates, readable by its owner. O_EXCL
+ * refuses whatever is already there, a link, a pipe or the terminal's device among them, so neither
+ * its destination nor its permissions are ever inherited. A path that ends in a slash names a folder,
+ * and the system says so with another code.
+ */
+const NOT_A_NEW_FILE = new Set(['EEXIST', 'EISDIR', 'ENOTDIR']);
+function writeNewPrivateFile(file: string, content: string): void {
+  let fd: number;
+  try {
+    fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+  } catch (err) {
+    if (!NOT_A_NEW_FILE.has((err as NodeJS.ErrnoException).code ?? '')) throw err;
+    throw usageError({ key: 'cfdi.show.payroll_xml_new_file', params: { path: file } });
+  }
+  try {
+    writeFileSync(fd, content, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
 
 export interface CfdiCommandDeps {
   palette: Palette;
@@ -76,6 +109,7 @@ const REFUSAL_EXIT: Record<string, typeof needsHuman> = {
   ISSUED_CFDI_NOT_OPEN: blockedByState,
   CFDI_ALREADY_INVOICED: blockedByState,
   ISSUED_CFDI_SUBSTITUTES_INVOICE: blockedByState,
+  ISSUED_CFDI_TYPED_INVOICE: needsHuman,
 };
 
 interface CommonOpts {
@@ -108,7 +142,7 @@ const EJEMPLOS = {
   list: `
 Examples:
   # Everything this entity issued during July 2026.
-  mnemosine cfdi list --direction emitido --since 2026-07-01 --until 2026-07-31
+  mnemosine cfdi list --direction emitido --period 2026-07
   # Received payment receipts (REP) only, as CSV.
   mnemosine cfdi list --direction recibido --type cfdi_pago --format csv
 `,
@@ -139,6 +173,8 @@ Examples:
   mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --dry-run
   # Post it, with 4200 as the revenue account of every concept not coded on its own.
   mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --account 4200 --yes
+  # Another sale of the same amount to the same customer, not the invoice typed by hand.
+  mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --another-sale "second visit of the month" --yes
 `,
   explain: `
 Examples:
@@ -187,12 +223,11 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
         direction: opts.direction,
         type: opts.type,
         status: opts.status?.[0],
-        since: opts.since,
-        until: opts.until,
+        ...(await listDates(ctx.entityId, opts)),
         limit: opts.all ? undefined : (opts.limit ?? 50),
         offset: opts.offset,
       });
-      render(rows as unknown as Row[], { ...opts, total, idField: 'cfdi_uuid' });
+      render(rows.map(asPrinted) as unknown as Row[], { ...opts, total, idField: 'cfdi_uuid' });
     })
   );
 
@@ -215,6 +250,12 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
       const ctx = await entityOf(opts);
       const doc = await getCfdiByUuid(ctx.entityId, uuid);
       if (opts.format === 'xml') {
+        // The exact bytes cannot be masked, so a payroll receipt goes to the file somebody asks for and never to the screen.
+        if (isPayrollReceipt(doc)) {
+          if (!opts.output) throw usageError({ key: 'cfdi.show.payroll_xml_to_file', params: { uuid: doc.cfdi_uuid } });
+          writeNewPrivateFile(opts.output, doc.xml_content);
+          return;
+        }
         // Los bytes EXACTOS como llegaron: para verificar sellos o
         // re-procesar afuera, cualquier re-serialización es una mentira.
         // Por `emit` y no por stdout: es un DATO, y con `-o` el archivo
@@ -223,7 +264,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
         emit(doc.xml_content, opts);
         return;
       }
-      const { xml_content, lineas, ...cabecera } = doc;
+      const { xml_content, lineas, ...cabecera } = asPrinted(doc);
 
       // DOS TABLAS PARA UN HUMANO, UN SOLO DOCUMENTO PARA UNA MÁQUINA (#90).
       //
@@ -376,6 +417,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
   argumentByKey(post, '<uuid>', 'help.cfdi.post.argument.uuid');
   withContext(post);
   optionByKey(post, '--account <code>', 'help.cfdi.post.option.account');
+  optionByKey(post, '--another-sale <reason>', 'help.cfdi.post.option.another_sale');
   optionByKey(post, '--json', 'help.cfdi.post.option.json');
   declareRisk(post, {
     risk: 'irreversible',
@@ -384,9 +426,11 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
     writes: 'invoices + invoice_lines + credit_notes + journal_entries + account_balances + pre_registrations + xml_documents',
   });
   post.addHelpText('after', EJEMPLOS.post);
-  post.action((uuid: string, opts: CommonOpts & { account?: string; yes?: boolean; user?: string }) =>
+  post.action((uuid: string, opts: CommonOpts & { account?: string; anotherSale?: string; yes?: boolean; user?: string }) =>
     run(async () => {
       if (!UUID_RE.test(uuid)) throw usageError({ key: 'cfdi.post.bad_uuid', params: { uuid } });
+      const anotherSaleReason = opts.anotherSale?.trim();
+      if (anotherSaleReason === '') throw usageError({ key: 'cfdi.post.another_sale_blank' });
       bootstrapTenant(opts.tenant);
       const ctx = await requireExplicitEntity(
         { entity: opts.entity },
@@ -394,7 +438,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
       );
       const { dryRun } = gateMutation(post, opts as unknown as Record<string, unknown>);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-      const doc = await getCfdiByUuid(ctx.entityId, uuid);
+      const doc = asPrinted(await getCfdiByUuid(ctx.entityId, uuid));
       const revenueAccountId = opts.account ? (await resolveAccount(ctx.entityId, opts.account)).id : undefined;
       const method = doc.metodo_pago === 'PPD' ? 'PPD' : 'PUE';
 
@@ -415,7 +459,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
       }
 
       const r = await new PreRegistrationService()
-        .postIssuedCfdiByHand({ entityId: ctx.entityId, cfdiUuid: uuid, userId: reviewer.userId, revenueAccountId, dryRun })
+        .postIssuedCfdiByHand({ entityId: ctx.entityId, cfdiUuid: uuid, userId: reviewer.userId, revenueAccountId, anotherSaleReason, dryRun })
         .catch((err: unknown) => {
           const refusal = err instanceof AppError ? REFUSAL_EXIT[err.code] : undefined;
           throw refusal ? refusal((err as AppError).messageKey ?? (err as AppError).message) : err;

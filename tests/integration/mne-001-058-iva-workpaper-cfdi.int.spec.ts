@@ -12,7 +12,9 @@ import { ingestCfdiFiles, type DraftCapture } from '../../src/ai/ingest-service.
 import { OpenAiCompatSession } from '../../src/ai/providers/openai-compat.js';
 import { approveDraft, canonicalDraftHash, getDraft, type DraftLine, type Reviewer } from '../../src/ai/draft-service.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
-import { recordCustomerPayment } from '../../src/services/payments/payment-service.js';
+import { applyCustomerPayment, recordCustomerPayment } from '../../src/services/payments/payment-service.js';
+import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
+import { textIn } from '../../src/utils/errors.js';
 import type { AgentContext } from '../../src/ai/context.js';
 import type { ResolvedProfile } from '../../src/ai/providers/types.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
@@ -33,6 +35,10 @@ import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/
 //              is NOT this month's retention (LIVA art. 1-A: at payment).
 //   September: 16 % base 1 000, IVA 160 · exempt base 500 · no objeto 250
 //              withheld 40 (half of 80) · payable 160 − 40 = 120
+//   October:   the other half collected (40 withheld, debited in August), and
+//              an invoice of 187.50 + 30, recorded gross, collected net of 20
+//              that its application debits: 60 withheld in the month, while
+//              the account moves 20 and no invoice of October recorded any.
 // ============================================================
 
 const OWN_RFC = 'XAXX010101000';
@@ -91,6 +97,7 @@ let customerId: string;
 let invoiceId: string;
 let august: IvaWorkpaper;
 let september: IvaWorkpaper;
+let october: IvaWorkpaper;
 
 async function ingest(xml: string, lines: DraftLine[]): Promise<string> {
   const file = path.join(dir, `${uuidv4()}.xml`);
@@ -165,6 +172,31 @@ beforeAll(async () => {
 
   august = await buildIvaWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 8 });
   september = await buildIvaWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 9 });
+
+  await recordCustomerPayment(
+    {
+      entityId: f.entityId, counterpartyId: customerId, paymentAmount: '1870', paymentDate: '2026-10-12',
+      paymentMethod: 'spei', applications: [{ documentId: invoiceId, amountApplied: '1870' }],
+    },
+    f.userId
+  );
+  const gross = await createInvoice({
+    entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-10-05', due_date: '2026-10-05', currency_code: 'MXN', terms: 'PPD',
+    lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Honorarios', quantity: '1', unit_price: '187.50', tax_rate: '16' }],
+    created_by: f.userId,
+  });
+  await issueInvoice(gross.id, f.userId, { entityId: f.entityId });
+  const net = await recordCustomerPayment(
+    {
+      entityId: f.entityId, counterpartyId: customerId, paymentAmount: '197.50', paymentDate: '2026-10-20',
+      paymentMethod: 'spei', applications: [], onAccount: true,
+    },
+    f.userId
+  );
+  await applyCustomerPayment(
+    f.entityId, net.paymentId, [{ documentId: gross.id, amountApplied: '197.50', withholdingIva: '20.00' }], f.userId, { date: '2026-10-20' }
+  );
+  october = await buildIvaWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 10 });
 }, 240_000);
 
 afterAll(async () => {
@@ -212,5 +244,19 @@ describe('a sale born from its CFDI is split by the CFDI, on cash basis', () => 
     });
     expect(september.findings.map((h) => h.codigo)).not.toContain('IVA-WP-PRORATION-NOT-APPLIED');
     expect(september.findings.map((h) => h.codigo)).not.toContain('IVA-WP-CHARGED-VS-LEDGER');
+  });
+
+  it('a month with both kinds of withholding: the notice names them and takes neither amount for the right one (MNE-001-1437)', () => {
+    expect(october.ledger.iva_retenido_a_favor).toBe('20.0000');
+    expect(october.figures.withheldByCustomers).toBe('40.0000');
+    const found = october.findings.find((h) => h.codigo === 'IVA-WP-WITHHELD-VS-LEDGER');
+    expect(found?.severidad).toBe('aviso');
+    const [en, es] = [textIn(found!.mensaje, 'en'), textIn(found!.mensaje, 'es')];
+    expect(en).toMatch(/adds up to 0\.0000, .* role iva_retenido_a_favor \(debits\) is 20\.0000\./);
+    expect(en).toContain('a withholding recorded with a collection');
+    expect(en).toContain('Neither is by itself the IVA withheld in the month: reconcile each collection with its entry');
+    expect(es).toMatch(/suma 0\.0000 .* rol iva_retenido_a_favor \(cargos\) es 20\.0000\./);
+    expect(es).toContain('una retención registrada con el cobro');
+    expect(es).toContain('Ninguno es por sí solo el IVA retenido del mes: concilia cada cobro con su póliza');
   });
 });

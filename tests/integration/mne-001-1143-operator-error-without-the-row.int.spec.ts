@@ -43,7 +43,8 @@ async function run(options: { migration?: string; hardening?: string; flags?: st
   const dir = fs.mkdtempSync(path.join(tmpRoot, 'run-'));
   const migrationsDir = path.join(dir, 'migrations');
   fs.mkdirSync(migrationsDir);
-  if (options.migration) fs.writeFileSync(path.join(migrationsDir, '001_probe.sql'), options.migration);
+  // A copy without migrations does not reach its policies (MNE-001-1391).
+  fs.writeFileSync(path.join(migrationsDir, options.migration ? '001_probe.sql' : '000_nothing.sql'), options.migration ?? 'SELECT 1;');
   const hardeningPath = options.hardening ? path.join(dir, 'policies.sql') : null;
   if (hardeningPath) fs.writeFileSync(hardeningPath, options.hardening as string);
   process.argv = [...argv, ...(options.flags ?? [])];

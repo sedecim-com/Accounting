@@ -148,7 +148,7 @@ Una preparación que sí ayuda mucho: **antes de entrar a la cola, abre una segu
 npm run mnemosine -- cfdi list --since 2026-08-01 --until 2026-08-31 --direction recibido
 ```
 
-**`cfdi list --period` no filtra nada, así que aquí va con fechas.** El comando declara la bandera —se la da el juego de banderas de tiempo— pero su acción nunca la lee (la llamada a `listCfdis` recibe `since` y `until`, jamás `period`). Un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`, y sale con 0: no avisa de que no filtró. `--since`/`--until` sí funcionan.
+**`--period 2026-08` pide lo mismo que esas dos fechas.** Acepta también un trimestre (`2026-Q3`), un año o el nombre de un periodo; no se combina con `--since` ni `--until`, y un periodo que no nombra nada se rechaza.
 
 Atención al idioma de esa bandera: en `cfdi list` los valores de `--direction` son **en español** (`emitido`, `recibido`, `ajeno`), mientras que en `rep missing list` la misma bandera se escribe **en inglés** (`received`, `issued`). No es un error tuyo; el producto es así hoy.
 
@@ -292,6 +292,8 @@ npm run mnemosine -- bill approve F-0001
 **Qué hacer si sale distinto.** Una factura ya aprobada **no se puede editar**, pero sí anular mientras se deba entera: `bill void <factura> --reason "..."` enseña la póliza espejo, pregunta, y al contestar `y` la contabiliza y deja la factura anulada; después capturas otra. Si ya tiene pagos aplicados, primero se desaplican con `payment unapply`; si la bajó una nota de crédito recibida, primero se deshace con `vendor-credit unapply`; si entró con los saldos de apertura, el sistema se niega y dice por qué. Quedan tres asientos y dos facturas para un solo documento; es feo, pero es el rastro correcto.
 
 ### Una factura de cliente
+
+**Si timbras fuera, no captures la factura:** carga su XML con `mnemosine ingest <archivo>` y registra ese CFDI con `mnemosine cfdi post <uuid>`. Si haces las dos cosas, `cfdi post` se detiene y nombra la que capturaste, para que la venta no quede dos veces. Lo que sigue es para la factura que se captura a mano.
 
 ```bash
 npm run mnemosine -- invoice create \

@@ -359,7 +359,7 @@ describe('a sale whose CFDI was issued outside the system', () => {
       ctx, reviewer: { userId: f.userId, email }, files: [file], session: null, capture: { drafts: [] },
       thresholds: { autoPost: false, minConfidence: 0.95, maxAmount: 10000 },
     });
-    return (await new PreRegistrationService().postIssuedCfdiByHand({ entityId: f.entityId, cfdiUuid: uuid, userId: f.userId })).invoice;
+    return (await new PreRegistrationService().postIssuedCfdiByHand({ entityId: f.entityId, cfdiUuid: uuid, userId: f.userId, anotherSaleReason: 'stamped outside the system' })).invoice;
   }
 
   it('`sale assign` takes the lot by its number, and refuses without it, with an unknown one, or on an item not sold by lots', async () => {

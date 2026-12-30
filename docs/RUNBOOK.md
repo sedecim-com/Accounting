@@ -50,6 +50,16 @@ Es un archivo propio, distinto del de la bóveda (`VAULT_KEY_FILE`): perder o fi
 
 [`Production-upgrade.es.md`](wiki/Production-upgrade.es.md) ([inglés](wiki/Production-upgrade.md)) dice el orden: respaldo restaurado de prueba, todo detenido, tag, build, `npm run migrate` y `doctor` en verde. Dice también qué queda en la base si una migración falla a medias, y cómo volver a la versión anterior con el respaldo.
 
+**Una copia anterior del programa no trabaja sobre una base ya actualizada** (MNE-001-1391). Si la base tiene aplicada una migración con un número mayor que el de la última que trae esa copia:
+
+- **En la terminal**, un comando que usa la base termina con código 5 antes de leer nada del despacho. Siguen sirviendo `doctor`, que lo marca como falla, los respaldos (`backup create`, `verify`, `list` y `restore`), la ayuda y lo que no usa la base.
+- **La API** no arranca: termina con código 1 antes de escuchar, y su log dice `newer_database` con el número de migraciones y la última.
+- **`npm run migrate`** termina en rojo antes de aplicar un archivo y antes de volver a poner las políticas de aislamiento de esa copia, que no conocen las tablas nuevas.
+
+El mensaje dice cuántas migraciones son, la última y las dos salidas: actualizar esa copia, o volver al respaldo de antes. Se pregunta una vez, al empezar: lo que ya estaba corriendo no se detiene solo, así que detén todo antes de migrar. Una copia anterior a la 1.0.0 no sabe preguntarlo: después de actualizar, no abras ninguna.
+
+Una copia que no puede leer sus propias migraciones (un build que las perdió, una carpeta sin permiso) no puede compararse con la base, así que también se detiene, en la terminal, en la API y en `npm run migrate`, y el mensaje nombra la carpeta. Si lo que no contesta es la base, la terminal y la API siguen como siempre, y `npm run migrate` termina en rojo sin tocar las políticas.
+
 ## Liberar una versión
 
 **Una sola regla para el número:** la versión es la SemVer de `package.json`, `mnemosine --version` imprime ese número, y la etiqueta es el mismo número con una `v` delante (MNE-001-966).
@@ -170,7 +180,8 @@ La lista trae `v1.0.0`; las dos líneas de `rev-parse` son el mismo commit; la c
 
 ## Rollback
 
-- **Código:** revertir el PR y reinstalar. Cada fusión de `release` a `main` deja un tag (ADR-0008); hasta el primer corte no hay tag anterior al que volver (#338).
+- **Código:** revertir el PR y reinstalar. Cada fusión de `release` a `main` deja un tag (ADR-0008); hasta el primer corte no hay tag anterior al que volver (#338). Si el PR traía una migración ya aplicada, su archivo se queda en el árbol: sin él, si era la última, el programa ve una base más nueva que él y se niega a trabajar.
+- **Volver a la versión anterior con la base ya migrada:** con el código solo no se puede, porque esa versión se niega («Actualizar a una versión nueva»). Se restaura el respaldo de antes, como dice «Volver» en [`Production-upgrade.es.md`](wiki/Production-upgrade.es.md). En Cloud Run, una instancia de la revisión anterior termina antes de escuchar, así que no atiende ninguna petición, y su log dice por qué (`newer_database`).
 - **Esquema:** una migración nueva que deshace; una migración aplicada nunca se edita (`AGENTS.md`, «Límites»).
 - **Datos contables:** no se borran. Un asiento equivocado se corrige con otro asiento; el mayor es inmutable por diseño.
 
