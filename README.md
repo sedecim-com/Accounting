@@ -332,7 +332,7 @@ States has federal and state payroll (FIT, FICA, FUTA, SUTA, 941/940/W-2)
 —with parameters seeded for five states and tables still to be corrected— and
 little else. The verified inventory of which engine exists for each country
 —with its gaps named and its `file:line`— is in
-[`docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md`](docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
+[docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
 
 The design rule that orders internationalization is one: **the law is not
 decided and judgment is not legislated.** What the law sets (rates, caps,
@@ -429,20 +429,22 @@ Inside the repository:
 - [`docs/pac-proveedores.md`](docs/pac-proveedores.md) — stamping providers.
 - [`docs/plan-catalogo.md`](docs/plan-catalogo.md) — «Doce sprints o sesenta»
   (twelve sprints or sixty): the per-row cost model and the ordering by flows.
-- [`docs/plan-cierre-brechas.md`](docs/plan-cierre-brechas.md) — the inherited
+- [docs/plan-cierre-brechas.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/plan-cierre-brechas.md) — the inherited
   guarantees, settled item by item.
 - [`docs/jurisdicciones.md`](docs/jurisdicciones.md) — jurisdiction as a
   dimension: the governing design of the per-country configuration panel.
-- [`docs/investigacion/2026-09-06-normas-y-motores/`](docs/investigacion/2026-09-06-normas-y-motores/)
+- [docs/investigacion/2026-09-06-normas-y-motores/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores)
   — the research on standards and engines: the verified inventory of engines by
   jurisdiction, and the official sources for US GAAP, IFRS/NIIF, NIF and the
   tax rules of Mexico and the United States.
-- [`docs/investigacion/2026-09-02-mejores-practicas/`](docs/investigacion/2026-09-02-mejores-practicas/)
+- [docs/investigacion/2026-09-02-mejores-practicas/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-02-mejores-practicas)
   — the research on connectors and direction: PACs, AI providers, onboarding,
   graphical board, messaging channels and the experimental architecture of
   public/private accounts. Every link verified with fetch; the dead ones are
   said. In the wiki: five «Hacia dónde va» (where it is going) pages derived
   from it.
-- [`docs/auditorias/`](docs/auditorias/) — the adversarial audits. The August
+- [`docs/historical-documents.md`](docs/historical-documents.md) — the index of
+  the dated records that left the tree, and the commit where each one is read.
+- [docs/auditorias/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias) — the adversarial audits. The August
   one opened with seven lenses; the September one went up to twelve, and every
   major finding went through a skeptic tasked with refuting it.

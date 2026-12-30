@@ -103,7 +103,16 @@ mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci
 mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci.yml	la puerta se apaga SIN borrar nada: los siete pasos siguen escritos, siguen corriendo y siguen fallando, y la fusión pasa igual
 mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci.yml	el `|| true` es el continue-on-error de un solo paso y no toca el encabezado del job: el ancla tiene que cerrar la línea por la derecha para verlo
 mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci.yml	the newest gate goes dark the way the first one did, commented out, and the map would go back to omitting new modules without a word (#334)
-mirror	memory	E0.0 audit-record-per-closed-flow	docs/auditorias/F03.md	el registro de un flujo cerrado desaparece: la compuerta debe acusarlo, que es lo único que vino a hacer
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	el registro de un flujo cerrado desaparece del índice: la compuerta debe acusarlo, que es lo único que vino a hacer
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	the row points to a branch instead of the pinned commit: the record is not on `main`, so the link proves nothing
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	the row is still in the file and nobody can read it: a link inside a comment leads nowhere
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	without its bracket the row shows the address as text: nobody can follow it
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	a block of code that nobody closes swallows the table: its rows are read as text, not as links
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	a fence with a comment on its line closes nothing: the rest of the page is code, and no table is left
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	a comment between the text and the address leaves both on the page, and no link
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	the catalogue claims G3, and its reading below does not know the G series: the list has to be checked whole
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	the catalogue claims G4b with a code that its reading does not know: the list of archived records has to be checked whole
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	no row of the catalogue claims G0, and its record is read nowhere else
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/cli-command-catalog.md	una celda reclama un tramo de la serie W que no tiene registro: la compuerta tiene que acusarlo, igual que con los flujos F, A y R
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/cli-command-catalog.md	el catálogo reclama un flujo NUEVO sin auditoría: cerrar sin registro es exactamente lo prohibido
 mirror	memory	E0.0 criteria-mutation-harness	tests/plan/mutacion.spec.ts	el arnés deja de exigir el rojo: los espejos pasarían a bendecir a los mutantes vivos
@@ -975,7 +984,16 @@ anchor	src/plan/criteria/e0-0.ts	de: ' - run: npx tsx scripts/catalogo-estado.ts
 anchor	src/plan/criteria/e0-0.ts	de: ' plan:\n name: Estado del plan',
 anchor	src/plan/criteria/e0-0.ts	de: ' - run: npx tsx scripts/historial-estado.ts --check',
 anchor	src/plan/criteria/e0-0.ts	de: ' - run: npx tsx scripts/repo-map.ts --check',
-anchor	src/plan/criteria/e0-0.ts	de: '# Auditoría adversarial de F03',
+anchor	src/plan/criteria/e0-0.ts	de: '/docs/auditorias/F03.md)',
+anchor	src/plan/criteria/e0-0.ts	de: 'e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/F04.md)',
+anchor	src/plan/criteria/e0-0.ts	de: '| 2026-09-01 | [F03](',
+anchor	src/plan/criteria/e0-0.ts	de: '| 2026-09-01 | [F03](',
+anchor	src/plan/criteria/e0-0.ts	de: '## Audits of one stage\n',
+anchor	src/plan/criteria/e0-0.ts	de: '```\n\nA comment in the code',
+anchor	src/plan/criteria/e0-0.ts	de: '| 2026-09-01 | [F03](',
+anchor	src/plan/criteria/e0-0.ts	de: '/docs/auditorias/G3.md)',
+anchor	src/plan/criteria/e0-0.ts	de: '/docs/auditorias/G4b.md)',
+anchor	src/plan/criteria/e0-0.ts	de: '/docs/auditorias/G0.md)',
 anchor	src/plan/criteria/e0-0.ts	de: 'hecha en W0**',
 anchor	src/plan/criteria/e0-0.ts	de: 'hecha en F03',
 anchor	src/plan/criteria/e0-0.ts	de: ".toBe('falla')",

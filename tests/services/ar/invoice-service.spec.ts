@@ -59,6 +59,7 @@ import { voidJournalEntryInTx } from '../../../src/services/accounting/posting.j
 import { attestReturns, reverseInvoiceCost } from '../../../src/services/inventory/sale-returns.js';
 import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES } from '../../../src/services/ar/customer-service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../src/utils/errors.js';
+import { t, type MessageParams } from '../../../src/i18n/index.js';
 
 const mockQuery = query as unknown as Mock;
 const mockVat = vatOfSaleLines as unknown as Mock;
@@ -606,7 +607,7 @@ describe('voidInvoice', () => {
     expect(err).toBeInstanceOf(ConflictError);
     expect(keyOf(err)).toEqual({
       key: 'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force',
-      params: { number: 'INV-2026-00002', uuid: 'UUID-1' },
+      params: { number: 'INV-2026-00002', uuid: 'UUID-1', state: 'real', status: 'stamped' },
     });
     expect(client.query).not.toHaveBeenCalled();
   });
@@ -623,6 +624,31 @@ describe('voidInvoice', () => {
       expect(keyOf(err)?.key, JSON.stringify(row)).toBe('error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force');
     }
     expect(client.query).not.toHaveBeenCalled();
+  });
+
+  // MNE-001-1458: only a real stamp is cancelled before the SAT and asked about by its UUID.
+  it.each([
+    ['real', { cfdi_uuid: 'UUID-1', cfdi_status: 'stamped' }],
+    ['simulated', { cfdi_uuid: 'UUID-1', cfdi_status: 'failed' }],
+    ['incomplete', { cfdi_uuid: 'UUID-1', cfdi_status: 'pending' }],
+    ['incomplete', { cfdi_uuid: 'UUID-1', cfdi_status: null }],
+    ['incomplete', { cfdi_uuid: null, cfdi_status: 'stamped' }],
+  ])('the refusal says what the invoice carries: %s, %o', async (state, row) => {
+    mockQuery.mockResolvedValueOnce(guardRow(row));
+    const err: unknown = await voidInvoice(INVOICE, USER, { entityId: ENTITY }).catch((e: unknown) => e);
+    const params = keyOf(err)?.params as MessageParams;
+    expect(params).toMatchObject({ state });
+    for (const [language, cancel, simulated] of [
+      ['en', 'Cancel the CFDI before the SAT', 'SIMULATED'], ['es', 'Cancela el CFDI ante el SAT', 'SIMULADO'],
+    ] as const) {
+      const text = t('error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force', params, language);
+      expect(text.includes(cancel), text).toBe(state === 'real');
+      expect(text.includes('`cfdi status show UUID-1 --refresh`'), text).toBe(state === 'real');
+      expect(text.includes('`ingest <'), text).toBe(state === 'real');
+      expect(text.includes(simulated), text).toBe(state === 'simulated');
+      expect(text).toMatch(/credit note|nota de crédito/);
+      expect(text).not.toMatch(/undefined|null|select/);
+    }
   });
 
   it('voids an invoice whose CFDI is recorded cancelled', async () => {
