@@ -47,7 +47,7 @@ describe('listFiscalPeriods', () => {
   it('reads only the table’s own columns by default — the REST response must not grow', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
     await listFiscalPeriods(ENTITY);
-    expect(sql(0)).toBe('SELECT * FROM fiscal_periods fp WHERE fp.entity_id = $1 ORDER BY fp.start_date');
+    expect(sql(0)).toBe('SELECT * FROM fiscal_periods fp WHERE fp.entity_id = $1 ORDER BY fp.start_date, fp.period_number');
     expect(params(0)).toEqual([ENTITY]);
   });
 
@@ -236,10 +236,10 @@ describe("the tenant of a period's act is the entity's (MNE-001-1175)", () => {
   });
 
   it('year create reads the tenant with the entity and writes no year under another one', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ ...noYear().rows[0], tenant_id: 'tenant-2' }] });
+    client.query.mockResolvedValueOnce({ rows: [{ ...noYear().rows[0], tenant_id: 'tenant-2' }] }).mockResolvedValueOnce({ rows: [] });
     const err = await ensureFiscalYear(ENTITY, 2026).catch((e: unknown) => e);
     expect(err).toMatchObject({ statusCode: 404, messageKey: otherTenant });
-    expect(client.query).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -272,7 +272,6 @@ describe('fiscal years', () => {
 function noYear(entity: { month?: number; country?: string; standard?: string } = {}) {
   return {
     rows: [{
-      id: null, n: '0',
       fiscal_year_start_month: entity.month ?? 1,
       incorporation_country: entity.country ?? 'MX',
       accounting_standard: entity.standard ?? 'mx_nif',
@@ -283,48 +282,48 @@ function noYear(entity: { month?: number; country?: string; standard?: string } 
 
 describe('ensureFiscalYear — the calendar, extracted from the wizard', () => {
   it('is idempotent: an existing year is reported, never duplicated', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'fy1', n: '12' }] });
+    client.query.mockResolvedValueOnce(noYear()).mockResolvedValueOnce({ rows: [{ id: 'fy1', n: '12' }] });
     const result = await ensureFiscalYear(ENTITY, 2026);
     expect(result).toEqual({ created: false, fiscalYearId: 'fy1', yearNumber: 2026, periods: 12 });
-    expect(client.query).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalledTimes(2);
   });
 
   it('creates the year, its twelve monthly periods and the year-end adjustment period', async () => {
-    mockQuery.mockResolvedValueOnce(noYear());
+    client.query.mockResolvedValueOnce(noYear()).mockResolvedValueOnce({ rows: [] });
     client.query.mockResolvedValue({ rows: [{ id: 'fy1' }] });
 
     const result = await ensureFiscalYear(ENTITY, 2026, new Date('2026-08-25T12:00:00Z'));
 
     expect(result).toMatchObject({ created: true, fiscalYearId: 'fy1', yearNumber: 2026, periods: 13 });
-    expect(txSql(0)).toMatch(/INSERT INTO fiscal_years/);
-    expect(txParams(0)).toEqual([ENTITY, 2026, '2026-01-01', '2026-12-31', true]);
-    // The year, its thirteen periods, and the look at the period before it (#594).
-    expect(client.query).toHaveBeenCalledTimes(15);
+    expect(txSql(2)).toMatch(/INSERT INTO fiscal_years/);
+    expect(txParams(2)).toEqual([ENTITY, 2026, '2026-01-01', '2026-12-31', true]);
+    // The entity, the year looked for, the year, its thirteen periods, and the look at the period before it (#594).
+    expect(client.query).toHaveBeenCalledTimes(17);
     // Period 3 of 2026: March, named in English, with its real month end.
-    expect(txParams(3).slice(2, 7)).toEqual([3, 'March 2026', '2026-03-01', '2026-03-31', 'open']);
+    expect(txParams(5).slice(2, 7)).toEqual([3, 'March 2026', '2026-03-01', '2026-03-31', 'open']);
   });
 
   it('period 13 is the adjustment period on the last day of the year, where the closing balance looks for it', async () => {
-    mockQuery.mockResolvedValueOnce(noYear());
+    client.query.mockResolvedValueOnce(noYear()).mockResolvedValueOnce({ rows: [] });
     client.query.mockResolvedValue({ rows: [{ id: 'fy1' }] });
 
     await ensureFiscalYear(ENTITY, 2026, new Date('2026-08-25T12:00:00Z'));
 
     // Without it, `e-accounting balance generate --closing` refuses for every
     // entity: it reads period_number 13 of type 'adjustment' or 'closing'.
-    expect(txSql(13)).toMatch(/INSERT INTO fiscal_periods .*'adjustment'/);
-    expect(txParams(13)).toEqual([
+    expect(txSql(15)).toMatch(/INSERT INTO fiscal_periods .*'adjustment'/);
+    expect(txParams(15)).toEqual([
       ENTITY, 'fy1', 13, 'Year-end adjustments 2026', '2026-12-31', '2026-12-31', 'future',
     ]);
   });
 
   it('opens the months already lived and leaves the rest future', async () => {
-    mockQuery.mockResolvedValueOnce(noYear());
+    client.query.mockResolvedValueOnce(noYear()).mockResolvedValueOnce({ rows: [] });
     client.query.mockResolvedValue({ rows: [{ id: 'fy1' }] });
 
     await ensureFiscalYear(ENTITY, 2026, new Date('2026-08-25T12:00:00Z'));
 
-    const statuses = client.query.mock.calls.slice(1, 14).map((call) => call[1][6]);
+    const statuses = client.query.mock.calls.slice(3, 16).map((call) => call[1][6]);
     expect(statuses).toEqual([
       'open', 'open', 'open', 'open', 'open', 'open', 'open', // Jan–Jul: past
       'open', // August: the month we are in
@@ -334,22 +333,22 @@ describe('ensureFiscalYear — the calendar, extracted from the wizard', () => {
   });
 
   it('does not open a random month of a future year (the wizard’s bug, fixed by extraction)', async () => {
-    mockQuery.mockResolvedValueOnce(noYear());
+    client.query.mockResolvedValueOnce(noYear()).mockResolvedValueOnce({ rows: [] });
     client.query.mockResolvedValue({ rows: [{ id: 'fy2' }] });
 
     await ensureFiscalYear(ENTITY, 2027, new Date('2026-08-25T12:00:00Z'));
 
-    const statuses = client.query.mock.calls.slice(1, 14).map((call) => call[1][6]);
+    const statuses = client.query.mock.calls.slice(3, 16).map((call) => call[1][6]);
     expect(statuses.every((s) => s === 'future')).toBe(true);
   });
 
   it('opens every month of a year that is already over', async () => {
-    mockQuery.mockResolvedValueOnce(noYear());
+    client.query.mockResolvedValueOnce(noYear()).mockResolvedValueOnce({ rows: [] });
     client.query.mockResolvedValue({ rows: [{ id: 'fy0' }] });
 
     await ensureFiscalYear(ENTITY, 2025, new Date('2026-08-25T12:00:00Z'));
 
-    const statuses = client.query.mock.calls.slice(1, 14).map((call) => call[1][6]);
+    const statuses = client.query.mock.calls.slice(3, 16).map((call) => call[1][6]);
     expect(statuses.every((s) => s === 'open')).toBe(true);
   });
 });
@@ -360,7 +359,7 @@ describe('ensureFiscalYear — a year born after its predecessor was sealed open
     previous: Array<{ id: string; period_name: string; status: string }>,
     opts: Parameters<typeof ensureFiscalYear>[3] = {}
   ) {
-    mockQuery.mockResolvedValueOnce(noYear());
+    client.query.mockResolvedValueOnce(noYear()).mockResolvedValueOnce({ rows: [] });
     client.query.mockImplementation(async (text: string) => {
       if (/FOR SHARE OF fp/.test(text)) return { rows: previous };
       if (/beginning_balance::text AS beginning/.test(text)) return { rows: [{ code: '1111', beginning: '10000.0000' }] };
@@ -382,17 +381,17 @@ describe('ensureFiscalYear — a year born after its predecessor was sealed open
     });
     // The look at the previous period: once, after the calendar, inside the
     // transaction, bounded by the entity and locked against a hard close in flight.
-    expect(txSql(14)).toMatch(/FROM fiscal_periods fp WHERE fp\.entity_id = \$1 .*FOR SHARE OF fp/);
-    expect(txParams(14)).toEqual([ENTITY, 'fy1']);
+    expect(txSql(16)).toMatch(/FROM fiscal_periods fp WHERE fp\.entity_id = \$1 .*FOR SHARE OF fp/);
+    expect(txParams(16)).toEqual([ENTITY, 'fy1']);
     // One set-based carry out of that period, whatever the size of the chart.
-    expect(txSql(16)).toMatch(/INSERT INTO account_balances/);
-    expect(txParams(16)).toEqual([ENTITY, 'p13', 'jan']);
+    expect(txSql(18)).toMatch(/INSERT INTO account_balances/);
+    expect(txParams(18)).toEqual([ENTITY, 'p13', 'jan']);
     // Then its audit row (MNE-001-750): January's beginnings read in one
     // statement, the system account when nobody is named, and the row.
-    expect(client.query).toHaveBeenCalledTimes(20);
-    expect(txSql(17)).toMatch(/FROM account_balances ab .* WHERE ab\.fiscal_period_id = \$2 AND ab\.entity_id = \$1/);
-    expect(txSql(19)).toMatch(/INSERT INTO audit_log/);
-    expect((txParams(19) as unknown[]).slice(1, 9)).toEqual([
+    expect(client.query).toHaveBeenCalledTimes(22);
+    expect(txSql(19)).toMatch(/FROM account_balances ab .* WHERE ab\.fiscal_period_id = \$2 AND ab\.entity_id = \$1/);
+    expect(txSql(21)).toMatch(/INSERT INTO audit_log/);
+    expect((txParams(21) as unknown[]).slice(1, 9)).toEqual([
       'system-user', 'tenant-1', ENTITY, 'create', 'fiscal_period', 'fy1', null,
       JSON.stringify({
         beginning_balances: { '1111': '10000.0000' }, carried_from: 'Year-end adjustments 2027', fiscal_year: 2028,
@@ -404,8 +403,8 @@ describe('ensureFiscalYear — a year born after its predecessor was sealed open
     const actor = vi.fn(async () => USER);
     await born([{ ...P13, status: 'hard_close' }], { actor });
     expect(actor).toHaveBeenCalledTimes(1);
-    expect(client.query).toHaveBeenCalledTimes(19);
-    expect((txParams(18) as unknown[])[1]).toBe(USER);
+    expect(client.query).toHaveBeenCalledTimes(21);
+    expect((txParams(20) as unknown[])[1]).toBe(USER);
   });
 
   it('a dry run is the same run, rolled back, and says so', async () => {
@@ -419,26 +418,26 @@ describe('ensureFiscalYear — a year born after its predecessor was sealed open
 
     expect(result.opening).toEqual({ previous: { period_name: 'Year-end adjustments 2027', status }, carry: null });
     // No carry, no audit row, and nobody to ask.
-    expect(client.query).toHaveBeenCalledTimes(15);
+    expect(client.query).toHaveBeenCalledTimes(17);
   });
 
   it('carries nothing for the first year of an entity', async () => {
     const result = await born([]);
 
     expect(result.opening).toEqual({ previous: null, carry: null });
-    expect(client.query).toHaveBeenCalledTimes(15);
+    expect(client.query).toHaveBeenCalledTimes(17);
   });
 });
 
 describe('createFiscalYear — the same calendar, but existing is a conflict', () => {
   it('refuses a year that already exists', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'fy1', n: '12' }] });
+    client.query.mockResolvedValueOnce(noYear()).mockResolvedValueOnce({ rows: [{ id: 'fy1', n: '12' }] });
     await expect(createFiscalYear(ENTITY, 2026)).rejects.toThrow(ConflictError);
   });
 
   it('refuses something that is not a four-digit year, before touching the database', async () => {
     await expect(createFiscalYear(ENTITY, 26)).rejects.toThrow(ValidationError);
-    expect(mockQuery).not.toHaveBeenCalled();
+    expect(client.query).not.toHaveBeenCalled();
   });
 });
 

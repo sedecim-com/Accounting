@@ -292,13 +292,15 @@ export async function getEntityTaxProfile(
  * an active entity, validated before the transaction opens, with the tenant in
  * the UPDATE and the change audited, the CURP masked. The regime and the CURP
  * against the RFC need the stored RFC, so those checks run on the locked row,
- * before the UPDATE (MNE-001-1041, #1340).
+ * before the UPDATE (MNE-001-1041, #1340). With `client`, inside the caller's
+ * transaction: `entity edit` writes all it was given in one, or nothing.
  */
 export async function updateEntityTaxProfile(
   entityId: string,
   tenantId: string,
   patch: EntityTaxProfilePatch,
-  audit: { userId: string; tenantId: string; reason?: string }
+  audit: { userId: string; tenantId: string; reason?: string },
+  client?: pg.PoolClient
 ): Promise<EntityTaxProfile & { imss_registro_patronal?: string; curp?: string | null }> {
   const changes = validateEntityTaxProfile(patch);
   const columns = Object.keys(changes) as Array<keyof typeof changes>;
@@ -306,7 +308,7 @@ export async function updateEntityTaxProfile(
     throw new ValidationError({ key: 'platform.entity.edit.nothing_to_set' });
   }
 
-  return withTransaction(async (client) => {
+  const write = async (client: pg.PoolClient): Promise<EntityTaxProfile & { imss_registro_patronal?: string; curp?: string | null }> => {
     const before = await client.query<{ tax_id: string | null; tax_regime: string | null; tax_postal_code: string | null; curp: string | null }>(
       `SELECT tax_id, tax_regime, tax_postal_code, curp FROM legal_entities
         WHERE id = $1 AND tenant_id = $2 AND is_active = true FOR UPDATE`,
@@ -346,7 +348,8 @@ export async function updateEntityTaxProfile(
       ...(registration ? { imss_registro_patronal: registration } : {}),
       ...(changes.curp ? { curp: maskedCurp(changes.curp) } : {}),
     };
-  });
+  };
+  return client ? write(client) : withTransaction(write);
 }
 
 // ============================================================
@@ -389,16 +392,18 @@ export interface EntityLanguageUpdate {
 /**
  * Sets the language of an active entity, or gives it back to its jurisdiction
  * with `auto`: judged before the transaction opens, scoped to the tenant and
- * audited with the stored values, NULL included.
+ * audited with the stored values, NULL included. With `client`, inside the
+ * caller's transaction.
  */
 export async function setEntityLanguage(
   entityId: string,
   tenantId: string,
   value: string,
-  audit: { userId: string; tenantId: string; reason?: string }
+  audit: { userId: string; tenantId: string; reason?: string },
+  client?: pg.PoolClient
 ): Promise<EntityLanguageUpdate> {
   const language = parseEntityLanguage(value);
-  return withTransaction(async (client) => {
+  const write = async (client: pg.PoolClient): Promise<EntityLanguageUpdate> => {
     const before = await client.query<{ language: string | null; incorporation_country: string }>(
       `SELECT language, incorporation_country FROM legal_entities
         WHERE id = $1 AND tenant_id = $2 AND is_active = true FOR UPDATE`,
@@ -430,7 +435,8 @@ export async function setEntityLanguage(
       reason: audit.reason,
     });
     return { ...result, changed: true };
-  });
+  };
+  return client ? write(client) : withTransaction(write);
 }
 
 export function normalizeTaxId(taxId: string, country: Country): string {

@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import type { Command } from 'commander';
 import { bootstrapTenant, listEntities, resolveArchivedEntity } from '../ai/context.js';
+import { withTransaction } from '../database/connection.js';
 import {
   createEntity,
   archiveEntity,
@@ -14,7 +15,7 @@ import {
   type Country,
 } from '../services/entity/entity-service.js';
 import { rfcPersonType } from '../services/entity/fiscal-identity.js';
-import { checkEntityIncorporationDate, setEntityIncorporationDate } from '../services/entity/incorporation-date.js';
+import { setEntityIncorporationDate } from '../services/entity/incorporation-date.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import {
   minimumWageZoneOf,
@@ -461,34 +462,37 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       if (border) parseBorderRegionDeclaration(border);
       const identifiers = opts.file === undefined ? undefined : readEntityIdentifiers(fs.readFileSync(opts.file, 'utf8'));
       const { ctx } = await resolveActiveEntity({ entity: idOrName }, { home: deps.home });
-      if (opts.incorporatedOn !== undefined) await checkEntityIncorporationDate(ctx.entityId, ctx.tenantId, opts.incorporatedOn);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const audit = { userId: reviewer.userId, tenantId: ctx.tenantId, reason: opts.reason };
       // The zone, the border region, the incorporation date and the language
-      // have their own writers. The fiscal profile is written first, and only
-      // when one of its flags is given (or to say that nothing was), so a
-      // refused regime leaves them untouched.
+      // have their own writers, and the fiscal profile one more, called only
+      // when one of its flags is given (or to say that nothing was). All of
+      // them write in one transaction: a refusal of any leaves the entity and
+      // its trail as they were.
       const noProfile = (opts.minimumWageZone !== undefined || border !== undefined || opts.language !== undefined ||
         opts.incorporatedOn !== undefined) && opts.taxRegime === undefined &&
         opts.taxPostalCode === undefined && opts.imssRegistration === undefined && identifiers === undefined;
-      const profile = noProfile
-        ? undefined
-        : await updateEntityTaxProfile(
-          ctx.entityId,
-          ctx.tenantId,
-          { taxRegime: opts.taxRegime, taxPostalCode: opts.taxPostalCode, imssRegistration: opts.imssRegistration, curp: identifiers?.curp },
-          audit
-        );
-      const zone = opts.minimumWageZone === undefined
-        ? undefined
-        : await setEntityMinimumWageZone(ctx.entityId, ctx.tenantId, opts.minimumWageZone, audit);
-      const region = border === undefined ? undefined : await declareBorderRegion(ctx.entityId, ctx.tenantId, border, audit);
-      const incorporation = opts.incorporatedOn === undefined
-        ? undefined
-        : await setEntityIncorporationDate(ctx.entityId, ctx.tenantId, opts.incorporatedOn, audit);
-      const language = opts.language === undefined
-        ? undefined
-        : await setEntityLanguage(ctx.entityId, ctx.tenantId, opts.language, audit);
+      const { profile, zone, region, incorporation, language } = await withTransaction(async (client) => ({
+        profile: noProfile
+          ? undefined
+          : await updateEntityTaxProfile(
+            ctx.entityId,
+            ctx.tenantId,
+            { taxRegime: opts.taxRegime, taxPostalCode: opts.taxPostalCode, imssRegistration: opts.imssRegistration, curp: identifiers?.curp },
+            audit,
+            client
+          ),
+        zone: opts.minimumWageZone === undefined
+          ? undefined
+          : await setEntityMinimumWageZone(ctx.entityId, ctx.tenantId, opts.minimumWageZone, audit, client),
+        region: border === undefined ? undefined : await declareBorderRegion(ctx.entityId, ctx.tenantId, border, audit, client),
+        incorporation: opts.incorporatedOn === undefined
+          ? undefined
+          : await setEntityIncorporationDate(ctx.entityId, ctx.tenantId, opts.incorporatedOn, audit, client),
+        language: opts.language === undefined
+          ? undefined
+          : await setEntityLanguage(ctx.entityId, ctx.tenantId, opts.language, audit, client),
+      }));
       if (language) refreshEntityLanguage({ ...ctx, language: language.language }, false, deps.home);
       if (opts.json) {
         const spoken = language && { language: language.language, language_source: language.language_source };

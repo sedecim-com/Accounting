@@ -8,9 +8,10 @@ vi.mock('../../../src/database/connection.js', () => ({
 }));
 vi.mock('../../../src/services/audit/audit-log.js', () => ({ registrarAuditoria: vi.fn() }));
 
+import { withTransaction } from '../../../src/database/connection.js';
 import { registrarAuditoria } from '../../../src/services/audit/audit-log.js';
 import { parseIncorporationDate } from '../../../src/services/entity/fiscal-identity.js';
-import { checkEntityIncorporationDate, setEntityIncorporationDate } from '../../../src/services/entity/incorporation-date.js';
+import { setEntityIncorporationDate } from '../../../src/services/entity/incorporation-date.js';
 import type { AppError } from '../../../src/utils/errors.js';
 
 // MNE-001-348 (#1444). The day a company was incorporated, as typed and as an
@@ -105,13 +106,12 @@ describe('setEntityIncorporationDate', () => {
     expect(registrarAuditoria).not.toHaveBeenCalled();
   });
 
-  it('the check refuses the same and never writes', async () => {
-    stored({}, [{ year_number: 2026, start_date: '2026-01-01' }]);
-    expect((await refusal(() => checkEntityIncorporationDate('e1', 't1', '2026-05-15'))).statusCode).toBe(409);
+  it('with a client it writes inside the transaction of the caller and opens none', async () => {
     stored({});
-    await checkEntityIncorporationDate('e1', 't1', '2026-05-15');
-    expect(wrote()).toBe(false);
-    expect(registrarAuditoria).not.toHaveBeenCalled();
+    vi.mocked(withTransaction).mockClear();
+    expect((await setEntityIncorporationDate('e1', 't1', '2026-05-15', AUDIT, client as never)).changed).toBe(true);
+    expect(wrote()).toBe(true);
+    expect(withTransaction).not.toHaveBeenCalled();
   });
 
   it('a natural person is refused with the RFC of its own row', async () => {

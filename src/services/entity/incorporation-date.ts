@@ -49,25 +49,23 @@ async function judged(
   return { day, old };
 }
 
-/** Refuses what `setEntityIncorporationDate` would, writing nothing: for a command that writes other things first. */
-export async function checkEntityIncorporationDate(entityId: string, tenantId: string, value: string): Promise<void> {
-  await withTransaction((client) => judged(client, entityId, tenantId, value));
-}
-
 /**
  * Sets the day an existing entity was incorporated (MNE-001-348), the only
  * writer besides `createEntity`. The calendar reads it when it creates a year,
  * so it is refused, naming the year, when a year the entity already keeps
  * would have started on another day: no period is deleted or rewritten here.
- * Scoped to the tenant and audited with both days.
+ * `ensureFiscalYear` takes the same row lock, so a year and a day decided at once
+ * are decided one after the other. Scoped to the tenant and audited with both days.
+ * With `client`, inside the caller's transaction.
  */
 export async function setEntityIncorporationDate(
   entityId: string,
   tenantId: string,
   value: string,
-  audit: { userId: string; tenantId: string; reason?: string }
+  audit: { userId: string; tenantId: string; reason?: string },
+  client?: pg.PoolClient
 ): Promise<IncorporationDateUpdate> {
-  return withTransaction(async (client) => {
+  const write = async (client: pg.PoolClient): Promise<IncorporationDateUpdate> => {
     const { day, old } = await judged(client, entityId, tenantId, value);
     if (old === day) return { incorporated_on: day, changed: false };
 
@@ -91,5 +89,6 @@ export async function setEntityIncorporationDate(
       reason: audit.reason,
     });
     return { incorporated_on: day, changed: true };
-  });
+  };
+  return client ? write(client) : withTransaction(write);
 }

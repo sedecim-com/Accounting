@@ -105,7 +105,7 @@ export async function listFiscalPeriods(
     : 'SELECT * FROM fiscal_periods fp';
 
   const result = await query<FiscalPeriodRow>(
-    `${select} ${`WHERE ${where.join(' AND ')}`} ORDER BY fp.start_date`,
+    `${select} ${`WHERE ${where.join(' AND ')}`} ORDER BY fp.start_date, fp.period_number`,
     params
   );
   return result.rows;
@@ -168,7 +168,7 @@ export async function resolvePeriod(
     `SELECT fp.*, fy.year_number, (fp.end_date < CURRENT_DATE) AS overdue
      FROM fiscal_periods fp JOIN fiscal_years fy ON fy.id = fp.fiscal_year_id
      WHERE fp.entity_id = $1 AND fp.period_name ILIKE $2
-     ORDER BY fp.start_date`,
+     ORDER BY fp.start_date, fp.period_number`,
     [entityId, `%${trimmed}%`]
   );
   if (byName.rows.length === 0) throw new NotFoundError('Fiscal period', trimmed);
@@ -716,6 +716,20 @@ export function entityFiscalYearBounds(
   return incorporatedOn > end ? null : { start: incorporatedOn, end };
 }
 
+/** The same dates, or the refusal by key of a year that ended before the company existed. */
+export function entityFiscalYearBoundsOrRefuse(
+  yearNumber: number,
+  startMonth: number,
+  incorporatedOn: string | null | undefined
+): { start: string; end: string } {
+  const bounds = entityFiscalYearBounds(yearNumber, startMonth, incorporatedOn);
+  if (bounds) return bounds;
+  throw new AccountingError('FISCAL_YEAR_BEFORE_INCORPORATION', {
+    key: 'error.FISCAL_YEAR_BEFORE_INCORPORATION',
+    params: { year: yearNumber, end: fiscalYearBounds(yearNumber, startMonth).end, date: String(incorporatedOn) },
+  });
+}
+
 /** The fiscal year `day` falls in, named by the year it ends in. Local time, as the calendar's current month. */
 export function fiscalYearNumberOn(day: Date, startMonth: number): number {
   return startMonth === 1 || day.getMonth() + 1 < startMonth ? day.getFullYear() : day.getFullYear() + 1;
@@ -755,7 +769,8 @@ const isoDay = (d: Date): string => d.toISOString().split('T')[0];
  * (MNE-001-330, J0.6): its fiscal authority's package says whether the month
  * is the entity's (US, IRC §441) or the law's (MX, CFF art. 11, January), and
  * a Mexican row stored with another month is refused here, as the entity door
- * refuses it. The entity is read in the query that looks for the year.
+ * refuses it. The entity is read under its row lock, in the transaction that
+ * creates the year.
  * `is_calendar_year` is true only for a whole year starting in January. A 52-53
  * week or 4-4-5 calendar is a different shape with its own rules and is not
  * invented here.
@@ -791,49 +806,42 @@ export async function ensureFiscalYear(
   now: Date = new Date(),
   opts: EnsureFiscalYearOptions = {}
 ): Promise<EnsureFiscalYearResult> {
-  const existing = await query<{
-    id: string | null; n: string; fiscal_year_start_month: number;
-    incorporation_country: string | null; accounting_standard: string | null; tenant_id: string;
-    incorporated_on: string | null;
-  }>(
-    `SELECT fy.id, count(fp.id)::text AS n,
-            le.fiscal_year_start_month, le.incorporation_country, le.accounting_standard, le.tenant_id,
-            le.incorporated_on::text AS incorporated_on
-     FROM legal_entities le
-     LEFT JOIN fiscal_years fy ON fy.entity_id = le.id AND fy.year_number = $2
-     LEFT JOIN fiscal_periods fp ON fp.fiscal_year_id = fy.id
-     WHERE le.id = $1
-     GROUP BY le.id, fy.id`,
-    [entityId, yearNumber]
-  );
-  const entity = existing.rows[0];
-  if (!entity) throw new NotFoundError('Legal entity', entityId);
-  if (entity.id !== null) {
-    return {
-      created: false,
-      fiscalYearId: entity.id,
-      yearNumber,
-      periods: parseInt(entity.n, 10),
-    };
-  }
+  const create = () => withTransaction(async (client): Promise<EnsureFiscalYearResult> => {
+    // The row lock comes before anything is read: `entity edit` takes the same
+    // one to change the day of incorporation, so of a year and a day decided at
+    // once, the second sees the first. NOTE: `NO KEY UPDATE` and not `UPDATE`,
+    // which would stop the foreign key check of every entry of the entity: a
+    // hard close holds the period this waits for below, and writes entries.
+    const { rows: [entity] } = await client.query<{
+      fiscal_year_start_month: number; incorporation_country: string | null;
+      accounting_standard: string | null; tenant_id: string; incorporated_on: string | null;
+    }>(
+      `SELECT le.fiscal_year_start_month, le.incorporation_country, le.accounting_standard, le.tenant_id,
+              le.incorporated_on::text AS incorporated_on
+         FROM legal_entities le WHERE le.id = $1 FOR NO KEY UPDATE`,
+      [entityId]
+    );
+    if (!entity) throw new NotFoundError('Legal entity', entityId);
+    // A statement of its own: it has to see the year the lock waited for.
+    const { rows: [kept] } = await client.query<{ id: string; n: string }>(
+      `SELECT fy.id, count(fp.id)::text AS n
+         FROM fiscal_years fy LEFT JOIN fiscal_periods fp ON fp.fiscal_year_id = fy.id
+        WHERE fy.entity_id = $1 AND fy.year_number = $2
+        GROUP BY fy.id`,
+      [entityId, yearNumber]
+    );
+    if (kept) return { created: false, fiscalYearId: kept.id, yearNumber, periods: parseInt(kept.n, 10) };
 
-  // MNE-001-1175: the year and its opening row are the entity's tenant's, read
-  // above with the entity; a context of another tenant writes no year at all.
-  const tenantId = tenantOfTheEntity(entityId, entity.tenant_id);
-  const fiscal = jurisdictionOf(entity).fiscal;
-  const startMonth = fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month);
-  const { adjustmentPeriod } = JURISDICTIONS[fiscal].fiscalYear;
-  const whole = fiscalYearBounds(yearNumber, startMonth);
-  const bounds = entityFiscalYearBounds(yearNumber, startMonth, entity.incorporated_on);
-  if (!bounds) {
-    throw new AccountingError('FISCAL_YEAR_BEFORE_INCORPORATION', {
-      key: 'error.FISCAL_YEAR_BEFORE_INCORPORATION',
-      params: { year: yearNumber, end: whole.end, date: String(entity.incorporated_on) },
-    });
-  }
-  const startYear = startMonth === 1 ? yearNumber : yearNumber - 1;
+    // MNE-001-1175: the year and its opening row are the entity's tenant's, read
+    // above with the entity; a context of another tenant writes no year at all.
+    const tenantId = tenantOfTheEntity(entityId, entity.tenant_id);
+    const fiscal = jurisdictionOf(entity).fiscal;
+    const startMonth = fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month);
+    const { adjustmentPeriod } = JURISDICTIONS[fiscal].fiscalYear;
+    const whole = fiscalYearBounds(yearNumber, startMonth);
+    const bounds = entityFiscalYearBoundsOrRefuse(yearNumber, startMonth, entity.incorporated_on);
+    const startYear = startMonth === 1 ? yearNumber : yearNumber - 1;
 
-  const create = () => withTransaction(async (client) => {
     const fy = await client.query<{ id: string }>(
       `INSERT INTO fiscal_years (entity_id, year_number, start_date, end_date, is_calendar_year, status)
        VALUES ($1, $2, $3, $4, $5, 'open') RETURNING id`,

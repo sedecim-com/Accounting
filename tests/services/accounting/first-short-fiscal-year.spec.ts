@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const client = { query: vi.fn() };
 vi.mock('../../../src/database/connection.js', () => ({
@@ -8,7 +8,6 @@ vi.mock('../../../src/database/connection.js', () => ({
 }));
 
 import { createFiscalYear, ensureFiscalYear, entityFiscalYearBounds } from '../../../src/services/accounting/fiscal-calendar-service.js';
-import { query } from '../../../src/database/connection.js';
 import type { AccountingError } from '../../../src/utils/errors.js';
 
 // ============================================================
@@ -22,7 +21,6 @@ const ENTITY = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const NOW = new Date('2026-08-10T12:00:00Z');
 
 beforeEach(() => {
-  (query as unknown as Mock).mockReset();
   client.query.mockReset();
   let n = 0;
   client.query.mockImplementation(async (sql: string) =>
@@ -30,15 +28,16 @@ beforeEach(() => {
 });
 
 function incorporated(on: string | null, month = 1, country = 'MX'): void {
-  (query as unknown as Mock).mockResolvedValueOnce({
+  client.query.mockResolvedValueOnce({
     rows: [{
-      id: null, n: '0', fiscal_year_start_month: month, incorporation_country: country,
+      fiscal_year_start_month: month, incorporation_country: country,
       accounting_standard: country === 'MX' ? 'mx_nif' : 'us_gaap', tenant_id: 'tenant-1', incorporated_on: on,
     }],
-  });
+  }).mockResolvedValueOnce({ rows: [] }); // No year of that number yet.
 }
 
-const yearRow = () => client.query.mock.calls[0][1] as unknown[];
+const yearRow = () => client.query.mock.calls.find((c) => /INSERT INTO fiscal_years/.test(String(c[0])))![1] as unknown[];
+const wrote = () => client.query.mock.calls.some((c) => /INSERT|UPDATE \w/.test(String(c[0]).replace('FOR NO KEY UPDATE', '')));
 const rows = () =>
   client.query.mock.calls
     .filter((c) => /INSERT INTO fiscal_periods/.test(String(c[0])))
@@ -112,7 +111,7 @@ describe('the first fiscal year of a company', () => {
     expect(err.messageKey).toEqual({ key: 'error.FISCAL_YEAR_BEFORE_INCORPORATION', params: { year: 2025, end: '2025-12-31', date: '2026-05-15' } });
     expect(err.localized('en')).toContain('before the company was incorporated on 2026-05-15');
     expect(err.localized('es')).toContain('antes de que la sociedad se constituyera el 2026-05-15');
-    expect(client.query).not.toHaveBeenCalled();
+    expect(wrote()).toBe(false);
   });
 
   it('a US entity that starts in July, incorporated on 15 October 2026: FY2027 from that day to 30 June 2027', async () => {
@@ -123,10 +122,12 @@ describe('the first fiscal year of a company', () => {
     expect(rows().at(-1)).toEqual([13, 'Year-end adjustments 2027', '2027-06-30', '2027-06-30', 'future']);
   });
 
-  it('reads the day with the entity, in the query that looks for the year', async () => {
+  it('reads the day under the row lock of the entity, before it looks for the year (MNE-001-348)', async () => {
     incorporated('2026-05-15');
     await ensureFiscalYear(ENTITY, 2026, NOW);
-    expect(query).toHaveBeenCalledTimes(1);
-    expect(String((query as unknown as Mock).mock.calls[0][0])).toContain('le.incorporated_on::text AS incorporated_on');
+    const [entity, kept, insert] = client.query.mock.calls.map((c) => String(c[0]).replace(/\s+/g, ' '));
+    expect(entity).toMatch(/le\.incorporated_on::text AS incorporated_on FROM legal_entities le WHERE le\.id = \$1 FOR NO KEY UPDATE$/);
+    expect(kept).toMatch(/FROM fiscal_years fy .* WHERE fy\.entity_id = \$1 AND fy\.year_number = \$2/);
+    expect(insert).toMatch(/^INSERT INTO fiscal_years/);
   });
 });

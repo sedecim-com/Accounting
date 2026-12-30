@@ -1,3 +1,4 @@
+import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
 import { BORDER_REGIONS } from '../../database/enums.js';
 import { AppError, ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
@@ -135,10 +136,11 @@ export async function declareBorderRegion(
   entityId: string,
   tenantId: string,
   input: { region: string; from?: string; evidence?: string },
-  audit: { userId: string; tenantId: string; reason?: string }
+  audit: { userId: string; tenantId: string; reason?: string },
+  client?: pg.PoolClient
 ): Promise<{ border_region: BorderRegionDeclared; border_region_from: string; border_region_evidence: string | null }> {
   const declared = parseBorderRegionDeclaration(input);
-  return withTransaction(async (client) => {
+  const write = async (client: pg.PoolClient): Promise<{ border_region: BorderRegionDeclared; border_region_from: string; border_region_evidence: string | null }> => {
     const before = await client.query<{ border_region: string | null; border_region_from: string | null; border_region_evidence: string | null }>(
       `SELECT border_region, to_char(border_region_from, 'YYYY-MM-DD') AS border_region_from, border_region_evidence
          FROM legal_entities WHERE id = $1 AND tenant_id = $2 AND is_active = true FOR UPDATE`,
@@ -165,5 +167,6 @@ export async function declareBorderRegion(
       reason: audit.reason,
     });
     return after;
-  });
+  };
+  return client ? write(client) : withTransaction(write);
 }

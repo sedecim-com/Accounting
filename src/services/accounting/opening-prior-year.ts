@@ -102,19 +102,14 @@ export async function priorYearFindings(entityId: string, cutoff: string): Promi
 
 /**
  * The year the opening closes, with its periods, when the entity does not
- * keep it: `ensureFiscalYear`, idempotent. In its own transaction, before the
+ * keep it: `ensureFiscalYear`, idempotent, also for two loads at once: the
+ * second waits for the first and finds the year. In its own transaction, before the
  * load's: the posting engine validates the entry's period outside the caller's
  * transaction, so a year created inside it would not be seen. A load that
  * then fails leaves that year empty and open, and the next run takes it.
  */
 export async function ensurePriorYear(entityId: string, yearNumber: number, userId: string): Promise<void> {
-  try {
-    await ensureFiscalYear(entityId, yearNumber, new Date(), { actor: async () => userId });
-  } catch (e) {
-    // Two loads at once: the other one created it between the look and the insert.
-    const err = e as { code?: string; constraint?: string };
-    if (err.code !== '23505' || err.constraint !== 'fiscal_years_entity_id_year_number_key') throw e;
-  }
+  await ensureFiscalYear(entityId, yearNumber, new Date(), { actor: async () => userId });
 }
 
 /** What sealing the year of an opening did. */

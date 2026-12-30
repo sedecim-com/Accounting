@@ -88,14 +88,7 @@ describe('ensurePriorYear', () => {
     expect(await opts.actor()).toBe('user-1');
   });
 
-  it('a load racing it to the same year is not an error', async () => {
-    mockEnsure.mockRejectedValueOnce(Object.assign(new Error('dup'), {
-      code: '23505', constraint: 'fiscal_years_entity_id_year_number_key',
-    }));
-    await expect(ensurePriorYear('ent-1', 2025, 'user-1')).resolves.toBeUndefined();
-  });
-
-  it('any other failure goes out', async () => {
+  it('a failure goes out: a load racing it to the same year is not one, the calendar waits for it', async () => {
     const other = Object.assign(new Error('dup'), { code: '23505', constraint: 'fiscal_periods_fiscal_year_id_period_number_key' });
     mockEnsure.mockRejectedValueOnce(other);
     await expect(ensurePriorYear('ent-1', 2025, 'user-1')).rejects.toBe(other);
