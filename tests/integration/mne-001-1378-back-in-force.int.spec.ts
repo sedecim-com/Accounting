@@ -89,8 +89,9 @@ afterAll(async () => {
 });
 
 describe('the load over dates a person gave', () => {
+  // `state`: ok, missing, or the end `doctor` names.
   const LEFT = { added: 0 };
-  it.each<[string, Row[], { added: number; after?: Row[]; state: 'ok' | 'missing' | string }]>([
+  it.each<[string, Row[], { added: number; after?: Row[]; state: string }]>([
     ['absent', [], { added: 1, after: [['2026-01-01', null]], state: 'missing' }],
     ['ended from the day of the list', [['2026-01-01', '2026-06-30']], { ...LEFT, state: '2026-06-30' }],
     ['ended from another day', [['2026-01-14', '2026-06-30']], { ...LEFT, state: '2026-06-30' }],
