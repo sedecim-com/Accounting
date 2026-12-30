@@ -69,7 +69,7 @@ export function fakeTransport(answer: (sent: Sent) => Answer): Sent[] {
   const requests: Sent[] = [];
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     const url = input instanceof Request ? input.url : String(input);
-    const raw = String(init.body);
+    const raw = init.body as string;
     const body = JSON.parse(raw) as { model: string; tools?: unknown; stream?: boolean; messages: Array<{ role: string; content: unknown }> };
     const sent: Sent = {
       url, raw, redirect: init.redirect, headers: new Headers(init.headers), model: body.model, isTurn: body.tools !== undefined,

@@ -12,7 +12,7 @@ import { CooldownRegistry, createLlmSessionWithFailover } from '../../../src/ai/
 import { recipientOf } from '../../../src/ai/providers/recipient.js';
 import type { AgentContext } from '../../../src/ai/context.js';
 import type { SessionHistory } from '../../../src/ai/session-history.js';
-import type { LlmSession, ProviderProfile, TurnRecipient } from '../../../src/ai/providers/types.js';
+import type { LlmSession, ProviderProfile, TurnRecipient, TurnRecord } from '../../../src/ai/providers/types.js';
 import { fakeTransport, type Answer, type Sent } from './fake-transport.js';
 
 /**
@@ -42,7 +42,7 @@ let cwd: string;
 let requests: Sent[];
 let answer: (sent: Sent) => Answer;
 const withheld = vi.fn();
-const done = vi.fn();
+const done = vi.fn<(record: TurnRecord) => void>();
 
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'resumed-recipient-'));
@@ -241,7 +241,7 @@ describe('who is the same recipient is what the client sends', () => {
     const urls = ['https://x.example/v1', 'https://x.example/v1/', 'https://x.example/v1//', 'https://x.example//v1', 'https://x.example/v1?to=a', 'https://x.example:8443/v1'];
     const lines = ['', 'x-upstream: one', 'x-upstream: two', 'anthropic-beta: own'];
     const seen = new Map<string, string>();
-    for (const url of urls) for (const line of lines) for (const profile of [compat(url, line ? { headers: Object.fromEntries([line.split(': ')]) } : {}), claude()]) {
+    for (const url of urls) for (const line of lines) for (const profile of [compat(url, line ? { headers: Object.fromEntries([line.split(': ')]) as Record<string, string> } : {}), claude()]) {
       vi.stubEnv('ANTHROPIC_BASE_URL', url.replace(/\?.*/, ''));
       vi.stubEnv(ROUTE, line);
       configure({ head: profile });
@@ -289,7 +289,7 @@ describe('the login of `ant`, whose file names the address', () => {
     configure({ head: claude() });
     const s = await resume();
     const announced = structuredClone(s.recipient);
-    expect(announced).toMatchObject({ host: 'eu.example', address: expect.any(String) });
+    expect(announced).toMatchObject({ host: 'eu.example', address: expect.any(String) as string });
     expect(await s.runTurn('How much was it?')).toBe('ok');
     expect(requests.map((q) => [q.url, q.headers.get('anthropic-workspace-id')])).toEqual([['https://eu.example/v1/messages', 'w1']]);
     expect(done.mock.lastCall?.[0].answeredBy).toEqual(announced);
