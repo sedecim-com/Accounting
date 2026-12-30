@@ -136,7 +136,7 @@ const LIABILITY: readonly Case[] = [
   ['payroll.finding.run_quotas_kept_beside_the_month', { count: 2 },
     '2 renglones de cuotas patronales que esta corrida apuntó por su cuenta se conservan, aunque ' +
       '`provision_cuotas_patronales` dice «mensual_al_cierre»: no son lo que deben por la corrida los ' +
-      'trabajadores que hoy son de esta entidad, porque alguno de ella es ahora de otra. El renglón del mes no ' +
+      'trabajadores que hoy son de esta entidad, porque alguno de ella cambió de entidad desde que se aprobó. El renglón del mes no ' +
       'suma la corrida por esos días, así que nada se cuenta dos veces ni se pierde ninguna cuota.'],
   ['payroll.finding.run_quotas_undetermined', { run: 'run-815', rows: 'imss_employer MX 2026-02' },
     'La corrida run-815 no se volvió a apuntar: no se puede saber qué está ya apuntado o pagado de sus cuotas ' +
