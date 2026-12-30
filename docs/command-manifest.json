@@ -458,6 +458,7 @@
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"kind","flags":"--kind <kind>","type":"string","required":false},
+        {"name":"lossYear","flags":"--loss-year <yyyy>","type":"string","required":false},
         {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"source","flags":"--source <text>","type":"string","required":false},

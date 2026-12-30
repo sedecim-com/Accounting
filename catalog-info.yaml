@@ -608,6 +608,17 @@ provides:
     # when a matched firm rule sets processing_mode = auto and requires it with a condition
     # `document_type equals credit_note` in `all` (MNE-001-490). A rule with no conditions
     # leaves it ready for a person, a refused note waits with its reason, and no vendor is created.
+    # CONTRACT (MNE-001-921, #1388, compatible): `annual figure record --kind pending_tax_losses`
+    # also takes `--loss-year`: that capture goes to the new append-only table
+    # income_tax_pending_losses and its `--json` row carries `loss_year`; without the flag nothing
+    # changes. When the return of the year before has captures by year of origin, both ISR papers
+    # apply those of the last ten years, each with its own INPC factor, instead of the single
+    # figure: `inputs.losses` of `filing workpaper generate --json` gains `byOrigin` (and its
+    # `factor` and `updatedThrough` are null when the losses do not share one), `annual income-tax
+    # show --json` gains the lines `pending_losses_<year>`, `losses_applied_<year>` and
+    # `losses_left_<year>`, and the findings ISR-WP-LOSSES- and ISR-ANNUAL-LOSSES-LAST-YEAR, -LAPSED
+    # and -DIFFER are new, all warnings. With only the single figure both papers are as before.
+    # Rollback: revert the commit; the table stays, unread, and the single figure rules again.
     # CONTRACT (MNE-001-944, #1422, compatible): `annual income-tax show --json` takes the
     # non-deductible exempt pay (LISR art. 28 fr. XXX) from the paychecks of the year when no one
     # captured it: before, that item counted as zero. The capture of a person still rules. With pay

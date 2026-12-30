@@ -163,6 +163,8 @@ describe('the provisional ISR\'s withholding — read per entry through report-s
     (queryTrialBalanceRows as unknown as Mock).mockResolvedValue([]);
     const client = clientAnswering([
       [/FROM legal_entities/, [{ tax_regime: '601' }]],
+      // MNE-001-921 · no loss captured by year of origin.
+      [/FROM income_tax_pending_losses/, []],
       // #1486 · the deduction control's factors and loss share, all 1.0000 in 2026: art. 14 alone.
       [/FROM legal_parameters/, [{ value: '1.0000', unit: 'factor', effectiveFrom: '2014-01-01', sourceUrl: 'https://example.invalid/lisr' }]],
       [/FROM account_roles/, [{ account_id: 'acc-1145', role: 'isr_retenido_a_favor' }]],
@@ -211,6 +213,8 @@ describe('the provisional ISR\'s customer advances — read per entry through re
     ]);
     const client = clientAnswering([
       [/FROM legal_entities/, [{ tax_regime: '601' }]],
+      // MNE-001-921 · no loss captured by year of origin.
+      [/FROM income_tax_pending_losses/, []],
       [/FROM legal_parameters/, [{ value: '1.0000', unit: 'factor', effectiveFrom: '2014-01-01', sourceUrl: 'https://example.invalid/lisr' }]],
       [/FROM account_roles/, [{ account_id: 'acc-2150', role: 'anticipo_clientes' }]],
       [/advance_factor_type IS NOT NULL/, [{ account_id: 'acc-2150', entry_id: 'je-adv', net: '100000.0000', credit: '100000.0000' }]],

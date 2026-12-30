@@ -3,6 +3,7 @@ import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { entityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
+import { recordPendingLoss } from '../services/fiscal/pending-tax-losses.js';
 import { recordIncomeTaxInput, recordNoProfitCoefficient } from '../services/fiscal/provisional-income-tax-inputs.js';
 import { todayFor } from '../services/policy/today.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
@@ -38,6 +39,10 @@ import {
 // only way to say it: a coefficient of zero is refused (MNE-001-913), since a
 // year with no profit gives no coefficient and a zero would settle every
 // payment of the year at nothing.
+// `--loss-year` captures the pending loss of ONE year of that return (LISR
+// art. 57; MNE-001-921, migration 440): what is in force is the latest capture
+// of each year, and a loss used up is captured as 0. CONTRACT: its `--json` row
+// carries `loss_year`; without the flag the row is as it was.
 // The row keeps the return as its source and the user who captured it.
 // Nothing is filed or overwritten: every table is append-only, so an
 // amendment is a new capture and the reader takes the latest.
@@ -59,7 +64,7 @@ interface Opts {
   entity?: string; tenant?: string; user?: string;
   format?: string; json?: boolean; fields?: string | boolean; quiet?: boolean; output?: string;
   kind?: string; value?: string; year?: string; filedOn?: string; source?: string; dryRun?: boolean;
-  updatedThrough?: string;
+  updatedThrough?: string; lossYear?: string;
 }
 
 /** The persisted kinds (migrations 166, 379 and 389) this leaf records; an identifier is never respelled. */
@@ -78,6 +83,8 @@ interface Capture {
   kind: (typeof KINDS)[number]; value: string; year: number; filedOn: string; source: string;
   /** Pending tax losses only: the INPC month they are updated through. */
   updatedThrough?: string;
+  /** Pending tax losses only: the year the loss occurred in, when the return is captured by year of origin. */
+  lossYear?: number;
 }
 
 /** The flags as a capture, or the refusal of the first one that fails. No query. */
@@ -112,6 +119,13 @@ export function parseAnnualFigure(opts: Opts): Capture {
   if (updatedThrough !== undefined && !MONTH.test(updatedThrough)) {
     throw usageError({ key: 'annual.figure.updated_through_invalid', params: { value: updatedThrough } });
   }
+  const lossYear = opts.lossYear === undefined ? undefined : /^\d{4}$/.test(opts.lossYear) ? Number(opts.lossYear) : NaN;
+  if (lossYear !== undefined && kind !== 'pending_tax_losses') {
+    throw usageError({ key: 'annual.figure.loss_year_not_allowed', params: { kind } });
+  }
+  if (lossYear !== undefined && !(lossYear >= FIRST_YEAR && lossYear <= LAST_YEAR)) {
+    throw usageError({ key: 'annual.figure.loss_year_invalid', params: { value: opts.lossYear ?? '', min: FIRST_YEAR, max: LAST_YEAR } });
+  }
   if (kind === 'profit_coefficient' && value === '0.0000') {
     throw validationFailed({ key: 'annual.figure.coefficient_zero', params: { value: opts.value ?? '' } });
   }
@@ -125,7 +139,15 @@ export function parseAnnualFigure(opts: Opts): Capture {
   if (updatedThrough !== undefined && updatedThrough > target) {
     throw validationFailed({ key: 'annual.figure.updated_through_after_target', params: { value: updatedThrough, year, target } });
   }
-  return { kind, value, year, filedOn, source, ...(updatedThrough === undefined ? {} : { updatedThrough }) };
+  if (lossYear !== undefined && lossYear > year) {
+    throw validationFailed({ key: 'annual.figure.loss_year_after_return', params: { value: lossYear, year } });
+  }
+  if (lossYear !== undefined && updatedThrough !== undefined && updatedThrough < `${lossYear}-01`) {
+    throw validationFailed({ key: 'annual.figure.updated_through_before_loss', params: { value: updatedThrough, loss_year: lossYear } });
+  }
+  return {
+    kind, value, year, filedOn, source, ...(updatedThrough === undefined ? {} : { updatedThrough }), ...(lossYear === undefined ? {} : { lossYear }),
+  };
 }
 
 /** The usage text: what the leaf does and its examples, keyed, resolved when the help is shown. */
@@ -145,11 +167,12 @@ export function registerAnnualFigureCommand(program: Command, deps: AnnualFigure
   optionByKey(record, '--filed-on <date>', 'help.annual.figure.record.option.filed_on');
   optionByKey(record, '--source <text>', 'help.annual.figure.record.option.source');
   optionByKey(record, '--updated-through <yyyy-mm>', 'help.annual.figure.record.option.updated_through');
+  optionByKey(record, '--loss-year <yyyy>', 'help.annual.figure.record.option.loss_year');
   optionByKey(record, '--dry-run', 'cli.flag.dry_run');
   // Not open to the agent: this table is not a review queue.
   declareRisk(record, {
     risk: 'escritura', agent: false,
-    writes: 'income_tax_annual_inputs, income_tax_annual_return_totals or income_tax_returns_without_coefficient (one row per capture, append-only)',
+    writes: 'income_tax_annual_inputs, income_tax_annual_return_totals, income_tax_returns_without_coefficient or income_tax_pending_losses (one row per capture, append-only)',
   });
   record.addHelpText('after', helpFooter);
   record.action(async (opts: Opts, cmd: Command) => {
@@ -174,6 +197,10 @@ export function registerAnnualFigureCommand(program: Command, deps: AnnualFigure
         ? null
         : capture.kind === NO_COEFFICIENT
           ? { ...(await recordNoProfitCoefficient(scope, source)), value: null, updatedThrough: null }
+          : capture.lossYear !== undefined
+          ? await recordPendingLoss(scope, {
+              value: capture.value, ...source, lossYear: capture.lossYear, updatedThrough: capture.updatedThrough as string,
+            })
           : await recordIncomeTaxInput(scope, {
               kind: capture.kind, value: capture.value, ...source,
               ...(capture.updatedThrough === undefined ? {} : { updatedThrough: capture.updatedThrough }),
@@ -183,7 +210,7 @@ export function registerAnnualFigureCommand(program: Command, deps: AnnualFigure
           id: saved?.id ?? '', kind: capture.kind, value: saved ? saved.value : capture.value || null,
           source_fiscal_year: capture.year, source_filed_on: capture.filedOn, source_document: capture.source,
           updated_through: saved?.updatedThrough ?? capture.updatedThrough ?? null, recorded_by: who.email,
-          recorded_at: saved?.recordedAt ?? '', dry_run: dryRun,
+          recorded_at: saved?.recordedAt ?? '', dry_run: dryRun, ...(capture.lossYear === undefined ? {} : { loss_year: capture.lossYear }),
         }],
         { ...opts, idField: 'id' }
       );

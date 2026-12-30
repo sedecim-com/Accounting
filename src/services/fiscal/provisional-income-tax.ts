@@ -6,8 +6,8 @@ import { AccountingError, NotFoundError, ValidationError } from '../../utils/err
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 import { queryTrialBalanceRows, queryWithholdingNetByEntry } from '../reporting/report-service.js';
 import { entityUsesCashBasisIva } from '../accounting/iva-cash-basis.js';
-import { factorEntrePeriodos } from './inpc/inpc-service.js';
 import type { Periodo } from './inpc/periodo.js';
+import { pendingLossesFor, type PendingLosses } from './pending-tax-losses.js';
 import { rangoDelMes, type Hallazgo } from '../sat/diot/index.js';
 import { FILING_ROUNDING_POLICY, readFilingRounding, roundToWhole, toCents, type FilingRounding } from './iva-workpaper.js';
 import {
@@ -252,11 +252,6 @@ export function lossesUpdateTarget(year: number, month: number): Periodo {
   return month >= 7 ? { anio: year, mes: 6 } : { anio: year - 1, mes: 12 };
 }
 
-/** CFF art. 17-A: a factor below 1 is taken as 1. */
-export function applyUpdateFactor(amount: Decimal.Value, factor: Decimal.Value): Decimal {
-  return new Decimal(amount).times(Decimal.max(factor, 1));
-}
-
 export interface ProvisionalIncomeTaxOptions {
   tenantId: string;
   entityId: string;
@@ -281,7 +276,7 @@ export interface ProvisionalIncomeTaxWorkpaper {
   rounding: { key: string; value: FilingRounding; defined: boolean };
   /** The captured inputs as read, with their source return. */
   coefficient: IncomeTaxInput | null;
-  losses: (IncomeTaxInput & { updatedTo: string; factor: string }) | null;
+  losses: PendingLosses | null;
   rate: { value: string; effectiveFrom: string; sourceUrl: string } | null;
   /** #1486 · the LISR reform of DOF 13-11-2026 on this payment; null while art. 14 applies alone. */
   deductionControl: DeductionControl | null;
@@ -441,31 +436,30 @@ export async function buildProvisionalIncomeTaxWorkpaper(
 
     // Pending losses come from the previous year's return, not from the one
     // art. 14 fr. I picks for the coefficient: an older return's losses still
-    // hold what the year after it amortized. December's due date admits
-    // every return of the previous year, so it finds that one if captured.
-    const lossInput = await incomeTaxInputForPayment(
-      scope, 'pending_tax_losses', { fiscalYear: year, month: 12 }, {}, client);
-    let losses: ProvisionalIncomeTaxWorkpaper['losses'] = null;
-    if (lossInput && lossInput.sourceFiscalYear < year - 1) {
+    // hold what the year after it amortized. By year of origin when that
+    // return was captured so (MNE-001-921): the reader leaves out what lapsed.
+    const reading = await pendingLossesFor(scope, year, lossesUpdateTarget(year, month), client);
+    let losses: PendingLosses | null = null;
+    if (reading.kind === 'stale') {
       block('ISR-WP-LOSSES-STALE',
-        `Las pérdidas pendientes capturadas son de la declaración de ${lossInput.sourceFiscalYear}; ` +
+        `Las pérdidas pendientes capturadas son de la declaración de ${reading.sourceFiscalYear}; ` +
           `el pago de ${year} aplica las que quedaron al cierre de ${year - 1} (LISR art. 57). ` +
           `Captura las de la declaración de ${year - 1} una vez presentada, aunque sean cero: ` +
           `\`mnemosine annual figure record --kind pending_tax_losses --year ${year - 1}\`.`);
-    } else if (lossInput) {
-      const target = lossesUpdateTarget(year, month);
-      const [y, m] = (lossInput.updatedThrough as string).split('-').map(Number);
-      const updatedTo = `${target.anio}-${pad(target.mes)}`;
-      try {
-        const factor = updatedTo <= (lossInput.updatedThrough as string)
-          ? '1.0000'
-          : (await factorEntrePeriodos({ anio: y, mes: m }, target)).factor;
-        losses = { ...lossInput, updatedTo, factor };
-      } catch (e) {
-        block('ISR-WP-LOSSES-NOT-UPDATED',
-          `Las pérdidas pendientes están actualizadas a ${lossInput.updatedThrough} y deben llegar a ` +
-            `${updatedTo} (LISR art. 57): ${(e as Error).message}`);
-      }
+    } else if (reading.kind === 'not_updated' && reading.lossYear === null) {
+      block('ISR-WP-LOSSES-NOT-UPDATED',
+        `Las pérdidas pendientes están actualizadas a ${reading.updatedThrough} y deben llegar a ` +
+          `${reading.updatedTo} (LISR art. 57): ${reading.reason}`);
+    } else if (reading.kind === 'not_updated') {
+      findings.push({ codigo: 'ISR-WP-LOSSES-NOT-UPDATED', severidad: 'bloqueante', mensaje: {
+        key: 'income_tax.losses.finding.not_updated',
+        params: { loss_year: String(reading.lossYear), through: reading.updatedThrough, target: reading.updatedTo, reason: reading.reason },
+      } });
+    } else if (reading.kind === 'losses') {
+      losses = reading.losses;
+      // ISR-WP-LOSSES-LAST-YEAR, -LAPSED and -DIFFER: warnings, the figure stands.
+      findings.push(...reading.findings.map((f): Hallazgo =>
+        ({ codigo: `ISR-WP-LOSSES-${f.code}`, severidad: 'aviso', mensaje: f.text })));
     }
 
     let deductionControl: DeductionControl | null = null;
@@ -638,7 +632,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       nominalIncome: nominalIncome.toFixed(4),
       profitCoefficient: coefficient?.value ?? '0',
       ptuDeductible: ptuDeductibleIn(month, ptuPaid ?? 0).toFixed(4),
-      pendingLosses: losses ? applyUpdateFactor(losses.value, losses.factor).toFixed(4) : '0.0000',
+      pendingLosses: losses ? new Decimal(losses.updated).toFixed(4) : '0.0000',
       rate: rate?.value ?? '0',
       ...(deductionControl?.decree2027?.coefficientFactor ? { coefficientFactor: deductionControl.decree2027.coefficientFactor } : {}),
       ...(deductionControl?.lossShare ? { lossShare: deductionControl.lossShare } : {}),

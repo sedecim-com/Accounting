@@ -81,10 +81,17 @@ export function parseWorkpaperItem(opts: Opts): { year: number; kind: WorkpaperI
   return { year, kind, amount: `${digits[1].replace(/^0+(?=\d)/, '')}.${(digits[2] ?? '').padEnd(4, '0')}`, source };
 }
 
-/** The paper as lines: what it reads, what it captures and what it computes, in the order of LISR art. 9. */
+/**
+ * The paper as lines: what it reads, what it captures and what it computes, in
+ * the order of LISR art. 9. CONTRACT: `exempt_pay_calculated` (MNE-001-944) is
+ * there only with pay in the year, and the `_<year>` lines of the losses
+ * (MNE-001-921) only when the return was captured by year of origin.
+ */
 export function workpaperLines(p: AnnualIncomeTaxWorkpaper): Array<Record<string, string | null>> {
   const line = (name: string, amount: string | null, article: string | null = null, source: string | null = null) =>
     ({ line: name, article, amount, source });
+  // MNE-001-921 · the losses by year of origin, the oldest first; undefined with the single figure.
+  const byYear = p.losses?.by_origin;
   return [
     line('book_income', p.book.income, null, 'report-service'),
     line('book_expenses', p.book.expenses, null, 'report-service'),
@@ -98,8 +105,16 @@ export function workpaperLines(p: AnnualIncomeTaxWorkpaper): Array<Record<string
     line('fiscal_profit', p.fiscal_profit, 'LISR 9 fr. I'),
     line('fiscal_loss', p.fiscal_loss, 'LISR 57'),
     line('pending_losses', p.losses?.updated ?? null, 'LISR 57',
-      p.losses && `${p.losses.source_document} (${p.losses.source_fiscal_year}, x ${p.losses.factor} ${p.losses.updated_through}..${p.losses.updated_to})`),
+      p.losses && (byYear // each loss has its own line, with its factor
+        ? `${p.losses.source_document} (${p.losses.source_fiscal_year})`
+        : `${p.losses.source_document} (${p.losses.source_fiscal_year}, x ${p.losses.factor} ${p.losses.updated_through}..${p.losses.updated_to})`)),
+    ...(byYear ?? []).map((o) => line(`pending_losses_${o.loss_year}`, o.updated, 'LISR 57',
+      `${o.source_document} (x ${o.factor} ${o.updated_through}..${p.losses?.updated_to})`)),
     line('losses_applied', p.losses_applied, 'LISR 9 fr. II'),
+    ...(byYear ?? []).flatMap((o) => [
+      line(`losses_applied_${o.loss_year}`, o.applied, 'LISR 57'),
+      line(`losses_left_${o.loss_year}`, o.left, 'LISR 57'),
+    ]),
     line('tax_result', p.tax_result, 'LISR 9 fr. II'),
     line('rate', p.rate.value, 'LISR 9', `legal_parameters ${p.rate.key} ${p.rate.effective_from}`),
     line('current_tax', p.current_tax, 'LISR 9'),

@@ -498,6 +498,10 @@ async function isrSection(
       value: loss.value, sourceFiscalYear: loss.sourceFiscalYear, sourceFiledOn: loss.sourceFiledOn,
       sourceDocument: loss.sourceDocument, updatedThrough: loss.updatedThrough, updatedTo: loss.updatedTo,
       factor: loss.factor, applied: wp.figures.pendingLosses,
+      // CONTRACT: MNE-001-921 · only when captured by year of origin: each loss alive with its own factor, the oldest first.
+      ...(loss.byOrigin ? { byOrigin: loss.byOrigin
+        .map((l) => `${l.lossYear}:${l.value}x${l.factor}(${l.updatedThrough}..${l.updatedTo})=${new Decimal(l.updated).toFixed(4)}`)
+        .join(' ') || null } : {}),
     } } : {}),
     ...(wp.rate ? { rate: { value: wp.rate.value, effectiveFrom: wp.rate.effectiveFrom, sourceUrl: wp.rate.sourceUrl } } : {}),
     customer_advances: {

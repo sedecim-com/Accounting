@@ -12070,6 +12070,7 @@ QUÉ QUEDA REGISTRADO
   'help.annual.figure.record.option.filed_on': 'día en que se presentó la declaración, o su complementaria (AAAA-MM-DD)',
   'help.annual.figure.record.option.source': 'cómo identificas esa declaración: su número de operación',
   'help.annual.figure.record.option.updated_through': 'sólo pérdidas fiscales pendientes: el mes del INPC al que ya están actualizadas (AAAA-MM, LISR art. 57)',
+  'help.annual.figure.record.option.loss_year': 'con pending_tax_losses, el ejercicio en que ocurrió la pérdida (AAAA): captura sólo esa pérdida, una por ejercicio de origen (LISR art. 57)',
   'help.annual.figure.record.footer':
     'Esto registra lo que dice una declaración presentada. No presenta nada, y la última captura de una declaración es la vigente.\n' +
     'Una declaración que no dio coeficiente (una pérdida fiscal) se captura con --kind no_profit_coefficient y sin --value, nunca como un coeficiente de cero: sólo así el papel usa un coeficiente anterior, dentro de cinco años (LISR art. 14 fr. I).\n' +
@@ -12080,6 +12081,8 @@ QUÉ QUEDA REGISTRADO
     '    mnemosine annual figure record --kind profit_coefficient --value 0.0900 --year 2025 --filed-on 2026-05-02 --source "operación 000222" --json\n' +
     '  Las pérdidas fiscales pendientes de esa declaración, actualizadas a diciembre de 2025; cero también se captura:\n' +
     '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operación 000111"\n' +
+    '  Sólo la pérdida pendiente de 2023, para que cada pérdida venza a sus propios diez ejercicios; una captura por ejercicio de origen, y 0 cuando ya se agotó:\n' +
+    '    mnemosine annual figure record --kind pending_tax_losses --loss-year 2023 --value 50000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operación 000111"\n' +
     '  Los ingresos acumulables y las deducciones autorizadas de la declaración de 2026, que necesitan los pagos de 2027 de una sociedad de más de 50 millones de pesos (LISR art. 78-D, decreto del DOF 13-11-2026):\n' +
     '    mnemosine annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operación 000333"\n' +
     '    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operación 000333"\n' +
@@ -12099,6 +12102,10 @@ QUÉ QUEDA REGISTRADO
   'annual.figure.updated_through_not_allowed': '--updated-through no va con --kind {kind}: sólo las pérdidas fiscales pendientes llevan mes de actualización. No se escribió nada.',
   'annual.figure.updated_through_invalid': '--updated-through "{value}" no es un mes: usa AAAA-MM (por ejemplo 2025-12). No se escribió nada.',
   'annual.figure.updated_through_after_target': '--updated-through {value} es posterior a {target}: las pérdidas de la declaración de {year} las aplican los pagos del ejercicio siguiente, que las actualizan a lo más a ese junio (LISR art. 57). No se escribió nada.',
+  'annual.figure.loss_year_not_allowed': '--loss-year no va con --kind {kind}: sólo las pérdidas fiscales pendientes tienen ejercicio de origen. No se escribió nada.',
+  'annual.figure.loss_year_invalid': '--loss-year "{value}" no es válido: usa los cuatro dígitos del ejercicio en que ocurrió la pérdida, de {min} a {max}. No se escribió nada.',
+  'annual.figure.loss_year_after_return': '--loss-year {value} es posterior a {year}: una declaración sólo dice las pérdidas de su ejercicio y de los anteriores. No se escribió nada.',
+  'annual.figure.updated_through_before_loss': '--updated-through {value} es anterior a {loss_year}, el ejercicio de la pérdida: una pérdida no se actualiza antes de ocurrir. No se escribió nada.',
   'annual.figure.dry_run': 'Simulación: la captura es válida; no se escribió nada.',
   'annual.figure.next': 'Sigue: `mnemosine filing workpaper generate --period <AAAA-MM> --form isr`.',
   // #1486 · the deduction control of the LISR reform of DOF 13-11-2026 in the provisional ISR
@@ -12337,7 +12344,7 @@ QUÉ QUEDA REGISTRADO
   'help.annual.income_tax.show.description': 'Muestra el papel de trabajo del ISR anual: del resultado contable al resultado fiscal, el impuesto y la base de la PTU',
   'help.annual.income_tax.show.option.year': 'ejercicio del papel de trabajo (AAAA)',
   'help.annual.income_tax.show.footer':
-    'El resultado contable son los ingresos del ejercicio menos sus gastos como los tiene el mayor, sin los asientos de cierre. Las partidas capturadas lo llevan a los ingresos acumulables y a las deducciones autorizadas; menos la PTU pagada es la utilidad fiscal, y menos las pérdidas pendientes actualizadas a junio el resultado fiscal, a la tasa vigente al 31 de diciembre (LISR art. 9).\n' +
+    'El resultado contable son los ingresos del ejercicio menos sus gastos como los tiene el mayor, sin los asientos de cierre. Las partidas capturadas lo llevan a los ingresos acumulables y a las deducciones autorizadas; menos la PTU pagada es la utilidad fiscal, y menos las pérdidas pendientes actualizadas a junio (la más antigua primero, si se capturaron por ejercicio de origen) el resultado fiscal, a la tasa vigente al 31 de diciembre (LISR art. 9).\n' +
     'La base de la PTU no resta la PTU pagada ni las pérdidas, y sí resta la parte no deducible de los pagos exentos (LISR art. 9, sus dos últimos párrafos). Una partida sin capturar cuenta como cero, y el papel lo dice; sólo los pagos exentos no deducibles se calculan con los recibos de nómina del ejercicio mientras nadie los capture.\n' +
     'No escribe nada.\n' +
     '\nEjemplos:\n' +
@@ -12534,6 +12541,17 @@ QUÉ QUEDA REGISTRADO
   'income_tax_input.filed_on_not_a_day': '"{value}" no es un día real (AAAA-MM-DD): no puede ser la fecha de presentación de la declaración.',
   'income_tax_input.value_too_large': '"{value}" no cabe: una cifra tiene a lo más quince dígitos antes del punto.',
   'income_tax_input.coefficient_zero': 'Un coeficiente de utilidad de cero no se captura: un ejercicio sin utilidad no da coeficiente (LISR art. 14 fr. I). Registra que su declaración no dio coeficiente, y los pagos usan el último coeficiente dentro de cinco años.',
+  // MNE-001-921 (#1388) · the pending losses by year of origin, in both ISR papers.
+  'income_tax_input.loss_year_invalid': '"{value}" no es el ejercicio de una pérdida que la declaración de {year} pueda decir: usa un año de 2000 a {year}.',
+  'income_tax_input.updated_before_loss': 'El mes {value} es anterior a {loss_year}, el ejercicio de la pérdida: una pérdida no se actualiza antes de ocurrir.',
+  'income_tax.losses.finding.last_year':
+    '{year} es el último ejercicio para la pérdida de {losses} (como se capturó): la LISR art. 57 da diez ejercicios a cada pérdida, y lo que {year} no tome de ella se pierde{limited, select, yes {, salvo lo que el límite del art. 78-C no le dejó tomar} other {}}.',
+  'income_tax.losses.finding.lapsed':
+    'Fuera, por pasar de los diez ejercicios de la LISR art. 57: la pérdida de {losses} (como se capturó). {year} no la puede tomar{limited, select, yes {, salvo la parte que el límite del art. 78-C no dejó tomar a un ejercicio anterior, que sigue por veinte ejercicios y este papel no calcula} other {}}.',
+  'income_tax.losses.finding.differ':
+    'La declaración de {year} tiene sus pérdidas pendientes capturadas de dos formas y no coinciden: {by_year} por ejercicio de origen y {single} como una sola cifra, cada una como se capturó. Se usan las de por ejercicio.',
+  'income_tax.losses.finding.not_updated':
+    'La pérdida pendiente de {loss_year} está actualizada a {through} y debe llegar a {target} (LISR art. 57): {reason} No se da ninguna cifra del impuesto.',
   'filed_return.use_obligation_without_balance': 'Una declaración {obligation} no deja saldo a favor, así que no hay nada que pedir en devolución ni compensar. No se escribió nada.',
   'filed_return.use_iva_not_offset': 'Un saldo a favor de IVA no se compensa: se acredita en las declaraciones de meses posteriores o se pide entero en devolución (LIVA art. 6). Para acreditarlo, dilo en la declaración posterior con `filing record --credit`. No se escribió nada.',
   'filed_return.use_provisional_not_refunded': 'La devolución de un saldo de ISR se pide después de presentar la declaración anual, no de un pago provisional (CFF art. 22). No se escribió nada.',

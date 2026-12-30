@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
-  applyUpdateFactor,
   lossesUpdateTarget,
   ptuDeductibleIn,
   settleProvisionalIncomeTax,
   type ProvisionalIncomeTaxFigures,
 } from '../../../src/services/fiscal/provisional-income-tax.js';
+import { applyUpdateFactor } from '../../../src/services/fiscal/pending-tax-losses.js';
 
 // MNE-001-059 · the provisional ISR of a legal entity (LISR art. 14), by hand.
 //

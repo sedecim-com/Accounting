@@ -1,0 +1,266 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Command } from 'commander';
+import { closeDatabase, query, withTenant } from '../../src/database/connection.js';
+import { entityScope } from '../../src/database/scope.js';
+import { registerAnnualFigureCommand } from '../../src/cli/annual-figure-command.js';
+import { registerAnnualIncomeTaxWorkpaperCommand } from '../../src/cli/annual-income-tax-workpaper-command.js';
+import { buildAnnualIncomeTaxWorkpaper, recordWorkpaperItem } from '../../src/services/fiscal/annual-income-tax.js';
+import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
+import { recordPendingLoss } from '../../src/services/fiscal/pending-tax-losses.js';
+import { lastFiledAnnualReturnYear, recordIncomeTaxInput } from '../../src/services/fiscal/provisional-income-tax-inputs.js';
+import { buildProvisionalIncomeTaxWorkpaper } from '../../src/services/fiscal/provisional-income-tax.js';
+import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+
+// ============================================================
+// MNE-001-921 (#1388) · THE PENDING TAX LOSSES BY YEAR OF ORIGIN
+//
+// Two invented losses, 2016 for 100,000.00 and 2023 for 50,000.00, already
+// updated to the month each paper asks for. LISR art. 57 gives each one ten
+// years: 2026 applies the two, 150,000.00, and warns that 2016 is in its last
+// year; 2027 applies 50,000.00 and names 2016 as left out. With a profit of
+// 120,000.00 in 2026 the oldest goes first: 2016 is used up and 30,000.00 of
+// 2023 are left. The annual paper and the provisional one read the same.
+// ============================================================
+
+let f: Fixture;
+let other: Fixture;
+const same = (x: string): string => x;
+const plain = { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same };
+const scope = (fx: Fixture) => entityScope(fx.tenantId, fx.entityId);
+
+interface CliResult { exitCode?: number; out: string; err: string }
+async function cli(fx: Fixture, ...argv: string[]): Promise<CliResult> {
+  const r: CliResult = { out: '', err: '' };
+  const [write, writeErr] = [process.stdout.write.bind(process.stdout), process.stderr.write.bind(process.stderr)];
+  const { rows: [user] } = await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [fx.userId]);
+  process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
+  process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
+  try {
+    const p = new Command('mnemosine');
+    const deps = {
+      palette: plain,
+      shutdown: (c: number) => { r.exitCode = c; },
+      reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
+    };
+    registerAnnualFigureCommand(p, deps);
+    registerAnnualIncomeTaxWorkpaperCommand(p, deps);
+    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', user.email]);
+  } finally {
+    process.stdout.write = write;
+    process.stderr.write = writeErr;
+  }
+  return r;
+}
+const rowsOf = (r: CliResult): Array<Record<string, unknown>> => (JSON.parse(r.out) as { rows: Array<Record<string, unknown>> }).rows;
+
+const company = (name: string): Promise<Fixture> => crearEntidadHermana(f, `MNE-001-921 · ${name}`);
+const returnOf = (year: number) => ({ sourceFiscalYear: year, sourceFiledOn: `${year + 1}-03-20`, sourceDocument: `return of ${year}` });
+const lose = (fx: Fixture, lossYear: number, value: string, year = 2025, updatedThrough = `${year + 1}-06`) =>
+  recordPendingLoss(scope(fx), { lossYear, value, updatedThrough, ...returnOf(year), recordedBy: fx.userId });
+const single = (fx: Fixture, value: string, year = 2025, updatedThrough = `${year + 1}-06`) =>
+  recordIncomeTaxInput(scope(fx), { kind: 'pending_tax_losses', value, updatedThrough, ...returnOf(year), recordedBy: fx.userId });
+/** The fiscal profit of a year, through the one item that adds income. */
+const profit = (fx: Fixture, amount: string, year = 2026) => recordWorkpaperItem(scope(fx),
+  { year, kind: 'inflation_adjustment_accumulable', amount, source: 'Schedule', recordedBy: fx.userId });
+const annual = (fx: Fixture, year = 2026) => buildAnnualIncomeTaxWorkpaper(scope(fx), year);
+const july = (fx: Fixture, year = 2026) => buildProvisionalIncomeTaxWorkpaper({
+  tenantId: fx.tenantId, entityId: fx.entityId, year, month: 7, ptuPaidInYear: '0' });
+const lossCodes = (codes: string[]): string[] => codes.filter((c) => c.includes('LOSSES'));
+
+beforeAll(async () => {
+  other = await crearInquilino('MNE-001-921 · the other tenant');
+  f = await crearInquilino('MNE-001-921 · losses by year', { taxRegime: '601' });
+  await seedPolicies({ tenantId: f.tenantId });
+}, 180_000);
+
+afterAll(async () => {
+  await query('DELETE FROM inpc_serie');
+  await closeDatabase();
+});
+
+describe('the losses by year of origin', () => {
+  it('ACCEPTANCE: 2026 applies 150,000.00 and warns that 2016 is in its last year, in both papers', async () => {
+    const fx = await company('both alive');
+    await lose(fx, 2023, '50000.0000');
+    await lose(fx, 2016, '100000.0000');
+    await profit(fx, '500000.0000');
+    const a = await annual(fx);
+    expect(a).toMatchObject({ fiscal_profit: '500000.00', losses_applied: '150000.00', tax_result: '350000.00' });
+    expect(a.losses).toMatchObject({ captured: '150000.0000', updated: '150000.00', factor: '1.0000', updated_through: '2026-06' });
+    expect(a.losses?.by_origin?.map((l) => [l.loss_year, l.last_year, l.updated, l.applied, l.left])).toEqual([
+      [2016, true, '100000.00', '100000.00', '0.00'], [2023, false, '50000.00', '50000.00', '0.00'],
+    ]);
+    expect(lossCodes(a.findings.map((x) => x.code))).toEqual(['ISR-ANNUAL-LOSSES-LAST-YEAR']);
+    expect(a.findings.find((x) => x.code === 'ISR-ANNUAL-LOSSES-LAST-YEAR')).toMatchObject({
+      blocking: false, text: { params: { year: 2026, losses: '2016: 100000.00', limited: 'no' } },
+    });
+
+    const p = await july(fx);
+    expect(p.figures.pendingLosses).toBe('150000.0000');
+    expect(lossCodes(p.findings.map((x) => x.codigo))).toEqual(['ISR-WP-LOSSES-LAST-YEAR']);
+    expect(p.blockedBy).toEqual(['ISR-WP-NO-COEFFICIENT']);
+    const paper = await generateFilingWorkpaper({
+      tenantId: fx.tenantId, entityId: fx.entityId, year: 2026, month: 7, forms: ['isr'], ptuPaidInYear: '0' });
+    expect(paper.sections[0].inputs.losses).toMatchObject({
+      value: '150000.0000', factor: '1.0000', applied: '150000.0000',
+      byOrigin: '2016:100000.0000x1.0000(2026-06..2026-06)=100000.0000 2023:50000.0000x1.0000(2026-06..2026-06)=50000.0000',
+    });
+  });
+
+  it('ACCEPTANCE: 2027 applies 50,000.00 and names the loss of 2016 as left out, in both papers', async () => {
+    const fx = await company('2016 lapsed');
+    await lose(fx, 2016, '100000.0000', 2026);
+    await lose(fx, 2023, '50000.0000', 2026);
+    await recordIncomeTaxInput(scope(fx), { kind: 'accumulable_income', value: '1000000', ...returnOf(2026) });
+    await profit(fx, '500000.0000', 2027);
+    const a = await annual(fx, 2027);
+    expect(a).toMatchObject({ losses_applied: '50000.00', tax_result: '450000.00' });
+    expect(a.losses?.by_origin?.map((l) => l.loss_year)).toEqual([2023]);
+    expect(a.findings.find((x) => x.code === 'ISR-ANNUAL-LOSSES-LAPSED')?.text.params).toEqual({ year: 2027, losses: '2016: 100000.00', limited: 'no' });
+    const p = await july(fx, 2027);
+    expect(p.figures.pendingLosses).toBe('50000.0000');
+    expect(lossCodes(p.findings.map((x) => x.codigo))).toEqual(['ISR-WP-LOSSES-LAPSED']);
+  });
+
+  it('ACCEPTANCE: a profit of 120,000.00 uses 2016 up and leaves 30,000.00 of 2023', async () => {
+    const fx = await company('small profit');
+    await lose(fx, 2016, '100000.0000');
+    await lose(fx, 2023, '50000.0000');
+    await profit(fx, '120000.0000');
+    const r = await cli(fx, 'annual', 'income-tax', 'show', '--year', '2026', '--json');
+    expect(r.exitCode, r.err).toBe(0);
+    expect(rowsOf(r).filter((x) => String(x.line).includes('losses')).map((x) => [x.line, x.amount])).toEqual([
+      ['pending_losses', '150000.00'], ['pending_losses_2016', '100000.00'], ['pending_losses_2023', '50000.00'],
+      ['losses_applied', '120000.00'], ['losses_applied_2016', '100000.00'], ['losses_left_2016', '0.00'],
+      ['losses_applied_2023', '20000.00'], ['losses_left_2023', '30000.00'],
+    ]);
+    const table = await cli(fx, 'annual', 'income-tax', 'show', '--year', '2026');
+    expect(table.err).toContain('2026 is the last year for the loss of 2016: 100000.00');
+  });
+
+  it('the single figure of a return with no loss by year reads as before, to the cent', async () => {
+    const fx = await company('single figure');
+    await single(fx, '150000.0000');
+    await profit(fx, '120000.0000');
+    const a = await annual(fx);
+    expect(a.losses).toEqual({
+      source_fiscal_year: 2025, source_document: 'return of 2025', captured: '150000.0000',
+      updated_through: '2026-06', updated_to: '2026-06', factor: '1.0000', updated: '150000.00',
+    });
+    expect(a).toMatchObject({ losses_applied: '120000.00', tax_result: '0.00' });
+    expect(lossCodes(a.findings.map((x) => x.code))).toEqual([]);
+    expect((await july(fx)).figures.pendingLosses).toBe('150000.0000');
+  });
+
+  it('the ones by year rule over the single figure of the same return, and a difference is named', async () => {
+    const fx = await company('two ways');
+    await single(fx, '150000.0000');
+    await lose(fx, 2023, '50000.0000');
+    const differs = await annual(fx);
+    expect(differs.losses?.updated).toBe('50000.00');
+    expect(differs.findings.find((x) => x.code === 'ISR-ANNUAL-LOSSES-DIFFER')?.text.params)
+      .toEqual({ year: 2025, by_year: '50000.00', single: '150000.00' });
+    await lose(fx, 2020, '100000.0000');
+    expect(lossCodes((await annual(fx)).findings.map((x) => x.code))).toEqual([]);
+  });
+
+  it('the latest capture of a year is the one in force, a loss used up is 0, and a sister company sees none', async () => {
+    const fx = await company('amended');
+    await lose(fx, 2016, '100000.0000');
+    await lose(fx, 2023, '50000.0000');
+    await lose(fx, 2023, '40000.0000');
+    await lose(fx, 2016, '0');
+    const a = await annual(fx);
+    expect(a.losses?.by_origin?.map((l) => [l.loss_year, l.updated])).toEqual([[2023, '40000.00']]);
+    expect(lossCodes(a.findings.map((x) => x.code))).toEqual([]);
+    await lose(fx, 2023, '0');
+    expect((await annual(fx)).losses).toMatchObject({ captured: '0.0000', updated: '0.00', by_origin: [] });
+    expect((await annual(await company('sister'))).losses).toBeNull();
+  });
+
+  it('losses by year of an older return are stale, and a newer single figure of the year before rules', async () => {
+    const fx = await company('stale');
+    await lose(fx, 2023, '50000.0000', 2024);
+    const a = await annual(fx);
+    expect(a.tax_result).toBeNull();
+    expect(a.findings.find((x) => x.code === 'ISR-ANNUAL-LOSSES-STALE')?.text.params).toEqual({ source: 2024, year: 2025 });
+    expect((await july(fx)).blockedBy).toContain('ISR-WP-LOSSES-STALE');
+    await single(fx, '30000.0000');
+    expect((await annual(fx)).losses).toMatchObject({ source_fiscal_year: 2025, updated: '30000.00' });
+  });
+
+  it('each loss takes its own INPC factor, and a month missing blocks naming the year of the loss', async () => {
+    const fx = await company('own factor');
+    await lose(fx, 2020, '100000.0000', 2025, '2025-12');
+    await lose(fx, 2023, '50000.0000', 2025, '2026-06');
+    const blocked = await annual(fx);
+    expect(blocked.tax_result).toBeNull();
+    expect(blocked.findings.find((x) => x.code === 'ISR-ANNUAL-LOSSES-NOT-UPDATED')).toMatchObject({
+      blocking: true, text: { params: { loss_year: '2020', through: '2025-12', target: '2026-06' } },
+    });
+    expect((await july(fx)).blockedBy).toContain('ISR-WP-LOSSES-NOT-UPDATED');
+    // 102.5 / 100 = 1.0250, whatever is done past the fourth decimal.
+    await query(`INSERT INTO inpc_serie (anio, mes, valor, base, fuente) VALUES (2025, 12, 100, '2018-07-Q2', 'manual'), (2026, 6, 102.5, '2018-07-Q2', 'manual')`);
+    const a = await annual(fx);
+    expect(a.losses).toMatchObject({ captured: '150000.0000', updated: '152500.00', factor: null, updated_through: null });
+    expect(a.losses?.by_origin?.map((l) => [l.loss_year, l.factor, l.updated])).toEqual([[2020, '1.0250', '102500.00'], [2023, '1.0000', '50000.00']]);
+    expect((await july(fx)).figures.pendingLosses).toBe('152500.0000');
+  });
+
+  it('a capture by year witnesses that its return was filed', async () => {
+    const fx = await company('witness');
+    await lose(fx, 2023, '50000.0000');
+    expect(await lastFiledAnnualReturnYear(scope(fx), { fiscalYear: 2026, month: 7 })).toBe(2025);
+    expect(await lastFiledAnnualReturnYear(scope(fx), { fiscalYear: 2026, month: 1 })).toBeNull();
+  });
+
+  it('the table refuses UPDATE, DELETE and TRUNCATE, and another tenant can neither write nor read', async () => {
+    const fx = await company('append only');
+    await lose(fx, 2023, '50000.0000');
+    for (const sql of ['UPDATE income_tax_pending_losses SET amount = 1', 'DELETE FROM income_tax_pending_losses', 'TRUNCATE income_tax_pending_losses']) {
+      await expect(query(sql)).rejects.toThrow(/append-only/);
+    }
+    await withTenant(other.tenantId, async () => {
+      const foreign = entityScope(other.tenantId, fx.entityId);
+      await expect(recordPendingLoss(foreign, { lossYear: 2023, value: '1', updatedThrough: '2026-06', ...returnOf(2025) }))
+        .rejects.toMatchObject({ statusCode: 404 });
+      await expect(buildAnnualIncomeTaxWorkpaper(foreign, 2026)).rejects.toMatchObject({ statusCode: 404 });
+    });
+  });
+});
+
+describe('annual figure record --loss-year', () => {
+  const record = (fx: Fixture, over: Record<string, string> = {}, extra: string[] = []) => cli(fx, 'annual', 'figure', 'record',
+    ...Object.entries({
+      kind: 'pending_tax_losses', 'loss-year': '2023', value: '50000.00', 'updated-through': '2026-06', year: '2025',
+      'filed-on': '2026-03-20', source: 'operation 000921', ...over,
+    }).map(([k, v]) => `--${k}=${v}`), ...extra);
+  const stored = async (fx: Fixture, table: string): Promise<number> =>
+    Number((await query<{ n: string }>(`SELECT count(*) AS n FROM ${table} WHERE entity_id = $1`, [fx.entityId])).rows[0].n);
+
+  it('writes one row by year and none in the single figure; a dry run writes nothing', async () => {
+    const fx = await company('from the terminal');
+    expect((await record(fx, {}, ['--dry-run'])).exitCode).toBe(0);
+    expect(await stored(fx, 'income_tax_pending_losses')).toBe(0);
+    const r = await record(fx, {}, ['--json']);
+    expect(r.exitCode, r.err).toBe(0);
+    expect(rowsOf(r)[0]).toMatchObject({
+      kind: 'pending_tax_losses', loss_year: 2023, value: '50000.0000', source_fiscal_year: 2025, updated_through: '2026-06', dry_run: false,
+    });
+    expect(await stored(fx, 'income_tax_pending_losses')).toBe(1);
+    expect(await stored(fx, 'income_tax_annual_inputs')).toBe(0);
+  });
+
+  it.each<[string, Record<string, string>, number, RegExp]>([
+    ['another kind', { kind: 'accumulable_income', 'updated-through': '' }, 2, /--updated-through|--loss-year/],
+    ['a year that is not one', { 'loss-year': '23' }, 2, /--loss-year "23"/],
+    ['a year after the return', { 'loss-year': '2026' }, 4, /--loss-year 2026 is after 2025/],
+    ['an update before the loss', { 'updated-through': '2022-12' }, 4, /2022-12 is before 2023/],
+  ])('refuses %s and writes nothing', async (_name, over, exitCode, message) => {
+    const r = await record(other, over);
+    expect(r.exitCode).toBe(exitCode);
+    expect(r.err).toMatch(message);
+    expect(await stored(other, 'income_tax_pending_losses')).toBe(0);
+  });
+});
