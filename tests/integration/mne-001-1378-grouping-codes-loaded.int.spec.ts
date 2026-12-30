@@ -1,0 +1,188 @@
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Command } from 'commander';
+import { crearInquilino, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
+import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { closeDatabase, query } from '../../src/database/connection.js';
+import * as doctor from '../../src/ai/doctor-service.js';
+import {
+  checkMappingCoverageDetallada,
+  importAccountMappings,
+  setAccountMapping,
+  updateAccount,
+} from '../../src/services/accounting/account-service.js';
+import { sembrarCatalogoAgrupadores } from '../../src/services/accounting/sat-agrupadores.js';
+import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { getTrialBalance } from '../../src/services/reporting/report-service.js';
+import { JournalEntryType } from '../../src/types/index.js';
+import { registerAccountCommand } from '../../src/cli/account-command.js';
+import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
+import { todayFor } from '../../src/services/policy/today.js';
+
+// ============================================================
+// MNE-001-1378 (#1428) · The installation loads the grouping codes of the SAT.
+//
+// The database of this run is a new installation: global-setup.ts ran
+// `npm run migrate` over an empty one and nothing else. Every other spec gives
+// the list back as it found it (apartarCatalogos), so it is still what that
+// command left.
+// ============================================================
+
+let f: Fixture;
+
+apartarCatalogos('sat_codigos_agrupadores');
+
+const count = async (): Promise<number> =>
+  Number((await query<{ n: string }>('SELECT count(*)::text AS n FROM sat_codigos_agrupadores')).rows[0].n);
+const check = () => doctor.checkGroupingCodes('2026-12-24');
+/** The command doctor names, as a person runs it. */
+const migrate = (): string => execFileSync('npx', ['tsx', 'src/database/migrate.ts'], { encoding: 'utf-8', env: process.env });
+
+/** `mnemosine account ...` as a person runs it: what it printed, where, and the code it ended with. */
+async function account(...argv: string[]): Promise<{ out: string; err: string; exitCode?: number }> {
+  const r: { out: string; err: string; exitCode?: number } = { out: '', err: '' };
+  const plain = Object.fromEntries(['dim', 'bold', 'cyan', 'red', 'green', 'yellow'].map((k) => [k, (x: string) => x])) as never;
+  const email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
+  const out = vi.spyOn(process.stdout, 'write').mockImplementation((c) => { r.out += String(c); return true; });
+  const err = vi.spyOn(process.stderr, 'write').mockImplementation((c) => { r.err += String(c); return true; });
+  try {
+    const program = new Command('mnemosine').exitOverride();
+    registerAccountCommand(program, {
+      palette: plain,
+      shutdown: (code: number) => { r.exitCode = code; },
+      reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
+    });
+    await program.parseAsync(['node', 'mnemosine', 'account', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
+  } finally {
+    out.mockRestore();
+    err.mockRestore();
+  }
+  return r;
+}
+
+beforeAll(async () => {
+  f = await crearInquilino('MNE-001-1378 grouping codes');
+});
+
+afterAll(async () => {
+  await drainAttestations(2000);
+  await closeDatabase();
+});
+
+describe('MNE-001-1378 · a new installation', () => {
+  it('ACCEPTANCE: holds the 1,080 codes when `npm run migrate` ends, and doctor says so', async () => {
+    expect(await count()).toBe(1080);
+    const c = await check();
+    expect(c).toMatchObject({ id: 'sat-grouping-codes-loaded', level: 'ok' });
+    expect(c.detail).toContain('the 1080 codes');
+    expect(c.fix).toBeUndefined();
+  });
+
+  it('so a code that is not on the list is refused, and one that is there is taken', async () => {
+    const opts = { fecha: '2026-12-24' };
+    await expect(setAccountMapping(f.cuentas['1120'], 'sat-agrupador', '199.99', f.userId, opts)).rejects.toThrow(/199\.99/);
+    await setAccountMapping(f.cuentas['1120'], 'sat-agrupador', '102.01', f.userId, opts);
+  });
+});
+
+describe('MNE-001-1378 · an installation that already exists', () => {
+  it.each([
+    ['empty', 'DELETE FROM sat_codigos_agrupadores', 0],
+    ['short', `DELETE FROM sat_codigos_agrupadores WHERE codigo LIKE '8%'`, undefined],
+  ])('ACCEPTANCE: with the list %s, doctor names the command, and the command loads it', async (_how, damage, left) => {
+    await sembrarCatalogoAgrupadores();
+    await query(damage);
+    if (left !== undefined) expect(await count()).toBe(left);
+
+    const before = await check();
+    expect(before.level).toBe('warn');
+    expect(before.fix).toBe('npm run migrate');
+
+    expect(migrate()).toContain('1080');
+    expect(await count()).toBe(1080);
+    expect(await check()).toMatchObject({ level: 'ok' });
+  });
+
+  it('a code stored before that is not on the list stays on its account, and stops nothing else', async () => {
+    const account = f.cuentas['1140'];
+    await query('DELETE FROM sat_codigos_agrupadores');
+    await setAccountMapping(account, 'sat-agrupador', '199.99', f.userId, { fecha: '2026-12-24' });
+    await sembrarCatalogoAgrupadores();
+    const stored = async () =>
+      (await query<{ v: string | null }>('SELECT codigo_agrupador_sat AS v FROM accounts WHERE id = $1', [account])).rows[0].v;
+    expect(await stored()).toBe('199.99');
+
+    // The account is read, edited and posted to.
+    await updateAccount(f.entityId, account, { name: 'Clientes nacionales' }, f.userId);
+    await createJournalEntry(
+      f.entityId, fechaEnPeriodo(2, 10), JournalEntryType.STANDARD, 'Sale on credit',
+      [
+        { account_id: account, debit_amount: '100.0000', credit_amount: null, description: 'sale' },
+        { account_id: f.cuentas['4100'], debit_amount: null, credit_amount: '100.0000', description: 'sale' },
+      ],
+      f.userId, { autoPost: true }
+    );
+    const balance = await getTrialBalance(f.entityId, { fiscalPeriodId: f.periodos[2] });
+    expect(balance.rows.find((r) => r.account_id === account)?.account_name).toBe('Clientes nacionales');
+    await checkMappingCoverageDetallada(f.entityId, 'sat-agrupador', { tenantId: f.tenantId });
+
+    // In a file, its row is refused and the others are applied; it keeps what it had.
+    const rows = await importAccountMappings(
+      f.entityId, 'sat-agrupador', [{ code: '1140', value: '199.99' }, { code: '4100', value: '401.01' }], f.userId, { fecha: '2026-12-24' }
+    );
+    expect(rows.map((r) => r.resultado)).toEqual(['fuera_de_catalogo', 'aplicado']);
+    expect(await stored()).toBe('199.99');
+    await setAccountMapping(account, 'sat-agrupador', '105.01', f.userId, { fecha: '2026-12-24' });
+    expect(await stored()).toBe('105.01');
+  });
+
+  it('ACCEPTANCE: `account map import` names every row it refuses, the first time and on the replay, and its result does not read as a success', async () => {
+    await sembrarCatalogoAgrupadores();
+    const codeOf = async (code: string) =>
+      (await query<{ v: string | null }>('SELECT codigo_agrupador_sat AS v FROM accounts WHERE id = $1', [f.cuentas[code]])).rows[0].v;
+    const before = { 1140: await codeOf('1140'), 1120: await codeOf('1120') };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-1378-'));
+    const file = path.join(dir, 'codes.csv');
+    fs.writeFileSync(file, '1140,199.99\n4100,401.01\n1120,999.99\n');
+    const today = await todayFor({ tenantId: f.tenantId, entityId: f.entityId });
+    const refusedEn = (acct: string, code: string) =>
+      `  · ${acct}: not applied, and the account keeps what it had. The grouping code "${code}" is not in the c_CodAgrup catalog in force on ${today}.`;
+    const summary = "1/3 mappings applied (sat-agrupador); 2 rows refused for a grouping code that is not on the SAT's list";
+
+    try {
+      // The rehearsal says it before anything is written.
+      const rehearsal = await account('map', 'import', file, '--scheme', 'sat-agrupador', '--dry-run');
+      expect(rehearsal.out).toContain("! 1/3 mappings applicable (sat-agrupador); 2 rows refused for a grouping code that is not on the SAT's list");
+      expect(rehearsal.out).not.toContain('✔');
+      expect(rehearsal.err).toContain(refusedEn('1140', '199.99'));
+      expect(rehearsal.err).toContain(refusedEn('1120', '999.99'));
+
+      const first = await account('map', 'import', file, '--scheme', 'sat-agrupador', '--idempotency-key', 'mne-1378-refused');
+      expect(first.out).toContain(`! ${summary}`);
+      expect(first.out).not.toContain('✔');
+      expect(first.err).toContain(refusedEn('1140', '199.99'));
+      expect(first.err).toContain(refusedEn('1120', '999.99'));
+      // The code the command ends with is the one it already gives for a row it does not apply: 0.
+      expect(first.exitCode).toBe(0);
+      // The good row went in, and each refused account keeps what it had.
+      expect(await codeOf('4100')).toBe('401.01');
+      expect({ 1140: await codeOf('1140'), 1120: await codeOf('1120') }).toEqual(before);
+
+      // The same key and file answer the first result, and the rows are named again, in the language of who reads now.
+      setLanguage('es');
+      const replay = await account('map', 'import', file, '--scheme', 'sat-agrupador', '--idempotency-key', 'mne-1378-refused');
+      expect(replay.out).toContain('! 1/3 mapeos aplicados (sat-agrupador); 2 filas rechazadas por un código agrupador que no está en la lista del SAT [repetido: resultado de la primera corrida]');
+      expect(replay.err).toContain(
+        `  · 1140: no se aplicó, y la cuenta conserva lo que tenía. El código agrupador "199.99" no está en el catálogo c_CodAgrup vigente al ${today}.`);
+      expect(replay.err).toContain(
+        `  · 1120: no se aplicó, y la cuenta conserva lo que tenía. El código agrupador "999.99" no está en el catálogo c_CodAgrup vigente al ${today}.`);
+      expect(replay.exitCode).toBe(0);
+    } finally {
+      resetLanguage();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+});

@@ -48,11 +48,9 @@ apartarCatalogos('sat_codigos_agrupadores');
 
 beforeAll(async () => {
   f = await crearInquilino('F01 catálogo y mayor');
-  // F07a: el c_CodAgrup es GLOBAL y la base efímera nace sin él. Sin sembrarlo,
-  // `map set` no valida contra nada y avisa en vez de comprobar — que es lo
-  // correcto, pero deja la validación sin probar.
-  const siembra = await sembrarCatalogoAgrupadores();
-  expect(siembra.insertados).toBeGreaterThan(1000);
+  // The database is born with the whole list (MNE-001-1378): `map set` below
+  // checks its code against it, and seeding again adds nothing.
+  expect(await sembrarCatalogoAgrupadores()).toMatchObject({ ofrecidos: 1080, insertados: 0 });
   segundoUsuario = uuidv4();
   await query(
     `INSERT INTO users (id, tenant_id, email, password_hash, first_name, last_name,

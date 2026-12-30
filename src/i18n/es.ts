@@ -252,7 +252,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'La cuenta {code} está archivada: un rol que apunta a una cuenta retirada rompe el posteo automático.',
   // the SAT grouping codes
   'accounting.grouping_code.catalog_not_seeded':
-    'El catálogo del SAT no está sembrado para {date}: el código "{code}" se guarda SIN VALIDAR. Siembra el c_CodAgrup del Anexo 24 de ese ejercicio para que esta comprobación sirva.',
+    'El catálogo del SAT no está sembrado para {date}: el código "{code}" se guarda SIN VALIDAR. `npm run migrate` carga la lista que trae esta versión, la del Anexo 24 de la RMF 2026 (DOF del 13 de enero de 2026), contra la que se comprueban los códigos desde {since}; `doctor` dice si está cargada.',
   'accounting.grouping_code.not_in_catalog':
     'El código agrupador "{code}" no está en el catálogo c_CodAgrup vigente al {date}. El SAT revisa ese catálogo por ejercicio: un código válido hace unos años puede no serlo hoy.',
   'accounting.grouping_code.invalid': 'Código agrupador inválido: {code}',
@@ -8852,6 +8852,9 @@ QUÉ QUEDA REGISTRADO
   'ledger.account.map.import.repeated': ' [repetido: resultado de la primera corrida]',
   'ledger.account.map.import.no_account': '  · {code}: no existe en el catálogo',
   'ledger.account.map.import.empty_value': '  · {code}: valor vacío, omitido',
+  'ledger.account.map.import.refused':
+    '; {refused, plural, one {1 fila rechazada} other {{refused} filas rechazadas}} por un código agrupador que no está en la lista del SAT',
+  'ledger.account.map.import.outside_catalog': '  · {code}: no se aplicó, y la cuenta conserva lo que tenía. {reason}',
   'ledger.account.map.check.available': 'Verificaciones disponibles: {checks}',
   'ledger.account.map.check.unknown': 'Verificación desconocida: {unknown}. Disponibles: {checks}.',
   'ledger.account.map.check.level_retired':
@@ -14791,6 +14794,10 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.legal_parameters.fix':
     'mnemosine legal-parameter import <archivo.json> --source <URL oficial>  (cada fila con su fecha de entrada; lo cargado se ve con mnemosine legal-parameter list)',
   // ---- end of MNE-001-328 ----
+  'doctor.grouping_codes.ok':
+    '{count, plural, other {los # códigos del Anexo 24 están cargados: uno que no esté entre ellos se rechaza o se avisa}}',
+  'doctor.grouping_codes.missing':
+    '{loaded, plural, =0 {la lista del Anexo 24 está vacía: cualquier código se guarda sin comprobarse} other {# de los {listed, plural, other {#}} códigos del Anexo 24 están cargados: uno válido puede rechazarse}}',
   // ==== doctor and init by key, part 1 (MNE-001-813, issue #153); see en.ts ====
   'doctor.check.database_connection': 'Base de datos',
   'doctor.check.database_text_collation': 'Orden del texto',
@@ -14821,6 +14828,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.check.precedent_contradicts_policy': 'Memoria contra el panel de políticas',
   'doctor.check.anexo24_xsd_validator_on_path': 'Validador xmllint',
   'doctor.check.legal_parameters_in_force_today': 'Parámetros legales',
+  'doctor.check.sat_grouping_codes_loaded': 'Códigos agrupadores del SAT',
   'doctor.check.payroll_account_mapping': 'Mapeo contable de la nómina',
   'doctor.check.sat_code_mappings': 'Mapeo de claves de producto del SAT',
   'doctor.check.employer_tax_liabilities': 'Impuestos patronales (EE. UU.)',

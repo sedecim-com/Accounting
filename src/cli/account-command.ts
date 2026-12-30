@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
 import { dayOrToday } from '../services/policy/today.js';
 import { bootstrapTenant } from '../ai/context.js';
 import * as fs from 'node:fs';
@@ -73,6 +73,7 @@ import {
   argumentByKey,
 } from './kernel/index.js';
 import { changePolicyHint } from '../services/policy/policy-hint.js';
+import { textIn } from '../utils/errors.js';
 
 // ============================================================
 // mnemosine account
@@ -817,23 +818,33 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
             correr
           );
 
-      const resultados = resultado.resultados as Pick<ResultadoImportacionMapeo, 'code' | 'resultado' | 'headingNotice'>[];
+      const resultados = resultado.resultados as Pick<ResultadoImportacionMapeo, 'code' | 'resultado' | 'headingNotice' | 'aviso' | 'detalle'>[];
       const aplicados = resultados.filter((r) => r.resultado === 'aplicado').length;
       const sinCuenta = resultados.filter((r) => r.resultado === 'sin_cuenta');
       const vacios = resultados.filter((r) => r.resultado === 'valor_vacio');
+      // MNE-001-1378: a row refused for a code that is not on the SAT's list. The result says how many there
+      // are and is not marked as a success; each one is named below with the validator's reason.
+      const refused = resultados.filter((r) => r.resultado === 'fuera_de_catalogo');
       process.stdout.write(
-        `${deps.palette.green('✔')} ` +
+        `${refused.length > 0 ? deps.palette.yellow('!') : deps.palette.green('✔')} ` +
           t('ledger.account.map.import.done', {
             applied: aplicados,
             total: resultados.length,
             mode: opts.dryRun ? 'dry_run' : 'done',
             scheme: opts.scheme,
           }) +
+          (refused.length > 0 ? deps.palette.yellow(t('ledger.account.map.import.refused', { refused: refused.length })) : '') +
           (repetido ? deps.palette.dim(t('ledger.account.map.import.repeated')) : '') +
           (opts.dryRun ? deps.palette.dim(t('ledger.account.dry_run_note')) : '') +
           '\n'
       );
       for (const r of sinCuenta) process.stderr.write(deps.palette.yellow(`${t('ledger.account.map.import.no_account', { code: r.code })}\n`));
+      for (const r of refused) {
+        // The reason travels by key, so a replay says it in the language of who reads now; a result stored
+        // before it did carries its text.
+        const reason = r.aviso ? textIn(r.aviso, getLanguage()) : (r.detalle ?? '');
+        process.stderr.write(deps.palette.yellow(`${t('ledger.account.map.import.outside_catalog', { code: r.code, reason })}\n`));
+      }
       for (const { code, headingNotice: notice } of resultados) {
         if (notice) process.stderr.write(deps.palette.yellow(`${code}: ${t(notice.key, notice.params)}\n`));
       }

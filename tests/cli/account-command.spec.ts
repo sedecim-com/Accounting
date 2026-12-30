@@ -274,7 +274,7 @@ describe('account map set · --year y el ensayo que sí valida', () => {
   it('el aviso del validador llega a la terminal, no se queda en el log del servicio', async () => {
     mundo.validacion = {
       codigo: '102.01', veredicto: 'sin_catalogo', nombre: null, accion: 'aceptar_con_aviso',
-      aviso: { key: 'accounting.grouping_code.catalog_not_seeded', params: { date: '2022-12-31', code: '102.01' } },
+      aviso: { key: 'accounting.grouping_code.catalog_not_seeded', params: { date: '2022-12-31', code: '102.01', since: '2026-01-01' } },
       headingNotice: undefined,
     };
     const r = await correr(

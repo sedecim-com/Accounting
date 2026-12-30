@@ -4,6 +4,7 @@ import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import type { PolicyContext } from '../policy/policy-service.js';
 import { SAT_HEADING_GROUPING_CODES } from '../sat/anexo24/minimum-levels.js';
+import { loadSatGroupingCodes } from './load-sat-grouping-codes.js';
 import { C_CODAGRUP, VIGENCIA_C_CODAGRUP, rubroDe } from './sat-agrupadores-catalogo.js';
 
 // ============================================================
@@ -51,42 +52,24 @@ export interface ResultadoSiembraAgrupadores {
 export async function sembrarCatalogoAgrupadores(
   opts: { vigencia?: string; client?: pg.PoolClient } = {}
 ): Promise<ResultadoSiembraAgrupadores> {
-  const vigencia = opts.vigencia ?? VIGENCIA_C_CODAGRUP;
-  const ejecutar = opts.client
-    ? <T extends pg.QueryResultRow>(sql: string, params: unknown[]) => opts.client!.query<T>(sql, params)
-    : query;
-
-  // En un solo INSERT con UNNEST y no mil doscientos round-trips: es una
-  // siembra de arranque, pero también corre en cada `db:seed` y en cada
-  // suite de integración que necesite el catálogo.
-  const codigos = C_CODAGRUP.map((a) => a.codigo);
-  const nombres = C_CODAGRUP.map((a) => a.nombre);
-  const niveles = C_CODAGRUP.map((a) => a.nivel);
-  const padres = C_CODAGRUP.map((a) => rubroDe(a.codigo));
-
-  const r = await ejecutar(
-    `INSERT INTO sat_codigos_agrupadores
-       (codigo, nombre, nivel, codigo_padre, naturaleza, vigente_desde, vigente_hasta)
-     SELECT * FROM UNNEST(
-       $1::varchar[], $2::varchar[], $3::smallint[], $4::varchar[]
-     ) AS t(codigo, nombre, nivel, codigo_padre)
-     -- naturaleza NULL: la tabla publicada por el SAT no la trae, y deducirla
-     -- del rango del rubro es falso (108 «Estimación de cuentas incobrables»
-     -- es 1xx y acreedora). Ver la cabecera del módulo de datos.
-     CROSS JOIN (SELECT NULL::char(1) AS naturaleza,
-                        $5::date AS vigente_desde,
-                        NULL::date AS vigente_hasta) v
-     ON CONFLICT (codigo, vigente_desde) DO NOTHING`,
-    [codigos, nombres, niveles, padres, vigencia]
+  const { client, vigencia = VIGENCIA_C_CODAGRUP } = opts;
+  const { listed, added } = await loadSatGroupingCodes(
+    (sql, params) => (client ? client.query(sql, params) : query(sql, params)),
+    vigencia
   );
+  return { ofrecidos: listed, insertados: added, yaEstaban: listed - added, vigencia };
+}
 
-  const insertados = r.rowCount ?? 0;
-  return {
-    ofrecidos: C_CODAGRUP.length,
-    insertados,
-    yaEstaban: C_CODAGRUP.length - insertados,
-    vigencia,
-  };
+/** How many codes of the official list are in force on a day, of how many (MNE-001-1378). */
+export async function groupingCodesInForce(date: string): Promise<{ loaded: number; listed: number }> {
+  const r = await query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM unnest($1::varchar[]) AS listed(codigo)
+      WHERE EXISTS (SELECT 1 FROM sat_codigos_agrupadores c
+                     WHERE c.codigo = listed.codigo AND c.vigente_desde <= $2::date
+                       AND (c.vigente_hasta IS NULL OR c.vigente_hasta >= $2::date))`,
+    [C_CODAGRUP.map((a) => a.codigo), date]
+  );
+  return { loaded: Number(r.rows[0]?.n ?? 0), listed: C_CODAGRUP.length };
 }
 
 /** ¿Hay catálogo cargado que cubra esta fecha? Distinto de «el código no está». */
@@ -224,7 +207,7 @@ export async function validarCodigoAgrupador(
       veredicto: 'sin_catalogo',
       nombre: null,
       accion: 'aceptar_con_aviso',
-      aviso: { key: 'accounting.grouping_code.catalog_not_seeded', params: { date: ctxVal.fecha, code: codigo } },
+      aviso: { key: 'accounting.grouping_code.catalog_not_seeded', params: { date: ctxVal.fecha, code: codigo, since: VIGENCIA_C_CODAGRUP } },
     };
   }
 

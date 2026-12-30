@@ -313,7 +313,7 @@ export const EN = {
     'The account {code} is archived: a role that points to a retired account breaks automatic posting.',
   // the SAT grouping codes
   'accounting.grouping_code.catalog_not_seeded':
-    'The SAT catalog is not seeded for {date}: the code "{code}" is saved WITHOUT VALIDATION. Seed the c_CodAgrup of the Anexo 24 of that year so that this check is of use.',
+    'The SAT catalog is not seeded for {date}: the code "{code}" is saved WITHOUT VALIDATION. `npm run migrate` loads the list this version carries, the one of the Anexo 24 of the RMF 2026 (DOF 13 January 2026), against which codes are checked from {since}; `doctor` says whether it is loaded.',
   'accounting.grouping_code.not_in_catalog':
     'The grouping code "{code}" is not in the c_CodAgrup catalog in force on {date}. The SAT revises that catalog by fiscal year: a code that was valid some years ago may not be valid today.',
   'accounting.grouping_code.invalid': 'Invalid grouping code: {code}',
@@ -9910,6 +9910,10 @@ WHAT IS RECORDED
   'ledger.account.map.import.repeated': ' [repeated: the result of the first run]',
   'ledger.account.map.import.no_account': '  · {code}: does not exist in the chart',
   'ledger.account.map.import.empty_value': '  · {code}: empty value, skipped',
+  /** MNE-001-1378: rows refused for a code that is not on the SAT's list. `reason` is the validator's text, which names the code. */
+  'ledger.account.map.import.refused':
+    "; {refused, plural, one {1 row refused} other {{refused} rows refused}} for a grouping code that is not on the SAT's list",
+  'ledger.account.map.import.outside_catalog': '  · {code}: not applied, and the account keeps what it had. {reason}',
   /** `account map check`. `chosen` is `panel` when someone answered the scope key. */
   'ledger.account.map.check.available': 'Available checks: {checks}',
   'ledger.account.map.check.unknown': 'Unknown check: {unknown}. Available: {checks}.',
@@ -16054,6 +16058,10 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.legal_parameters.fix':
     'mnemosine legal-parameter import <file.json> --source <official URL>  (each row with its date of entry; see what is loaded with mnemosine legal-parameter list)',
   // ---- end of MNE-001-328 ----
+  'doctor.grouping_codes.ok':
+    '{count, plural, other {the # codes of the Anexo 24 are loaded: a code outside them is refused or warned about}}',
+  'doctor.grouping_codes.missing':
+    '{loaded, plural, =0 {the list of the Anexo 24 is empty: any code is saved without being checked} other {# of the {listed, plural, other {#}} codes of the Anexo 24 are loaded: a valid one can be refused}}',
   // ==== doctor and init name each check by a key of its id (MNE-001-813, issue #153, part 1) ====
   //
   // `doctor.check.<id>` is the label of the check whose id is <id>, hyphens
@@ -16093,6 +16101,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   /** The program's own name; the Spanish label says what it is. */
   'doctor.check.anexo24_xsd_validator_on_path': 'xmllint',
   'doctor.check.legal_parameters_in_force_today': 'Legal parameters',
+  'doctor.check.sat_grouping_codes_loaded': 'SAT grouping codes',
   'doctor.check.payroll_account_mapping': 'Payroll GL mapping',
   'doctor.check.sat_code_mappings': 'SAT product-code mapping',
   'doctor.check.employer_tax_liabilities': 'Employer tax liabilities (USA)',

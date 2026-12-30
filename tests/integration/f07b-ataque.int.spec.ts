@@ -253,22 +253,9 @@ beforeAll(async () => {
   desechables.push(f);
   enterTenant(f.tenantId);
   await seedPolicies({ tenantId: f.tenantId });
-  // ESTE ARCHIVO NO TOCA `sat_codigos_agrupadores`, Y ES DELIBERADO.
-  //
-  // La tabla es GLOBAL y la comparte toda la corrida, y hay dos archivos
-  // atados a su estado: f01-catalogo-asiento-mayor comprueba que SU siembra
-  // inserta más de mil filas —o sea, que es la primera— y f07a-ataque decide
-  // si la vacía al terminar según cómo la encontró (`catalogoAlLlegar === 0`).
-  // Sembrar aquí, aunque fuera UNA fila con otra vigencia, le cambia la
-  // respuesta a los dos y los hace fallar por un motivo que no es suyo, según
-  // el orden en que vitest tome los archivos —que no está garantizado—.
-  // Se comprobó ejecutando la suite entera con y sin esa fila.
-  //
-  // El precio es que aquí no se sabe si hay c_CodAgrup sembrado, así que
-  // ninguna aserción de este archivo puede depender de ello: el agrupador
-  // '102.01' que se usa está en el catálogo oficial, de modo que salga
-  // 'valido' (si otro archivo lo sembró) o 'sin_catalogo' (si no), nunca
-  // 'fuera_de_catalogo', que es el único de los tres que bloquea.
+  // ESTE ARCHIVO NO TOCA `sat_codigos_agrupadores`: es GLOBAL y la comparte
+  // toda la corrida. `npm run migrate` la deja cargada (MNE-001-1378), y el
+  // agrupador '102.01' que se usa está en ella.
   hermana = await crearEntidadHermana(f, 'Hermana del ataque');
   desechables.push(hermana);
 
@@ -368,13 +355,8 @@ describe('el ataque más viejo del mundo: el nombre que rompe el archivo', () =>
     expect(XMLValidator.validate(xml)).toBe(true);
     expect(atributosDe(xml, codigo).NumCta).toBe(codigo);
 
-    // Y nadie dice nada sobre él. Lo único que puede aparecer es el aviso de
-    // que no hay c_CodAgrup sembrado, que es de otra cosa y depende de qué
-    // archivo de la suite corrió antes: se descuenta para que la aserción
-    // mida SÓLO lo que dice medir.
-    const sobreLaCuenta = r.hallazgos
-      .filter((h) => h.numCta === codigo)
-      .filter((h) => h.regla !== 'CAT-AGRUPADOR-SIN-CATALOGO');
+    // Y nadie dice nada sobre él.
+    const sobreLaCuenta = r.hallazgos.filter((h) => h.numCta === codigo);
     expect(
       sobreLaCuenta.map((h) => h.regla),
       'ninguna regla mira la FORMA de NumCta: el archivo sale con un número de cuenta con espacio y ampersand'

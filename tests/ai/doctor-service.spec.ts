@@ -48,6 +48,8 @@ function mockDb(over: Partial<Record<string, unknown[]>> = {}) {
     // MNE-001-328: the law in force today reads legal_entities too; by default every key has its figure.
     if (q.includes('FROM legal_parameters')) return Promise.resolve({ rows: over.legalParameters ?? [] });
     // The reopened periods join legal_entities too, and a row of theirs has a period and an entity.
+    // MNE-001-1378: by default the list of the SAT is loaded whole.
+    if (q.includes('sat_codigos_agrupadores')) return Promise.resolve({ rows: over.groupingCodes ?? [{ n: '1080' }] });
     if (q.includes("a.action = 'reopen'")) return Promise.resolve({ rows: over.reopened ?? [] });
     if (q.includes('legal_entities')) return Promise.resolve({ rows: over.entities ?? [{ n: '1' }] });
     // G3 · las TRES consultas de checkRolAuditor, cada una con su forma. Van
@@ -118,6 +120,19 @@ describe('runDoctor — database', () => {
     expect(r.worst).toBe('fail');
     // Those that do not depend on the DB still run
     expect(r.checks.find((c) => c.name === 'Encryption key')).toBeDefined();
+  });
+});
+
+describe('runDoctor — the SAT grouping codes (MNE-001-1378)', () => {
+  it.each([
+    ['1080', 'ok', 'the 1080 codes of the Anexo 24 are loaded: a code outside them is refused or warned about', undefined],
+    ['0', 'warn', 'the list of the Anexo 24 is empty: any code is saved without being checked', 'npm run migrate'],
+    ['1060', 'warn', '1060 of the 1080 codes of the Anexo 24 are loaded: a valid one can be refused', 'npm run migrate'],
+  ])('with %s of them it is %s, and says what to run', async (n, level, detail, fix) => {
+    mockDb({ groupingCodes: [{ n }] });
+    const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'SAT grouping codes');
+    expect(c).toMatchObject({ id: 'sat-grouping-codes-loaded', level, detail });
+    expect(c.fix).toBe(fix);
   });
 });
 

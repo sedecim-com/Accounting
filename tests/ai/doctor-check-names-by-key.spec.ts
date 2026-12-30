@@ -77,6 +77,7 @@ const NAMES: Record<string, [string, string]> = {
   'precedents-outside-digest': ['Memory in the prompt', 'Memoria en el prompt'],
   'precedent-contradicts-policy': ['Memory vs policy panel', 'Memoria contra el panel de políticas'],
   'anexo24-xsd-validator-on-path': ['xmllint', 'Validador xmllint'],
+  'sat-grouping-codes-loaded': ['SAT grouping codes', 'Códigos agrupadores del SAT'],
   'legal-parameters-in-force-today': ['Legal parameters', 'Parámetros legales'],
   'payroll-account-mapping': ['Payroll GL mapping', 'Mapeo contable de la nómina'],
   'sat-code-mappings': ['SAT product-code mapping', 'Mapeo de claves de producto del SAT'],

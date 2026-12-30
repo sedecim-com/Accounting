@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import pg from 'pg';
 import { config } from '../config/index.js';
+import { loadSatGroupingCodes } from '../services/accounting/load-sat-grouping-codes.js';
 import { logOperatorError } from '../utils/safe-error-log.js';
 
 // __dirname is available natively under CommonJS output (tsx/node)
@@ -294,6 +295,13 @@ async function runMigrations() {
       migrationsDir: path.join(__dirname, 'migrations'),
       hardeningPath: path.join(__dirname, 'rls-policies.sql'),
     });
+    // MNE-001-1378 (#1428): the SAT's list of grouping codes is a fact of the
+    // installation, as the tables are. A new one is born with it, one that has
+    // none or a part of it gets the rest here, and doctor names this command.
+    if (ok) {
+      const codes = await loadSatGroupingCodes((sql, params) => client.query(sql, params));
+      console.log(`SAT grouping codes (Anexo 24): ${codes.listed} listed, ${codes.added} added now.`);
+    }
   } finally {
     client.release();
     await pool.end();

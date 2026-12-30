@@ -20,6 +20,7 @@ import {
   describeWithholdingPlan,
   needsSync,
 } from '../services/accounting/withholding-accounts.js';
+import { groupingCodesInForce } from '../services/accounting/sat-agrupadores.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
 import { getPolicy } from '../services/policy/policy-service.js';
 import { censusVatWithoutDocument } from '../services/accounting/vat-support.js';
@@ -129,6 +130,7 @@ export const CHECK_IDENTITIES = {
   memoryVisibility: { id: 'precedents-outside-digest', get name(): string { return t('doctor.check.precedents_outside_digest'); } },
   memoryVsPolicies: { id: 'precedent-contradicts-policy', get name(): string { return t('doctor.check.precedent_contradicts_policy'); } },
   xsdValidator: { id: 'anexo24-xsd-validator-on-path', get name(): string { return t('doctor.check.anexo24_xsd_validator_on_path'); } },
+  groupingCodes: { id: 'sat-grouping-codes-loaded', get name(): string { return t('doctor.check.sat_grouping_codes_loaded'); } },
   legalParameters: { id: 'legal-parameters-in-force-today', get name(): string { return t('doctor.check.legal_parameters_in_force_today'); } },
 } as const satisfies Record<string, CheckIdentity>;
 
@@ -168,6 +170,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     checks.push(await checkVatWithoutDocument());
     checks.push(...(await checkLookupTables()));
     checks.push(await checkLegalParametersInForce(toCalendarDate(deps.now ?? new Date())));
+    checks.push(await checkGroupingCodes(toCalendarDate(deps.now ?? new Date())));
     checks.push(checkOrphanedCapability(deps));
     checks.push(checkConnectionTransport());
     checks.push(deps.cliConsistency ?? (await checkConsistenciaCli()));
@@ -699,6 +702,23 @@ export async function checkLegalParametersInForce(today: string): Promise<CheckR
     }),
     fix: t('doctor.legal_parameters.fix'),
   };
+}
+
+/**
+ * MNE-001-1378 (#1428) · the SAT's list of grouping codes is loaded. Without it
+ * `account map` saves any code with a warning, and the error shows up in the
+ * Anexo 24 file. `npm run migrate` loads what is missing.
+ */
+export async function checkGroupingCodes(today: string): Promise<CheckResult> {
+  const { loaded, listed } = await groupingCodesInForce(today);
+  return loaded === listed
+    ? { ...CHECK_IDENTITIES.groupingCodes, level: 'ok', detail: t('doctor.grouping_codes.ok', { count: loaded }) }
+    : {
+        ...CHECK_IDENTITIES.groupingCodes,
+        level: 'warn',
+        detail: t('doctor.grouping_codes.missing', { loaded, listed }),
+        fix: 'npm run migrate',
+      };
 }
 
 export async function checkLookupTables(): Promise<CheckResult[]> {
