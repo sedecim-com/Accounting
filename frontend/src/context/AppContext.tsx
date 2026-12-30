@@ -776,6 +776,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         resetToLiveEmptyState();
         newReading(false);
       }
+      // Its read is recorded as it is shown, before the rest: a refusal takes back only what is recorded, and with
+      // another entity on screen this sync says no more.
+      putReads({ ...readsRef.current, entities: entitiesRead });
       setEntities(liveEntities);
       if (liveEntities.length > 0 && !stillTheirs) {
         updateApiConfig({ entityId: liveEntities[0].entity_id });
@@ -862,31 +865,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCloseStatus(EMPTY_LIVE_CLOSE_STATUS);
 
       // Sync real fiscal period close status instead of keeping demo period_id
-      const livePeriods = rowsOf(periodsRes);
-      const activeLiveEnt = liveEntities.find((e) => e.entity_id === effectiveConfig.entityId) ?? liveEntities[0];
-      const currentPeriod = activeLiveEnt?.current_period;
-      const listed = livePeriods.find((p) => (currentPeriod ? p.id === currentPeriod.id : p.status === 'open')) ?? livePeriods[0];
-      const targetPeriodId = currentPeriod?.id ?? (listed?.id as string | undefined);
-      const period = {
-        id: String(targetPeriodId ?? ''),
-        name: currentPeriod?.name ?? String(listed?.period_name ?? targetPeriodId ?? ''),
-        status: currentPeriod?.status ?? periodStatusFromApi(listed?.status),
+      /** The current period, as the portfolio says it: asked each time, since it may be refused while the rest is on its way. */
+      const currentPeriod = () => {
+        const known = rowsOf(portRes).map(entityFromApi);
+        return (known.find((e) => e.entity_id === effectiveConfig.entityId) ?? known[0])?.current_period;
       };
+      const livePeriods = rowsOf(periodsRes);
+      const targetPeriodId = currentPeriod()?.id ?? ((livePeriods.find((p) => p.status === 'open') ?? livePeriods[0])?.id as string | undefined);
       if (isUuid(targetPeriodId)) {
         const shownIn = readingRef.current;
         const closeRes = await ask(effective, `/v1/fiscal-periods/${targetPeriodId}/close-status`);
         if (outdated()) return;
         // A list refused meanwhile took the others off the screen with it.
         if (shownIn !== readingRef.current) show();
+        const current = currentPeriod();
         if (closeRes.ok && (closeRes.data as { data?: PeriodCloseStatus })?.data) {
-          setCloseStatus(closeStatusFromApi((closeRes.data as { data: ApiRow }).data, period));
+          const listed = rowsOf(periodsRes).find((p) => p.id === targetPeriodId);
+          setCloseStatus(
+            closeStatusFromApi((closeRes.data as { data: ApiRow }).data, {
+              id: targetPeriodId,
+              name: current?.name ?? String(listed?.period_name ?? targetPeriodId),
+              status: current?.status ?? periodStatusFromApi(listed?.status),
+            }),
+          );
           putReads({ ...readsRef.current, close: 'whole' });
         } else {
-          setCloseStatus({
-            ...EMPTY_LIVE_CLOSE_STATUS,
-            period_id: period.id,
-            period_name: period.name,
-          });
+          // Only the period the portfolio says, which goes with it: what the list of periods says is recorded with the diagnosis.
+          setCloseStatus(current ? { ...EMPTY_LIVE_CLOSE_STATUS, period_id: current.id, period_name: current.name } : EMPTY_LIVE_CLOSE_STATUS);
           putReads({ ...readsRef.current, close: 'failed' });
         }
       }
@@ -1670,10 +1675,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify('El documento no informa su total: no se generó ninguna póliza.', 'warning');
         return;
       }
-      // The tax is the one the document states. Without it, the entry has none: the whole total goes to the expense.
-      const iva = item.iva ?? 0;
-      const withheld = sumOf([item.retenciones ?? 0, item.locales_retenidos ?? 0]);
-      const base = minus(sumOf([item.total, withheld]), iva);
+      // Only IVA has an account here. What the document transfers of another tax, does not tell apart, withholds or
+      // charges for a state goes to none: which one is a matter of criterion, so it is not simulated (MNE-001-1440).
+      const states = (amount: Amount | undefined) => amount !== undefined && toCents(amount) !== 0n;
+      const unplaced = [
+        toCents(item.iva ?? 0) !== toCents(item.iva_desglosado ?? 0) && 'traslados que no son IVA o que no se identifican',
+        states(item.retenciones) && 'impuestos retenidos',
+        (states(item.locales_trasladados) || states(item.locales_retenidos)) && 'impuestos locales',
+      ].filter(Boolean);
+      if (unplaced.length > 0) {
+        notify(`El documento trae ${unplaced.join(', ')}: la demostración no tiene cuenta para eso y no se generó ninguna póliza.`, 'warning');
+        return;
+      }
+      // Without a stated tax, the entry has none: the whole total goes to the expense.
+      const iva = item.iva_desglosado ?? 0;
+      const base = minus(item.total, iva);
       const ivaAcc = item.metodo_pago === 'PUE' ? { code: '1180-01', name: 'IVA Acreditable Pagado' } : { code: '1190-01', name: 'IVA Pendiente de Acreditar (PPD)' };
       const je: JournalEntry = {
         id: `je-cfdi-${Date.now()}`,
@@ -1682,13 +1698,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         description: `CFDI ${item.uuid.slice(0, 8) || 'sin UUID'} · ${item.emisor_nombre} (${item.metodo_pago})`,
         status: 'posted',
         source: 'cfdi',
-        total_debit: sumOf([base, iva]),
-        total_credit: sumOf([item.total, withheld]),
+        total_debit: item.total,
+        total_credit: item.total,
         currency_code: item.moneda,
         lines: [
           { account_code: '6015-01', account_name: 'Servicios Tecnológicos y Nube', debit: base, credit: 0 },
           ...(isPositive(iva) ? [{ account_code: ivaAcc.code, account_name: ivaAcc.name, debit: iva, credit: 0 }] : []),
-          ...(isPositive(withheld) ? [{ account_code: '2130-01', account_name: 'ISR e IVA retenidos por pagar', debit: 0, credit: withheld }] : []),
           { account_code: '2010-01', account_name: 'Proveedores Nacionales (Control CxP)', debit: 0, credit: item.total },
         ],
       };

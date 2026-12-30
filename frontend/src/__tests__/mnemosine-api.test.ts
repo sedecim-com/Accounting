@@ -133,4 +133,39 @@ describe('mnemosine-api authentication, storage hygiene, and gateway alignment',
     expect(res.status).toBe(200);
     expect(fetchSpy).toHaveBeenCalledWith('http://localhost:3001/healthz');
   });
+
+  // MNE-001-1440: `fetch` gives the status before the body, which may break off after it.
+  const cut = (status: number) =>
+    new Response(
+      new ReadableStream({
+        start: (body) => body.enqueue(new TextEncoder().encode('{"error":{"message":"PARTIAL')),
+        pull: (body) => body.error(new TypeError('terminated')),
+      }),
+      { status, headers: { 'x-request-id': 'r-1' } },
+    );
+
+  it.each([200, 401, 403, 500])('an answer of %i whose body breaks off keeps its status and headers, is no success and gives no part of the body', async (status) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(cut(status));
+    const res = await executeMnemosineRequest(baseConfig, 'GET', '/v1/invoices');
+    expect(res).toMatchObject({ ok: false, status, data: null, headers: { 'x-request-id': 'r-1' } });
+    expect(res.error).toContain(`HTTP ${status}`);
+    expect(JSON.stringify(res)).not.toContain('PARTIAL');
+  });
+
+  it('a request that got no headers has no status', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    expect(await executeMnemosineRequest(baseConfig, 'GET', '/v1/invoices')).toMatchObject({ ok: false, status: 0, error: 'Failed to fetch' });
+  });
+
+  it.each([[200, true], [500, false]])('closing the session, %i and a body that breaks off: the status says whether it was closed', async (status, ok) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(cut(status));
+    expect(await logoutGatewaySession('')).toMatchObject({ ok, status, data: null });
+  });
+
+  it.each([200, 503])('a probe of %i whose body breaks off is not healthy, and keeps its status', async (status) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(cut(status));
+    const res = await pingMnemosineProbe('', '/healthz');
+    expect(res).toMatchObject({ ok: false, status });
+    expect(res.detail).not.toContain('PARTIAL');
+  });
 });

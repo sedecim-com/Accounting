@@ -354,23 +354,26 @@ const receiptOf = (doc: Document): Element | null => {
  * first, and then the sum of their amounts, if none is missing. They are never what is left between the subtotal and
  * the total: that may be a discount, and it hides what was withheld (MNE-001-1440).
  */
-const statedTaxes = (receipt: Element, concepts: Element[]): Pick<CfdiPreRegistration, 'iva' | 'iva_exento' | 'retenciones'> => {
+const statedTaxes = (receipt: Element, concepts: Element[]): Pick<CfdiPreRegistration, 'iva' | 'iva_desglosado' | 'iva_exento' | 'retenciones'> => {
   const own = (nodes: Element[], name: string) => nodes.flatMap((el) => childrenOf(el, receipt.namespaceURI, name));
   const summary = own([receipt], 'Impuestos');
   const sources = [summary, own(concepts, 'Impuestos')];
   const isExempt = (tax: Element) => attr(tax, 'TipoFactor')?.toLowerCase() === 'exento';
+  // The code of the SAT, or the name that CFDI before 3.3 write.
+  const isIva = (tax: Element) => ['002', 'IVA'].includes(attr(tax, 'Impuesto')?.toUpperCase() ?? '');
+  const sum = (taxes: Element[]) => (taxes.length > 0 ? sumOf(taxes.map((tax) => stated(tax, 'Importe') ?? NaN)) : undefined);
   const read = (total: string, group: string, each: string) => {
     const lists = sources.map((source) => own(own(source, group), each));
-    const sums = lists.map((taxes) => {
-      const amounts = taxes.filter((tax) => !isExempt(tax)).map((tax) => stated(tax, 'Importe') ?? NaN);
-      const sum = amounts.length > 0 ? sumOf(amounts) : undefined;
-      return isAmount(sum) ? sum : undefined;
-    });
-    return { taxes: lists.flat(), amount: (summary.length === 1 ? stated(summary[0], total) : undefined) ?? sums[0] ?? sums[1] };
+    const taxed = lists.map((taxes) => taxes.filter((tax) => !isExempt(tax)));
+    /** The first source that lists taxes and the amount of each. */
+    const whole = taxed.find((taxes) => isAmount(sum(taxes)));
+    const listed = whole ? sum(whole) : taxed.some((taxes) => taxes.length > 0) ? NaN : undefined;
+    return { taxes: lists.flat(), amount: (summary.length === 1 ? stated(summary[0], total) : undefined) ?? listed, iva: sum((whole ?? []).filter(isIva)) };
   };
   const transferred = read('TotalImpuestosTrasladados', 'Traslados', 'Traslado');
   return {
     iva: transferred.amount,
+    iva_desglosado: transferred.iva,
     iva_exento: (transferred.amount === undefined && transferred.taxes.length > 0 && transferred.taxes.every(isExempt)) || undefined,
     retenciones: read('TotalImpuestosRetenidos', 'Retenciones', 'Retencion').amount,
   };

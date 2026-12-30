@@ -1,10 +1,11 @@
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
 import { AppProvider, useApp } from '@/context/AppContext';
+import { FiscalCfdiPage } from '@/pages/FiscalCfdiPage';
 import { fromCfdiPreReg, generateCfdiPdfBytes } from '@/utils/cfdi-pdf';
-import { sumOf, toCents } from '@/utils/money';
+import { minus, sumOf, toCents } from '@/utils/money';
 
 // MNE-001-1440: a tax is the one the receipt states, never what is left between its subtotal and its total. The view
 // and the PDF say the same of each document. Synthetic receipts.
@@ -74,7 +75,9 @@ describe('the taxes of an uploaded receipt', { timeout: 30_000 }, () => {
     for (const said of [view, pdf]) expect(said).not.toMatch(/NaN|undefined|-\s*\$|\$\s*-/);
   });
 
-  it.each(CASES)('%s: processed in the demo, its entry balances and its tax is the stated one', async (_name, xml, lines) => {
+  // Of these the demonstration has no account for a part: a withholding, a local tax or a transfer that nobody identifies.
+  const NO_ACCOUNT = ['withholdings', 'a discount and withholdings', 'the taxes of its concepts only', 'a transfer whose amount is missing', 'local taxes'];
+  it.each(CASES.filter(([name]) => !NO_ACCOUNT.includes(name)))('%s: processed in the demo, its entry balances and its tax is the stated one', async (_name, xml, lines) => {
     const { read } = await shown(xml);
     await act(async () => app.processCfdiPreReg(read.id));
     const [entry] = app.journalEntries;
@@ -84,6 +87,7 @@ describe('the taxes of an uploaded receipt', { timeout: 30_000 }, () => {
     expect([toCents(entry.total_debit), toCents(entry.total_credit)]).toEqual([cents('debit'), cents('credit')]);
     const stated = toCents(lines[TRANSFERRED]) ?? 0n;
     expect(cents('debit', entry.lines.filter((line) => line.account_name.startsWith('IVA')))).toBe(stated);
+    expect(entry.lines.map((line) => line.account_code)).toEqual(['6015-01', ...(stated > 0n ? ['1180-01'] : []), '2010-01']);
     expect(entry.lines.every((line) => (toCents(line.debit) ?? -1n) >= 0n && (toCents(line.credit) ?? -1n) >= 0n)).toBe(true);
   });
 
@@ -93,5 +97,84 @@ describe('the taxes of an uploaded receipt', { timeout: 30_000 }, () => {
     const before = app.journalEntries;
     await act(async () => app.processCfdiPreReg(read.id));
     expect(app.journalEntries).toBe(before);
+  });
+
+  /** A transfer of a tax by its code. */
+  const of = (tax: string, importe?: string) => T(importe, 'TipoFactor="Tasa" TasaOCuota="0.080000"').replace('Impuesto="002"', `Impuesto="${tax}"`);
+  const W = (tax: string, importe?: string) => `<cfdi:Retencion Impuesto="${tax}"${importe === undefined ? '' : ` Importe="${importe}"`}/>`;
+  const SUM = (transferred: string) => `TotalImpuestosTrasladados="${transferred}"`;
+  const HELD = (withheld: string) => `TotalImpuestosRetenidos="${withheld}"`;
+  const NOT_IVA = /traslados que no son IVA o que no se identifican/;
+  const WITHHELD = /impuestos retenidos/;
+  const LOCAL = /impuestos locales/;
+
+  // Each tax alone and together, by the account it would go to.
+  const POSTED: Array<[string, string, Lines]> = [
+    ['only IVA', cfdi('SubTotal="108.00" Total="125.28"', taxes(SUM('17.28'), of('002', '17.28'))), { '6015-01': '108.00', '1180-01': '17.28', '2010-01': '-125.28' }],
+    ['only IVA, PPD', cfdi('SubTotal="108.00" Total="125.28"', taxes(SUM('17.28'), of('002', '17.28'))).replace('PUE', 'PPD'), { '6015-01': '108.00', '1190-01': '17.28', '2010-01': '-125.28' }],
+    ['IVA of two rates', cfdi('SubTotal="200.00" Total="224.00"', taxes(SUM('24.00'), of('002', '16.00') + of('002', '8.00'))), { '6015-01': '200.00', '1180-01': '24.00', '2010-01': '-224.00' }],
+    ['IVA whose total is only in its summary, and its kind in its concepts', cfdi('SubTotal="100.00" Total="116.00"', concepts(taxes('', of('002', '16.00'))) + taxes(SUM('16.00'))), { '6015-01': '100.00', '1180-01': '16.00', '2010-01': '-116.00' }],
+    ['IVA and an IEPS of zero', cfdi('SubTotal="100.00" Total="116.00"', taxes(SUM('16.00'), of('002', '16.00') + of('003', '0.00'))), { '6015-01': '100.00', '1180-01': '16.00', '2010-01': '-116.00' }],
+    ['IVA and withholdings of zero', cfdi('SubTotal="100.00" Total="116.00"', taxes(`${HELD('0.00')} ${SUM('16.00')}`, of('002', '16.00'), W('001', '0.00')) + local('TotaldeRetenciones="0.00" TotaldeTraslados="0.00"')), { '6015-01': '100.00', '1180-01': '16.00', '2010-01': '-116.00' }],
+    ['IVA of a CFDI 3.2, which names it', cfdi('SubTotal="100.00" Total="116.00"', taxes(SUM('16.00'), of('IVA', '16.00'))).replace('cfd/4', 'cfd/3'), { '6015-01': '100.00', '1180-01': '16.00', '2010-01': '-116.00' }],
+  ];
+  it.each(POSTED)('%s: each amount goes to its account', async (_name, xml, accounts) => {
+    const { read } = await shown(xml);
+    await act(async () => app.processCfdiPreReg(read.id));
+    const [entry] = app.journalEntries;
+    expect(entry.description).toContain('CFDI sin UUID');
+    expect(Object.fromEntries(entry.lines.map((line) => [line.account_code, toCents(minus(line.debit, line.credit))]))).toEqual(
+      Object.fromEntries(Object.entries(accounts).map(([code, amount]) => [code, toCents(amount)])),
+    );
+    expect(toCents(sumOf(entry.lines.map((line) => minus(line.debit, line.credit))))).toBe(0n);
+  });
+
+  const LEFT_OUT: Array<[string, string, RegExp]> = [
+    ['only IEPS', cfdi('SubTotal="100.00" Total="108.00"', taxes(SUM('8.00'), of('003', '8.00'))), NOT_IVA],
+    ['IVA and IEPS', cfdi('SubTotal="100.00" Total="125.28"', taxes(SUM('25.28'), of('002', '17.28') + of('003', '8.00'))), NOT_IVA],
+    ['IVA and IEPS, in its concepts only', cfdi('SubTotal="100.00" Total="125.28"', concepts(taxes('', of('002', '17.28') + of('003', '8.00')))), NOT_IVA],
+    ['IVA and IEPS, whose total is not in its summary', cfdi('SubTotal="100.00" Total="125.28"', taxes('', of('002', '17.28') + of('003', '8.00'))), NOT_IVA],
+    ['only ISR, as a transfer', cfdi('SubTotal="100.00" Total="108.00"', taxes(SUM('8.00'), of('001', '8.00'))), NOT_IVA],
+    ['a total of transfers that nobody breaks down', cfdi('SubTotal="100.00" Total="116.00"', taxes(SUM('16.00'))), NOT_IVA],
+    ['a total that is more than its IVA', cfdi('SubTotal="100.00" Total="124.00"', taxes(SUM('24.00'), of('002', '16.00'))), NOT_IVA],
+    ['IVA whose amount is missing', cfdi('SubTotal="100.00" Total="116.00"', taxes('', of('002'))), NOT_IVA],
+    ['IVA, and an IEPS whose amount is missing', cfdi('SubTotal="100.00" Total="125.28"', taxes('', of('002', '17.28') + of('003'))), NOT_IVA],
+    ['ISR withheld', cfdi('SubTotal="100.00" Total="106.00"', taxes(`${HELD('10.00')} ${SUM('16.00')}`, of('002', '16.00'), W('001', '10.00'))), WITHHELD],
+    ['IVA withheld', cfdi('SubTotal="100.00" Total="105.33"', taxes(`${HELD('10.67')} ${SUM('16.00')}`, of('002', '16.00'), W('002', '10.67'))), WITHHELD],
+    ['ISR and IVA withheld', cfdi('SubTotal="100.00" Total="95.33"', taxes(`${HELD('20.67')} ${SUM('16.00')}`, of('002', '16.00'), W('001', '10.00') + W('002', '10.67'))), WITHHELD],
+    ['a withholding whose amount is missing', cfdi('SubTotal="100.00" Total="106.00"', taxes(SUM('16.00'), of('002', '16.00'), W('001'))), WITHHELD],
+    ['a local transfer', cfdi('SubTotal="100.00" Total="119.00"', taxes(SUM('16.00'), of('002', '16.00')) + local('TotaldeRetenciones="0.00" TotaldeTraslados="3.00"')), LOCAL],
+    ['a local withholding', cfdi('SubTotal="100.00" Total="111.00"', taxes(SUM('16.00'), of('002', '16.00')) + local('TotaldeRetenciones="5.00" TotaldeTraslados="0.00"')), LOCAL],
+    ...CASES.filter(([name]) => NO_ACCOUNT.includes(name)).map(([name, xml]): [string, string, RegExp] => [name, xml, /no se generó ninguna póliza/]),
+  ];
+  it.each(LEFT_OUT)('%s: the demonstration has no account for it, says so and posts nothing', async (_name, xml, said) => {
+    const { read } = await shown(xml);
+    const before = [app.journalEntries, app.trialBalance];
+    await act(async () => app.processCfdiPreReg(read.id));
+    expect([app.journalEntries, app.trialBalance]).toEqual(before);
+    expect(document.body.textContent).toMatch(said);
+    expect(document.body.textContent).toContain('no se generó ninguna póliza');
+  });
+
+  it('IEPS beside IVA: the view and the PDF go on giving the whole of the transfers', async () => {
+    const { view, pdf } = await shown(LEFT_OUT[1][1]);
+    expect([linesOf(view), linesOf(pdf)]).toEqual([{ [TRANSFERRED]: '25.28' }, { [TRANSFERRED]: '25.28' }]);
+  });
+
+  it('the received CFDI of the demonstration and its sample file go on giving their entry', async () => {
+    render(<MemoryRouter><AppProvider><Probe /><FiscalCfdiPage /></AppProvider></MemoryRouter>);
+    for (const document of app.cfdiPreRegs) {
+      await act(async () => app.processCfdiPreReg(document.id));
+      const [entry] = app.journalEntries;
+      expect(entry.description).toContain(document.uuid.slice(0, 8));
+      const iva = entry.lines.filter((line) => ['1180-01', '1190-01'].includes(line.account_code));
+      expect(toCents(sumOf(iva.map((line) => line.debit)))).toBe(toCents(document.iva!));
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Incorporar XML CFDI/ }));
+    fireEvent.click(screen.getByRole('button', { name: /ejemplo/i }));
+    await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Procesar XML' })); });
+    const [sample] = app.cfdiPreRegs;
+    await act(async () => app.processCfdiPreReg(sample.id));
+    expect(app.journalEntries[0].lines.map((line) => [line.account_code, toCents(minus(line.debit, line.credit))])).toEqual([['6015-01', 1500000n], ['1190-01', 240000n], ['2010-01', -1740000n]]);
   });
 });

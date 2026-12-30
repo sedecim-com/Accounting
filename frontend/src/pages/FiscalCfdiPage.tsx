@@ -40,7 +40,11 @@ import { awaitsApproval, isToBeProcessed, statesOf } from '@/utils/states';
 
 const SAMPLE_CFDI_XML = `<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" TipoDeComprobante="I" MetodoPago="PPD" SubTotal="15000.00" Total="17400.00" Moneda="MXN">
   <cfdi:Emisor Rfc="NAZ190510H41" Nombre="Nube Azteca S.A. de C.V." />
-  <cfdi:Impuestos TotalImpuestosTrasladados="2400.00" />
+  <cfdi:Impuestos TotalImpuestosTrasladados="2400.00">
+    <cfdi:Traslados>
+      <cfdi:Traslado Base="15000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="2400.00" />
+    </cfdi:Traslados>
+  </cfdi:Impuestos>
   <cfdi:Complemento>
     <tfd:TimbreFiscalDigital UUID="A91C32D0-88E1-4B77-9C31-1044AA920011" />
   </cfdi:Complemento>

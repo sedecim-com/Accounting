@@ -189,6 +189,25 @@ export function buildHeaders(
   return headers;
 }
 
+/** How long the rest of an answer is waited for once its status has said all that matters. */
+const BODY_WAIT_MS = 3000;
+
+/**
+ * The body of an answer, or null when it breaks off: what came of it is not shown, and the status that arrived before
+ * it still holds (MNE-001-1440). Where the status decides, as in a refusal, a body that never ends is not waited for.
+ */
+async function bodyOf(response: Response, statusDecides = response.status === 401 || response.status === 403): Promise<string | null> {
+  const whole = response.text().catch(() => null);
+  if (!statusDecides) return whole;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((give) => {
+    timer = setTimeout(() => give(null), BODY_WAIT_MS);
+  });
+  return Promise.race([whole, late]).finally(() => clearTimeout(timer));
+}
+
+const brokenOff = (status: number): string => `HTTP ${status}: la respuesta no llegó completa.`;
+
 export function logoutGatewaySession(baseUrl: string): Promise<ApiExecutionResult> {
   const server = sessionHostOf(baseUrl);
   const underWay = closing.get(server);
@@ -211,7 +230,7 @@ async function askToCloseSession(baseUrl: string): Promise<ApiExecutionResult> {
       },
       credentials: cleanBase ? 'include' : 'same-origin',
     });
-    const text = await response.text();
+    const text = await bodyOf(response, true);
     let parsed: unknown = null;
     try {
       parsed = text ? JSON.parse(text) : null;
@@ -341,14 +360,16 @@ export async function executeMnemosineRequest(
       respHeaders[k] = v;
     });
     let parsed: unknown;
-    const text = await response.text();
+    const text = await bodyOf(response);
     try {
       parsed = text ? JSON.parse(text) : null;
     } catch {
       parsed = text;
     }
     let errorDetail: string | undefined;
-    if (!response.ok) {
+    if (text === null) {
+      errorDetail = brokenOff(response.status);
+    } else if (!response.ok) {
       const errObj = parsed as {
         error?: { message?: string; code?: string } | string;
         errors?: Array<{ message?: string; code?: string }>;
@@ -363,7 +384,7 @@ export async function executeMnemosineRequest(
         `HTTP ${response.status}`;
     }
     return {
-      ok: response.ok,
+      ok: response.ok && text !== null,
       status: response.status,
       durationMs: Math.round(performance.now() - started),
       url,
@@ -394,11 +415,11 @@ export async function pingMnemosineProbe(
   try {
     const cleanBase = baseUrl.replace(/\/$/, '');
     const res = await fetch(`${cleanBase}${probePath}`);
-    const text = await res.text();
+    const text = await bodyOf(res);
     return {
-      ok: res.ok,
+      ok: res.ok && text !== null,
       status: res.status,
-      detail: text.slice(0, 200) || `HTTP ${res.status}`,
+      detail: text === null ? brokenOff(res.status) : text.slice(0, 200) || `HTTP ${res.status}`,
       durationMs: Math.round(performance.now() - started),
     };
   } catch (err) {

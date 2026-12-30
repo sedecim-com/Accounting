@@ -31,6 +31,14 @@ let held: Array<() => void>;
 /** Each answer is written with the turn it was asked in, and those that wait to arrive late, as such. */
 let turn: string;
 let late: (path: string) => boolean;
+/** Of these paths the status and the headers arrive, and then the body breaks off or never ends. */
+let broken: (path: string) => 'cut' | 'stalled' | undefined;
+const PARTIAL = '{"data":[{"id":"PARTIAL"},';
+const partial = (how: 'cut' | 'stalled') =>
+  new ReadableStream({
+    start: (body) => body.enqueue(new TextEncoder().encode(PARTIAL)),
+    pull: (body) => (how === 'cut' ? body.error(new TypeError('terminated')) : new Promise<void>(() => undefined)),
+  });
 
 const open = (op?: string) =>
   render(<MemoryRouter initialEntries={[`/herramientas/api?op=${encodeURIComponent(op ?? '')}`]}><AppProvider><Probe />{op && <ApiExplorerPage />}</AppProvider></MemoryRouter>);
@@ -58,22 +66,23 @@ const all = (when: string, entity = 'A'): Seen => ({
 const LIST: Record<string, keyof Seen> = { '/v1/portfolio': 'portfolio', '/v1/webhooks': 'webhooks', '/v1/admin/integrations': 'integrations', '/v1/invoices': 'invoices', [CLOSE]: 'close' };
 
 beforeEach(() => {
-  [says, holds, held, turn, late] = [() => 200, () => false, [], 'first', () => false];
+  [says, holds, held, turn, late, broken] = [() => 200, () => false, [], 'first', () => false, () => undefined];
   window.localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify({ mode: 'live', baseUrl: 'http://localhost:3000', entityId: A, language: 'es-MX', useGatewayCookie: true }));
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = new URL(url, 'http://localhost').pathname;
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (path.startsWith('/kb/')) return reply(path.includes('openapi') ? OPERATIONS : []);
     if (path === '/auth/logout') return reply({});
-    const [answer, when] = [says(path), late(path) ? 'late' : turn];
+    const [answer, when, breaks] = [says(path), late(path) ? 'late' : turn, broken(path)];
     const name = new Headers(init.headers).get('x-entity-id') === B ? 'B' : 'A';
     if (holds(path)) await new Promise<void>((go) => held.push(go));
     if (answer === 'network') throw new TypeError('Failed to fetch');
+    if (breaks) return new Response(partial(breaks), { status: answer });
     if (answer !== 200) return reply({ error: { message: `refused ${answer}` } }, answer);
     if (path === CLOSE) return reply({ data: { can_close: false, blocking_issues: [`${when} ${name}`] } });
     const data = {
-      '/v1/portfolio': [A, B].map((entity_id, i) => ({ entity_id, name: `${when} ${'AB'[i]}`, is_active: true, current_period: { id: PERIOD, name: 'x', status: 'open' } })),
-      '/v1/fiscal-periods': [{ id: PERIOD, period_name: 'x', status: 'open' }],
+      '/v1/portfolio': [A, B].map((entity_id, i) => ({ entity_id, name: `${when} ${'AB'[i]}`, is_active: true, current_period: { id: PERIOD, name: `${when} period of the portfolio`, status: 'open' } })),
+      '/v1/fiscal-periods': [{ id: PERIOD, period_name: `${when} period of the list`, status: 'open' }],
       '/v1/webhooks': [{ id: 'wh', url: when, events: [], is_active: true }],
       '/v1/admin/integrations': [{ provider: when }],
       '/v1/invoices': [{ id: 'inv', invoice_number: `${when} ${name}`, status: 'paid' }],
@@ -281,5 +290,128 @@ describe('whose session it is', { timeout: 60_000 }, () => {
       expect(seen()).toEqual(renewed ? all('first', 'B') : NOTHING);
       cleanup();
     }
+  });
+});
+
+describe('the first sync, whose portfolio is on screen before the rest', { timeout: 60_000 }, () => {
+  const PORTFOLIO = '/v1/portfolio';
+  const change = () => act(async () => app.setActiveEntityId(B));
+  const explorer = async () => {
+    open(PORTFOLIO);
+    await screen.findByRole('button', { name: /Ejecutar en API en Vivo/ });
+  };
+  /** The portfolio read and shown, and the rest on its way: how to let it go. */
+  const reading = async () => {
+    holds = (path) => path !== PORTFOLIO;
+    await sync();
+    expect(seen()).toEqual({ ...NOTHING, portfolio: ['first A', 'first B'] });
+    const rest = held;
+    [holds, held] = [() => false, []];
+    return () => free(rest);
+  };
+  /** What the explorer asks of the portfolio is refused; `arrive` when the case says. */
+  const refused = async () => {
+    [says, holds] = [() => 403, () => true];
+    await explore();
+    const waiting = held;
+    [says, holds, held] = [() => 200, () => false, []];
+    expect(waiting).toHaveLength(1);
+    return () => free(waiting);
+  };
+  const ORDERS: Array<[string, () => Promise<void>, 'A' | 'B', number]> = [
+    ['another entity while it reads, and the refusal after it', async () => { const rest = await reading(); await change(); await rest(); await (await refused())(); }, 'B', 0],
+    ['another entity while it reads, and then a refusal asked before', async () => { const arrive = await refused(); const rest = await reading(); await change(); await arrive(); await rest(); }, 'B', 0],
+    ['a refusal while it reads, and then another entity', async () => { const arrive = await refused(); const rest = await reading(); await arrive(); await change(); await rest(); }, 'B', 0],
+    ['a refusal while it reads', async () => { const arrive = await refused(); const rest = await reading(); await arrive(); expect(seen()).toEqual(NOTHING); await rest(); }, 'A', 1],
+    ['another entity after it, and then the refusal', async () => { await (await reading())(); await change(); await (await refused())(); }, 'B', 0],
+  ];
+  it.each(ORDERS)('%s: no entity is left, and no late row enters', async (_name, happens, entity, invoices) => {
+    await explorer();
+    await happens();
+    expect(seen().portfolio).toEqual([]);
+    expect(app.activeEntity.name).not.toContain('first');
+    expect(app.closeStatus.period_name).not.toContain('portfolio');
+    expect(app.listReads.entities).not.toBe('whole');
+    expect(seen().invoices).toHaveLength(invoices);
+    turn = 'next';
+    await sync();
+    expect(seen()).toEqual(all('next', entity));
+  });
+
+  it('another entity before the portfolio arrives: it is not shown', async () => {
+    await explorer();
+    holds = () => true;
+    await sync();
+    await change();
+    await free(held);
+    expect(seen()).toEqual(NOTHING);
+    expect(app.listReads).toEqual({});
+  });
+
+  it.each([200, 500] as Answer[])('a refusal while the state of the close is on its way, which answers %s: no name of a period of the portfolio is left', async (close) => {
+    await explorer();
+    const arrive = await refused();
+    [says, holds] = [(path) => (path === CLOSE ? close : 200), (path) => path === CLOSE];
+    await sync();
+    const rest = held;
+    await arrive();
+    await free(rest);
+    expect(app.closeStatus.period_name).toBe(close === 200 ? 'first period of the list' : 'Sin periodo fiscal sincronizado');
+  });
+});
+
+describe('an answer whose body does not arrive whole', { timeout: 60_000 }, () => {
+  const LISTS_ASKED = ['/v1/portfolio', '/v1/invoices', '/v1/webhooks'];
+  it.each(LISTS_ASKED.flatMap((path) => ([401, 403] as const).flatMap((status) => (['cut', 'stalled'] as const).map((how) => [path, status, how] as const))))(
+    'the explorer, %s, %s, %s: the refusal holds, and no part of the body is shown',
+    async (path, status, how) => {
+      await start(path);
+      [says, broken] = [() => status, () => how];
+      await explore();
+      await vi.waitFor(() => expect(text()).toContain(`HTTP ${status}`), { timeout: 10_000 });
+      expect(seen()).toEqual(NOTHING);
+      expect(text()).not.toMatch(/PARTIAL|HTTP 0/);
+    },
+  );
+
+  it.each([[200, 'cut'], [500, 'cut']] as const)('the explorer, %s, %s: it says its status, and nothing is withdrawn', async (status, how) => {
+    await start('/v1/invoices');
+    [says, broken] = [() => status, () => how];
+    await explore();
+    expect(text()).toContain(`HTTP ${status}`);
+    expect(text()).toContain('no llegó completa');
+    expect(text()).not.toMatch(/PARTIAL|HTTP 0/);
+    expect(seen()).toEqual(all('first'));
+  });
+
+  it('the explorer, with no headers: HTTP 0, and nothing is withdrawn', async () => {
+    await start('/v1/invoices');
+    says = () => 'network';
+    await explore();
+    expect(text()).toContain('HTTP 0');
+    expect(seen()).toEqual(all('first'));
+  });
+
+  it.each([[401, 'cut'], [403, 'cut'], [401, 'stalled'], [403, 'stalled']] as const)('of a sync, %s, %s: the refusal of the invoices holds at once', async (status, how) => {
+    await start();
+    [says, broken] = [(path) => (path === '/v1/invoices' ? status : 200), (path) => (path === '/v1/invoices' ? how : undefined)];
+    holds = (path) => path === '/v1/webhooks';
+    turn = 'next';
+    await sync();
+    await vi.waitFor(() => expect(seen()).toEqual(NOTHING), { timeout: 10_000 });
+    const rest = held;
+    holds = () => false;
+    await free(rest);
+    await vi.waitFor(() => expect(app.liveSyncing).toBe(false));
+    expect(seen()).toEqual(status === 401 ? NOTHING : { ...all('next'), invoices: [] });
+  });
+
+  it('of a sync, 500: the invoices are not read, and the rest is', async () => {
+    await start();
+    [says, broken] = [(path) => (path === '/v1/invoices' ? 500 : 200), (path) => (path === '/v1/invoices' ? 'cut' : undefined)];
+    turn = 'next';
+    await sync();
+    expect(seen()).toEqual({ ...all('next'), invoices: [] });
+    expect(app.listReads.invoices).toBe('failed');
   });
 });

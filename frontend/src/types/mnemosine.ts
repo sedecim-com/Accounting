@@ -355,10 +355,13 @@ export interface CfdiPreRegistration {
   fecha: string;
   subtotal?: Amount;
   descuento?: Amount;
-  /** The transferred taxes, as the document states them. */
+  /** The total of the transferred taxes, as the document states it: IVA, and any other. NaN when it lists some and not their amount. */
   iva?: Amount;
+  /** Of that total, what the document identifies as IVA. Only this may be credited as such. */
+  iva_desglosado?: Amount;
   /** Its transfers are exempt, so there is no amount to state. */
   iva_exento?: boolean;
+  /** NaN when it lists some and not their amount. */
   retenciones?: Amount;
   /** State and local taxes, of their own complement (`implocal`). */
   locales_trasladados?: Amount;
