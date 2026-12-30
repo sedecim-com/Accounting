@@ -224,6 +224,31 @@ describe('MNE-001-1435 · an asset beside catering, processed again after both a
   }, 180_000);
 });
 
+// Catering alone, 30,000.00 + 4,800.00: as a meal 2,550.00 and 408.00 stay, and 31,842.00 is not deducted. Answered an asset
+// too, it posted 30,000.00 on 1210 with its 4,800.00 credited, and the split was lost.
+describe('MNE-001-1435 · one catering answered a meal and an asset', () => {
+  it.each(['PPD', 'PUE'] as const)('%s: held naming both, in either order, with nothing posted; with one changed, it posts', async (method) => {
+    const both = [['food_service_kind', 'split_85'], ['gasto_vs_activo', 'activo_fijo']] as const;
+    for (const answers of [both, [...both].reverse()]) {
+      const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1', [['90101600', 'Banquete', 30000]], method);
+      await codeLines(id, ['6100']);
+      await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+      for (const [decision, answer] of answers) await answerHeldDecision(f.entityId, id, { decision, answer }, f.userId);
+      await expect(run(id)).rejects.toMatchObject({
+        code: 'CFDI_REQUIERE_DECISION',
+        messageKey: {
+          key: 'error.CFDI_REQUIERE_DECISION.answers_combination_not_built',
+          params: { answers: 'gasto_vs_activo = activo_fijo, food_service_kind = split_85', panelKey: 'none', id },
+        },
+      });
+      expect((await query(`SELECT bill_id, journal_entry_id FROM pre_registrations WHERE id = $1 AND entity_id = $2`, [id, f.entityId])).rows)
+        .toEqual([{ bill_id: null, journal_entry_id: null }]);
+      await answerHeldDecision(f.entityId, id, { decision: 'gasto_vs_activo', answer: 'gasto' }, f.userId);
+      expect((await run(id)).lines).toEqual(['1135 408.00/0.00', '2110 0.00/34800.00', '6100 2550.00/0.00', '6900 31842.00/0.00']);
+    }
+  }, 180_000);
+});
+
 // Lodging 1,000.00 + 160.00 and a bar bill of 200.00 + 32.00: fr. XX names the consumption in the bar, 232.00.
 describe('MNE-001-1435 · a bar beside a hotel night', () => {
   it.each(['PPD', 'PUE'] as const)('%s: 232.00 to 6900, and the lodging keeps its deduction and its credit', async (method) => {

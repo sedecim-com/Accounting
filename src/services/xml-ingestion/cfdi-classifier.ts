@@ -5,7 +5,7 @@ import { TIPO_RELACION, billedConcepts, partOfConcepts, extractFacts, hasRelatio
 import { matchCase, type AccountRole, type CfdiCase, type PostingLine } from './cfdi-taxonomy.js';
 import {
   BAR, billedSubtotal, conceptRules, decisionsFor, getDecision, hasBar, lawFigure, lawFiguresNeeded, mealLinesBesideOthers, restaurantShare, shareAmount,
-  ABOUT_CONCEPTS, ADVANCE_OR_EXPENSE, DEFAULT_THRESHOLDS, EXPENSE_OR_ASSET, FOOD_TO_CONFIRM, RESTAURANT_MEAL, purchasesToCostOfSales, LAW_KEYS,
+  ABOUT_CONCEPTS, ADVANCE_OR_EXPENSE, DECISIONS, DEFAULT_THRESHOLDS, EXPENSE_OR_ASSET, FOOD_TO_CONFIRM, ON_BEHALF_OF_THIRD_PARTY, PREPAID_OR_EXPENSE, RESTAURANT_MEAL, RESTAURANT_SPLIT, purchasesToCostOfSales, LAW_KEYS,
   type ConceptRule, type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
@@ -93,6 +93,11 @@ export interface Classification {
   missingRoles: AccountRole[];
   /** MNE-001-1435: the decisions answered about concepts that come to 0.00: their answer is followed with no line. */
   answeredOnNothing?: string[];
+  /**
+   * MNE-001-1435: answers about the same concepts that no entry follows together, as `decision = value, …`: a meal split
+   * into its deductible share and capitalized whole, for one. The CFDI is not `ready` with them.
+   */
+  answersApart?: string;
   /** Prior documents that must be linked (payments, credit notes). */
   linkage: Array<{ uuid: string; amount: number }>;
   warnings: string[];
@@ -524,8 +529,9 @@ export async function classifyParsed(
     warnings.push('The CFDI has not been validated against the SAT: its current status is unknown.');
   }
 
+  // A value the question does not offer answers nothing: the question stays open.
   const pending: PendingDecision[] = points
-    .filter((d) => !(d.id in answers))
+    .filter((d) => !(d.id in answers) || (d.options.length > 0 && !d.options.some((o) => o.value === answers[d.id])))
     .map((d) => ({
       id: d.id,
       severity: d.severity,
@@ -572,12 +578,14 @@ export async function classifyParsed(
   // cost, or unanswered, the IEPS is cost of the purchase: it joins the expense line, whatever role an
   // answer gives that line, and the plan opens it by concept with each concept's IEPS. Answered
   // creditable, its own line keeps the pending IEPS role. Books off the Mexican ones keep a line of its
-  // own on the creditable role (`offCashBasis`): no payment releases an IEPS there.
+  // own on the creditable role (`offCashBasis`): no payment releases an IEPS there. Owed by a third party (MNE-001-1003), the
+  // whole CFDI is the third party's, its IEPS too: the firm's treatment is of its own purchases (MNE-001-1435).
+  const onBehalf = answers[ON_BEHALF_OF_THIRD_PARTY] === 'cxc_tercero' && points.some((d) => d.id === ON_BEHALF_OF_THIRD_PARTY);
   const isReceivedIeps = (t: PostingLine): boolean => t.side === 'debit' && t.role === RECEIVED_IEPS_PENDING_ROLE;
   const amountOf = (is: (t: PostingLine) => boolean): Decimal =>
     posting.filter(is).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0));
   const iepsWithExpense =
-    expense && facts.direction === 'recibido' && opts.cashBasisVat !== false && answers[IEPS_TREATMENT] !== 'acreditable'
+    expense && facts.direction === 'recibido' && (onBehalf || (opts.cashBasisVat !== false && answers[IEPS_TREATMENT] !== 'acreditable'))
       ? amountOf(isReceivedIeps)
       : null;
 
@@ -672,11 +680,21 @@ export async function classifyParsed(
   // The shares a meal is cut at; a bar or a fuel refused is named by the non-deductible line alone.
   const cuts: string[] = [];
   into(restRole);
+  // CONTRACT (MNE-001-1435): an answer the entry does not use never leaves the CFDI ready. Capitalized, or owed by a third
+  // party, a concept is posted whole, and the share another answer gave it would be lost without a word: the two are
+  // named and the CFDI waits. The panel's answer on restaurant meals is about the firm's own consumption, so it yields to a
+  // third party's; to an asset it does not, since LISR art. 28 fr. XX limits a restaurant meal whatever it is called.
+  const apart = new Set<string>();
   const placed = parts.map((rule, k) => {
     const capitalized = isCapitalized(rule);
     // What the CFDI's payment form or a third party decides is of every concept, but an asset keeps its price; and an answer
     // that waits leaves its concepts with the rest.
     const own = rule !== null && !capitalized && !thirdPartyReceivable && !refusedWhole && (!held || rule.id === BAR || rule.id === RESTAURANT_MEAL);
+    const cut = rule !== null && rule.share !== null && !net[k].plus(vat[k]).isZero();
+    if (cut && ((rule.id === FOOD_TO_CONFIRM && rule.share !== '0') || rule.id === RESTAURANT_MEAL)) {
+      if (capitalized) [rule.id, EXPENSE_OR_ASSET].forEach((id) => apart.add(id));
+      else if (thirdPartyReceivable && rule.id === FOOD_TO_CONFIRM) [rule.id, ON_BEHALF_OF_THIRD_PARTY].forEach((id) => apart.add(id));
+    }
     const role: AccountRole = capitalized ? (capitalizedAs as AccountRole) : !own ? cfdiRole : rule.role === 'route' ? route : 'gasto';
     const share = own ? (rule.share ?? '1') : '1';
     const vatRefused = capitalized && !vatIntoCost && (refusedWhole || (rule !== null && rule.id !== EXPENSE_OR_ASSET && rule.id !== RESTAURANT_MEAL && rule.share === '0'));
@@ -710,6 +728,22 @@ export async function classifyParsed(
     const shared = { share: isOpened ? share : '0', lines: besides.length === 0 && rules.length === 1 ? null : numbers, amount: isOpened ? kept.toFixed(2) : '0.00' };
     into(isOpened ? role : opened[0]).shares.push(shared);
   }
+  // «Prepaid» is not judged with the answers a person gives (`answeredRole`): with no line of its own, or beside another
+  // answer that takes the whole CFDI elsewhere, it or the other one would be lost.
+  const wholeCfdi = held ? [] : aboutCfdi.filter((d) => d.id !== IEPS_TREATMENT && !['gasto', undefined].includes(d.options.find((o) => o.value === answers[d.id])?.role));
+  if (wholeCfdi.some((d) => d.id === PREPAID_OR_EXPENSE) && (wholeCfdi.length > 1 || !roles.has('gasto_anticipado'))) {
+    [...wholeCfdi.map((d) => d.id), ...rules.map((rule) => rule.id).filter((id) => id !== BAR), ...(capitalizedAs ? [EXPENSE_OR_ASSET] : [])].forEach((id) => apart.add(id));
+  }
+  // An advance is not an expense yet: a meal split on it, from when it was answered as one, is of the CFDI that applies it.
+  if (points.some((d) => d.id === ADVANCE_OR_EXPENSE) && answers[ADVANCE_OR_EXPENSE] === 'anticipo' && answers[FOOD_TO_CONFIRM] === RESTAURANT_SPLIT) {
+    [ADVANCE_OR_EXPENSE, FOOD_TO_CONFIRM].forEach((id) => apart.add(id));
+  }
+  const answersApart = DECISIONS.filter((d) => apart.has(d.id)).map((d) => `${d.id} = ${answers[d.id] ?? effectiveThresholds.restaurantPolicy}`).join(', ');
+  if (answersApart !== '') {
+    heldForReview ??= `The answers ${answersApart} are about the same purchase and no entry follows all of them, so nothing was posted: change one of them.`;
+  }
+  const waiting = points.find((d) => d.options.some((o) => o.waits && o.value === answers[d.id]));
+  if (waiting) heldForReview ??= `Answered ${waiting.id} = ${answers[waiting.id]}, which is not to post this CFDI as it stands: nothing was posted.`;
   const mealRates = [...new Set(cuts)].join(' and ');
 
   const lines: ProposedLine[] = [];
@@ -884,6 +918,7 @@ export async function classifyParsed(
     decisions: pending,
     missingRoles: [...new Set(missingRoles)],
     ...(answeredOnNothing.length > 0 ? { answeredOnNothing } : {}),
+    ...(answersApart !== '' ? { answersApart } : {}),
     linkage: matched.requiresLinkage
       ? facts.docsRelacionados.length > 0
         ? facts.docsRelacionados.map((d) => ({ uuid: d.uuid, amount: d.impPagado }))

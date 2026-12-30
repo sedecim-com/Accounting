@@ -41,6 +41,8 @@ export interface DecisionOption {
    * the role it would have had without the question: cost of sales, for a vendor of merchandise on periodic books.
    */
   keepsRoute?: true;
+  /** MNE-001-1435: the answer is not to post the CFDI as it stands, so its entry waits. */
+  waits?: true;
 }
 
 export interface DecisionPoint {
@@ -319,6 +321,10 @@ export interface ConceptRule {
 
 /** The question on an advance, whose answer «an expense» says that the service was already received (MNE-001-1002). */
 export const ADVANCE_OR_EXPENSE = 'anticipo_o_gasto';
+/** The question on an expense of several months. */
+export const PREPAID_OR_EXPENSE = 'gasto_vs_anticipado';
+/** The question on whose expense the CFDI is. */
+export const ON_BEHALF_OF_THIRD_PARTY = 'por_cuenta_terceros';
 /** The question on fuel paid in cash. */
 const FUEL_IN_CASH = 'combustible_efectivo';
 
@@ -540,7 +546,7 @@ export const DECISIONS: DecisionPoint[] = [
       'no way to register an asset, so capitalizing here is a posting, not a schedule.',
   },
   {
-    id: 'gasto_vs_anticipado',
+    id: PREPAID_OR_EXPENSE,
     severity: 'advisory',
     question: 'Does the expense cover several periods? Is it accrued, or recorded in full this month?',
     context: (f, t = DEFAULT_THRESHOLDS) =>
@@ -779,7 +785,7 @@ export const DECISIONS: DecisionPoint[] = [
 
   // ── Third parties ──
   {
-    id: 'por_cuenta_terceros',
+    id: ON_BEHALF_OF_THIRD_PARTY,
     severity: 'blocking',
     question: 'The CFDI has the "On behalf of third parties" complement. Whose expense is it?',
     context: (f) =>
@@ -806,8 +812,8 @@ export const DECISIONS: DecisionPoint[] = [
       `Before creating it: verify it is not the same vendor under another RFC (change of legal name).`,
     options: [
       { value: 'crear', label: 'Create the vendor with the CFDI data' },
-      { value: 'existente', label: 'Already exists under another name/RFC — I will point to it' },
-      { value: 'sin_proveedor', label: 'Record without a vendor (direct expense)' },
+      { value: 'existente', label: 'Already exists under another name/RFC — I will point to it', waits: true },
+      { value: 'sin_proveedor', label: 'Record without a vendor (direct expense)', waits: true },
     ],
     topic: (f) => `proveedor_nuevo:${f.emisorRfc}`,
     applies: () => false, // activated by the classifier when there is no match
@@ -824,8 +830,8 @@ export const DECISIONS: DecisionPoint[] = [
       `The period for that date is closed; recording it there would require reopening it.`,
     options: [
       { value: 'periodo_actual', label: 'Record in the currently open period' },
-      { value: 'reabrir', label: 'Reopen the original period (requires authorization)' },
-      { value: 'rechazar', label: 'Do not record for now' },
+      { value: 'reabrir', label: 'Reopen the original period (requires authorization)', waits: true },
+      { value: 'rechazar', label: 'Do not record for now', waits: true },
     ],
     topic: () => 'cfdi_periodo_cerrado',
     applies: () => false, // activated by the classifier when validating the period
@@ -839,7 +845,7 @@ export const DECISIONS: DecisionPoint[] = [
     question: 'The SAT reports this CFDI as cancelled or not in force. Should I record it?',
     context: (f) => `UUID ${f.uuid} · ${f.emisorNombre} · ${money(f.total, f.moneda)}`,
     options: [
-      { value: 'rechazar', label: 'Do not record (the right call in most cases)' },
+      { value: 'rechazar', label: 'Do not record (the right call in most cases)', waits: true },
       { value: 'registrar', label: 'Record anyway (a substitution is pending)' },
     ],
     default: 'rechazar',

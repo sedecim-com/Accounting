@@ -20,6 +20,7 @@ vi.mock('../../src/database/connection.js', () => ({
   },
 }));
 
+import { acceptedCfdi } from '../helpers/accepted-cfdi.js';
 import { planearAsiento, planContabilizable } from '../../src/services/xml-ingestion/cfdi-posting-plan.js';
 import { answerWithoutEntry } from '../../src/services/xml-ingestion/decision-answers.js';
 import { DECISIONS, DEFAULT_THRESHOLDS } from '../../src/services/xml-ingestion/cfdi-decisions.js';
@@ -70,7 +71,7 @@ function xml(cs: Concept[], o: Issue): string {
 const POLICY = 'vat_to_non_deductible_expense';
 const planOf = (cs: Concept[], o: Issue, answers: Answers = {}) =>
   planearAsiento({
-    entityId: 'e1', entityRfc: 'EMP010101AB1', xml: xml(cs, o), referencia: 'BILL', answers,
+    entityId: 'e1', entityRfc: 'EMP010101AB1', xml: acceptedCfdi(xml(cs, o)), referencia: 'BILL', answers,
     renglones: cs.map((c, i) => ({
       line_number: i + 1, descripcion: `Concept ${i + 1}`, importe: Number(c.amount), vat: vatOf(c).toNumber(), ieps: Number(c.ieps ?? 0), account_id: `coded-${c.text}`,
     })),
@@ -327,6 +328,10 @@ describe('the answers that are about the whole CFDI, with concepts that have a r
     for (const cs of orders(three)) {
       const owed = await planOf(cs, { form: '04', merchandise: true, complement: true }, { por_cuenta_terceros: 'cxc_tercero', food_service_kind: 'gasto' });
       expect(byAccount(owed)).toEqual({ '1175': '4408.00' });
+      // Its IEPS too, whatever the firm does with the one of its own purchases: 4,408.00 + 240.00 and their 38.40 of VAT.
+      const excise = cs.map((c) => (c === PLAIN ? SOLD.goods : c));
+      const all = await planOf(excise, { form: '04', merchandise: true, complement: true }, { por_cuenta_terceros: 'cxc_tercero', food_service_kind: 'gasto', ieps_acreditable: 'acreditable' });
+      expect(byAccount(all)).toEqual({ '1175': '4686.40' });
     }
     const answers = { gasto_vs_activo: 'activo_fijo', efectivo_no_deducible: 'no_deducible', food_service_kind: 'no_deducible' };
     for (const cs of orders([SOLD.computer, SOLD.catering])) {
@@ -342,10 +347,14 @@ describe('the answers that are about the whole CFDI, with concepts that have a r
 describe('an asset answered on a CFDI where every concept has a rule of its own', () => {
   const BIG: Concept = { ...SOLD.meal, amount: '30000.00' };
   const o: Issue = { form: '04', merchandise: false };
-  it('reaches the restaurant, and not the catering answered non-deductible', async () => {
-    const answers = { gasto_vs_activo: 'activo_fijo', food_service_kind: 'no_deducible' };
+  // The firm deducts its restaurant meals whole. Under the default split of LISR art. 28 fr. XX the asset is not posted.
+  it('reaches a restaurant that the firm deducts whole, and not the catering answered non-deductible; split, it waits', async () => {
+    const answers = { gasto_vs_activo: 'activo_fijo', food_service_kind: 'no_deducible', consumo_restaurante: 'gasto' };
     for (const cs of orders([BIG, SOLD.catering])) {
       const p = await planOf(cs, o, answers);
+      expect(planContabilizable(p)).toMatchObject({ ok: true });
+      const { consumo_restaurante: _whole, ...split } = answers;
+      expect((await planOf(cs, o, split)).clasificacion).toMatchObject({ verdict: 'needs_input', answersApart: 'gasto_vs_activo = activo_fijo, consumo_restaurante = split_85' });
       expect(byAccount(p)).toEqual({ '1210': '30000.00', '1135': '4800.00', '6900': '580.00' });
       expect(billAccounts(p, cs)).toEqual(cs.map((c) => (c === BIG ? '1210' : '6900')));
       expect(unfollowed(p, answers, o)).toBeNull();
@@ -357,7 +366,7 @@ describe('an asset answered on a CFDI where every concept has a rule of its own'
   });
 
   it('a bar beside it stays on 6900 with its VAT; alone, the answer has no entry and the CFDI waits', async () => {
-    const answers = { gasto_vs_activo: 'activo_fijo' };
+    const answers = { gasto_vs_activo: 'activo_fijo', consumo_restaurante: 'gasto' };
     for (const cs of orders([BIG, SOLD.bar])) expect(byAccount(await planOf(cs, o, answers))).toEqual({ '1210': '30000.00', '1135': '4800.00', '6900': '348.00' });
     const alone = await planOf([{ ...SOLD.bar, amount: '30000.00' }], o, answers);
     expect(byAccount(alone)).toEqual({ '6900': '34800.00' });
