@@ -1635,11 +1635,13 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       it('something else that changes a row while it is written: the approval is refused and nothing of it stays', async () => {
         const run = await weekly('2026-10-12', '2026-10-18');
         await provisioned(byRun);
+        // It throws even when nothing is refused: the trigger never outlives this transaction.
         await expect(withTransaction(async (client) => {
           await client.query(`CREATE FUNCTION pg_temp.one_cent_less() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN NEW.amount := NEW.amount - 0.01; RETURN NEW; END $f$`);
           await client.query(`CREATE TRIGGER one_cent_less BEFORE INSERT ON employer_tax_liabilities FOR EACH ROW EXECUTE FUNCTION pg_temp.one_cent_less()`);
           await client.query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1`, [run]);
           await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: run, approving: true }, client);
+          throw new Error('nothing was refused');
         })).rejects.toMatchObject({ messageKey: { key: 'payrun.approve.quota_rows_not_as_planned', params: { id: run } } });
         expect(await stored()).toEqual([]);
         expect(codesOf(await approve(run, byRun))).toEqual([]);
