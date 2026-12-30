@@ -2154,7 +2154,8 @@ describe('resolvePeriodRange — the entity owns the definition of a period', ()
     const range = await resolvePeriodRange(ENTITY, 'August 2026');
     expect(range.fiscal_period_id).toBe('fp-8');
     expect(range.matched_fiscal_period).toBe(true);
-    expect(params(0)).toEqual([ENTITY, 'August 2026']);
+    // Read inside the firm the process works under.
+    expect(params(0)).toEqual([ENTITY, 'August 2026', 'ten-1']);
   });
 
   it('falls back to the calendar month and SAYS it did not match a period', async () => {
@@ -2229,7 +2230,7 @@ describe('resolvePeriodRange — the entity owns the definition of a period', ()
     await resolvePeriodRange(ENTITY, '2026-Q2');
     const asked = mockQuery.mock.calls.filter((c) => /end_date = \$3/.test(String(c[0])));
     expect(asked.map((c) => c[1])).toEqual([
-      [ENTITY, '2026-05-01', '2026-05-31', true], [ENTITY, '2026-04-01', '2026-06-30', false],
+      [ENTITY, '2026-05-01', '2026-05-31', true, 'ten-1'], [ENTITY, '2026-04-01', '2026-06-30', false, 'ten-1'],
     ]);
   });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 
-vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
+vi.mock('../../src/database/connection.js', () => ({ query: vi.fn(), currentTenant: vi.fn(() => 'tenant-1') }));
 vi.mock('../../src/services/audit/audit-log.js', () => ({
   registrarAuditoria: vi.fn(),
   tenantDe: vi.fn(async () => 'tenant-1'),
@@ -48,7 +48,7 @@ describe('priorYearFindings', () => {
     const [sql, params] = mockQuery.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain('fy.entity_id = le.id AND fy.end_date = $2::date');
     expect(sql).toContain("je.source_type IS DISTINCT FROM 'opening_balance'");
-    expect(params).toEqual(['ent-1', '2025-12-31']);
+    expect(params).toEqual(['ent-1', '2025-12-31', 'tenant-1']);
   });
 
   it("a year the entity does not keep is the load's to create, unless the company came after it (MNE-001-348)", async () => {
