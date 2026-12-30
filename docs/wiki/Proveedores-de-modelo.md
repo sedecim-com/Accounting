@@ -318,7 +318,7 @@ Si algo no responde, el diagnóstico paso a paso está en [[Solucion-de-problema
 ---
 
 
-> **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
+> **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
 
 - **Anthropic autentica ahora con `Authorization: Bearer`** (`x-api-key` queda como *legacy fallback*) y publica `GET /v1/models` con capacidades; el perfil `anthropic` siguió con la cabecera vieja hasta que el SDK 1.8.0 pasó la sesión a `Authorization: Bearer` (#920), y la sonda de `status` la siguió en MNE-001-447. El deep-link de `KEY_URLS` apuntaba a `console.anthropic.com/settings/keys`, que hace 301; desde MNE-001-444 apunta a `platform.claude.com/settings/keys`.
 - **Todos los proveedores relevantes exponen listado de modelos** (`GET /v1/models` o equivalente): la puerta `providers models` que la sonda del init podría usar para no adivinar el id sigue sin existir, y con ella la instantánea de deriva y una política `ia_deriva_modelo`.

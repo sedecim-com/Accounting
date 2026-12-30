@@ -1412,7 +1412,7 @@ export const E2_1: Criterio[] = [
       // una política se evalúa UNA VEZ POR FILA: es la función más llamada del
       // esquema. La 014 la escribió en PL/pgSQL con `SET search_path`, y esa
       // cláusula IMPIDE el inline, así que cada fila pagaba un marco entero.
-      // Medido sobre 800 000 filas: 1 447 ms → 237 ms (6.1×, docs/auditorias/E1a.md).
+      // Medido sobre 800 000 filas: 1 447 ms → 237 ms (6.1×, auditoría E1a, docs/historical-documents.md).
       //
       // Este criterio no vigila la 069 por su nombre: vigila QUIÉN DEFINE LA
       // FUNCIÓN AL FINAL. Una migración posterior que la «endurezca»

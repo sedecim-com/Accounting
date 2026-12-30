@@ -141,7 +141,7 @@ function render(modules: string[], large: string[]): string {
     ...rows,
     '',
     'Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Postgres, `tests/fixtures/` sintéticos),',
-    '`scripts/` (instrumentos y `verify.sh`), `docs/` (rectores, wiki, auditorías) y `.github/workflows/ci.yml`.',
+    '`scripts/` (instrumentos y `verify.sh`), `docs/` (rectores, wiki, índice de los registros fechados) y `.github/workflows/ci.yml`.',
     '',
     `## Archivos de ${LARGE_FILE_LINES} líneas o más: buscar y leer por rangos`,
     '',

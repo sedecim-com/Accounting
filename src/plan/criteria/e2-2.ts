@@ -77,7 +77,7 @@ export const E2_2: Criterio[] = [
     //
     // Lee el crudo y salta los renglones de comentario por su cuenta, porque
     // `sinComentarios` sigue ciego en archivos grandes y con acentos graves
-    // (docs/auditorias/I6.md, I7.md).
+    // (auditorías I6 e I7, docs/historical-documents.md).
     enunciado:
       'El mensaje de un error de la API se pinta en el idioma que negocia la petición, y la respuesta sólo declara idioma cuando lo pintó',
     mutantes: [
@@ -322,7 +322,7 @@ export const E2_2: Criterio[] = [
     evaluar: () => {
       // Read the raw source through the seam and drop comment lines by hand:
       // `sinComentarios` goes blind on big files and on comments with backticks
-      // (docs/auditorias/I6.md, I7.md), and the prose around these routes quotes
+      // (audits I6 and I7, docs/historical-documents.md), and the prose around these routes quotes
       // the very headers that are required here. A criterion that reads its own
       // explanation does not measure.
       const codeOf = (rel: string): string =>
