@@ -276,7 +276,7 @@ describe('the entities of a person, in every form', () => {
 });
 
 describe('the role and the permissions of a person, in every form', () => {
-  const restore = (over: { actorId?: string; reason?: string; dryRun?: boolean } = {}) =>
+  const restore = (over: { email?: string; actorId?: string; reason?: string; dryRun?: boolean } = {}) =>
     storeRightsAsLists({ tenantId: alfa.tenantId, actorId: owner, email: ana.email, reason: 'kept as a text', ...over });
 
   it('the entity in canonical form and the rights as a text: the card says who does not read them, and its command opens it', async () => {
