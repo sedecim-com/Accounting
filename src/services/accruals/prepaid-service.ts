@@ -734,7 +734,7 @@ export interface RevisionDeCierre {
   pendientes: AnticipoSinCorrer[];
   /** Of the month too, but its share of it is under a cent: no entry posts it, so the month does not owe it (MNE-001-1433). */
   nothingToPost: AnticipoSinCorrer[];
-  /** What a later date settled (MNE-001-1433). A `reversed` one is in `pendientes` too: the run may post it, the box does not ask for it. */
+  /** What a later date settled (MNE-001-1433). A `reversed` one is in the list above too: the run may post it, the box does not ask for it. */
   settledLater: Array<AnticipoSinCorrer & SettledLater>;
   /** true = el cierre no debe continuar hasta correr la amortización. */
   bloquea: boolean;
@@ -781,7 +781,7 @@ function postsInMonth(
  * period 13 before that refusal already holds the month, so either counts.
  *
  * MNE-001-1433 · TWO QUESTIONS, TWO LEDGERS. What the run may post is asked of
- * the ledger as it stands (`pendientes`). What the month owes is asked of its own
+ * the ledger as it stands. What the month owes is asked of its own
  * ledger, at its end: a recognition put back in July, or a schedule cancelled
  * then, leaves June without it for good, and today's chain says nothing is
  * missing. Those go in `settledLater`, and the box counts them without asking

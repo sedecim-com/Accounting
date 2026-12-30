@@ -42,7 +42,7 @@ export async function refuseReturnOfReplacedInstalment(client: pg.PoolClient, mi
 
   await client.query(run.lock, [first.source_id, mirror.entity_id]);
   const place = await client.query<{ whole: boolean; taken: boolean }>(
-    `SELECT COUNT(s.id) > 0 AND je.total_debits - COALESCE(SUM(s.${run.amount}), 0) < 0.01 AS whole,
+    `SELECT COUNT(s.id) > 0 AND je.total_debits - COALESCE(SUM(${run.amount}), 0) < 0.01 AS whole,
             COALESCE(bool_or(EXISTS (
               SELECT 1 FROM ${run.table} other JOIN journal_entries o ON o.id = other.journal_entry_id
                WHERE other.${run.subject} = s.${run.subject} AND other.id <> s.id
