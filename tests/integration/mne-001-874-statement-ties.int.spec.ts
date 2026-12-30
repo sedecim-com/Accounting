@@ -3,7 +3,8 @@ import { Command } from 'commander';
 import {
   sealYearWithoutAttestations, acceptSealOverUnsealedMonths, closeOverEarlierOpenPeriods, crearInquilino, type Fixture,
 } from './helpers/tenant-fixture.js';
-import { closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
+import { withStrayDebit } from './helpers/stray-debit.js';
+import { closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { softClosePeriod, hardClosePeriod } from '../../src/services/accounting/period-close.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
@@ -56,37 +57,6 @@ async function closeYear(f: Fixture): Promise<void> {
   await sealYearWithoutAttestations(f);
   await softClosePeriod(f.periodos[12], f.entityId, f.userId);
   await hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'year-end close');
-}
-
-/** Runs `sql` with the triggers of the posted lines off, and leaves each one in the mode it had: the sealed ones are ENABLE ALWAYS. */
-async function pastTheTriggers(sql: string, params: unknown[]): Promise<void> {
-  await withTransaction(async (client) => {
-    const { rows } = await client.query<{ name: string; always: boolean }>(
-      `SELECT quote_ident(tgname) AS name, tgenabled = 'A' AS always
-         FROM pg_trigger WHERE tgrelid = 'journal_entry_lines'::regclass AND NOT tgisinternal AND tgenabled <> 'D'`
-    );
-    await client.query('ALTER TABLE journal_entry_lines DISABLE TRIGGER USER');
-    await client.query(sql, params);
-    for (const t of rows) await client.query(`ALTER TABLE journal_entry_lines ENABLE ${t.always ? 'ALWAYS ' : ''}TRIGGER ${t.name}`);
-  });
-}
-
-/**
- * Runs `fn` while a posted entry carries a debit with no other side, which the
- * ledger's triggers refuse. The line goes away afterwards: the database is
- * shared, and other specs check its whole ledger and its seals.
- */
-async function withStrayDebit<T>(f: Fixture, entryId: string, accountId: string, amount: string, fn: () => Promise<T>): Promise<T> {
-  await pastTheTriggers(
-    `INSERT INTO journal_entry_lines (journal_entry_id, account_id, tenant_id, line_number, debit_amount, credit_amount, description)
-     VALUES ($1, $2, $3, 99, $4, NULL, 'stray')`,
-    [entryId, accountId, f.tenantId, amount]
-  );
-  try {
-    return await fn();
-  } finally {
-    await pastTheTriggers('DELETE FROM journal_entry_lines WHERE journal_entry_id = $1 AND tenant_id = $2 AND line_number = 99', [entryId, f.tenantId]);
-  }
 }
 
 async function check(f: Fixture, argv: string[]): Promise<{ code: number; rows: Rows; err: string }> {
