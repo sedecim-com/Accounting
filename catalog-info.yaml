@@ -57,9 +57,9 @@ provides:
     # itself reversed counts again in the three boxes, which used to go on asking for it. These three and
     # `benefits-accrued` read the month at its last day: an entry put back, or a schedule cancelled, by a
     # later date leaves its month incomplete (it read complete), and one reversed by a later date leaves it
-    # incomplete without asking for a run, which would post the month twice; the text says which of the two
-    # it is. No box is added or renamed. Rollback: revert the commit; nothing
-    # is migrated.
+    # incomplete without asking for a run, which would post the month twice; so does one whose charge cannot
+    # be proven, an entry in force that no row of its schedule records. The text says which it is. No box is
+    # added or renamed. Rollback: revert the commit; nothing is migrated.
     # CONTRACT: POST /v1/payroll/pay-runs answers 409 RESOURCE_ALREADY_EXISTS when the period
     # already has a run of type `regular` that is not voided and the new one is regular too
     # (`run_type` omitted is regular); the message names the period, the run it has and its
@@ -604,8 +604,13 @@ provides:
     # Reversing or voiding, by any door, the reversal of an entry of these runs or of `payroll accrue` answers
     # 422 MONTH_NOT_PUT_BACK (exit code 5), before writing, when the month was run again since or its schedule was
     # cancelled: the schedule no longer remembers the first entry, and the month could be posted twice.
-    # `closing explain` of the four boxes gains `after` (put_back, cancelled, reversed), `entry` and `entry_date`
-    # in the rows a later date settled, and only in those.
+    # `closing explain` of the four boxes gains `after` (put_back, cancelled, reversed, unproven), `entry` and
+    # `entry_date` in the rows a later date settled or nothing proves, and only in those; and, but for the
+    # cancelled ones, `reverse_on`, the day to date the reversal of `entry` with.
+    # A month whose charge a later date reversed is no longer posted again by these runs nor by `payroll accrue`:
+    # the month still holds it. Where the charge cannot be proven, the runs and their previews (exit code 4), the
+    # cancellation of the schedule and `asset dispose` answer VALIDATION_ERROR and name the entry to reverse.
+    # `depreciation run` gains the motive `unproven_charge`.
     # Nothing posted before is touched. Rollback: revert the commit;
     # nothing is migrated.
     # CONTRACT (MNE-001-914, #308): under the new panel key provisional_isr_customer_advances
