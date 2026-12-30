@@ -830,6 +830,49 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       expect(await saidOf(settlement.runId, r.number)).toEqual({});
     });
 
+    /** A day of October stays charged beyond what one run to 30 September charges; which columns it is in, and its IMSS. */
+    it.each<[string, { first?: [string, number]; ofB?: [string, number]; again?: [string, number]; after?: [string, number] }, { september: number[]; october: number[]; employer: string; worker: string }]>([
+      ['a leave of 4 October stated by the correction', { again: ['2026-10-04', 1] }, { september: [3, 0], october: [1, 0], employer: '98.34', worker: '12.47' }],
+      ['a leave of 1 October stated by the correction', { again: ['2026-10-01', 1] }, { september: [3, 0], october: [1, 0], employer: '98.34', worker: '12.47' }],
+      ['a leave stated by a run after the correction', { after: ['2026-10-01', 4] }, { september: [3, 0], october: [1, 0], employer: '98.34', worker: '12.47' }],
+      // The run that charged October knew it: that day was charged as one on leave, retirement and INFONAVIT alone.
+      ['a leave of 1 October stated by the run that charged it', { ofB: ['2026-10-01', 1] }, { september: [3, 0], october: [0, 1], employer: '10.00', worker: '0.00' }],
+      // Two quoted days and one on leave are moved, and what stays is a quoted day.
+      ['a leave across the two months stated by every run', { first: ['2026-09-30', 2], ofB: ['2026-09-30', 2], again: ['2026-09-30', 2] }, { september: [2, 1], october: [1, 0], employer: '98.33', worker: '12.48' }],
+      // September had been charged whole before anyone stated it: the second run charged a quoted day less, and what stays is the day on leave.
+      ['a leave across the two months stated from the second run on', { ofB: ['2026-09-30', 2], again: ['2026-09-30', 2] }, { september: [2, 1], october: [0, 1], employer: '9.99', worker: '0.01' }],
+    ])('what stays charged of the month moved is a day worked or on leave as it was charged: %s', async (_name, { first, ofB, again, after }, expected) => {
+      const leaveOf = (l?: [string, number]): Line[] => (l ? [{ ...leaveOfTwoDays, disability_from: l[0], days: l[1] }] : []);
+      const period = await newPeriod('2026-09-28', '2026-10-04', 'weekly');
+      const who = await worker({}, '2026-09-30');
+      const a = await calculated(inputOf(period, who.id, [salary(5000), ...leaveOf(first)]));
+      await left(who.id, '2026-10-04');
+      const b = await calculated(inputOf(period, who.id, [salary(2000), ...leaveOf(ofB)], 'off_cycle'));
+      await approvePayRun(b.runId, f.userId, scope());
+      await left(who.id, '2026-09-30');
+      await recalculated(a.runId, period, [who.id], [salary(5000), ...leaveOf(again)]);
+      await approvePayRun(a.runId, f.userId, scope());
+      if (after) await approvePayRun((await calculated(inputOf(period, who.id, [salary(1000), ...leaveOf(after)], 'off_cycle'))).runId, f.userId, scope());
+      expect(await workedAndLeave(9, who.nss)).toEqual(expected.september);
+      expect(await workedAndLeave(10, who.nss)).toEqual(expected.october);
+      expect(await sheetLine(10, who.nss)).toMatchObject({ employer: expected.employer, worker: expected.worker, housing: '25.00' });
+    });
+
+    it('the worker is the same however the file writes the UUID: in capitals, October is moved to September too', async () => {
+      const period = await newPeriod('2026-09-28', '2026-10-04', 'weekly');
+      const who = await worker({}, '2026-09-30');
+      const typed = who.id.toUpperCase();
+      const a = await calculated(inputOf(period, typed, [salary(5000)]));
+      await left(who.id, '2026-10-03');
+      await approvePayRun((await calculated(inputOf(period, typed, [salary(2000)], 'off_cycle'))).runId, f.userId, scope());
+      expect(await workedAndLeave(10, who.nss)).toEqual([3, 0]);
+      await left(who.id, '2026-09-30');
+      expect(reasons(await recalculated(a.runId, period, [typed]))).toEqual(['employment_ended', 'quota_month_moved']);
+      await approvePayRun(a.runId, f.userId, scope());
+      expect(await sheetLine(9, who.nss)).toMatchObject({ days: 3, housing: '75.00' });
+      expect(await sheetLine(10, who.nss)).toEqual(zero);
+    });
+
     it('not taken from a run nobody approved: the month is said to lack its quotas, by the run and by every approval, until that run is calculated again', async () => {
       const r = await putBack({ credit: '2000' }, false);
       const amounts = { amount_employee: '37.40', amount_employer: '295.03', amount_infonavit: '75.00', amount_credit: '197.46' };

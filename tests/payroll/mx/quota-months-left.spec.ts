@@ -235,6 +235,7 @@ describe('MNE-001-1434 · a month charged in place of another', () => {
     expect([movesOutOf(own, '2026-09'), movesOutOf(own, '2026-10')]).toEqual([false, true]);
     expect(['2026-09', '2026-10'].map((m) => daysChargedInMonth([own, charged()], m))).toEqual([{ days: 3, leave: 0 }, { days: 0, leave: 0 }]);
     expect(reasons([charged()], months)).toEqual([['quota_month_moved', null]]);
+    expect(months[1].dates).toEqual(['2026-10-01', '2026-10-02', '2026-10-03']);
     // A third paycheck reads them: nothing is left to charge nor to move.
     expect(quotaMonthsLeft(due, [charged(), { ...own, sealed: false, settled_months: [] }], amounts(0))).toBeNull();
   });
@@ -253,6 +254,18 @@ describe('MNE-001-1434 · a month charged in place of another', () => {
     expect(daysChargedInMonth([five, { ...due, ...amounts(0), quota_months: quotaMonthsLeft(due, [five], amounts(0)) }], '2026-10').days).toBe(1);
     // Nothing lacking, nothing moved, however much is in excess.
     expect(quotaMonthsLeft(due, [{ ...due }, five], amounts(0))).toBeNull();
+  });
+
+  it('charged, moved and charged again: the date is there once, and the dates not owed go first', () => {
+    const own = { ...due, ...amounts(0), quota_months: quotaMonthsLeft(due, [charged()], amounts(0)), sealed: true, settled_months: [] };
+    const until1 = paycheck('2026-09-28', '2026-10-01', amounts(4));
+    const again = quotaMonthsLeft(until1, [charged(), own], amounts(1))!;
+    expect(again[1]).toMatchObject({ month: '2026-10', days: 1, dates: ['2026-10-01'] });
+    const one = { ...until1, ...amounts(1), quota_months: again };
+    expect(daysChargedInMonth([charged(), own, one], '2026-10')).toEqual({ days: 1, leave: 0 });
+    // October was charged whole and the employment ends on the 1st: the 2nd and the 3rd are the ones moved.
+    const [, october1] = quotaMonthsLeft(until1, [charged(), paycheck('2026-09-28', '2026-09-28', amounts(1))], amounts(0))!;
+    expect(october1).toMatchObject({ days: -2, dates: ['2026-10-02', '2026-10-03'] });
   });
 
   it('one side alone is moved, and whoever paid the worker\'s quota there pays it here', () => {

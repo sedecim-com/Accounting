@@ -711,6 +711,9 @@ external:
     # approving a run that moves quotas out of a month settled since it was calculated is refused
     # with payrun.approve.month_settled_meanwhile (409). calculation_details.imss_certified_leave
     # gains `dates`, every certified day of the period; the sheet counts each once.
+    # The sheet counts a certified day only among the days charged and not moved, and `dates` of a month
+    # quotas are taken from are the days taken off. The file of `pay-run calculate` takes `employee_id`
+    # in capitals too, as the worker the database has; listed in two spellings, it is refused (exit 2).
     # Two calculations of runs of one pay period wait for each other; a calculation whose months
     # do not add up to its amounts is refused with payrun.calculate.changed_meanwhile (409).
     # The findings of `pay-run approve` may carry the new code quotas_no_paycheck_charges: a

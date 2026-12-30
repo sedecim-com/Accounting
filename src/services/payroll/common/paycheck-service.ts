@@ -1541,7 +1541,8 @@ export async function calculatePaycheck(
       run.otherQuotas ??= await otherQuotasOfPeriod({
         tenantId: input.tenant_id, entityId: period.entity_id, payRunId: scope.run.id, payPeriodId: scope.run.pay_period_id,
       });
-      const others = run.otherQuotas.get(input.employee_id) ?? [];
+      // By the id as the database writes it: a caller may type a UUID in capitals.
+      const others = run.otherQuotas.get(emp.id) ?? [];
       const months = quotaMonthsLeft(due, others, own);
       // The run holds its period's lock, so nobody recalculates between the two reads; a month never loses an amount in silence.
       if (months && !monthsHold(months, own)) {
@@ -1691,7 +1692,7 @@ export async function calculatePaycheck(
     ...(subsidyRecoveryRecord ? { [EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL]: subsidyRecoveryRecord } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
     ...(maintenanceOrders ? { [MAINTENANCE_ORDERS_DETAIL]: maintenanceOrders } : {}),
-    ...(run.ptu?.has(input.employee_id) ? { [PTU_DETAIL]: run.ptu.get(input.employee_id) } : {}),
+    ...(run.ptu?.has(emp.id) ? { [PTU_DETAIL]: run.ptu.get(emp.id) } : {}),
     // What came off the Mexican ISR base, the local tax with its rate (#1509).
     ...(emp.country_code === 'MX' && preTaxDeductions > 0
       ? {

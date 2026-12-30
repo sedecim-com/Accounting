@@ -129,7 +129,8 @@ const deductionSchema = z
   .passthrough();
 const employeeInputSchema = z
   .object({
-    employee_id: z.string().uuid(),
+    // In lower case, as the database writes it: the same worker in two spellings is the same one twice.
+    employee_id: z.string().uuid().toLowerCase(),
     earnings: z.array(earningSchema).min(1),
     deductions: z.array(deductionSchema).optional(),
     hours_worked: z.number().finite().optional(),

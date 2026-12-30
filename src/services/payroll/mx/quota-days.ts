@@ -79,7 +79,7 @@ type QuotaPart = (typeof QUOTA_PARTS)[number];
 /**
  * What one paycheck charged in one month ('YYYY-MM'), to the cent: the months add up to its columns. `days` are
  * the contribution days it charged there, those the others had not, and `dates` which ones. Below zero, days and
- * amounts are what it moves to another month.
+ * amounts are what it moves to another month, and `dates` the ones it takes off.
  */
 export type QuotaMonth = { month: string; days: number; dates?: string[] } & Record<QuotaPart, string>;
 
@@ -419,36 +419,49 @@ type PaycheckDays = Pick<ChargedQuotas, 'imss_employer' | 'infonavit_employer' |
  * alone (a worker with no SBC), and never of a paycheck that leaned on one that
  * is not here.
  *
- * A certified date counts once, among the days charged, whichever paychecks
- * state it: also one that charged nothing. One stored without the dates it knew
- * of the others' leave says how many days were on leave, and never fewer count.
+ * A certified date counts once, among the days charged and not moved, whichever
+ * paychecks state it: also one that charged nothing. Each states it of the days
+ * of its own range alone: past the termination it was calculated for, a leave
+ * turns no day another paycheck charged into one on leave (LSS art. 21). One
+ * stored without the dates it knew of the others' leave says how many days were
+ * on leave, and never fewer count.
  */
 export function daysChargedInMonth(paychecks: readonly PaycheckDays[], month: string): { days: number; leave: number } {
   const { days, leave } = daysAndDatesIn(paychecks, month);
   return { days, leave };
 }
 
-function daysAndDatesIn(paychecks: readonly PaycheckDays[], month: string): { days: number; dates: string[]; leave: number } {
+/** The certified dates a paycheck states among the days of its range. */
+function certifiedDatesOf(p: Pick<ChargedQuotas, 'period_start' | 'period_end' | 'certified_leave'>): string[] {
+  const { period_start: from, period_end: to, certified_leave: leave } = p;
+  return from && to ? (leave?.dates ?? leave?.own_dates ?? []).filter((d) => d >= from && d <= to) : [];
+}
+
+function daysAndDatesIn(paychecks: readonly PaycheckDays[], month: string): { days: number; dates: string[]; onLeave: string[]; leave: number } {
   const inMonth = (p: PaycheckDays) => datesOf(p).filter((d) => d.startsWith(month));
   const plain = paychecks.filter((p) => !p.quota_months);
   const charged = plain.filter((p) => new Decimal(p.imss_employer ?? 0).plus(p.infonavit_employer ?? 0).greaterThan(0));
   const counted = charged.length > 0 || plain.length < paychecks.length ? charged : plain.filter((p) => !p.leans);
   const whole = new Set(counted.flatMap(inMonth));
-  const dates = new Set(whole);
+  /** How many times each date was charged, less those it was moved: charged, moved and charged again, it is here once. */
+  const times = new Map([...whole].map((d): [string, number] => [d, 1]));
   let days = whole.size;
   for (const p of paychecks) {
     for (const m of p.quota_months?.filter((x) => x.month === month) ?? []) {
       days += m.days;
       // Stored before its dates were: the last ones, as a termination corrected to a later day adds them.
-      if (m.days > 0) (m.dates ?? inMonth(p).slice(-m.days)).forEach((d) => dates.add(d));
+      const own = m.dates ?? (m.days > 0 ? inMonth(p).slice(-m.days) : []);
+      own.forEach((d) => times.set(d, (times.get(d) ?? 0) + Math.sign(m.days)));
     }
   }
-  const certified = new Set(paychecks.flatMap((p) => p.certified_leave?.dates ?? p.certified_leave?.own_dates ?? []));
+  const dates = [...times].filter(([, n]) => n > 0).map(([d]) => d).sort();
+  const certified = new Set(paychecks.flatMap(certifiedDatesOf));
+  const onLeave = dates.filter((d) => certified.has(d));
   const stated = paychecks.map((p) => {
     const quoted = p.certified_leave?.dates ? undefined : p.certified_leave?.months.find((m) => m.month === month)?.days;
     return quoted === undefined ? 0 : inMonth(p).length - quoted;
   });
-  return { days, dates: [...dates].sort(), leave: Math.max(0, Math.min(days, Math.max([...dates].filter((d) => certified.has(d)).length, ...stated))) };
+  return { days, dates, onLeave, leave: Math.max(0, Math.min(days, Math.max(onLeave.length, ...stated))) };
 }
 
 /** The parts that hold each side; the employer's own is `imss_employer` less what it absorbed. */
@@ -522,17 +535,30 @@ export function quotaMonthsLeft(
     const dates = dueDates.filter((d) => d.startsWith(m.month));
     const amounts = QUOTA_PARTS.map((part) => m.took[part]);
     return {
-      lacks: dates.length - had.days, dates: dates.filter((d) => !had.dates.includes(d)),
+      lacks: dates.length - had.days, dates: dates.filter((d) => !had.dates.includes(d)), had,
       charges: amounts.some((x) => x.greaterThan(0)), moves: amounts.some((x) => x.lt(0)),
       even: QUOTA_SIDES.every((side) => m.left[side].abs().lte(MONTH_ROUNDING)),
     };
   });
   const added = counted.reduce((sum, c) => sum + (c.charges ? Math.max(0, c.lacks) : 0), 0);
-  return months.map(({ month, took }, i) => {
-    const { lacks, dates, charges, moves, even } = counted[i];
+  // Which dates are taken off, and first the ones not owed: what stays charged says what stays. A certified day costs
+  // the worker nothing (LSS art. 31 fr. IV), so the worker's side left in the month is of so many quoted days.
+  const quotedDue = dueDates.length - certifiedDatesOf(due).length;
+  const quotedDay = quotedDue > 0 ? sidesOf(due).employee.dividedBy(quotedDue) : new Decimal(0);
+  const takenOff = ({ month, left }: Month, had: ReturnType<typeof daysAndDatesIn>, days: number): string[] => {
+    const inOrder = [...had.dates.filter((d) => !dueDates.includes(d)), ...had.dates.filter((d) => dueDates.includes(d))];
+    const [leave, quoted] = [inOrder.filter((d) => had.onLeave.includes(d)), inOrder.filter((d) => !had.onLeave.includes(d))];
+    const held = sidesIn(due, month).employee.minus(left.employee);
+    const quotedLeft = quotedDay.greaterThan(0) ? held.dividedBy(quotedDay).round().toNumber() : 0;
+    const off = Math.max(0, leave.length - Math.max(0, had.days - days - quotedLeft));
+    return [...leave.slice(0, off), ...quoted, ...leave.slice(off)].slice(0, days).sort();
+  };
+  return months.map((m, i) => {
+    const { month, took } = m;
+    const { lacks, dates, had, charges, moves, even } = counted[i];
     const days = !charges && !moves ? 0 : even ? lacks : charges ? Math.max(0, lacks) : Math.max(Math.min(0, lacks), -added);
     return {
-      month, days, dates: days > 0 ? dates : [],
+      month, days, dates: days > 0 ? dates : takenOff(m, had, -days),
       imss_employee: took.imss_employee.toFixed(2),
       imss_employer: took.imss_employer.plus(took.imss_absorbed).toFixed(2),
       imss_absorbed: took.imss_absorbed.toFixed(2),
