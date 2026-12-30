@@ -448,7 +448,7 @@ describe('a payment of today is not a credit taken early', () => {
     await remitted('2026-07', '2133.00');
     await remitted('2026-08', '2133.00');
     const months = await credits([7, 8, 9, 10]);
-    expect(months.reduce((s, v) => s + Math.round(Number(v) * 10_000), 0)).toBe(64_000_000);
+    expect(months.reduce((s, v) => s + Math.round(Number(v) * 10_000), 0)).toBe(64_000_000); // 6,400.0000, never 6,399.9824
     const [september, declared, doctor] = [await paper(9), await diot(9), await checkWithheldVatCreditMonth(scope())];
     for (const text of [september.early[0], declared.early[0], doctor.detail]) expect(text).not.toMatch(/2026-0[789]/);
     expect(september.notCredited).toEqual([]);
@@ -487,6 +487,26 @@ describe('what the ledger parks of a bill adds up to its withholding', () => {
     await remitJuly();
     expect(await credits([7, 8])).toEqual(['533.3300', '1066.6700']);
   }, 240_000);
+
+  it('F4 · new bills split any way, 0.06, 0.06 and 9,533.21 among them: each parks 1,066.67 and 1,600.00 is credited of each, the retired answer stored or not', async () => {
+    const splits = [['0.06', '0.06', '9533.21'], ['4766.67', '4766.66'], ['0.01', '0.02', '0.03', '9533.27'], ['3177.77', '3177.78', '3177.78']];
+    for (const answered of [false, true]) {
+      await tenant(`MNE-001-1307 splits ${answered}`);
+      if (answered) await answeredBefore();
+      for (const split of splits) {
+        const billId = await billed('2026-07');
+        // The last payment is August's: July closes on a zero that rounding parked.
+        for (const [i, amount] of split.entries()) await fees(i < split.length - 1 ? '2026-07' : '2026-08', billId, amount);
+        expect((await parkedOfBill(billId)).reduce((s, v) => s + Math.round(Number(v) * 100), 0), split.join(' + ')).toBe(106_667);
+      }
+      await remitted('2026-07', '1245.00');
+      await remitted('2026-08', '3022.00');
+      const months = [await paper(7), await paper(8), await paper(9), await paper(10)];
+      expect(months.reduce((s, m) => s + Math.round(Number(m.credited16) * 10_000), 0), `retired answer stored: ${answered}`).toBe(64_000_000);
+      expect(months.flatMap((m) => m.withheld.notCredited), 'a parked zero holds nothing back').toEqual([]);
+      for (const m of months) for (const text of m.early) expect(text).not.toMatch(/2026-0[78]/);
+    }
+  }, 480_000);
 
   it('F2 · a payment undone and paid again leaves the same 1,066.67 parked', async () => {
     await tenant('MNE-001-1307 paid again');
