@@ -554,21 +554,16 @@ async function payslipsOfMonth(
  *
  * BY MONTH, NOT BY RUN. A run across two months has a row in each, and once one
  * of them is deposited the other can still pass to the month: it is out only of
- * the months its rows cover. A row an earlier version booked whole in one month
- * covers its run, so what is compared is also the amount.
+ * the months the DATES of its rows touch. A row an earlier version booked whole
+ * runs from one month into the other, so it keeps the run out of both. The
+ * amounts say nothing here: a row added the workers of the entity on its day,
+ * and the payslips read now are those of today's.
  */
-function countedByMonth(payslips: PayslipOfMonth[], taxType: string, column: QuotaColumn, monthStart: string): PayslipOfMonth[] {
-  const sum = (values: string[]) => values.reduce((s, v) => s.plus(v), new Decimal(0));
-  return payslips.filter((p) => {
-    const own = p.own.filter((r) => r.tax_type === taxType);
-    if (own.some((r) => ofMonth(r, monthStart))) return false;
-    const run = sum(payslips.filter((x) => x.run_id === p.run_id).map((x) => x[column] ?? '0'));
-    return own.length === 0 || sum(own.map((r) => r.amount)).lessThan(run);
-  });
-}
+const holdsItself = (p: PayslipOfMonth, taxType: string, monthStart: string): boolean =>
+  p.own.some((r) => r.tax_type === taxType && ofMonth(r, monthStart));
 
 function owedByMonth(payslips: PayslipOfMonth[], taxType: string, column: QuotaColumn, monthStart: string): Decimal {
-  return shareInMonth(countedByMonth(payslips, taxType, column, monthStart), column, monthStart);
+  return shareInMonth(payslips.filter((p) => !holdsItself(p, taxType, monthStart)), column, monthStart);
 }
 
 /** How many sums are followed before it is said that the row cannot be told apart. */
@@ -578,23 +573,24 @@ const MOST_SUMS = 5000;
  * What the runs that stay owe, for EVERY choice of workers whose quotas add up
  * to the row: one answer when the row can only be read one way, several when
  * two choices leave different amounts, none when nothing adds up. Null when
- * there are too many choices to follow, which is as good as several.
+ * there are too many choices to follow, which is as good as several. `goes` is
+ * what the row may have of a worker that is not to stay in it.
  */
 export function restsThatAddUp(
-  workers: Array<{ asked: Decimal; stays: Decimal }>, row: string, holds: (asked: Decimal, stays: Decimal) => boolean
+  workers: Array<{ goes: Decimal; stays: Decimal }>, row: string, holds: (sum: Decimal) => boolean
 ): Decimal[] | null {
   const zero = new Decimal(0);
   let sums = new Map<string, [Decimal, Decimal]>([['0 0', [zero, zero]]]);
   for (const worker of workers) {
     const next = new Map(sums);
-    for (const [asked, stays] of sums.values()) {
-      const sum: [Decimal, Decimal] = [asked.plus(worker.asked), stays.plus(worker.stays)];
+    for (const [goes, stays] of sums.values()) {
+      const sum: [Decimal, Decimal] = [goes.plus(worker.goes), stays.plus(worker.stays)];
       if (!sum[1].greaterThan(row)) next.set(sum.join(' '), sum);
     }
     if (next.size > MOST_SUMS) return null;
     sums = next;
   }
-  const rests = new Map([...sums.values()].filter(([asked, stays]) => holds(asked, stays)).map(([, stays]) => [stays.toFixed(), stays]));
+  const rests = new Map([...sums.values()].filter(([goes, stays]) => holds(goes.plus(stays))).map(([, stays]) => [stays.toFixed(), stays]));
   return [...rests.values()];
 }
 
@@ -684,6 +680,11 @@ type StoredQuota = { taxType: string; month: string; amount: string };
  * leave the same amount; if not, or if nothing adds up, the caller refuses the
  * void. So it does when what stays is more than the row held, which a void
  * cannot cause.
+ *
+ * WHICH VERSION WROTE THE ROW is not known either. An earlier one added to it
+ * the runs that hold a row of their own, and this one does not. When there is
+ * such a run the row is read both ways, and what stays is written only when the
+ * two readings leave the same amount.
  */
 export async function takeOutOfMonthlyQuotas(
   client: pg.PoolClient,
@@ -729,21 +730,21 @@ export async function takeOutOfMonthlyQuotas(
         if (!share(asked).isZero()) settled.push(said);
         continue;
       }
-      const today = others.filter((p) => p.here);
-      let left: Decimal[] | null = [owedByMonth(today, taxType, column, monthStart)];
-      if (!share(payslips.filter((p) => !p.here)).isZero()) {
+      const stay = others.filter((p) => !holdsItself(p, taxType, monthStart));
+      let left: Decimal[] | null = [share(stay.filter((p) => p.here))];
+      if (share(stay).isZero()) left = [share(stay)];
+      else if (!share(payslips.filter((p) => !p.here)).isZero()) {
         const apart = removed.some((r) => r.tax_type === taxType && ofMonth(r, monthStart));
-        const adds = (mine: Decimal, stays: Decimal) => holds(mine.plus(stays)) || (apart && holds(stays));
-        // Whether a run is in the month at all can depend on whom its own rows counted: both readings.
-        left = [today, others].reduce<Decimal[] | null>((found, reading) => {
-          const counted = new Set(countedByMonth(reading, taxType, column, monthStart).map((p) => p.run_id));
-          const out = new Set(reading.map((p) => p.run_id).filter((run) => !counted.has(run)));
-          const stay = others.filter((p) => !out.has(p.run_id));
-          const rests = share(stay).isZero() || adds(share(asked), share(stay))
+        const beside = others.filter((p) => holdsItself(p, taxType, monthStart));
+        // Beside the runs that stay, the row has: this version, the run asked about unless it held its own row;
+        // an earlier one, that run and every other with a row of its own.
+        const readings = apart || beside.length > 0 ? [apart ? [] : asked, [...asked, ...beside]] : [asked];
+        left = readings.reduce<Decimal[] | null>((found, goes) => {
+          const rests = holds(share(goes).plus(share(stay)))
             ? [share(stay)]
             : restsThatAddUp([...new Set(payslips.map((p) => p.employee_id))].map((id) => ({
-                asked: share(asked.filter((p) => p.employee_id === id)), stays: share(stay.filter((p) => p.employee_id === id)),
-              })), row.amount, adds);
+                goes: share(goes.filter((p) => p.employee_id === id)), stays: share(stay.filter((p) => p.employee_id === id)),
+              })), row.amount, holds);
           return found && rests && [...found, ...rests];
         }, []);
       }
@@ -920,18 +921,40 @@ async function acumular(
     // sólo los que siguen en 'pending'.
     //
     // A row whose month is already settled stays: that month is not written
-    // again, so nothing would replace it (MNE-001-1099).
+    // again, so nothing would replace it (MNE-001-1099). So does a row with more
+    // than the month would add for the run: it counted a worker who is of
+    // another entity today, and the month would leave their quota out.
     for (const monthStart of months) await lockQuotasOfMonth(client, { tenantId, entityId }, monthStart);
-    const barridos = await client.query(
-      `DELETE FROM employer_tax_liabilities l
+    const { rows: own } = await client.query<OwnQuotaRow & { id: string }>(
+      `SELECT l.id, l.tax_type, l.amount::text, l.period_start::text, l.period_end::text
+         FROM employer_tax_liabilities l
         WHERE l.tenant_id = $1 AND l.entity_id = $2 AND l.pay_run_id = $3
           AND l.tax_type IN ('imss_employer', 'infonavit_employer')
           AND l.status = 'pending'
           AND NOT EXISTS (SELECT 1 FROM employer_tax_liabilities m
                            WHERE m.tenant_id = l.tenant_id AND m.entity_id = l.entity_id AND m.pay_run_id IS NULL
                              AND m.tax_type = l.tax_type AND m.jurisdiction = l.jurisdiction AND m.status <> 'pending'
-                             AND m.period_start <= l.period_end AND m.period_end >= l.period_start)`,
+                             AND m.period_start <= l.period_end AND m.period_end >= l.period_start)
+        FOR UPDATE`,
       [tenantId, entityId, payRunId]
+    );
+    const mine = own.length === 0 ? [] : (await payslipsOfMonth(client, { tenantId, entityId }, months[0], payRunId)).filter((p) => p.asked && p.here);
+    const passes = own.filter((r) => {
+      const column = QUOTA_COLUMNS.find(([taxType]) => taxType === r.tax_type)![1];
+      const added = months.filter((m) => ofMonth(r, m)).reduce((sum, m) => sum.plus(shareInMonth(mine, column, m)), new Decimal(0));
+      return !new Decimal(r.amount).greaterThan(aColumna(added.toFixed(2)));
+    });
+    if (passes.length < own.length) {
+      hallazgos.push({
+        codigo: 'run_quotas_kept_beside_the_month',
+        severidad: 'aviso',
+        periodo: `${c.period_start} a ${c.period_end}`,
+        mensaje: { key: 'payroll.finding.run_quotas_kept_beside_the_month', params: { count: own.length - passes.length } },
+      });
+    }
+    const barridos = await client.query(
+      `DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND entity_id = $2 AND id = ANY($3::uuid[])`,
+      [tenantId, entityId, passes.map((r) => r.id)]
     );
     if ((barridos.rowCount ?? 0) > 0) {
       hallazgos.push({

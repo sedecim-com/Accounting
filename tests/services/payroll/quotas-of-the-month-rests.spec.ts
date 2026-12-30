@@ -5,9 +5,9 @@ import { restsThatAddUp } from '../../../src/services/payroll/common/employer-li
 // MNE-001-1099: the row of the month keeps an amount, not whom it counted. What
 // the runs that stay owe is written only when every choice of workers that adds
 // up to the row leaves the same amount.
-const workers = (...pairs: Array<[number, number]>) => pairs.map(([asked, stays]) => ({ asked: new Decimal(asked), stays: new Decimal(stays) }));
+const workers = (...pairs: Array<[number, number]>) => pairs.map(([goes, stays]) => ({ goes: new Decimal(goes), stays: new Decimal(stays) }));
 const rests = (row: string, ...pairs: Array<[number, number]>) =>
-  restsThatAddUp(workers(...pairs), row, (asked, stays) => asked.plus(stays).equals(row))?.map((x) => x.toFixed(2)).sort();
+  restsThatAddUp(workers(...pairs), row, (sum) => sum.equals(row))?.map((x) => x.toFixed(2)).sort();
 
 describe('what stays in the row of the month when a run is taken out', () => {
   it('two workers with the same quota, one in each run: either one adds up, and they leave different amounts', () => {

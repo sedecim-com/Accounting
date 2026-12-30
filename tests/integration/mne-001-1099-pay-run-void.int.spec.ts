@@ -798,6 +798,63 @@ describe('the employer quotas booked once a month', () => {
       expect(await taxes(null, '2026-11')).toEqual([]);
     });
 
+    // The run asked about holds its own rows. An earlier version added it to the month as well; this one does not.
+    describe('beside a run with rows of its own', () => {
+      const answer = (value: string) => query(
+        `UPDATE policy_decisions SET resolved_value = $2 WHERE tenant_id = $1 AND key = 'provision_cuotas_patronales'`, [f.tenantId, value]);
+      const withOwnRows = async (start: string, end: string, employees: string[]): Promise<string> => {
+        await answer('por_corrida');
+        const id = await of(start, end, employees);
+        await answer('mensual_al_cierre');
+        return id;
+      };
+      const history = {
+        /** This version: the month counted B, whose worker left later. */
+        'counted only the other run': async (_a: string, b: () => Promise<string>) => {
+          const id = await b();
+          await move([worker[1]], sister);
+          return id;
+        },
+        /** An earlier version: the month counted A beside A's own rows, and not B, whose worker had already left. */
+        'counted only this run': async (a: string, b: () => Promise<string>) => {
+          const id = await b();
+          await move([worker[1]], sister);
+          await query('DELETE FROM employer_tax_liabilities WHERE entity_id = $1 AND pay_run_id IS NULL AND period_start = $2', [f.entityId, '2026-11-01']);
+          await query(
+            `INSERT INTO employer_tax_liabilities (tenant_id, entity_id, pay_run_id, tax_type, jurisdiction, period_start, period_end, amount, due_date, deposit_frequency, status)
+             SELECT tenant_id, entity_id, NULL, tax_type, jurisdiction, '2026-11-01', '2026-11-30', amount, due_date, deposit_frequency, 'pending'
+               FROM employer_tax_liabilities WHERE pay_run_id = $1 AND tax_type IN ('imss_employer', 'infonavit_employer')`, [a]);
+          return id;
+        },
+      };
+      const quotas = async (id: string) => (await taxes(id)).map((r) => r.split(' ')[2]);
+
+      it.each(Object.entries(history))('the same quota, and the month %s: the two cannot be told apart, so it is refused', async (_which, make) => {
+        const a = await withOwnRows('2026-11-02', '2026-11-14', [worker[0]]);
+        const b = await make(a, () => fromAnotherCalendar([worker[1]]));
+        expect((await taxes(null, '2026-11')).map((r) => r.split(' ')[2])).toEqual(await quotas(a));
+        const before = [await everything(a), await taxes(a)];
+        await expect(undo(a)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.month_undetermined' } });
+        expect([await everything(a), await taxes(a)]).toEqual(before);
+        // Seen from B, whose quota is the row in one reading and is not in it in the other: nothing of the month stays in either.
+        await move([worker[1]], f.entityId);
+        await undo(b);
+        expect(await taxes(null, '2026-11')).toEqual([]);
+        await undo(a);
+        expect(await taxes(a)).toEqual([]);
+      });
+
+      it.each(Object.entries(history))('different quotas, and the month %s: the amount says which, and it is voided', async (which, make) => {
+        const a = await withOwnRows('2026-11-02', '2026-11-14', [worker[0]]);
+        const b = await make(a, () => of('2026-11-16', '2026-11-20', [worker[1]]));
+        const row = await taxes(null, '2026-11');
+        await undo(a);
+        expect(await taxes(null, '2026-11')).toEqual(which === 'counted only this run' ? [] : row);
+        await undo(b);
+        expect(await taxes(null, '2026-11')).toEqual([]);
+      });
+    });
+
     it('one who came after the approval would leave the month owing more than it did: refused', async () => {
       const stays = await leftBeforeApproval('2026-11-01', '2026-11-15', [worker[1]], worker[1]);
       const id = await of('2026-11-16', '2026-11-20', [worker[0]]);

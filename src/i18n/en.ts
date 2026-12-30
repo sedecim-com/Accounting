@@ -1999,6 +1999,8 @@ export const EN = {
     'The run has {count} Mexican payslip(s) and the employer IMSS adds up to zero. Check the SBC of those workers: without it there is no contribution to accrue and the labour cost of the run falls short.',
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
     '{count} employer contribution row(s) this run had booked on its own were removed: `provision_cuotas_patronales` now says «mensual_al_cierre» and the month\'s row already includes them. Leaving them would have doubled the employer IMSS of the month.',
+  'payroll.finding.run_quotas_kept_beside_the_month':
+    '{count, plural, one {# employer contribution row this run booked on its own stays, although} other {# employer contribution rows this run booked on its own stay, although}} `provision_cuotas_patronales` says «mensual_al_cierre»: {count, plural, one {it has} other {they have}} more than the workers of this entity today owe for the run, because a worker of it is of another entity now. The month\'s row does not add the run for those days, so nothing is counted twice and no contribution is lost.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
     'There are {count} employer contribution row(s) provisioned AT MONTH END in the months this run touches ({rows}), and this run is also booking them PER RUN because `provision_cuotas_patronales` changed to «por_corrida». The provision is counted twice. The monthly row adds up several runs and this close cannot remove it without taking the liability of the others with it: resolve it by hand before filing.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} of the month starting {monthStart}',

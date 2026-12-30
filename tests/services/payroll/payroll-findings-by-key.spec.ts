@@ -133,6 +133,11 @@ const LIABILITY: readonly Case[] = [
     '2 renglón(es) de cuotas patronales que esta corrida había apuntado por su cuenta se retiraron: ' +
       '`provision_cuotas_patronales` dice ahora «mensual_al_cierre» y el renglón del mes ya los incluye. ' +
       'Dejarlos habría duplicado el IMSS patronal del mes.'],
+  ['payroll.finding.run_quotas_kept_beside_the_month', { count: 2 },
+    '2 renglones de cuotas patronales que esta corrida apuntó por su cuenta se conservan, aunque ' +
+      '`provision_cuotas_patronales` dice «mensual_al_cierre»: llevan más de lo que deben por la corrida los ' +
+      'trabajadores que hoy son de esta entidad, porque alguno de ella es ahora de otra. El renglón del mes no ' +
+      'suma la corrida por esos días, así que nada se cuenta dos veces ni se pierde ninguna cuota.'],
   ['payroll.finding.share_in_already_settled_month',
     { days: 4, start: '2026-02-25', end: '2026-02-28', monthStart: '2026-02-01', closedRows: 2, settled: 'both' },
     'La corrida cruza el cambio de mes: 4 día(s) cotizados, del 2026-02-25 al 2026-02-28, caen en el mes ' +
