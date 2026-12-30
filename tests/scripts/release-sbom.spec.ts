@@ -19,6 +19,16 @@ const WF = exists ? read(WORKFLOW_PATH) : '';
 /** YAML comments say why; the assertions judge only what runs. */
 const CODE = WF.replace(/^[ \t]*#.*$/gm, '');
 
+/**
+ * A reference that names a released version of an action: its major (`v7`), the
+ * exact version (`v7.0.2`) or the commit of one (40 hexadecimal digits). A
+ * branch, `latest`, a half-written version or a cut hash is none of them.
+ */
+const RELEASED_REF = /^(?:v[1-9]\d*(?:\.\d+\.\d+)?|[0-9a-f]{40})$/;
+/** The references of every step that uses `actions/upload-artifact`, that action and no other. */
+const uploadRefs = (code: string): string[] =>
+  [...code.matchAll(/^\s+- uses: actions\/upload-artifact@(\S*)(?: +#.*)?$/gm)].map((m) => m[1]);
+
 describe('the release SBOM workflow', () => {
   it('exists as its own workflow file', () => {
     expect(exists).toBe(true);
@@ -51,11 +61,31 @@ describe('the release SBOM workflow', () => {
   });
 
   it('uploads that file as an artifact, and fails when it is missing', () => {
-    expect(CODE).toMatch(/- uses: actions\/upload-artifact@v\d+\n/);
+    const refs = uploadRefs(CODE);
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).toMatch(RELEASED_REF);
     const upload = CODE.slice(CODE.indexOf('actions/upload-artifact'));
     expect(upload).toMatch(/^\s+path: sbom\.cdx\.json$/m);
     expect(upload).toMatch(/^\s+if-no-files-found: error$/m);
     expect(upload).toMatch(/^\s+name: sbom-\$\{\{ github\.ref_name \}\}$/m);
+  });
+
+  it.each(['v7', 'v7.0.2', 'v12.10.0', '0123456789abcdef0123456789abcdef01234567'])('takes %s as a released version of the upload action', (ref) => {
+    for (const line of [`      - uses: actions/upload-artifact@${ref}`, `      - uses: actions/upload-artifact@${ref} # v7.0.2`]) {
+      expect(uploadRefs(`steps:\n${line}\n        with:\n`)).toEqual([ref]);
+    }
+    expect(ref).toMatch(RELEASED_REF);
+  });
+
+  it.each(['', 'main', 'latest', 'v', 'v0', '7.0.2', 'v7.', 'v7.0', 'v7.0.2.1', 'v7.0.2-beta', 'v7x', '0123456', 'v7.0.2;'])(
+    'refuses «%s», which names no released version',
+    (ref) => {
+      expect(ref).not.toMatch(RELEASED_REF);
+    }
+  );
+
+  it.each(['other/upload-artifact@v7', 'actions/upload-artifact-fork@v7', 'actions/download-artifact@v7'])('does not take %s for the upload action', (action) => {
+    expect(uploadRefs(`steps:\n      - uses: ${action}\n`)).toEqual([]);
   });
 
   it('never swallows its own failure', () => {
