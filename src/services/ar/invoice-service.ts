@@ -672,9 +672,11 @@ class VoidDryRunRollback extends Error {
  * What the CFDI fields of an invoice that is not voided hold, for the advice of
  * the refusal. `real`: a stamp whose cancellation `cfdi status show --refresh`
  * records (markInvoiceCfdiCancelled moves only a `stamped` row, by its UUID).
- * `simulated`: the folio a test adapter made up (estadoParaPersistir stores it as
- * `failed`); the SAT never saw it, so there is nothing to cancel or to ask about.
- * `incomplete`: no UUID, or a status no stamp leaves; a query would not mark it.
+ * `simulated`: the number a test adapter made up (the stamping store
+ * keeps it as `failed`); the SAT never saw it, so there is nothing to cancel or to
+ * ask about.
+ * `incomplete`: the UUID is missing or the status is not one that a stamp leaves,
+ * and a query would not mark the row.
  */
 function cfdiOnRecord(uuid: string | null, status: string | null): 'real' | 'simulated' | 'incomplete' {
   if (uuid && status === 'stamped') return 'real';
