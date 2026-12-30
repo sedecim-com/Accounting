@@ -21,7 +21,7 @@ algo, y para saber qué NO se valida solo (y por tanto exige tu criterio).
 | `lineAmount` | Cada línea tiene exactamente uno de cargo/abono, y positivo | Partida doble bien formada |
 | `periodStatus` | No se postea a periodos hard_close/locked, ni un asiento cuya fecha cae fuera de su periodo (#1503); en soft_close, sólo lo que tome la clave `soft_close_posting` (por omisión, pólizas de ajuste o de cierre y las que calcula un motor; MNE-001-868) | NIF A-1, cap. 20, devengación + control interno de cierre; RCFF art. 33, apartado B, fr. I: el asiento se efectúa en el mes de la operación |
 | `accountPermission` | La cuenta existe, está activa, no es de agrupación, acepta pólizas manuales | Integridad del catálogo |
-| `currency` | Moneda extranjera exige tipo de cambio y montos en ambas monedas, conversión aritméticamente correcta | NIF B-15: reconocimiento al tipo de cambio histórico de la fecha de transacción |
+| `currency` | Moneda extranjera exige tipo de cambio y montos en ambas monedas. El importe ES el extranjero × el tipo de cambio, redondeado al centavo (la unidad mínima de la moneda funcional), sin tolerancia (MNE-001-1299); un renglón anterior a la MNE-001-862 pasa también con el producto a cuatro decimales | NIF B-15: reconocimiento al tipo de cambio histórico de la fecha de transacción |
 
 > **La cuenta cerrada a pólizas manuales** (`allow_manual_entries = false`,
 > MNE-001-643): `accountPermission` sólo la abre al ORIGEN que fija un motor
@@ -77,7 +77,8 @@ del reparto con su fuente (`--capped-amount`; la hoja `ptu allocate`, de
 la MNE-001-943, da esa cifra). Con la clave del panel
 `provision_ptu_mensual` en `si`, `ptu accrue` propone además cada mes, como
 borrador, 1/12 de la estimación anual que da el despacho, y el cierre registra
-la diferencia con la PTU del ejercicio. Qué hace cada motor, y qué
+la diferencia con la PTU del ejercicio. Los dos se niegan en una entidad que no
+lleva libros mexicanos (MNE-001-995). Qué hace cada motor, y qué
 normas no tienen ninguno, está en la tabla «Lo que este sistema devenga, y lo
 que declara no devengar» de `nif-registro`: léela antes de decirle al usuario
 que el sistema calcula algo.

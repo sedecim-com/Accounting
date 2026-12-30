@@ -38,6 +38,8 @@ function mockRuleQueries(opts: {
   coversDate?: boolean;
   /** MNE-001-868 · The answer to `soft_close_posting`; unanswered by default. */
   softClosePosting?: string;
+  /** MNE-001-1299 · The functional currency the currency rule asks for. */
+  functionalCurrency?: string;
 } = {}) {
   const accounts = opts.accounts ?? [
     { id: 'acc-1', code: '6100', account_type: 'expense', normal_balance: 'debit', is_active: true, is_header: false, allow_manual_entries: true },
@@ -56,6 +58,9 @@ function mockRuleQueries(opts: {
           ? { asked_jurisdiction: 'MX', key: 'soft_close_posting', status: 'resolved', resolved_value: opts.softClosePosting, entity_id: null, jurisdiction: null }
           : { asked_jurisdiction: 'MX' }],
       });
+    }
+    if (q.includes('SELECT functional_currency')) {
+      return Promise.resolve({ rows: [{ functional_currency: opts.functionalCurrency ?? 'MXN' }] });
     }
     return Promise.resolve({ rows: accounts });
   });
@@ -432,5 +437,57 @@ describe('las ramas que faltaban por ejercer', () => {
       line({ line_number: 2, account_id: 'acc-2', credit_amount: '1750.0000' }),
     ]);
     expect(r.errors.join(' ')).not.toMatch(/Currency conversion mismatch/);
+  });
+});
+
+/**
+ * MNE-001-1299 · A line in another currency IS its amount × its rate, to the
+ * functional currency's minor unit or at the four decimals it had before
+ * MNE-001-862. The rule used to forgive 0.01 against the unrounded product.
+ */
+describe('a line in another currency foots to the cent with its rate', () => {
+  const mismatch = async (foreign: string, rate: string, booked: string, functionalCurrency = 'MXN') => {
+    mockRuleQueries({ functionalCurrency });
+    const r = await validateJournalEntry(ENTRY, [
+      line({ line_number: 1, account_id: 'acc-1', debit_amount: booked, currency_code: 'USD', exchange_rate: rate, foreign_debit: foreign }),
+      line({ line_number: 2, account_id: 'acc-2', credit_amount: booked }),
+    ]);
+    return r.errors.filter((e) => /conversion mismatch/.test(e));
+  };
+
+  it.each([
+    ['a cent more than the product', '1.0000', '18.5000000000', '18.5100', /Expected 18\.5000, got 18\.5100/],
+    ['a cent under a product that rounds up', '100.0000', '18.1234500000', '1812.3400', /Expected 1812\.3500, got 1812\.3400/],
+    ['one ten-thousandth off the stored four decimals', '33.3500', '17.1141000000', '570.7553', /Expected 570\.7600, got 570\.7553/],
+  ])('refuses %s, with both figures', async (_what, foreign, rate, booked, said) => {
+    const errors = await mismatch(foreign, rate, booked);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(said);
+  });
+
+  it.each([
+    ['the product rounded to the cent', '100.0000', '18.1234500000', '1812.3500'],
+    ['the product at four decimals, as before MNE-001-862', '100.0000', '18.1234500000', '1812.3450'],
+    ['33.35 at 17.1141 as it was posted then', '33.3500', '17.1141000000', '570.7552'],
+  ])('takes %s', async (_what, foreign, rate, booked) => {
+    expect(await mismatch(foreign, rate, booked)).toEqual([]);
+  });
+
+  it('rounds at the minor unit of the books: in yen 10.00 at 151.37 is 1,514, and 1,513 is refused', async () => {
+    expect(await mismatch('10.0000', '151.3700000000', '1514.0000', 'JPY')).toEqual([]);
+    expect(await mismatch('10.0000', '151.3700000000', '1513.0000', 'JPY')).toHaveLength(1);
+  });
+
+  it('asks for the functional currency only when a line carries one', async () => {
+    const asked = () => mockQuery.mock.calls.filter(([sql]) => String(sql).includes('SELECT functional_currency'));
+    mockRuleQueries();
+    await validateJournalEntry(ENTRY, [
+      line({ line_number: 1, account_id: 'acc-1', debit_amount: '10.00' }),
+      line({ line_number: 2, account_id: 'acc-2', credit_amount: '10.00' }),
+    ]);
+    expect(asked()).toEqual([]);
+    mockQuery.mockClear();
+    await mismatch('1.0000', '18.5000000000', '18.5000');
+    expect(asked().map((call): unknown => call[1])).toEqual([['e1']]);
   });
 });
