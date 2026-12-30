@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { query, closeDatabase } from '../../src/database/connection.js';
+import type pg from 'pg';
+import { query, closeDatabase, withTransaction } from '../../src/database/connection.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { generateSuaFile } from '../../src/services/payroll/mx/sua-generator.js';
 import {
@@ -523,6 +524,42 @@ describe('the straddling week is split by the contribution days of each month', 
             'run imss_employer 2026-02-25 571.42 pending', 'run imss_employer 2026-03-01 428.58 pending',
           ]);
         }
+        // The command names the run every time and says that nothing changes.
+        for (let i = 0; i < 2; i++) {
+          expect(await resplitStraddlingLiabilities(f.tenantId, { apply: true })).toEqual([expect.objectContaining({
+            payRunId: straddlerRun, outcome: 'kept', removed: [], added: [],
+            findings: [expect.objectContaining({ codigo: 'run_quotas_kept_beside_the_month' })],
+          })]);
+        }
+        await move(f.entityId);
+        expect((await resplitStraddlingLiabilities(f.tenantId, { apply: true })).map((r) => r.outcome)).toEqual(['resplit']);
+        expect(await resplitStraddlingLiabilities(f.tenantId, { apply: true })).toEqual([]);
+      }, 180_000);
+
+      // Another session moves the worker after the nth reading of the payslips: no quota is lost or counted twice.
+      it.each([
+        ['deposited', 1], ['deposited', 2], ['pending', 1], ['pending', 2],
+      ])('February %s, and the worker moved after reading %i of the payslips', async (february, nth) => {
+        await query(`UPDATE employer_tax_liabilities SET status = $2 WHERE tenant_id = $1 AND period_start = '2026-02-25'`, [f.tenantId, february]);
+        let readings = 0;
+        await withTransaction((client) => acumularPasivoPatronal({
+          tenantId: f.tenantId, payRunId: straddlerRun,
+        }, new Proxy(client, {
+          get: (target, name) => name !== 'query' ? Reflect.get(target, name) : async (text: string, values?: unknown[]) => {
+            const result = await target.query(text, values);
+            if (text.includes('AS asked,') && ++readings === nth) await move(sister);
+            return result;
+          },
+        }) as pg.PoolClient));
+        expect(readings).toBe(2);
+        const { rows } = await query<{ row: string }>(
+          `SELECT concat_ws(' ', tax_type, to_char(period_start, 'YYYY-MM'), SUM(amount)::text) AS row
+             FROM employer_tax_liabilities WHERE tenant_id = $1 GROUP BY tax_type, to_char(period_start, 'YYYY-MM') ORDER BY 1`, [f.tenantId]);
+        // Each month: its two fortnights, and the share of the two workers of the week.
+        expect(rows.map((r) => r.row)).toEqual([
+          'imss_employer 2026-02 1571.42', 'imss_employer 2026-03 1428.58',
+          'infonavit_employer 2026-02 785.72', 'infonavit_employer 2026-03 714.28',
+        ]);
       }, 180_000);
 
       it('February deposited and the worker already elsewhere when the rows were booked: March passes to its month', async () => {

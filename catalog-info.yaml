@@ -656,7 +656,10 @@ provides:
     # Nor does it delete a row with more than the month would add for the run, because a worker
     # of it is of another company now: booking an approved run again (`npm run
     # backfill:straddling-liabilities`) finds `run_quotas_kept_beside_the_month`, and the month
-    # leaves the run out for those days.
+    # leaves the run out for those days. That script names such a run every time, with the
+    # outcome `kept` and no row removed or added; it used to list only runs whose rows change.
+    # An entry of the run reversed by hand, and its mirror too, stands again: the void reverses
+    # the last mirror, so nothing of the run stays in the books.
     # A void also answers with exit code 5 (payrun.void.month_undetermined) when a worker has
     # changed company and the amount of the month's row does not say whom it counted: no
     # choice of workers adds up to it, or two choices leave the other runs different amounts, also

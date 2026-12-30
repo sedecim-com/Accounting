@@ -506,7 +506,7 @@ export interface OwnQuotaRow { tax_type: string; period_start: string; period_en
  * worker is of the entity today (`here`). Postgres compares the ids: the one a
  * person typed may be written in capitals, in braces or with no hyphens.
  */
-type PayslipOfMonth = PayslipAmounts & { run_id: string; employee_id: string; asked: boolean; here: boolean; own: OwnQuotaRow[] };
+type PayslipOfMonth = PayslipAmounts & { run_id: string; employee_id: string; asked: boolean; here: boolean; own: Array<OwnQuotaRow & { id: string }> };
 
 /** Whether a row of a run is of this month too: its dates touch it. */
 const ofMonth = (row: OwnQuotaRow, monthStart: string): boolean =>
@@ -535,7 +535,7 @@ async function payslipsOfMonth(
        JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
        JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
       CROSS JOIN LATERAL (
-             SELECT COALESCE(json_agg(json_build_object('tax_type', l.tax_type, 'amount', l.amount::text,
+             SELECT COALESCE(json_agg(json_build_object('id', l.id, 'tax_type', l.tax_type, 'amount', l.amount::text,
                       'period_start', l.period_start::text, 'period_end', l.period_end::text)), '[]'::json) AS held
                FROM employer_tax_liabilities l
               WHERE l.tenant_id = $1 AND l.entity_id = $2 AND l.pay_run_id = pr.id AND l.tax_type = ANY($7::text[])) own
@@ -624,22 +624,21 @@ async function writeQuotaOfMonth(
  * falls in the month. Recomputing instead of adding is what makes the
  * operation idempotent without any index.
  *
- * THE LOCK COMES BEFORE THE READ (MNE-001-1099). Two approvals, or an approval
- * and a void, of the same month take turns here, and the second one reads the
- * payslips after the first one committed. Read before the lock, an approval
- * that waited for a void wrote the voided run back into the month. Callers
- * with several months go from the earliest to the latest.
+ * THE LOCK COMES BEFORE THE READ (MNE-001-1099), and both are the caller's. Two
+ * approvals, or an approval and a void, of the same month take turns, and the
+ * second one reads the payslips after the first one committed. Read before the
+ * lock, an approval that waited for a void wrote the voided run back into the
+ * month.
  */
 async function bookQuotasOfMonth(
-  client: pg.PoolClient, scope: { tenantId: string; entityId: string }, monthStart: string
+  client: pg.PoolClient, scope: { tenantId: string; entityId: string }, monthStart: string, read: PayslipOfMonth[]
 ): Promise<MonthRow[]> {
-  await lockQuotasOfMonth(client, scope, monthStart);
   // LAS DOS ENTIDADES, la del calendario de la corrida y la del trabajador, y
   // por la misma razón que en el camino por corrida: si sólo se acotara por el
   // calendario, el recibo de un trabajador de la entidad hermana entraría en
   // ESTE pasivo mensual, y el aviso de recibos_de_otra_entidad_en_la_corrida
   // estaría diciendo que quedó fuera mientras el renglón del mes lo lleva dentro.
-  const payslips = (await payslipsOfMonth(client, scope, monthStart)).filter((p) => p.here);
+  const payslips = read.filter((p) => p.here);
   const rows: MonthRow[] = [];
   for (const quota of QUOTA_COLUMNS) {
     const row = await writeQuotaOfMonth(client, scope, monthStart, quota, owedByMonth(payslips, quota[0], quota[1], monthStart), true);
@@ -924,6 +923,11 @@ async function acumular(
     // again, so nothing would replace it (MNE-001-1099). So does a row with more
     // than the month would add for the run: it counted a worker who is of
     // another entity today, and the month would leave their quota out.
+    //
+    // EACH MONTH IS READ ONCE, and that reading both decides which rows pass and
+    // writes the month. A worker can change entity between two readings: with
+    // one for each, the row was taken out counting them and the month was
+    // written without them.
     for (const monthStart of months) await lockQuotasOfMonth(client, { tenantId, entityId }, monthStart);
     const { rows: own } = await client.query<OwnQuotaRow & { id: string }>(
       `SELECT l.id, l.tax_type, l.amount::text, l.period_start::text, l.period_end::text
@@ -938,10 +942,15 @@ async function acumular(
         FOR UPDATE`,
       [tenantId, entityId, payRunId]
     );
-    const mine = own.length === 0 ? [] : (await payslipsOfMonth(client, { tenantId, entityId }, months[0], payRunId)).filter((p) => p.asked && p.here);
+    const read: Array<{ monthStart: string; payslips: PayslipOfMonth[] }> = [];
+    for (const monthStart of months) {
+      read.push({ monthStart, payslips: await payslipsOfMonth(client, { tenantId, entityId }, monthStart, payRunId) });
+    }
     const passes = own.filter((r) => {
       const column = QUOTA_COLUMNS.find(([taxType]) => taxType === r.tax_type)![1];
-      const added = months.filter((m) => ofMonth(r, m)).reduce((sum, m) => sum.plus(shareInMonth(mine, column, m)), new Decimal(0));
+      const added = read.filter((m) => ofMonth(r, m.monthStart)).reduce(
+        (sum, m) => sum.plus(shareInMonth(m.payslips.filter((p) => p.asked && p.here), column, m.monthStart)), new Decimal(0)
+      );
       return !new Decimal(r.amount).greaterThan(aColumna(added.toFixed(2)));
     });
     if (passes.length < own.length) {
@@ -968,8 +977,10 @@ async function acumular(
       });
     }
 
-    for (const monthStart of months) {
-      for (const { accion, ...fila } of await bookQuotasOfMonth(client, { tenantId, entityId }, monthStart)) {
+    const passed = new Set(passes.map((r) => r.id));
+    for (const { monthStart, payslips } of read) {
+      const left = payslips.map((p) => ({ ...p, own: p.own.filter((r) => !passed.has(r.id)) }));
+      for (const { accion, ...fila } of await bookQuotasOfMonth(client, { tenantId, entityId }, monthStart, left)) {
         if (accion !== 'retirado') renglones.push({ ...fila, accion });
       }
     }
@@ -1188,7 +1199,9 @@ async function acumular(
 // Run by run, each in its own transaction and rehearsed first: the entity's
 // liability rows are read before and after the re-accrual, and a run whose
 // rows do not change is left out, so running it twice finds nothing the
-// second time. Without `apply` every transaction is rolled back and the
+// second time; except a run that keeps rows of its own beside the month
+// (MNE-001-1099), which is named every time, as `kept`, with nothing removed or
+// added: somebody has to settle it. Without `apply` every transaction is rolled back and the
 // result is the census of what `apply` would write.
 //
 // A legacy whole-period row that is no longer 'pending' is evidence of a
@@ -1202,7 +1215,8 @@ export interface StraddleResplit {
   entityId: string;
   periodStart: string;
   periodEnd: string;
-  outcome: 'resplit' | 'skipped_settled';
+  /** `kept`: nothing changes, and the run holds rows that no month can take. */
+  outcome: 'resplit' | 'skipped_settled' | 'kept';
   /** Liability rows of the entity that the re-accrual removes and adds. */
   removed: string[];
   added: string[];
@@ -1264,7 +1278,11 @@ export async function resplitStraddlingLiabilities(
         const after = await liabilitySnapshot(client, tenantId, run.entity_id);
         const removed = before.filter((x) => !after.includes(x));
         const added = after.filter((x) => !before.includes(x));
-        if (removed.length === 0 && added.length === 0) throw new ResplitRehearsal();
+        if (removed.length === 0 && added.length === 0) {
+          const findings = accrual.hallazgos.filter((h) => h.codigo === 'run_quotas_kept_beside_the_month');
+          if (findings.length > 0) found = { ...base, outcome: 'kept', removed, added, findings };
+          throw new ResplitRehearsal();
+        }
         found = { ...base, outcome: 'resplit', removed, added, findings: accrual.hallazgos };
         if (!options.apply) throw new ResplitRehearsal();
       });

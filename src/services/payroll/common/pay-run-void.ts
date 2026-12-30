@@ -201,11 +201,10 @@ async function voidOn(
   }
 
   // By its source, by the link of the run, and by the draft a person approved
-  // before that link existed (MNE-001-069). An entry someone already reversed
-  // by hand has its mirror: it is left alone.
-  const { rows: entries } = await client.query<{ id: string }>(
+  // before that link existed (MNE-001-069).
+  const { rows: booked } = await client.query<{ id: string }>(
     `SELECT id FROM journal_entries
-      WHERE entity_id = $1 AND status = 'posted' AND reversed_by_entry_id IS NULL AND NOT is_reversal
+      WHERE entity_id = $1 AND status = 'posted' AND NOT is_reversal
         AND ((source_type = ANY($2) AND source_id = $3)
              OR id = $4
              OR id IN (SELECT d.journal_entry_id FROM ai_drafts d
@@ -214,12 +213,13 @@ async function voidOn(
       ORDER BY source_type COLLATE "C", id`,
     [entityId, ['pay_run', PAY_RUN_PAYMENT_SOURCE], payRunId, run.journal_entry_id, tenantId, references, PAYROLL_DRAFT_PRODUCER]
   );
+  const entries = await entriesInForce(client, entityId, booked.map((e) => e.id));
 
   const ptu = facts
     ? { year: facts.year, amount: facts.workers.reduce((s, w) => s.plus(w.paid), new Decimal(0)).toFixed(2) }
     : null;
   const now: VoidShown = {
-    status: run.status, net: run.net, employees: paychecks.pay, others: paychecks.others, entries: entries.map((e) => e.id), ptu,
+    status: run.status, net: run.net, employees: paychecks.pay, others: paychecks.others, entries, ptu,
   };
   if (shown && !isDeepStrictEqual(shown, now)) {
     throw new ConflictError({ key: VOID_CHANGED, params: { run: payRunId } });
@@ -242,7 +242,7 @@ async function voidOn(
 
   const mirrors: Array<{ id: string; number: string }> = [];
   for (const entry of entries) {
-    const { reversal, followUps } = await voidJournalEntryInTx(client, entry.id, userId, reason);
+    const { reversal, followUps } = await voidJournalEntryInTx(client, entry, userId, reason);
     for (const m of [reversal, ...followUps]) if (m) mirrors.push({ id: m.id, number: m.entry_number });
   }
 
@@ -287,6 +287,33 @@ async function voidOn(
       federalDatesKept: removed.some((r) => r.jurisdiction === 'US-FEDERAL') && (await hasFederalDeposits(client, scope)),
     },
   };
+}
+
+/**
+ * What of each entry is still in the books (MNE-001-1099). A person may reverse
+ * an entry by hand, and then its mirror, and so on: each act posts the opposite
+ * of the last one. After an even number of them the entry stands again, by its
+ * last mirror, which is the one to reverse; after an odd number nothing of it is
+ * left. Each link is locked before its next one is read, so that a reversal
+ * under way ends first and none starts until the void ends.
+ */
+async function entriesInForce(client: pg.PoolClient, entityId: string, booked: string[]): Promise<string[]> {
+  const inForce: string[] = [];
+  for (const entry of booked) {
+    let stands = true;
+    for (let id = entry; ; stands = !stands) {
+      const { rows: [link] } = await client.query<{ next: string | null }>(
+        'SELECT reversed_by_entry_id AS next FROM journal_entries WHERE id = $1 AND entity_id = $2 FOR UPDATE', [id, entityId]
+      );
+      if (link?.next) {
+        id = link.next;
+        continue;
+      }
+      if (stands) inForce.push(id);
+      break;
+    }
+  }
+  return inForce;
 }
 
 /** Why a run in this state is not voided, and what is done with it instead. */

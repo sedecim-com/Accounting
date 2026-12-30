@@ -6,7 +6,7 @@ import { entityScope, type EntityScope } from '../../src/database/scope.js';
 import { resolveEntity } from '../../src/ai/context.js';
 import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
 import { registerPayRunCommand } from '../../src/cli/pay-run-command.js';
-import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { drainAttestations, reverseJournalEntry, voidJournalEntryInTx } from '../../src/services/accounting/posting.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { approvePayRun, calculatePayRun, createPayRun, markPayRunPaid } from '../../src/services/payroll/common/pay-run-service.js';
 import { draftPayRunEntry, postPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
@@ -14,7 +14,7 @@ import { paidOverProvisionsIn } from '../../src/services/payroll/common/benefit-
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { emptyReading, loadCensus } from '../../src/services/sat-census/census.js';
 import { reconcileCensus } from '../../src/services/sat-census/reconcile.js';
-import { voidPayRun } from '../../src/services/payroll/common/pay-run-void.js';
+import { voidPayRun, type VoidShown } from '../../src/services/payroll/common/pay-run-void.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
 import { encrypt } from '../../src/utils/encryption.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
@@ -90,7 +90,7 @@ const fortnight = async (start: string, end: string, state: State = 'approved') 
 
 const statusOf = async (id: string) =>
   (await query<{ status: string }>('SELECT status FROM pay_runs WHERE id = $1 AND tenant_id = $2', [id, f.tenantId])).rows[0].status;
-const undo = (id: string, extra: { dryRun?: boolean } = {}) => voidPayRun(scope, id, { userId: f.userId, reason: 'Wrong wages', ...extra });
+const undo = (id: string, extra: { dryRun?: boolean; shown?: VoidShown } = {}) => voidPayRun(scope, id, { userId: f.userId, reason: 'Wrong wages', ...extra });
 
 /** The employer tax rows of a run, or the month-end rows of a month when `run` is null. */
 const taxes = async (run: string | null, month = ''): Promise<string[]> =>
@@ -256,6 +256,38 @@ describe('pay-run void', () => {
     await reverseJournalEntry(entry.id, f.userId, { reason: 'By hand' });
     expect((await undo(id)).reversals).toHaveLength(1);
     expect((await entriesOf(id)).every((e) => e.reversed)).toBe(true);
+    expect(await balances()).toEqual([]);
+  });
+
+  // Each reversal by hand posts the opposite of the last one: after an even number the entry stands again.
+  it.each([
+    ['2026-09-16', 0, 2], ['2026-09-17', 2, 1], ['2026-09-18', 3, 4], ['2026-09-19', 2, 2],
+  ])('the run from %s, its entries reversed by hand %i and %i times: nothing of the run stays in the books', async (start, ...times) => {
+    const id = await fortnight(start, '2026-09-30');
+    await postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'check');
+    const inForce: string[] = [];
+    for (const [i, entry] of (await entriesOf(id)).entries()) {
+      let last = entry.id;
+      for (let n = 0; n < times[i]; n++) last = (await reverseJournalEntry(last, f.userId, { reason: 'By hand' })).id;
+      if (times[i] % 2 === 0) inForce.push(last);
+    }
+    const { shown } = await undo(id, { dryRun: true });
+    expect(shown.entries).toEqual(inForce);
+    expect((await undo(id, { shown })).reversals).toHaveLength(inForce.length);
+    expect(await balances()).toEqual([]);
+  }, 120_000);
+
+  it('a mirror reversed by hand while the void waits for it: the entry stands again and is reversed', async () => {
+    const id = await fortnight('2026-09-20', '2026-09-30');
+    await postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'check');
+    const mirror = await reverseJournalEntry((await entriesOf(id))[0].id, f.userId, { reason: 'By hand' });
+    let voiding!: ReturnType<typeof undo>;
+    await withTransaction(async (client) => {
+      await voidJournalEntryInTx(client, mirror.id, f.userId, 'By hand');
+      voiding = undo(id);
+      await rowWaited();
+    });
+    expect((await voiding).reversals).toHaveLength(2);
     expect(await balances()).toEqual([]);
   });
 
