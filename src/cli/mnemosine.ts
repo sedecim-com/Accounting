@@ -5,6 +5,7 @@ import * as readline from 'node:readline/promises';
 import { stdin, stdout, stderr } from 'node:process';
 import { Command, InvalidArgumentError, type CommanderError } from 'commander';
 import { declararPendientes } from './kernel/riesgos-retrofit.js';
+import { outputDelivered, toleratesAReaderThatLeaves } from './kernel/output.js';
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { closeDatabase, currentTenant, initDatabase, query } from '../database/connection.js';
@@ -293,6 +294,8 @@ function recordUsageInBackground(ctx: AgentContext, sessionId: string | null, us
 // Bounded shutdown: drain in-flight blockchain attestations (they'd be lost
 // silently otherwise), then close the pool. pool.end() waits for checked-out
 // clients, so a stuck query would make Ctrl+C appear dead — cap at 2s.
+// Last, what was printed has to reach its reader (outputDelivered); only an
+// interruption (130) does not wait for one that is not reading.
 async function shutdown(code: number): Promise<never> {
   await Promise.race([
     usageChain,
@@ -307,6 +310,7 @@ async function shutdown(code: number): Promise<never> {
       setTimeout(resolve, 2000).unref();
     }),
   ]);
+  if (code !== 130) await outputDelivered();
   process.exit(code);
 }
 
@@ -3919,15 +3923,17 @@ export function runChatTurn(
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   void (async () => {
     prepareCliProcess();
+    toleratesAReaderThatLeaves();
     followEntityLanguage((entityLocale) =>
       // Startup already warned about an unusable value above the entity.
       pinPrintedLanguage(languageOfLocale(resolveLocale({ entityLocale, onWarning: () => undefined })))
     );
     const argv = [...process.argv];
+    const veredicto = veredictoDeRaiz(argv[2], comandosRegistrados(program));
+    if (veredicto.tipo === 'canonico') argv[2] = veredicto.nombre;
     // Before anything can refuse the line: the hook that records the parsed
     // options does not run for a line that is refused (MNE-001-787).
-    setErrorOutput(outputFlagsOf(argv.slice(2)));
-    const veredicto = veredictoDeRaiz(argv[2], comandosRegistrados(program));
+    setErrorOutput(outputFlagsOf(argv.slice(2), program));
     if (veredicto.tipo === 'desconocido') {
       // Antes de abrir base o túnel alguno: un tecleo desconocido termina aquí
       // con el contrato de USAGE, en vez de viajar hasta chat y morir con un
@@ -3953,7 +3959,6 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
       await shutdown(ExitCode.USAGE);
       return;
     }
-    if (veredicto.tipo === 'canonico') argv[2] = veredicto.nombre;
     try {
       await program.parseAsync(argv);
     } catch (err) {

@@ -1,3 +1,4 @@
+import type { Command } from 'commander';
 import { t, type MessageParams } from '../../i18n/index.js';
 import { printableJson } from '../../utils/printable-text.js';
 import { CliError } from './cli-error.js';
@@ -71,22 +72,49 @@ const MACHINE_FORMATS: ReadonlySet<string> = new Set(['json', 'ndjson']);
 
 let machine = false;
 
+/** What Commander's own `parseOptions` says to its command while it reads a line: each option, and one with no value. */
+interface OptionReader {
+  emit(event: string, value?: unknown): boolean;
+  optionMissingArgument(): void;
+}
+
 /**
- * The output flags as they are typed, read before Commander parses the line:
- * a line it refuses has no parsed options to ask. What follows `--` is data,
- * and the last `--format` wins, as in Commander.
+ * The output flags of a line, read before Commander parses it: a line it
+ * refuses has no parsed options to ask. The reader is Commander's own
+ * `parseOptions`, command by command down the line as it goes itself, on a
+ * stand-in that takes note instead of setting anything: so the value of an
+ * option is not taken for a flag (`--output --json`), what follows `--` is
+ * data, and the last `--format` wins.
  *
- * NOTE: it does not know which options take a value, so in `--reason --json`
- * it sees the flag. That holds only while the line is parsed: the `preAction`
- * hook then records the parsed options.
+ * Nobody declares what is left over (a family, an unknown command), so there
+ * the text decides, as typed.
  */
-export function outputFlagsOf(argv: readonly string[]): { readonly json: boolean; readonly format?: string } {
+export function outputFlagsOf(argv: readonly string[], root: Command): { readonly json: boolean; readonly format?: string } {
   let json = false;
   let format: string | undefined;
-  for (const [i, arg] of argv.entries()) {
+  let command: Command | undefined = root;
+  let operands: string[] = [];
+  let rest: string[] = [...argv];
+  while (command) {
+    const reader: Command & OptionReader = Object.assign(Object.create(command) as Command, {
+      emit(event: string, value?: unknown) {
+        if (event === 'option:json') json = true;
+        else if (event === 'option:format' && typeof value === 'string') format = value;
+        return true;
+      },
+      optionMissingArgument: () => undefined,
+    });
+    const read = reader.parseOptions(rest);
+    operands = [...operands, ...read.operands];
+    rest = read.unknown;
+    const [name] = operands;
+    command = name === undefined ? undefined : command.commands.find((c) => c.name() === name || c.aliases().includes(name));
+    if (command) operands = operands.slice(1);
+  }
+  for (const [i, arg] of rest.entries()) {
     if (arg === '--') break;
     if (arg === '--json') json = true;
-    else if (arg === '--format') format = argv[i + 1] ?? format;
+    else if (arg === '--format') format = rest[i + 1] ?? format;
     else if (arg.startsWith('--format=')) format = arg.slice('--format='.length);
   }
   return { json, format };
@@ -136,6 +164,9 @@ function isInternal(err: unknown): boolean {
   return typeof syscall === 'string' || (typeof code === 'string' && /^E[A-Z0-9_]+$/.test(code));
 }
 
+/** Stands for an arrow that came in the data of a message, which marks no remedy: a code point Unicode reserves to say nothing. */
+const TYPED_ARROW = '\uFDD0';
+
 /** The head of a rendered message, and the lines it marks with «→». */
 function split(text: string): { head: string; remedies: string[] } {
   const head: string[] = [];
@@ -159,7 +190,7 @@ export function errorEnvelope(err: unknown, exitCode: number, told: ToldError = 
   } else if (err instanceof CliError) {
     key = err.key ?? null;
     params = err.params;
-    text = err.localized();
+    text = err.localized(undefined, (data) => data.replaceAll('→', TYPED_ARROW));
   } else if (isServiceError(err)) {
     key = err.messageKey?.key ?? null;
     params = { ...(err.messageKey?.params ?? {}) };
@@ -179,8 +210,8 @@ export function errorEnvelope(err: unknown, exitCode: number, told: ToldError = 
     exit_code: exitCode,
     key,
     params,
-    message: head,
-    remedy: remedies.length > 0 ? remedies.join('\n') : null,
+    message: head.replaceAll(TYPED_ARROW, '→'),
+    remedy: remedies.length > 0 ? remedies.join('\n').replaceAll(TYPED_ARROW, '→') : null,
   };
 }
 

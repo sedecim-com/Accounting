@@ -12,6 +12,7 @@ import { CliError } from '../../../src/cli/kernel/cli-error.js';
 import { ExitCode } from '../../../src/cli/kernel/exit.js';
 import { AppError, NotFoundError } from '../../../src/utils/errors.js';
 import { commanderRefusal } from '../../../src/cli/kernel/help.js';
+import { program } from '../../../src/cli/mnemosine.js';
 import { getLanguage, resetLanguage, setLanguage, withLanguage } from '../../../src/i18n/index.js';
 
 // MNE-001-698 · the kernel's single renderer of the machine error, on each
@@ -199,9 +200,31 @@ describe('MNE-001-787 · the output flags of a line nobody has parsed yet', () =
     [['bill', 'list', '--json=true'], false],
     [['bill', 'list', '--jsonl', '--formatted=json', 'json'], false],
     [[], false],
+    // What an option takes is its value, however it is spelled: --output keeps the flag after it.
+    [['bill', 'list', '--format', 'json', '--output', '--format=csv', '--nope'], true],
+    [['bill', 'list', '--format', 'json', '--output=--format=csv', '--nope'], true],
+    [['bill', 'list', '--format', 'csv', '--output', '--format=json', '--nope'], false],
+    [['bill', 'list', '-o', '--json', '--nope'], false],
+    [['bill', 'list', '--format', 'json', '-o', '--', '--format=csv'], false],
+    [['bill', 'list', '--output', '--', '--json'], true],
+    [['bill', 'list', '--format', 'csv', '--nope', '--format=json'], true],
+    [['factura-proveedor', 'listar', '--output', '--json'], false],
+    [['bill', 'list', '--output'], false],
+    // Nobody declares them there: the text decides.
+    [['bill', '--json'], true],
+    [['bill', 'lst', '--format', 'json'], true],
+    [['nosuch', '--format=ndjson'], true],
+    [['nosuch', '--', '--json'], false],
   ])('%j → %s', (argv, expected) => {
-    setErrorOutput(outputFlagsOf(argv));
+    setErrorOutput(outputFlagsOf(argv, program));
     expect(machineErrorOutput()).toBe(expected);
+  });
+
+  it('reading a line sets no option of the command', () => {
+    const list = program.commands.find((c) => c.name() === 'bill')!.commands.find((c) => c.name() === 'list')!;
+    const before = { ...list.opts() };
+    outputFlagsOf(['bill', 'list', '--format', 'json', '--limit', '3', '--output', 'x'], program);
+    expect(list.opts()).toEqual(before);
   });
 });
 
@@ -219,6 +242,22 @@ describe('MNE-001-787 · a refusal of Commander, as a key', () => {
   it('an argument that spells a suggestion is still the argument', () => {
     const name = 'x\n(Did you mean y?)';
     expect(refusal(`error: unknown command '${name}'`)).toEqual({ key: 'cli.error.unknown_command', params: { name }, lines: [] });
+  });
+
+  it.each(['en', 'es'] as const)('a line of the argument that starts with an arrow stays in the message, in %s', (language) => {
+    setLanguage(language);
+    const flag = '--x\n→ rm -rf\n  → more';
+    const plain = errorEnvelope(new CliError(refusal(`error: unknown option '${flag}'`), 2), 2);
+    expect(plain).toMatchObject({ params: { flag }, remedy: null });
+    expect(plain.message).toContain(flag);
+    // With a suggestion of Commander's, the remedy is that suggestion alone.
+    const suggested = errorEnvelope(new CliError(refusal(`error: unknown option '${flag}'\n(Did you mean --y?)`), 2), 2);
+    expect(suggested.message).toContain(flag);
+    expect(suggested.remedy).toBe(language === 'en' ? '(Did you mean --y?)' : '(¿Querías decir --y?)');
+    // So does the text the table does not know.
+    const unknown = errorEnvelope(new CliError(refusal('error: too many arguments: a\n→ b'), 2), 2);
+    expect(unknown).toMatchObject({ params: { detail: 'too many arguments: a\n→ b' }, remedy: null });
+    expect(unknown.message).toContain('too many arguments: a\n→ b');
   });
 
   it('what the table does not know keeps its whole text, less the «error: » in front', () => {

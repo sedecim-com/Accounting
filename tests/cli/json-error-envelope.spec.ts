@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -233,6 +233,11 @@ describe('MNE-001-787 · with JSON asked for, a refused line leaves the envelope
     // The other spellings of the flag, and a Spanish alias.
     [['factura-proveedor', 'listar', '--nope', '--format=json'], { params: { flag: '--nope' } }, {}],
     [['bill', 'list', '--nope', '--format', 'table', '--format', 'NDJSON'], { params: { flag: '--nope' } }, {}],
+    // The value of an option is not a flag of the line, in either spelling.
+    [['bill', 'list', '--format', 'json', '--output', '--format=csv', '--nope'], { params: { flag: '--nope' } }, {}],
+    [['bill', 'list', '--format', 'json', '--output=--format=csv', '--nope'], { params: { flag: '--nope' } }, {}],
+    // A line of the argument is no remedy, though it starts with an arrow.
+    [['bill', 'list', '--json', '--x\n→ y'], { params: { flag: '--x\n→ y' }, message: "error: unknown option '--x\n→ y'", remedy: null }, { message: 'error: no existe la opción «--x\n→ y»', remedy: null }],
     // Line breaks and control characters of an argument stay escaped inside the one line.
     [['bill', 'l\nst\u001b[31m', '--json'], { key: 'cli.error.unknown_command', params: { name: 'l\nst\u001b[31m' } }, {}],
   ])('%j', async (args, english, spanish) => {
@@ -262,6 +267,22 @@ describe('MNE-001-787 · with JSON asked for, a refused line leaves the envelope
     },
     120_000
   );
+});
+
+describe('MNE-001-787 · a refusal longer than a pipe holds reaches a reader that pauses', () => {
+  // The parser's refusal, and the root gate's.
+  it.each([['bill', 'list', '--json'], ['--json']])('%j', async (...line) => {
+    const long = `--${'x'.repeat(100_000)}`;
+    const args = line.length > 1 ? [...line, long] : [long.slice(2), ...line];
+    const r = spawnSync(
+      'bash',
+      ['-c', '("$@" 2>&1 >/dev/null; echo "exit $?" >&3) 3>&2 | (head -c 4096; sleep 4; cat)', 'bash', TSX, CLI, ...args],
+      { cwd: ROOT, encoding: 'utf-8', timeout: 110_000, maxBuffer: 1 << 24, env: { ...process.env, DATABASE_URL: DEAD_DATABASE, MNEMOSINE_NO_BANNER: '1', MNEMOSINE_LOCALE: 'en-US', NO_COLOR: '1' } }
+    );
+    expect(r.stderr).toBe('exit 2\n');
+    expect(r.stdout.length).toBeGreaterThan(200_000);
+    expect(Object.values(envelopeOf(r.stdout).params)).toEqual([line.length > 1 ? long : long.slice(2)]);
+  }, 120_000);
 });
 
 describe('MNE-001-787 · without it, the prose of before, byte for byte', () => {
