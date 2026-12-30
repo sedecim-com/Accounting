@@ -4862,7 +4862,6 @@ export const POLICY_CATALOG: PolicySpec[] = [
     options: [
       { value: 'after_remittance', label: 'Credit it in the return after the one that remitted it' },
     ],
-    // CONTRACT: the only retired option whose new answer is refused and not filed as the one that replaced it.
     retiredOptions: [
       { retired: 'payment_month', readAs: 'after_remittance', refusal: 'error.VALIDATION_ERROR.policy.withheld_vat_payment_month' },
     ],

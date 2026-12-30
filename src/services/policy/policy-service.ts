@@ -464,6 +464,8 @@ export function currentOption(spec: PolicySpec | undefined, value: string): stri
 /**
  * The value a new answer is filed as: the current option of a retired one, or
  * the refusal that option carries, which cites the norm that took it away.
+ * CONTRACT: `pending define` refuses such an option with VALIDATION_ERROR
+ * (MNE-001-1307: withheld_vat_credit_month = payment_month).
  */
 export function filedOption(spec: PolicySpec | undefined, value: string): string {
   const refusal = spec?.retiredOptions?.find((r) => r.retired === value)?.refusal;
