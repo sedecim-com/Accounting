@@ -4,7 +4,8 @@ import { MnemosineAgent } from '../agent.js';
 import { OpenAiCompatSession } from './openai-compat.js';
 import { createOpenAiClient } from './openai-client.js';
 import { createAnthropicClient } from './anthropic-client.js';
-import type { LlmSession, ResolvedProfile, SessionCallbacks } from './types.js';
+import { recipientOf, sameRecipient } from './recipient.js';
+import type { LlmSession, ResolvedProfile, SessionCallbacks, TurnRecipient } from './types.js';
 import type { CompactionConfig, CompactionResult } from '../compaction.js';
 import type { GroundingOptions } from '../grounding.js';
 import type { SessionHistory } from '../session-history.js';
@@ -27,7 +28,8 @@ import { assertTrialEndpointAllowed, isTrialEndpoint, type TrialEndpointAllowanc
 export { resolveProfile, listProfiles, BUILTIN_PROFILES, configFilePaths, resolveCompactionConfig, resolveFailoverChain } from './config.js';
 export { classifyProviderError, runWithFailover, CooldownRegistry } from './failover.js';
 export { redactDetail } from './probe.js';
-export type { LlmSession, ResolvedProfile, ProviderProfile, SessionCallbacks } from './types.js';
+export { recipientOf, sameRecipient } from './recipient.js';
+export type { LlmSession, ResolvedProfile, ProviderProfile, SessionCallbacks, TurnRecipient } from './types.js';
 
 // ============================================================
 // SESSION FACTORY
@@ -82,6 +84,12 @@ export interface CreateLlmSessionOptions {
    * `--resume` pass it; each runner keeps what fits the window of its profile.
    */
   historial?: SessionHistory;
+  /**
+   * SECURITY: the session being resumed, while its turns do not go to this
+   * provider. `session_search` leaves it out, or the model would ask for what
+   * the first request did not carry. Asked at each search: `/new` may withhold it.
+   */
+  withheldSession?: () => string | undefined;
 }
 
 export async function createLlmSession(
@@ -101,6 +109,7 @@ export async function createLlmSession(
   // SECURITY: NVIDIA's hosted trial records what it receives (MNE-001-448).
   // Refused here, before any client exists, however the profile was chosen.
   assertTrialEndpointAllowed(profile, { unattended, allowance: opts.trialEndpoint });
+  const answeredBy = recipientOf(profile);
   const budgeted: SessionCallbacks = {
     ...callbacks,
     onUsage: (u) => {
@@ -109,8 +118,7 @@ export async function createLlmSession(
     },
     // Said here for both runners: a chat whose first turn walks a failover
     // chain cannot know from outside which profile answered (MNE-001-392).
-    onTurnComplete: (record) =>
-      callbacks.onTurnComplete?.({ ...record, answeredBy: { provider: profile.name, model: profile.model } }),
+    onTurnComplete: (record) => callbacks.onTurnComplete?.({ ...record, answeredBy }),
   };
 
   const systemBlocks = await buildSystemBlocks(ctx);
@@ -141,6 +149,7 @@ export async function createLlmSession(
       compaction,
       cwd: opts.cwd,
       historial: opts.historial,
+      withheldSession: opts.withheldSession,
       grounding: opts.grounding,
       herramientas: opts.herramientas,
     });
@@ -155,6 +164,7 @@ export async function createLlmSession(
       compaction,
       cwd: opts.cwd,
       historial: opts.historial,
+      withheldSession: opts.withheldSession,
       grounding: opts.grounding,
       herramientas: opts.herramientas,
     });
@@ -196,13 +206,16 @@ export interface FailoverSessionOptions extends CreateLlmSessionOptions {
   /** --model override; applied to the REQUESTED profile only, never to fallbacks. */
   model?: string;
   /**
-   * SECURITY: the fallback, if any, that may receive `historial`, because every
-   * one of those turns was already its own (MNE-001-392). A fallback is chosen
-   * by an error, after the question is typed: nobody can be asked first, so any
-   * other one starts without the earlier turns. The requested profile always
-   * receives them: `chat` names it before it takes the first message.
+   * SECURITY: the one recipient of every turn of `historial`, when there was one
+   * and it is known. A fallback receives them only if it is that one, by its
+   * address and not just by its name (MNE-001-392). A fallback is chosen by an
+   * error, after the question is typed: nobody can be asked first, so any other
+   * one starts without the earlier turns. The requested profile always receives
+   * them: `chat` names it before it takes the first message.
    */
-  historyHeldBy?: string | null;
+  historyHeldBy?: TurnRecipient | null;
+  /** The session those turns are of: whoever does not receive them cannot search it either. */
+  historySession?: string;
   /** Warning hook: `provider` is about to be asked, and the earlier turns do not go to it. */
   onHistoryWithheld?: (provider: string) => void;
   /** Warning hook: "provider X failed (rate_limit), trying Y". */
@@ -261,14 +274,35 @@ export async function createLlmSessionWithFailover(
   // obliga a tocar esta línea, que es visible en el diff.
   const {
     model: _model, onFailover: _onFailover, sessionFactory: _factory, cooldowns: _cooldowns,
-    historyHeldBy: _heldBy, onHistoryWithheld: _onWithheld, ...heredadas
+    historyHeldBy: _heldBy, historySession: _session, onHistoryWithheld: _onWithheld, ...heredadas
   } = opts;
   const sessionOpts: CreateLlmSessionOptions = heredadas;
 
   // No fallbacks configured → plain single-provider session, created eagerly
   // (same behavior as createLlmSession, credential errors surface now).
   if (chain.length === 1) {
-    return make(resolveProfile(name, opts.model, cwd), ctx, callbacks, sessionOpts);
+    const only = resolveProfile(name, opts.model, cwd);
+    if (!opts.historySession) return make(only, ctx, callbacks, sessionOpts);
+    let withheld: string | undefined;
+    let asked = false;
+    const session = await make(only, ctx, callbacks, { ...sessionOpts, withheldSession: () => withheld });
+    return {
+      get label() {
+        return session.label;
+      },
+      async runTurn(userInput: string, signal?: AbortSignal): Promise<string> {
+        asked = true;
+        return session.runTurn(userInput, signal);
+      },
+      reset(): void {
+        // `/new` before the first message is how the person keeps those turns from it.
+        if (!asked && !sameRecipient(opts.historyHeldBy, recipientOf(only))) withheld = opts.historySession;
+        session.reset();
+      },
+      async compact(signal?: AbortSignal): Promise<CompactionResult | null> {
+        return session.compact ? session.compact(signal) : null;
+      },
+    };
   }
 
   const onFailoverEvent = (event: { provider: string; errorType: ProviderErrorCategory; nextProvider?: string }) => {
@@ -293,15 +327,19 @@ export async function createLlmSessionWithFailover(
           candidate.name === name ? opts.model : undefined,
           cwd
         );
-        const mayRead = candidate.name === name || candidate.name === opts.historyHeldBy;
+        const held = sameRecipient(opts.historyHeldBy, recipientOf(resolved));
+        const mayRead = held || candidate.name === name;
         // Said before the request goes out, and also when the requested profile
         // is cooling down and is not asked at all.
         if (sessionOpts.historial && !mayRead) opts.onHistoryWithheld?.(candidate.name);
         // Its own copy of the history: a candidate that fails halfway must not
         // leave the next one a conversation it already changed.
+        const historyWaiting = sessionOpts.historial !== undefined;
         const session = await make(resolved, ctx, callbacks, {
           ...sessionOpts,
           historial: mayRead ? structuredClone(sessionOpts.historial) : undefined,
+          // After /new nothing waits to be sent, and then only who already held them may search them.
+          withheldSession: () => (held || (mayRead && historyWaiting) ? undefined : opts.historySession),
         });
         const text = await session.runTurn(userInput, signal);
         return { session, text };

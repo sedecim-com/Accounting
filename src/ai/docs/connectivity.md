@@ -199,9 +199,12 @@ output when a connection problem is unclear.
   with the first message, as text: the newest whole ones that fit the profile's
   window, and only previews of what the tools returned. They go to whatever
   provider the chat is resumed with, even if the session was held with another:
-  a line says so before the first message, by who answered each stored turn. A
-  fallback of its `failover` chain gets them only if it answered all of them;
-  any other one answers the question without them, and the chat says so.
+  a line says so before the first message, by who answered each stored turn, or
+  that some turns do not say it. The same provider means the same profile name,
+  model and address. A fallback of its `failover` chain gets them only if it
+  answered all of them; any other one answers the question without them, its
+  `session_search` leaves that session out, and the chat says so. If your
+  search says that session was not searched, tell the user; do not guess it.
 - `hermes-agent` and `openclaw` run their OWN tools server-side: on those
   channels you have NO accounting tools — say so instead of citing figures.
 - A profile may declare a `failover` chain (ordered list of other profiles),

@@ -9679,8 +9679,9 @@ QUÉ QUEDA REGISTRADO
   'root.chat.resumed_elsewhere':
     'Esta sesión se tuvo con {before}; con tu primer mensaje, sus turnos anteriores van a {now}. Con /new empiezas sin ellos.',
   'root.chat.resumed_unknown':
-    'Esta sesión no dice quién contestó algunos de sus turnos anteriores; con tu primer mensaje van a {now}. Con /new empiezas sin ellos.',
-  'root.chat.turns_withheld': '{provider} contesta sin los turnos anteriores de esta sesión: no se le envían.',
+    'Esta sesión no dice a dónde se envió cada uno de sus turnos anteriores (consta: {before}); con tu primer mensaje van a {now}. Con /new empiezas sin ellos.',
+  'root.chat.another_address': '{provider}, en otra dirección',
+  'root.chat.turns_withheld': '{provider} contesta sin los turnos anteriores de esta sesión: no se le envían ni puede buscarlos.',
   'root.chat.interrupted': 'Interrumpido.',
   'root.chat.seed': 'Se envía tu primer mensaje: "{message}"',
   'root.chat.restarted': 'Conversación reiniciada.',

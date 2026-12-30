@@ -876,10 +876,14 @@ external:
     # profile's window, tool previews inside the third-party fence (src/ai/session-history.ts,
     # #1431). They go to the provider the chat is resumed with, whichever ones held the session,
     # which a line says before the first message; and to a fallback of its chain only when that
-    # one answered every one of those turns: any other starts without them, and says so. Each
-    # turn keeps who answered it (`answered_by` in the tool_calls of its `user` row, no
-    # migration). `/provider` reaches the session's row with the first turn it completes; it
-    # used to when it was opened. Before, nothing said earlier was sent.
+    # one received every one of those turns: any other starts without them, says so, and its
+    # `session_search` leaves that session out; so does the requested one's after a `/new` typed
+    # before the first message. Who is who goes by the profile's name, its model and the address
+    # it sends to (src/ai/providers/recipient.ts), never by the name alone; what a turn does not
+    # say is told as unknown. Each turn keeps it (`answered_by` in the tool_calls of its `user`
+    # row: provider, model, host and a digest of the address, no credential, no migration). The
+    # session's row takes the provider of the turn that completes, whatever brought it there; it
+    # used to when `/provider` opened it. Before, nothing said earlier was sent.
     # Rollback: revert the pull request; `chat` without the flag sends nothing, as before.
   - aws-secrets-manager          # backend del vault de credenciales fiscales; local-dev en desarrollo
   - zkverify                     # simulado, sin llamadas reales; lo retira el ADR-0009

@@ -24,6 +24,8 @@ import {
 import {
   createLlmSession,
   createLlmSessionWithFailover,
+  recipientOf,
+  sameRecipient,
   resolveProfile,
   listProfiles,
   type LlmSession,
@@ -70,7 +72,7 @@ import {
   type MessageRow,
   type SessionRow,
 } from '../ai/session-store.js';
-import { historyFromTranscript, providersOfTranscript, type SessionHistory } from '../ai/session-history.js';
+import { historyFromTranscript, recipientsOfTranscript, type SessionHistory } from '../ai/session-history.js';
 import {
   ingestCfdiFiles,
   leftToCodeSummary,
@@ -246,7 +248,7 @@ import { diffTrialBalance } from '../ai/external-service.js';
 import { ExternalCredentialError } from '../services/integrations/accounting/entity-credentials.js';
 import { planOnboarding, executeOnboarding } from '../ai/onboarding-service.js';
 import type { AskUserFn } from '../ai/tools/index.js';
-import type { SessionCallbacks } from '../ai/providers/types.js';
+import type { SessionCallbacks, TurnRecipient } from '../ai/providers/types.js';
 
 // ============================================================
 // MNEMOSINE CLI
@@ -358,32 +360,24 @@ export interface ProviderProvenance {
 }
 
 /**
- * Tracks which provider should be recorded as the session's provenance under
- * failover. A failover event only means a provider was ASKED to try — it has
- * produced nothing yet. So onFailover merely stages the candidate; the audit
- * write happens on the first turn that actually completes under it
- * (onTurnComplete → commit). A turn that fails outright drops the staged
- * candidate (onTurnFailed) so a later, non-failing turn never inherits a
- * provider that produced nothing.
+ * Keeps the session's row naming who answered its last completed turn, and
+ * writes only when that changes. The turn itself says who it was. No event of
+ * the walk does: a provider that is asked may produce nothing, and one that is
+ * cooling down is skipped without any event at all (MNE-001-392).
  */
 export function createProvenanceTracker(commit: (p: ProviderProvenance) => void) {
-  let pending: ProviderProvenance | null = null;
+  let onRecord: ProviderProvenance | null = null;
   return {
-    onFailover(p: ProviderProvenance): void {
-      pending = p;
+    /** What the row says already: the session was created, or found, with it. */
+    startsAs({ name, model }: ProviderProvenance): void {
+      onRecord = { name, model };
     },
-    onTurnComplete(): void {
-      if (pending) {
-        const p = pending;
-        pending = null;
-        commit(p);
-      }
-    },
-    onTurnFailed(): void {
-      pending = null;
-    },
-    get pending(): ProviderProvenance | null {
-      return pending;
+    onTurnComplete(answeredBy: TurnRecipient | undefined): void {
+      if (!answeredBy) return;
+      const by = { name: answeredBy.provider, model: answeredBy.model };
+      if (onRecord?.name === by.name && onRecord.model === by.model) return;
+      onRecord = by;
+      commit(by);
     },
   };
 }
@@ -560,8 +554,7 @@ async function buildSession(
   providerFlag: string | undefined,
   modelFlag: string | undefined,
   callbacks: SessionCallbacks = makeCallbacks(),
-  onFailover?: (from: string, errorType: string, to: string) => void,
-  earlierTurns?: (ctx: AgentContext) => Promise<Pick<ResumedChat, 'historial' | 'heldBy'>>
+  earlierTurns?: (ctx: AgentContext) => Promise<ResumedChat | null>
 ): Promise<{ session: LlmSession; ctx: AgentContext }> {
   const ctx = await resolveEntity(entityArg);
   // NVIDIA's hosted trial records what it receives (MNE-001-448): chat and ask
@@ -572,14 +565,15 @@ async function buildSession(
     print: (line) => stderr.write(`${line}\n`),
   });
   // A resumed chat: the model is born knowing what was said (MNE-001-392).
-  const { historial, heldBy } = (await earlierTurns?.(ctx)) ?? {};
+  const resumed = await earlierTurns?.(ctx);
   // Failover walks the profile's configured chain only on eligible errors
   // (auth/429/5xx/timeout/billing); the winning provider is pinned for the
   // session and surfaced here so the operator always knows who answered.
   const session = await createLlmSessionWithFailover(providerFlag, ctx, callbacks, {
     model: modelFlag,
-    historial,
-    historyHeldBy: heldBy,
+    historial: resumed?.historial,
+    historyHeldBy: resumed?.heldBy,
+    historySession: resumed?.session.id,
     onHistoryWithheld: (provider) => stderr.write(`${ce.yellow(`  · ${t('root.chat.turns_withheld', { provider })}`)}\n`),
     // A2: nudge y failover dejan evento (ai_agent_events) — la salud del
     // agente se mide, no se recuerda de leer stderr.
@@ -594,21 +588,48 @@ async function buildSession(
           kind: 'failover', provider: from, detail: { categoria: errorType, siguiente: to },
         });
       }
-      onFailover?.(from, errorType, to);
     },
   });
   return { session, ctx };
 }
 
 /**
- * The profile the person asked for, or the default, by name and model alone.
- * With no credential yet: the first turn may still be answered by a fallback,
- * and the session has to be recorded and the notice printed before it.
+ * The profile the person asked for, or the default, and where it sends. With no
+ * credential yet: the first turn may still be answered by a fallback, and the
+ * session has to be recorded and the notice printed before it.
  */
-function requestedProfile(providerFlag?: string, modelFlag?: string): ProviderProvenance {
+function requestedProfile(providerFlag?: string, modelFlag?: string): TurnRecipient {
   const { profiles, defaultName } = listProfiles();
   const name = providerFlag || defaultName;
-  return { name, model: modelFlag ?? profiles[name].model };
+  return recipientOf({ ...profiles[name], name, model: modelFlag ?? profiles[name].model });
+}
+
+/** A recipient as a person reads it: `claude · model · host`. */
+const recipientLabel = ({ provider, model, host }: TurnRecipient): string =>
+  [provider, model, host].filter(Boolean).join(' · ');
+
+/**
+ * What to tell before the earlier turns go to `running`, or null when every one
+ * of them was already its own. What the turns do not say is told as unknown,
+ * also when there is a name to show: the session's own columns name its last
+ * provider only.
+ */
+export function resumedNotice(
+  { heldBy, heldWith, session }: Pick<ResumedChat, 'heldBy' | 'heldWith'> & { session: ProviderProvenance },
+  running: TurnRecipient
+): string | null {
+  if (sameRecipient(heldBy, running)) return null;
+  const now = recipientLabel(running);
+  const labels = (list: TurnRecipient[]): string => [...new Set(list.map(recipientLabel))]
+    .map((label) => (label === now && running.address ? t('root.chat.another_address', { provider: label }) : label))
+    .join(', ');
+  const others = heldWith.filter((r) => r !== null && !sameRecipient(r, running)) as TurnRecipient[];
+  if (running.address && heldWith.every((r) => r?.address)) {
+    return t('root.chat.resumed_elsewhere', { before: labels(others), now });
+  }
+  const onRecord = heldWith.filter((r) => r !== null).map(recipientLabel);
+  if (heldWith.includes(null)) onRecord.push(recipientLabel({ provider: session.name, model: session.model }));
+  return t('root.chat.resumed_unknown', { before: [...new Set(onRecord)].join(', '), now });
 }
 
 /** What `--continue` or `--resume` found in the store, and what of it goes to the model. */
@@ -617,10 +638,10 @@ interface ResumedChat {
   when: string;
   transcript: MessageRow[];
   historial: SessionHistory | undefined;
-  /** The one provider that answered every turn, or null: several did, or some turn does not say. */
-  heldBy: string | null;
-  /** Every provider on record for them, for the notice. */
-  heldWith: string[];
+  /** The one recipient of every turn, or null: there were several, or some turn does not say. */
+  heldBy: TurnRecipient | null;
+  /** Each one, for the notice; null stands for the turns that do not say. */
+  heldWith: Array<TurnRecipient | null>;
 }
 
 /** The session the flags name, or null when there is none to go on with. A `--resume` id nobody has is not found. */
@@ -642,13 +663,12 @@ async function findResumedChat(
     ? calendarDateTimeIn(zone, session.last_active_at)
     : String(session.last_active_at);
   const transcript = await getSessionMessages(session.id);
-  const answered = providersOfTranscript(transcript);
-  const named = answered.filter((p) => p !== null);
+  const heldWith = recipientsOfTranscript(transcript);
   return {
     session, when, transcript,
     historial: historyFromTranscript(transcript, `${when} (${zone})`),
-    heldBy: answered.length === 1 ? answered[0] : null,
-    heldWith: named.length === answered.length ? named : [...new Set([session.provider, ...named])],
+    heldBy: heldWith.length === 1 ? heldWith[0] : null,
+    heldWith,
   };
 }
 
@@ -1561,10 +1581,8 @@ chatCommand
         sessionId = null;
         stderr.write(ce.dim(`${t('root.chat.transcript_off', { reason: err instanceof Error ? err.message : String(err) })}\n`));
       };
-      // A failover mid-session must show on the audit row: attribute the
-      // provider actually producing turns, not the one that was merely asked
-      // to try. The tracker stages the candidate on failover and the DB write
-      // lands only once a turn completes under it.
+      // The audit row names the provider that produces the turns, whether a
+      // failover, a cooldown, `/provider` or the resumption brought it.
       const provenance = createProvenanceTracker((p) => {
         if (!sessionId) return;
         const sid = sessionId;
@@ -1572,31 +1590,13 @@ chatCommand
           .then(() => updateSessionProvider(sid, p.name, p.model))
           .catch(transcriptOff);
       });
-      // A session resumed or switched to another provider is that provider's once
-      // a turn completes there. Not before: opening it sent nothing.
-      let openedUnder: ProviderProvenance | null = null;
       callbacks.onTurnComplete = (record) => {
         if (!sessionId) return;
         const sid = sessionId;
-        // The turn produced output: safe to persist the staged provenance
-        // (ahead of the turn's rows in the serialized chain).
-        if (openedUnder) {
-          const { name, model } = openedUnder;
-          openedUnder = null;
-          recordChain = recordChain.then(() => updateSessionProvider(sid, name, model)).catch(transcriptOff);
-        }
-        provenance.onTurnComplete();
+        // Ahead of the turn's own rows in the serialized chain.
+        provenance.onTurnComplete(record.answeredBy);
         // Serialized: seq is MAX+1 per insert, so turns must not interleave.
         recordChain = recordChain.then(() => recordTurn(sid, record)).catch(transcriptOff);
-      };
-      const onChatFailover = (_from: string, _errorType: string, to: string) => {
-        try {
-          const fallback = resolveProfile(to);
-          provenance.onFailover({ name: fallback.name, model: fallback.model });
-        } catch {
-          // Unresolvable fallback name: the warning line already told the
-          // human; provenance stays on the requested profile.
-        }
       };
 
       // Identifies THIS terminal so `--continue` prefers its conversation
@@ -1607,10 +1607,10 @@ chatCommand
       // fails here is told below, where the transcript starts: it is not a
       // startup failure to diagnose.
       let found: { resumed: ResumedChat | null; failure?: { err: unknown } } = { resumed: null };
-      const earlierTurns = async (ctx: AgentContext): Promise<Pick<ResumedChat, 'historial' | 'heldBy'>> => {
+      const earlierTurns = async (ctx: AgentContext): Promise<ResumedChat | null> => {
         found = await findResumedChat(ctx, opts, terminalKey)
           .then((resumed) => ({ resumed }), (err: unknown) => ({ resumed: null, failure: { err } }));
-        return found.resumed ?? { historial: undefined, heldBy: null };
+        return found.resumed;
       };
 
       // ─── State-aware startup ───
@@ -1621,7 +1621,7 @@ chatCommand
       let built: Awaited<ReturnType<typeof buildSession>>;
       try {
         if (chatDbInitError) throw chatDbInitError;
-        built = await buildSession(opts.entity, opts.provider, opts.model, callbacks, onChatFailover, earlierTurns);
+        built = await buildSession(opts.entity, opts.provider, opts.model, callbacks, earlierTurns);
       } catch (startupErr) {
         const state = await detectSetupState({ provider: opts.provider });
         // Ready but startup still failed → a genuine runtime/user error
@@ -1655,7 +1655,7 @@ chatCommand
         // (preAction's initDatabase may have failed before the wizard ran).
         chatDbInitError = null;
         await initDatabase();
-        built = await buildSession(opts.entity, opts.provider, opts.model, callbacks, onChatFailover, earlierTurns);
+        built = await buildSession(opts.entity, opts.provider, opts.model, callbacks, earlierTurns);
       }
       const ctx = built.ctx;
       let session = built.session;
@@ -1689,17 +1689,11 @@ chatCommand
         if (failure) throw failure.err;
         if (opts.continue && !resumed) console.log(c.dim(`${t('root.chat.no_previous')}\n`));
         if (resumed) {
-          const { session: row, when, transcript, historial, heldBy, heldWith } = resumed;
+          const { session: row, when, transcript, historial } = resumed;
           // A conversation goes on with the person's words, not with a scripted first message.
           seedMessage = undefined;
           sessionId = row.id;
-          // The session may resume under a different provider than the one
-          // that created it: keep the audit row's provenance columns
-          // matching the profile actually producing the turns.
-          const running = requestedProfile(opts.provider, opts.model);
-          if (running.name !== row.provider || running.model !== row.model) {
-            openedUnder = running;
-          }
+          provenance.startsAs({ name: row.provider, model: row.model });
           console.log(c.dim(t('root.chat.resuming', { id: row.id })));
           console.log(c.dim(`  ${t('root.chat.last_active', { title: row.title ?? `${row.provider} · ${row.model}`, when })}`));
           // A reminder for the person: the model was given more than this, the
@@ -1717,22 +1711,20 @@ chatCommand
             console.log(c.dim(`${t('root.chat.reminder')}\n`));
           }
           // SECURITY: said before anything is sent: the person may leave, or type
-          // /new. The turns decide, not the session's column, which names the
-          // last provider only; and what they do not say is told as unknown.
-          if (historial && heldBy !== running.name) {
-            const before = heldWith.filter((p) => p !== running.name).join(', ');
-            console.log(c.yellow(`${before
-              ? t('root.chat.resumed_elsewhere', { before, now: running.name })
-              : t('root.chat.resumed_unknown', { now: running.name })}\n`));
-          }
+          // /new.
+          const notice = historial && resumedNotice(
+            { ...resumed, session: { name: row.provider, model: row.model } }, requestedProfile(opts.provider, opts.model)
+          );
+          if (notice) console.log(c.yellow(`${notice}\n`));
         }
         if (!sessionId) {
           const profile = requestedProfile(opts.provider, opts.model);
           sessionId = await createSession(ctx, {
-            provider: profile.name,
+            provider: profile.provider,
             model: profile.model,
             terminalKey,
           });
+          provenance.startsAs({ name: profile.provider, model: profile.model });
         }
       } catch (err) {
         // --resume with a bad id is a user error: fail loudly instead of
@@ -1775,7 +1767,6 @@ chatCommand
         try {
           await runChatTurn(session, seedMessage, ac.signal);
         } catch (err) {
-          provenance.onTurnFailed();
           if (isInterrupt(err)) return;
           reportSessionError(err, currentProvider);
         }
@@ -1820,11 +1811,8 @@ chatCommand
               console.log(c.yellow(swap.message) + '\n');
               continue;
             }
-            const profile = swap.profile;
             session = swap.session;
             currentProvider = target;
-            // Its name reaches the audit row with the first turn it completes.
-            openedUnder = { name: profile.name, model: profile.model };
             console.log(c.dim(`${t('provider.switch.done', { label: session.label, credential: swap.credential })}\n`));
           } catch (err) {
             reportError(err);
@@ -1869,9 +1857,6 @@ chatCommand
         try {
           await runChatTurn(session, line, ac.signal);
         } catch (err) {
-          // The turn produced no completed output: discard any provider that
-          // failover staged so a later, non-failing turn never inherits it.
-          provenance.onTurnFailed();
           if (isInterrupt(err)) return;
           reportSessionError(err, currentProvider);
         }

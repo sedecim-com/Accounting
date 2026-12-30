@@ -49,8 +49,19 @@ export interface TurnRecord {
   userInput: string;
   assistantText: string;
   toolUses: TurnToolUse[];
-  /** The profile that answered it; createLlmSession says it for both runners. */
-  answeredBy?: { provider: string; model: string };
+  /** Who received and answered it; createLlmSession says it for both runners. */
+  answeredBy?: TurnRecipient;
+}
+
+/** Who a session sends to (recipient.ts). No credential in it: it is stored with the turn. */
+export interface TurnRecipient {
+  /** The profile's name, as the person knows it. */
+  provider: string;
+  model: string;
+  /** For people. */
+  host?: string;
+  /** A digest of the whole address, to compare. Absent when the address could not be told. */
+  address?: string;
 }
 
 export interface SessionCallbacks {

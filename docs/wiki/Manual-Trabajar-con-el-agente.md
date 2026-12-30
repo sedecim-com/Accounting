@@ -70,7 +70,7 @@ mnemosine chat --continue
 
 - **El primer mensaje cuesta más**, porque paga toda la historia que entra; si es larga, el modelo la resume antes de contestar. Para empezar de cero, abre `mnemosine chat` sin la bandera, o escribe `/new` antes de tu primer mensaje.
 - **Una cifra de otro día no es una cifra de hoy.** El modelo sabe de cuándo es la conversación y tiene la instrucción de leer el dato otra vez antes de usarlo.
-- **La historia va al proveedor con el que retomas**, aunque la conversación haya sido con otro. Si la tuviste con un modelo local y retomas con `--provider openai`, OpenAI la recibe. Antes de que escribas, una línea te dice con quién se tuvo y a quién va: puedes salir, o escribir `/new`, y no se envía. Si ese proveedor falla y contesta el siguiente de su cadena de respaldo, ése no la recibe, salvo que haya contestado él todos los turnos; el chat lo avisa y contesta sólo tu pregunta.
+- **La historia va al proveedor con el que retomas**, aunque la conversación haya sido con otro. Si la tuviste con un modelo local y retomas con `--provider openai`, OpenAI la recibe. Antes de que escribas, una línea te dice con quién se tuvo y a quién va: puedes salir, o escribir `/new`, y no se envía. También la ves si el perfil se llama igual pero ahora apunta a otro servidor o a otro modelo. Si ese proveedor falla y contesta el siguiente de su cadena de respaldo, ése no la recibe ni puede buscarla, salvo que haya contestado él todos los turnos; el chat lo avisa y contesta sólo tu pregunta.
 
 Un criterio que deba valer en todas las sesiones, y no sólo en ésta, se siembra como precedente, que es la sección de más abajo.
 

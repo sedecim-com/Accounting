@@ -118,44 +118,31 @@ describe('rejectionReasonFrom', () => {
 });
 
 describe('createProvenanceTracker', () => {
-  const B = { name: 'hermes', model: 'm-b' };
-  const C = { name: 'zeus', model: 'm-c' };
-
-  it('does not record a provider until a turn completes under it', () => {
+  const track = (startsAs?: { name: string; model: string }) => {
     const committed: Array<{ name: string; model: string }> = [];
-    const t = createProvenanceTracker((p) => committed.push(p));
-    t.onFailover(B);
-    // Failover alone (provider only asked to try) writes nothing.
+    const tracker = createProvenanceTracker((p) => committed.push(p));
+    if (startsAs) tracker.startsAs(startsAs);
+    return { committed, completes: (provider: string, model: string) => tracker.onTurnComplete({ provider, model, host: 'x.example', address: 'a' }), tracker };
+  };
+
+  it('writes who answered a completed turn, once, and again only when it changes', () => {
+    const { committed, completes } = track({ name: 'claude', model: 'm-a' });
+    completes('claude', 'm-a');
     expect(committed).toEqual([]);
-    expect(t.pending).toEqual(B);
-    // A completed turn under B flushes exactly once.
-    t.onTurnComplete();
-    expect(committed).toEqual([B]);
-    expect(t.pending).toBeNull();
-    // No further writes without a new failover.
-    t.onTurnComplete();
-    expect(committed).toEqual([B]);
+    completes('hermes', 'm-b');
+    completes('hermes', 'm-b');
+    expect(committed).toEqual([{ name: 'hermes', model: 'm-b' }]);
+    completes('hermes', 'm-c');
+    completes('claude', 'm-a');
+    expect(committed.slice(1)).toEqual([{ name: 'hermes', model: 'm-c' }, { name: 'claude', model: 'm-a' }]);
   });
 
-  it('records only the last-attempted provider in a multi-hop chain that finally succeeds', () => {
-    const committed: Array<{ name: string; model: string }> = [];
-    const t = createProvenanceTracker((p) => committed.push(p));
-    t.onFailover(B);
-    t.onFailover(C); // B also failed; C is now being tried
-    t.onTurnComplete(); // C produced the turn
-    expect(committed).toEqual([C]);
-  });
-
-  it('drops the staged provider when the turn fails entirely — no misattribution', () => {
-    const committed: Array<{ name: string; model: string }> = [];
-    const t = createProvenanceTracker((p) => committed.push(p));
-    t.onFailover(B);
-    t.onTurnFailed(); // whole turn failed: B produced nothing
+  it('a turn that does not say who answered writes nothing, and a row nobody read is written', () => {
+    const { committed, completes, tracker } = track();
+    tracker.onTurnComplete(undefined);
     expect(committed).toEqual([]);
-    expect(t.pending).toBeNull();
-    // A later, non-failing turn (no failover) does not inherit B.
-    t.onTurnComplete();
-    expect(committed).toEqual([]);
+    completes('claude', 'm-a');
+    expect(committed).toEqual([{ name: 'claude', model: 'm-a' }]);
   });
 });
 

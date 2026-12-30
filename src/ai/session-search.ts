@@ -29,6 +29,8 @@ export interface SessionSearchOptions {
   limit?: number;
   /** Only messages created at/after this instant. */
   since?: Date;
+  /** A session whose turns the provider that asks may not receive: none of it is matched or counted. */
+  exceptSession?: string;
 }
 
 export interface SessionSearchHit {
@@ -98,6 +100,11 @@ export async function searchSessions(
     params.push(opts.since);
     sinceClause = ` AND m.created_at >= $${params.length}`;
   }
+  let exceptClause = '';
+  if (opts.exceptSession) {
+    params.push(opts.exceptSession);
+    exceptClause = ` AND m.session_id <> $${params.length}`;
+  }
   params.push(limit);
   const limitParam = `$${params.length}`;
 
@@ -115,7 +122,7 @@ export async function searchSessions(
             COUNT(*) OVER () AS match_count
      FROM ai_messages m
      JOIN ai_sessions s ON s.id = m.session_id AND s.entity_id = $1
-     WHERE to_tsvector('simple', m.content) @@ plainto_tsquery('simple', $2)${sinceClause}
+     WHERE to_tsvector('simple', m.content) @@ plainto_tsquery('simple', $2)${sinceClause}${exceptClause}
      ORDER BY ts_rank(to_tsvector('simple', m.content), plainto_tsquery('simple', $2)) DESC,
               m.created_at DESC
      LIMIT ${limitParam}`,

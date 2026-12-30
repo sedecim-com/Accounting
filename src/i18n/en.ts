@@ -10812,8 +10812,9 @@ WHAT IS RECORDED
   'root.chat.resumed_elsewhere':
     'This session was held with {before}; with your first message its earlier turns go to {now}. /new starts without them.',
   'root.chat.resumed_unknown':
-    'This session does not say who answered some of its earlier turns; with your first message they go to {now}. /new starts without them.',
-  'root.chat.turns_withheld': '{provider} answers without the earlier turns of this session: they are not sent to it.',
+    'This session does not say where all of its earlier turns were sent (on record: {before}); with your first message they go to {now}. /new starts without them.',
+  'root.chat.another_address': '{provider}, at another address',
+  'root.chat.turns_withheld': '{provider} answers without the earlier turns of this session: they are not sent to it, and it cannot search them.',
   'root.chat.interrupted': 'Interrupted.',
   'root.chat.seed': 'Sending your first message: "{message}"',
   'root.chat.restarted': 'Conversation restarted.',

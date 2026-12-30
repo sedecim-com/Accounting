@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { estimateTokens } from '../../src/ai/compaction.js';
-import { afterNote, boundedHistory, historyFromTranscript, providersOfTranscript, type SessionHistory } from '../../src/ai/session-history.js';
+import { afterNote, boundedHistory, historyFromTranscript, recipientsOfTranscript, type SessionHistory } from '../../src/ai/session-history.js';
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from '../../src/ai/untrusted.js';
 
 /**
@@ -120,16 +120,20 @@ describe('boundedHistory: the newest whole turns that fit', () => {
   });
 });
 
-describe('providersOfTranscript: who already has the turns', () => {
-  const by = (provider?: string): Row => ({ ...said('user', 'one'), tool_calls: provider && { answered_by: { provider, model: 'm' } } });
+describe('recipientsOfTranscript: who already has the turns', () => {
+  const by = (provider?: string, address = 'a1'): Row =>
+    ({ ...said('user', 'one'), tool_calls: provider && { answered_by: { provider, model: 'm', host: 'x.example', address } } });
+  const at = (provider: string, address = 'a1') => ({ provider, model: 'm', host: 'x.example', address });
 
   it('each one once, read from what the person said; what an answer or a tool keeps is not asked', () => {
-    expect(providersOfTranscript([by('ollama'), tool('get_ledger', { answered_by: { provider: 'x' } }, '1'), said('assistant', 'ok'), by('ollama')])).toEqual(['ollama']);
-    expect(providersOfTranscript([by('ollama'), by('openai'), by('ollama')])).toEqual(['ollama', 'openai']);
+    expect(recipientsOfTranscript([by('ollama'), tool('get_ledger', { answered_by: { provider: 'x', model: 'm' } }, '1'), said('assistant', 'ok'), by('ollama')])).toEqual([at('ollama')]);
+    expect(recipientsOfTranscript([by('ollama'), by('openai'), by('ollama')])).toEqual([at('ollama'), at('openai')]);
+    // The same name at two addresses is two.
+    expect(recipientsOfTranscript([by('ollama'), by('ollama', 'a2')])).toEqual([at('ollama'), at('ollama', 'a2')]);
   });
 
   it('a turn recorded before the store kept it is unknown, never the other ones\'', () => {
-    expect(providersOfTranscript([by(), said('assistant', 'ok'), by('ollama')])).toEqual([null, 'ollama']);
-    expect(providersOfTranscript([])).toEqual([]);
+    expect(recipientsOfTranscript([by(), said('assistant', 'ok'), by('ollama'), by()])).toEqual([null, at('ollama')]);
+    expect(recipientsOfTranscript([])).toEqual([]);
   });
 });

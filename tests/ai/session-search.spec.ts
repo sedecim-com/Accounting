@@ -59,6 +59,13 @@ describe('searchSessions — SQL shape (scoping and parameterization)', () => {
     expect(String(sql)).toMatch(/ORDER BY ts_rank\([\s\S]*\) DESC,\s*m\.created_at DESC/);
   });
 
+  it('a session the provider may not receive is out of the matches and of their count, beside `since` too', async () => {
+    await searchSessions(CTX, { query: 'x', since: new Date('2026-01-01T00:00:00Z'), exceptSession: 'sess-9' });
+    const [sql, params] = mockQuery.mock.calls[0];
+    expect(String(sql)).toMatch(/AND m\.created_at >= \$3 AND m\.session_id <> \$4\s+ORDER BY/);
+    expect(params.slice(3)).toEqual(['sess-9', 10]);
+  });
+
   it('passes since as a parameter when provided, omits the clause otherwise', async () => {
     const since = new Date('2026-01-01T00:00:00Z');
     await searchSessions(CTX, { query: 'x', since });

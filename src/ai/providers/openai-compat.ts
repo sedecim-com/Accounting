@@ -108,6 +108,8 @@ export interface OpenAiCompatSessionOptions {
   cwd?: string;
   /** The earlier turns of a resumed chat, bounded here by this profile's window (session-history.ts). */
   historial?: SessionHistory;
+  /** The resumed session, while its turns do not go to this provider: `session_search` leaves it out. */
+  withheldSession?: () => string | undefined;
   /** Grounding backstop (see grounding.ts); enabled by default. */
   grounding?: GroundingOptions;
   /** Lista blanca de herramientas (tools/superficie.ts); sin ella, todas. */
@@ -198,6 +200,7 @@ export class OpenAiCompatSession implements LlmSession {
           askUser: callbacks.askUser,
           onDraftCreated: callbacks.onDraftCreated,
           draftOrigin: callbacks.draftOrigin,
+          withheldSession: options.withheldSession,
         },
         options.herramientas
       ) as unknown as RunnableToolLike[];

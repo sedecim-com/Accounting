@@ -3,6 +3,7 @@ import {
   estimateTokens,
   type CompactionConfig,
 } from './compaction.js';
+import type { TurnRecipient } from './providers/types.js';
 import type { MessageRow } from './session-store.js';
 import { envolverDatosDeTerceros, neutralizarMarcadores } from './untrusted.js';
 
@@ -39,15 +40,19 @@ export interface SessionHistory {
 type TranscriptRow = Pick<MessageRow, 'role' | 'content' | 'tool_name' | 'tool_calls'>;
 
 /**
- * Who answered each turn of the transcript, once each. `null` stands for turns
+ * Who received each turn of the transcript, once each. `null` stands for turns
  * that do not say it, recorded before the store kept it: nobody may be told
  * that they are going where they already were.
  */
-export function providersOfTranscript(rows: readonly TranscriptRow[]): Array<string | null> {
-  const names = rows
-    .filter((row) => row.role === 'user')
-    .map((row) => (row.tool_calls as { answered_by?: { provider?: string } } | null)?.answered_by?.provider ?? null);
-  return [...new Set(names)];
+export function recipientsOfTranscript(rows: readonly TranscriptRow[]): Array<TurnRecipient | null> {
+  const found = new Map<string, TurnRecipient | null>();
+  for (const row of rows) {
+    if (row.role !== 'user') continue;
+    const by = (row.tool_calls as { answered_by?: Partial<TurnRecipient> } | null)?.answered_by;
+    const who = by?.provider && by.model ? { provider: by.provider, model: by.model, host: by.host, address: by.address } : null;
+    found.set(JSON.stringify(who), who);
+  }
+  return [...found.values()];
 }
 
 /** Providers refuse an empty message, and a turn cut short has no answer. */

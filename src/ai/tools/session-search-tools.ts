@@ -97,6 +97,10 @@ export function buildSessionSearchTools(ctx: AgentContext, deps: ToolDeps) {
     }),
     run: async (input) => {
       deps.observe?.('session_search', input);
+      const exceptSession = deps.withheldSession?.();
+      const withheld = exceptSession
+        ? '\nThe conversation being resumed was NOT searched: its earlier turns are not sent to you. If one is needed, tell the user.'
+        : '';
 
       let since: Date | undefined;
       if (input.since !== undefined) {
@@ -116,9 +120,10 @@ export function buildSessionSearchTools(ctx: AgentContext, deps: ToolDeps) {
         query: input.query,
         limit: input.limit,
         since,
+        exceptSession,
       });
       if (hits.length === 0) {
-        return 'No matches in past sessions. Try other literal terms (an RFC, folio, amount, or vendor name).';
+        return 'No matches in past sessions. Try other literal terms (an RFC, folio, amount, or vendor name).' + withheld;
       }
 
       const lines = hits.map((h) => {
@@ -137,7 +142,7 @@ export function buildSessionSearchTools(ctx: AgentContext, deps: ToolDeps) {
       if (matchCount > hits.length) {
         out += `\n${matchCount - hits.length} more matches — refine the query.`;
       }
-      return out;
+      return out + withheld;
     },
   });
 

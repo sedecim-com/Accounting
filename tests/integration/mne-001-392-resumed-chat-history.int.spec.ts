@@ -7,9 +7,10 @@ vi.mock('openai', () => ({ default: class { chat = { completions: { create } }; 
 import { closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import type { AgentContext } from '../../src/ai/context.js';
-import { createLlmSession, type LlmSession, type ResolvedProfile } from '../../src/ai/providers/index.js';
-import { historyFromTranscript, providersOfTranscript } from '../../src/ai/session-history.js';
+import { createLlmSession, recipientOf, type LlmSession, type ResolvedProfile } from '../../src/ai/providers/index.js';
+import { historyFromTranscript, recipientsOfTranscript } from '../../src/ai/session-history.js';
 import { createSession, getSessionMessages, latestSession, recordTurn } from '../../src/ai/session-store.js';
+import { searchSessions } from '../../src/ai/session-search.js';
 import { UNTRUSTED_OPEN } from '../../src/ai/untrusted.js';
 
 /**
@@ -57,9 +58,9 @@ describe('a chat recorded one day and resumed another', () => {
     const rows = await getSessionMessages(id);
     expect(rows.map((r) => r.role)).toEqual(['user', 'tool', 'assistant']);
     // Who answered is kept with the turn, and the rows of its tools and its answer stay as they were.
-    expect(rows.map((r) => r.tool_calls)).toEqual([{ answered_by: { provider: 'local', model: 'm' } }, { name: 'search_accounts', input: { query: 'banco' } }, null]);
-    expect(providersOfTranscript(rows)).toEqual(['local']);
-    expect(providersOfTranscript([{ ...rows[0], tool_calls: null }, ...rows])).toEqual([null, 'local']);
+    expect(rows.map((r) => r.tool_calls)).toEqual([{ answered_by: recipientOf(PROFILE) }, { name: 'search_accounts', input: { query: 'banco' } }, null]);
+    expect(recipientsOfTranscript(rows)).toEqual([recipientOf(PROFILE)]);
+    expect(recipientsOfTranscript([{ ...rows[0], tool_calls: null }, ...rows])).toEqual([null, recipientOf(PROFILE)]);
 
     requests = [];
     create.mockImplementationOnce(answer({ content: 'ok' }));
@@ -77,5 +78,12 @@ describe('a chat recorded one day and resumed another', () => {
     expect(asked.content).toContain(`${UNTRUSTED_OPEN}search_accounts {"query":"banco"} -> ${rows[1].content.slice(0, 40)}`);
     expect(answered).toMatchObject({ role: 'assistant', content: 'The bill is 19,720.00 and the fee 1,234.56.' });
     expect(now).toMatchObject({ role: 'user', content: 'And how much was it?' });
+  });
+  it('a provider that does not receive those turns does not find them either; another one does', async () => {
+    const id = await createSession(ctx, { provider: 'local', model: 'm' });
+    await recordTurn(id, { userInput: 'The deposit of Arrendadora Sintetica?', assistantText: 'It is 88,431.17.', toolUses: [] });
+    const search = (withheld?: string) => searchSessions(ctx, { query: '88,431.17', exceptSession: withheld });
+    expect(await search()).toMatchObject({ matchCount: 1, hits: [{ sessionId: id }] });
+    expect(await search(id)).toEqual({ matchCount: 0, hits: [] });
   });
 });
