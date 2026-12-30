@@ -4,7 +4,7 @@ import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
 import { TIPO_RELACION, billedConcepts, partOfConcepts, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase, type PostingLine } from './cfdi-taxonomy.js';
 import {
-  BAR, billedSubtotal, conceptRules, decisionsFor, getDecision, hasBar, lawFigure, lawFiguresNeeded, mealLinesBesideOthers, restaurantShare, shareAmount,
+  BAR, billedSubtotal, conceptRules, decisionsFor, getDecision, hasBar, lawFigure, lawFiguresNeeded, linesAsked, mealLinesBesideOthers, restaurantShare, shareAmount,
   ABOUT_CONCEPTS, ADVANCE_OR_EXPENSE, DECISIONS, DEFAULT_THRESHOLDS, EXPENSE_OR_ASSET, FOOD_TO_CONFIRM, ON_BEHALF_OF_THIRD_PARTY, PREPAID_OR_EXPENSE, RESTAURANT_MEAL, RESTAURANT_SPLIT, purchasesToCostOfSales, LAW_KEYS,
   type ConceptRule, type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
@@ -710,8 +710,22 @@ export async function classifyParsed(
     }
     if (vatRefused && !net[k].isZero()) vatOfRefusedAsset.push(vat[k]);
     if (own && share !== '1' && (rule.id === RESTAURANT_MEAL || rule.id === FOOD_TO_CONFIRM)) cuts.push(share);
-    return { role, share, kept, lines: rule?.lines ?? besides };
+    return { rule, role, share, kept, capitalized, lines: rule?.lines ?? besides };
   });
+  // The same, concept by concept, for what a person said of its fuel and its food: the concepts a question named are the
+  // ones that show its answer, whatever another line of the entry carries. One that does not is named with the answer
+  // that decided its concept instead. «Not fuel for vehicles» leaves the concept to the other questions, and asks nothing.
+  for (const [id, asked] of Object.entries(linesAsked(facts))) {
+    if (!expense || held || onNothing.has(id) || !moving.some((d) => d.id === id)) continue;
+    for (const place of placed.filter((at) => at.lines.some((n) => asked.includes(n)))) {
+      const shows: Record<string, boolean> = {
+        no_deducible: place.share === '0' || place.capitalized || place.role === 'gasto_no_deducible',
+        [RESTAURANT_SPLIT]: place.share !== '0' && place.share !== '1',
+        gasto: place.share === '1',
+      };
+      if (shows[answers[id]] === false) [id, ...(place.rule ? [place.rule.id] : [])].forEach((named) => apart.add(named));
+    }
+  }
   const refusedLine = roles.get('gasto_no_deducible');
   if (refusedLine) {
     refusedLine.amount = refusedLine.amount.plus(notDeductibleApart);

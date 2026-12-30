@@ -403,6 +403,26 @@ describe('MNE-001-1435 · paid in cash, each concept keeps the account of its ow
     }
   }, 180_000);
 
+  // LP gas for a restaurant 500.00 + 80.00 raises two questions, fuel and food: 42.50, 6.80 and 530.70 are the split. It went
+  // whole to the expense with its 80.00 credited, and beside a bar of 200.00 + 32.00 the refusal of the gas was lost too.
+  it('two questions about one concept: the answer about food reaches the gas, alone and beside a bar, or the two are named', async () => {
+    const GAS: Sold = ['15111510', 'Gas LP para restaurante', 500];
+    const DRINKS: Sold = ['90101502', 'Bar', 200];
+    const answered = (fuel: string, food: string) => ({ combustible_efectivo: fuel, food_service_kind: food });
+    for (const answers of [answered('not_vehicle_fuel', 'split_85'), Object.fromEntries(Object.entries(answered('not_vehicle_fuel', 'split_85')).reverse())]) {
+      const { asked, lines } = await post([GAS], answers, { cash: true });
+      expect(asked).toEqual(['combustible_efectivo', 'food_service_kind']);
+      // The vendor sells merchandise and the books are periodic, but a meal is never merchandise.
+      expect(lines).toEqual(['1135 6.80/0.00', '2110 0.00/580.00', '6100 42.50/0.00', '6900 530.70/0.00']);
+    }
+    for (const sold of [[GAS, DRINKS], [DRINKS, GAS]]) {
+      expect((await post(sold, answered('not_vehicle_fuel', 'no_deducible'), { cash: true })).lines).toEqual(['2110 0.00/812.00', '6900 812.00/0.00']);
+    }
+    await expect(post([GAS, DRINKS], answered('gasto', 'split_85'), { cash: true })).rejects.toMatchObject({
+      messageKey: { params: { answers: 'food_service_kind = split_85, combustible_efectivo = gasto' } },
+    });
+  }, 180_000);
+
   // Merchandise 3,000.00, IEPS 8 % 240.00, VAT 3,240.00 x 0.16 = 518.40: 3,758.40. Stated, `costo` took it to 6100.
   it('case B: merchandise with IEPS stays on 5100, whether the panel states the treatment or not, in cash with the form corrected and by card', async () => {
     const scope = { tenantId: f.tenantId, entityId: f.entityId };

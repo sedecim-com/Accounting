@@ -326,7 +326,7 @@ export const PREPAID_OR_EXPENSE = 'gasto_vs_anticipado';
 /** The question on whose expense the CFDI is. */
 export const ON_BEHALF_OF_THIRD_PARTY = 'por_cuenta_terceros';
 /** The question on fuel paid in cash. */
-const FUEL_IN_CASH = 'combustible_efectivo';
+export const FUEL_IN_CASH = 'combustible_efectivo';
 
 /**
  * MNE-001-1435 · The questions whose answer says what some concepts are, or how much of them is deducted, and nothing of
@@ -339,10 +339,23 @@ export const ABOUT_CONCEPTS: ReadonlySet<string> = new Set([
   EXPENSE_OR_ASSET, ADVANCE_OR_EXPENSE, FUEL_IN_CASH, RESTAURANT_MEAL, FOOD_TO_CONFIRM,
 ]);
 
+/** MNE-001-1435 · The concepts that bill something, by line, of each question a person answers about fuel or food: they can share some. */
+export const linesAsked = (f: CfdiFacts): Record<typeof FUEL_IN_CASH | typeof FOOD_TO_CONFIRM, number[]> => {
+  const read = new Set(billedConcepts(f.concepts ?? []));
+  return {
+    [FUEL_IN_CASH]: (f.concepts ?? []).flatMap((c, i) => (read.has(c) && isFuelKey(c.key) ? [i + 1] : [])),
+    [FOOD_TO_CONFIRM]: mealLines(f)[FOOD_TO_CONFIRM],
+  };
+};
+
 /**
  * MNE-001-1435 · The rules of this CFDI that are about some of its concepts, each with those concepts and what its
- * answer leaves deductible of them; what no rule names follows the questions about the CFDI. A concept is in one rule
- * at most, the first that names it. `asked` are the questions raised, `answers` theirs and the panel's.
+ * answer leaves deductible of them; what no rule names follows the questions about the CFDI. `asked` are the questions
+ * raised, `answers` theirs and the panel's.
+ *
+ * A concept is in one rule at most, and two questions can ask about it (LP gas for a restaurant, paid in cash): it is in
+ * the first one whose answer cuts it. One that keeps it whole has nothing to do to it, so it yields to a cut, and to a rule
+ * that says what the purchase is. What the entry then does not show of an answer, the classifier names.
  *
  * - A bar and a meal, by LISR art. 28 fr. XX and XXI; fuel paid in cash, by art. 27 fr. III second paragraph.
  * - An asset, and an advance for a service already received, only where the vendor's other concepts are merchandise by the
@@ -364,7 +377,7 @@ export function conceptRules(
   const stillFood = (line: number) => isAskedFoodKey(concepts[line - 1].key) || (concepts[line - 1].key === GENERIC_KEY && assets.length > 0);
   const rules: ConceptRule[] = [
     ...(hasBar(f) ? [{ id: BAR, lines: linesOf((c) => c.key === BAR_KEY), share: '0', role: 'gasto' as const }] : []),
-    ...(asked.has(FUEL_IN_CASH) ? [{ id: FUEL_IN_CASH, lines: linesOf((c) => isFuelKey(c.key)), share: shareOf(answers[FUEL_IN_CASH]), role: 'route' as const }] : []),
+    ...(asked.has(FUEL_IN_CASH) ? [{ id: FUEL_IN_CASH, lines: linesAsked(f)[FUEL_IN_CASH], share: shareOf(answers[FUEL_IN_CASH]), role: 'route' as const }] : []),
     ...(asked.has(RESTAURANT_MEAL) ? [{ id: RESTAURANT_MEAL, lines: meals[RESTAURANT_MEAL], share: shareOf(answers[RESTAURANT_MEAL] ?? t.restaurantPolicy), role: 'gasto' as const }] : []),
     ...(asked.has(FOOD_TO_CONFIRM) ? [{
       id: FOOD_TO_CONFIRM, share: food, role: food === null ? 'route' as const : 'gasto' as const,
@@ -374,10 +387,10 @@ export function conceptRules(
       ? [{ id: EXPENSE_OR_ASSET, lines: assets, share: null, role: answers[EXPENSE_OR_ASSET] === 'gasto' ? 'gasto' as const : 'route' as const }] : []),
     ...(toCostOfSales && asked.has(ADVANCE_OR_EXPENSE) ? [{ id: ADVANCE_OR_EXPENSE, lines: linesOf(isAdvance), share: null, role: 'gasto' as const }] : []),
   ];
-  const taken = new Set<number>();
+  const onlyKeeps = (rule: ConceptRule) => rule.share === null && (rule.id === FUEL_IN_CASH || rule.id === FOOD_TO_CONFIRM);
+  const byClaim = [rules.filter((rule) => rule.share !== null), rules.filter((rule) => rule.share === null && !onlyKeeps(rule)), rules.filter(onlyKeeps)].flat();
   return rules.flatMap((rule) => {
-    const lines = rule.lines.filter((n) => !taken.has(n));
-    lines.forEach((n) => taken.add(n));
+    const lines = rule.lines.filter((n) => byClaim.find((claim) => claim.lines.includes(n)) === rule);
     if (rule.id !== FOOD_TO_CONFIRM) return [{ ...rule, lines }];
     return [{ ...rule, lines: lines.filter((n) => !assets.includes(n)) }, { ...rule, lines: lines.filter((n) => assets.includes(n)), assetKey: true as const }];
   }).filter((rule) => rule.lines.length > 0);

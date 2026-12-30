@@ -407,7 +407,11 @@ provides:
     # gasto_vs_activo = activo_fijo or inventario on one catering, where a PUE posted it whole to 1210
     # with all its VAT credited; the same split with por_cuenta_terceros = cxc_tercero or with an
     # advance; and an asset answered on a restaurant meal that politica_restaurantes does not leave
-    # whole. cxc_tercero takes the IEPS of the CFDI to 1175 with the rest, where tratamiento_ieps =
+    # whole. Two questions can be about one concept (LP gas for a restaurant, paid in cash): the
+    # answer that cuts it reaches it, where combustible_efectivo = gasto or not_vehicle_fuel kept it
+    # whole and food_service_kind was lost without a word, also when another line sat on 6900; and
+    # combustible_efectivo = gasto with food_service_kind = split_85 on one concept answers 422
+    # naming both. cxc_tercero takes the IEPS of the CFDI to 1175 with the rest, where tratamiento_ieps =
     # acreditable credited it to the entity. Rollback: revert the
     # commits; nothing is migrated, and a bill already posted keeps its entry and its lines.
     # CONTRACT (MNE-001-286, #97): POST /v1/bank-accounts/{account_id}/reconciliations opens

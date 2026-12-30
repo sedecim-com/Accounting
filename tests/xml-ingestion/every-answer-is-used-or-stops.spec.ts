@@ -32,7 +32,7 @@ import { DEFAULT_THRESHOLDS, getDecision } from '../../src/services/xml-ingestio
 // (`shown`), and what waits is what cannot be followed together, stated by hand (`waits`): not a cell more, nor less.
 //
 // c_ClaveProdServ: 90101600 catering, 90101501 restaurant, 90101502 bar, 43211500 computer, 24111500 oven, 15101514 fuel,
-// 90111800 lodging, 10121800 merchandise, 84111506 advance. Share of a meal 0.085 (LISR art. 28 fr. XX).
+// 15111510 LP gas, 90111800 lodging, 10121800 merchandise, 84111506 advance. Share of a meal 0.085 (LISR art. 28 fr. XX).
 // ============================================================
 interface Concept { key: string; text: string; amount: string; ieps?: string }
 interface Bill { cs: Concept[]; form: '01' | '04' | 'PPD'; onBehalf?: true; merchandise?: true; inventory?: string }
@@ -71,10 +71,12 @@ const posts = (p: Plan, answers: Answers, policy: string): boolean =>
 
 const ASSET = '1210 1140'.split(' ');
 const is = (...keys: string[]) => (c: Concept) => keys.includes(c.key);
-const [CATERING, MEAL, BAR, COMPUTER, OVEN, FUEL, ROOM, GOODS, ADVANCE] = ['90101600', '90101501', '90101502', '43211500', '24111500', '15101514', '90111800', '10121800', '84111506'];
+const [CATERING, MEAL, BAR, COMPUTER, OVEN, FUEL, GAS, ROOM, GOODS, ADVANCE] = ['90101600', '90101501', '90101502', '43211500', '24111500', '15101514', '15111510', '90111800', '10121800', '84111506'];
+/** What the question on fuel paid in cash is about: LP gas is a fuel by its key, and food only by a word. */
+const burns = is(FUEL, GAS);
 
-/** The food a person is asked about: catering, and an oven that only its words make food, on a CFDI paid at once with no other. */
-const askedFood = (b: Bill) => (b.cs.some(is(CATERING)) ? b.cs.filter(is(CATERING)) : b.form !== 'PPD' && !b.cs.some(is(MEAL)) ? b.cs.filter((c) => c.key === OVEN) : []);
+/** The food a person is asked about: catering; and an oven or gas that only its words make food, on a CFDI paid at once with no other. */
+const askedFood = (b: Bill) => (b.cs.some(is(CATERING)) ? b.cs.filter(is(CATERING)) : b.form !== 'PPD' && !b.cs.some(is(MEAL)) ? b.cs.filter((c) => is(OVEN, GAS)(c) && /restaurante/.test(c.text)) : []);
 
 /** Whether the entry says what each answer says, read from its lines alone; the answers it does not show, by name. */
 function shown(p: Plan, b: Bill, a: Answers): string[] {
@@ -101,7 +103,9 @@ function shown(p: Plan, b: Bill, a: Answers): string[] {
     gasto_vs_anticipado: { gasto_anticipado: () => on('1160').greaterThan(0), gasto: () => on('1160').isZero() },
     efectivo_no_deducible: { no_deducible: () => refused(b.cs), gasto: () => on('1135').greaterThan(0) || owed },
     combustible_efectivo: {
-      no_deducible: () => refused(b.cs.filter(is(FUEL))), gasto: () => b.cs.filter(is(FUEL)).every(whole) || owed, not_vehicle_fuel: () => all || b.cs.filter(is(FUEL)).every(whole) || owed,
+      no_deducible: () => refused(b.cs.filter(burns)), gasto: () => b.cs.filter(burns).every(whole) || owed,
+      // It leaves the concept to the other questions: what one of them says of it is checked there.
+      not_vehicle_fuel: () => all || owed || b.cs.filter((c) => burns(c) && (a.food_service_kind === undefined || !askedFood(b).includes(c))).every(whole),
     },
     food_service_kind: { no_deducible: () => refused(askedFood(b)), split_85: () => askedFood(b).every(share), gasto: () => askedFood(b).every(whole) || owed },
     // The panel's, about the firm's own consumption: it yields to a cash payment refused whole and to a third party's debt.
@@ -126,26 +130,28 @@ function waits(b: Bill, a: Answers, policy: string): boolean {
   // Two places for one purchase; and an asset not deducted, whose VAT the firm has not said where to put.
   if ([asset, third].filter(Boolean).length > 1 || (third && refused) || (asset && refused && policy === HOLD)) return true;
   if (a.anticipo_o_gasto === 'anticipo') return false;
-  // An oven answered «not a meal» is no food, and has no rule of its own.
-  const food = askedFood(b).filter((c) => !(c.key === OVEN && a.food_service_kind === 'gasto'));
+  // Deducted whole as a fuel and split as a meal: two answers about the same gas.
+  if (!third && a.combustible_efectivo === 'gasto' && a.food_service_kind === 'split_85' && askedFood(b).some(burns)) return true;
+  // An oven or gas answered «not a meal» is no food, and has no rule of its own as such.
+  const food = askedFood(b).filter((c) => !(is(OVEN, GAS)(c) && a.food_service_kind === 'gasto'));
   const meals = b.cs.filter(is(MEAL));
   // Split, a meal is an expense of one's own: it is neither owed by a third party nor an asset.
   if (third) return prepaid || a.food_service_kind === 'split_85';
   // What has no rule of its own: neither food, nor a meal, nor a bar, nor fuel paid in cash.
-  const rest = b.cs.filter((c) => !food.includes(c) && !meals.includes(c) && !is(BAR)(c) && !(b.form === '01' && is(FUEL)(c)));
+  const rest = b.cs.filter((c) => !food.includes(c) && !meals.includes(c) && !is(BAR)(c) && !(b.form === '01' && burns(c)));
   const refusedAll = a.efectivo_no_deducible === 'no_deducible';
   if (prepaid && (asset || refusedAll || rest.length === 0)) return true;
   if (!asset) {
     if (refused) return false;
     // «An expense» said by a person needs an expense in the entry: one with a deductible part, when it says «deductible».
     const cut = b.cs.some(is(BAR)) || meals.length > 0 && a.consumo_restaurante !== 'gasto';
-    const kept = food.length > 0 || b.form === '01' && b.cs.some(is(FUEL)) || meals.length > 0 && a.consumo_restaurante !== 'no_deducible' || rest.length > 0 && !prepaid;
+    const kept = food.length > 0 || b.form === '01' && b.cs.some(burns) || meals.length > 0 && a.consumo_restaurante !== 'no_deducible' || rest.length > 0 && !prepaid;
     return !kept && (a.efectivo_no_deducible === 'gasto' || !cut && (a.gasto_vs_activo === 'gasto' || a.por_cuenta_terceros === 'gasto'));
   }
   // The asset is what has no rule of its own; with nothing of that, or with an oven, the food or the meal is the asset.
   const oven = food.some(is(OVEN));
   if (rest.length > 0 && !oven) return false;
-  const reachesFood = food.length > 0 && (oven || meals.length + b.cs.filter(is(FUEL)).length === 0);
+  const reachesFood = food.length > 0 && (oven || meals.length + b.cs.filter((c) => burns(c) && !food.includes(c)).length === 0);
   if (reachesFood && a.food_service_kind === 'split_85') return true;
   if (meals.length > 0 && !oven && a.consumo_restaurante !== 'gasto') return true;
   return b.cs.every(is(BAR));
@@ -156,6 +162,7 @@ const meal: Concept = { key: MEAL, text: 'Restaurante', amount: '30000.00' };
 const computer: Concept = { key: COMPUTER, text: 'Equipo', amount: '30000.00' };
 const oven: Concept = { key: OVEN, text: 'Horno para restaurante', amount: '30000.00' };
 const fuel: Concept = { key: FUEL, text: 'Gasolina', amount: '30000.00' };
+const gas: Concept = { key: GAS, text: 'Gas LP para restaurante', amount: '30000.00' };
 const room: Concept = { key: ROOM, text: 'Hospedaje', amount: '30000.00' };
 const bar: Concept = { key: BAR, text: 'Bar', amount: '30000.00' };
 const goods: Concept = { key: GOODS, text: 'Alimento para aves', amount: '30000.00', ieps: '2400.00' };
@@ -168,7 +175,8 @@ const SETS: Array<[string, Concept[]]> = [
   ['an oven for a restaurant', [yearly(oven)]], ['merchandise with IEPS', [yearly(goods)]],
   ['a computer and catering', [computer, yearly(catering)]], ['lodging and catering', [room, yearly(catering)]],
   ['catering and a bar', [yearly(catering), bar]], ['catering and a restaurant', [yearly(catering), meal]], ['fuel and catering', [fuel, yearly(catering)]],
-  ['an oven for a restaurant and lodging', [oven, yearly(room)]], ['a computer and a restaurant', [computer, yearly(meal)]],
+  ['an oven for a restaurant and lodging', [oven, yearly(room)]], ['gas for a restaurant', [yearly(gas)]],
+  ['gas for a restaurant and a bar', [yearly(gas), bar]], ['gas for a restaurant and fuel', [gas, yearly(fuel)]], ['gas for a restaurant and lodging', [gas, yearly(room)]], ['a computer and a restaurant', [computer, yearly(meal)]],
   ['a computer, catering and a restaurant', [computer, yearly(catering), meal]], ['fuel, catering and merchandise', [fuel, catering, yearly(goods)]],
 ];
 
@@ -246,9 +254,47 @@ describe('one concept answered a meal and an asset', () => {
   });
 });
 
+// LP gas for a restaurant, 500.00 + 80.00 paid in cash, is a fuel by its key and a meal by a word: two questions about one
+// concept. Answered «not fuel for vehicles» and a meal, it went whole to the expense and its 80.00 to the credit.
+describe('two questions about one concept', () => {
+  const small: Concept = { ...gas, amount: '500.00' };
+  const drinks: Concept = { ...bar, amount: '200.00' };
+  const both = (fuelIs: string, food: string): Answers[] => [{ combustible_efectivo: fuelIs, food_service_kind: food }, { food_service_kind: food, combustible_efectivo: fuelIs }];
+  const debitsOf = (p: Plan) => p.lineas.filter((l) => l.debit_amount !== null).map((l) => `${l.account_id} ${new Decimal(l.debit_amount as string).toFixed(2)}`).sort();
+
+  it.each([
+    ['split_85', ['1135 6.80', '6900 530.70', `coded-${GAS} 42.50`], ['1135 6.80', '6900 762.70', `coded-${GAS} 42.50`]],
+    ['no_deducible', ['6900 580.00'], ['6900 812.00']],
+    ['gasto', ['1135 80.00', `coded-${GAS} 500.00`], ['1135 80.00', '6900 232.00', `coded-${GAS} 500.00`]],
+  ])('not fuel for vehicles and food answered %s: the gas has that answer, alone and beside a bar', async (food, alone, besideBar) => {
+    for (const answers of both('not_vehicle_fuel', food)) for (const [cs, debits] of [[[small], alone], [[small, drinks], besideBar], [[drinks, small], besideBar]] as Array<[Concept[], string[]]>) {
+      const p = await planOf({ cs, form: '01' }, answers);
+      expect(debitsOf(p)).toEqual(debits);
+      expect(posts(p, answers, HOLD), p.clasificacion.reason).toBe(true);
+    }
+  });
+
+  it('a deductible fuel and a meal to split: the CFDI waits naming both, also when another line is cut or refused', async () => {
+    for (const answers of both('gasto', 'split_85')) for (const cs of [[small], [small, drinks], [drinks, small], [small, { ...fuel, amount: '100.00' }]]) {
+      const p = await planOf({ cs, form: '01' }, answers);
+      expect(p.clasificacion.verdict).toBe('needs_input');
+      expect(p.clasificacion.answersApart).toBe('food_service_kind = split_85, combustible_efectivo = gasto');
+    }
+  });
+
+  it('merchandise answered an advance of a gas already received: the answer that only keeps it whole leaves it on that expense', async () => {
+    const advance: Concept = { ...gas, text: 'Anticipo de gas', amount: '500.00' };
+    for (const fuelIs of ['gasto', 'not_vehicle_fuel']) {
+      const answers = { anticipo_o_gasto: 'gasto', combustible_efectivo: fuelIs };
+      const p = await planOf({ cs: [advance, { ...goods, ieps: undefined }], form: '01', merchandise: true, inventory: 'periodico' }, { ...answers, efectivo_no_deducible: 'gasto' });
+      expect(p.clasificacion.lines.map((l) => [l.role, l.debit]).filter(([, debit]) => debit !== null)).toContainEqual(['gasto', 500]);
+    }
+  });
+});
+
 describe('the merchandise of a vendor that supplies it, and an advance', () => {
   it.each(['periodico', 'perpetuos'])('%s inventories, merchandise beside an oven and beside catering: each answer is shown, or it waits', async (inventory) => {
-    for (const cs of [[oven, goods], [catering, goods], [computer, catering, goods]]) for (const form of FORMS) for (const order of [cs, [...cs].reverse()]) {
+    for (const cs of [[oven, goods], [gas, goods], [catering, goods], [computer, catering, goods]]) for (const form of FORMS) for (const order of [cs, [...cs].reverse()]) {
       const b: Bill = { cs: order, form, merchandise: true, inventory };
       let posted = 0;
       for (const a of await everySet(b)) for (const policy of [HOLD, TO_EXPENSE]) {
