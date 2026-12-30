@@ -15296,6 +15296,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'anexo24.seal.done':
     'Sellado con la e.firma (certificado {certificate}): Sello, noCertificado y Certificado puestos, ' +
     'y el archivo valida contra el XSD del SAT.',
+  'anexo24.seal.envelope_type':
+    'La balanza sellada es la {type, select, C {complementaria (C)} other {normal (N)}}{chosen, select, given {} other {: la última generada de este periodo, porque no se dio --type}}.',
   'anexo24.seal.nothing_filed':
     'NO SE PRESENTÓ NADA ANTE EL SAT. El SAT no tiene servicio web para recibir este archivo: ' +
     'cárgalo tú en el portal del SAT (Contabilidad electrónica) y guarda el acuse de recepción.',
@@ -15411,7 +15413,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'e_accounting.subledger.blocked':
     'No se generó ningún archivo entregable: {blocking, plural, one {# hallazgo bloqueante} other {# hallazgos bloqueantes}} arriba. Corrige lo que señalan y vuelve a generar.',
   // --- end of MNE-001-667 ---
-  'help.e_accounting.seal.option.type': 'tipo de envío de la balanza archivada: N normal, C complementaria',
+  'help.e_accounting.seal.option.type': 'tipo de envío de la balanza archivada: N normal, C complementaria (sin él, la última generada)',
   'help.e_accounting.seal.option.closing': 'la balanza de cierre, archivada como mes 13',
   'help.e_accounting.seal.option.output': 'escribe además el XML sellado en esta ruta, o el ZIP que pide el SAT si termina en .zip',
 

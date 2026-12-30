@@ -16617,6 +16617,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'anexo24.seal.done':
     'Sealed with the e.firma (certificate {certificate}): Sello, noCertificado and Certificado are set, ' +
     'and the file validates against the SAT XSD.',
+  'anexo24.seal.envelope_type':
+    'The balance sealed is the {type, select, C {amended one (C)} other {normal one (N)}}{chosen, select, given {} other {: the one generated last for this period, since no --type was given}}.',
   'anexo24.seal.nothing_filed':
     'NOTHING WAS FILED WITH THE SAT. The SAT has no web service to receive this file: upload it ' +
     'yourself in the SAT portal (Contabilidad electrónica) and keep the acknowledgement of receipt.',
@@ -16731,7 +16733,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'e_accounting.subledger.blocked':
     'No deliverable file was produced: {blocking, plural, one {# blocking finding} other {# blocking findings}} above. Fix what they name and generate again.',
   // --- end of MNE-001-667 ---
-  'help.e_accounting.seal.option.type': 'envelope type of the archived balance: N normal, C amended',
+  'help.e_accounting.seal.option.type': 'envelope type of the archived balance: N normal, C amended (without it, the one generated last)',
   'help.e_accounting.seal.option.closing': 'the year-end balance, archived as month 13',
   'help.e_accounting.seal.option.output': 'also write the sealed XML to this path, or the ZIP the SAT asks for if it ends in .zip',
 
