@@ -633,8 +633,9 @@ provides:
     # captured it: before, that item counted as zero. The capture of a person still rules. With pay
     # in the year there is one more line, `exempt_pay_calculated`, and `findings` may carry
     # ISR-ANNUAL-EXEMPT-PAY-CALCULATED, -DIFFERS and -REVIEW. With no pay, or in an entity that does
-    # not keep Mexican books, the paper is as before.
-    # `annual exempt-pay calculate` is new. No migration. Rollback: revert the commit.
+    # not keep Mexican books, the paper is as before. A paycheck counts in the entity whose pay run
+    # paid it and an opening figure in the entity it was recorded in, wherever the worker is assigned
+    # today. `annual exempt-pay calculate` is new. No migration. Rollback: revert the commit.
     # CONTRACT (MNE-001-1331, #1529, breaking by refusal): `rep missing list` no longer accepts
     # `-s, --status`, which it took and never read: it answers «unknown option» and exits 2,
     # where it exited 0 with the unfiltered list. `--all` returns every payment (it stopped at

@@ -12840,7 +12840,7 @@ Options:
   --year <yyyy>                            calendar year of the pay (YYYY): what was paid from 1 January to 31 December
   -h, --help                               display help for command
 
-The figures are those of the approved and paid pay runs paid in the year. The quotient is the benefits, taxed and exempt, over pay plus benefits, cut at four decimals (RMF rule 3.3.1.29). The factor is 0.53 when it is lower than the one of the year before, 0.47 when it is equal or higher, and 0.53 when one of the two cannot be known.
+The figures are those of the entity's own approved and paid pay runs paid in the year, also for a worker who is in another company today. The quotient is the benefits, taxed and exempt, over pay plus benefits, cut at four decimals (RMF rule 3.3.1.29). The factor is 0.53 when it is lower than the one of the year before, 0.47 when it is equal or higher, and 0.53 when one of the two cannot be known.
 
 Pay is wages, overtime and commissions (keys 001, 019 and 028); every other key is a benefit. Exempt PTU counts in the quotient and not in the amount, because PTU is not a deduction (LISR art. 28 fr. XXVI). Travel expenses (050) and pay assimilated to wages (046) are left out of both.
 

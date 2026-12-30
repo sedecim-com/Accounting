@@ -13647,7 +13647,7 @@ WHAT IS RECORDED
   'help.annual.exempt_pay.calculate.option.year':
     'calendar year of the pay (YYYY): what was paid from 1 January to 31 December',
   'help.annual.exempt_pay.calculate.footer':
-    'The figures are those of the approved and paid pay runs paid in the year. The quotient is the benefits, taxed and exempt, over pay plus benefits, cut at four decimals (RMF rule 3.3.1.29). The factor is 0.53 when it is lower than the one of the year before, 0.47 when it is equal or higher, and 0.53 when one of the two cannot be known.\n\nPay is wages, overtime and commissions (keys 001, 019 and 028); every other key is a benefit. Exempt PTU counts in the quotient and not in the amount, because PTU is not a deduction (LISR art. 28 fr. XXVI). Travel expenses (050) and pay assimilated to wages (046) are left out of both.\n\nIt posts and files nothing. `annual income-tax show` takes the amount while no one captured another.\n\nExamples:\n  The sheet of 2026:\n    mnemosine annual exempt-pay calculate --year 2026\n  The same, as JSON:\n    mnemosine annual exempt-pay calculate --year 2026 --json',
+    'The figures are those of the entity\'s own approved and paid pay runs paid in the year, also for a worker who is in another company today. The quotient is the benefits, taxed and exempt, over pay plus benefits, cut at four decimals (RMF rule 3.3.1.29). The factor is 0.53 when it is lower than the one of the year before, 0.47 when it is equal or higher, and 0.53 when one of the two cannot be known.\n\nPay is wages, overtime and commissions (keys 001, 019 and 028); every other key is a benefit. Exempt PTU counts in the quotient and not in the amount, because PTU is not a deduction (LISR art. 28 fr. XXVI). Travel expenses (050) and pay assimilated to wages (046) are left out of both.\n\nIt posts and files nothing. `annual income-tax show` takes the amount while no one captured another.\n\nExamples:\n  The sheet of 2026:\n    mnemosine annual exempt-pay calculate --year 2026\n  The same, as JSON:\n    mnemosine annual exempt-pay calculate --year 2026 --json',
   'annual.exempt_pay.year_invalid':
     '--year "{value}" is not valid: write a year YYYY between {min} and {max}. Nothing was read.',
   'annual.exempt_pay.summary':
@@ -13668,6 +13668,10 @@ WHAT IS RECORDED
     '{year}: {workers, plural, one {the opening figures of # worker do} other {the opening figures of # workers do}} not say how much was exempt: that part is not counted. Record isr_total_income and isr_taxable_income with `employee opening-ytd add`.',
   'annual.exempt_pay.finding.paid_elsewhere':
     '{year}: {workers, plural, one {# worker was} other {# workers were}} here on 1 January with no pay from then, so the year is not whole and its quotient cannot be known. Record what was paid before the system with `employee opening-ytd add`.',
+  'annual.exempt_pay.finding.moved':
+    '{year}: {workers, plural, one {# worker paid by this entity is} other {# workers paid by this entity are}} assigned to another company today. That pay stays here, in the company whose pay runs paid it. If a run paid someone else\'s worker by mistake, correct it there.',
+  'annual.exempt_pay.finding.other_country':
+    '{year}: {workers, plural, one {# worker paid by the Mexican payroll is} other {# workers paid by the Mexican payroll are}} registered in another country, so that pay is not counted and the quotient of that year cannot be known. Review their exempt pay and capture the amount with `annual income-tax record`.',
   'annual.exempt_pay.finding.no_key':
     '{year}: with no SAT key, so neither pay nor benefit: {types}. The quotient of that year cannot be known. Their exempt part counts under the factor.',
   'annual.exempt_pay.finding.december_not_paid':

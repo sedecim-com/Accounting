@@ -279,6 +279,113 @@ describe('the annual ISR paper', () => {
   });
 });
 
+// The deduction is of the company that paid. The worker of A goes to B by the
+// assignment alone, and A's runs stay A's: 100.00 exempt at 0.2000 both years,
+// 47.00. B has a worker of its own: 200.00 exempt, 0.3333 both years, 94.00.
+describe('a worker who moves to a sister company', () => {
+  const EXEMPT = 'non_deductible_exempt_pay';
+  const move = (employee: string, to: Fixture) => query('UPDATE employees SET entity_id = $2 WHERE id = $1', [employee, to.entityId]);
+  const pair = async (name: string) => {
+    const [a, b] = [await company(`MNE-001-944 · ${name}, A`), await company(`MNE-001-944 · ${name}, B`)];
+    return { a: a.fx, b: b.fx, worker: a.worker, ofB: b.worker };
+  };
+  const both = async (fx: Fixture) => ({
+    sheet: await readAnnualExemptPay(scope(fx), 2026), paper: await buildAnnualIncomeTaxWorkpaper(scope(fx), 2026),
+  });
+  const amounts = ({ sheet, paper }: Awaited<ReturnType<typeof both>>) => ({
+    exempt: sheet.exempt, quotients: [sheet.quotient, sheet.previous_quotient], factor: sheet.factor, sheet: sheet.non_deductible,
+    paper: paper.items.map((i) => [i.kind, i.amount]), deductions: paper.authorized_deductions, profit: paper.fiscal_profit,
+  });
+
+  it('moves no pay: both companies keep their sheet and their annual paper, and the one that paid says it', async () => {
+    const { a, b, worker, ofB } = await pair('two payrolls');
+    for (const year of [2025, 2026]) {
+      await run(a, worker, year, SMALL);
+      await run(b, ofB, year, [['salary', '001', 400], ['aguinaldo', '002', 200, 200]]);
+    }
+    const [beforeA, beforeB] = [await both(a), await both(b)];
+    expect(amounts(beforeA)).toEqual({
+      exempt: '100.00', quotients: ['0.2000', '0.2000'], factor: '0.47', sheet: '47.00', paper: [[EXEMPT, '47.0000']], deductions: '-47.00', profit: '47.00',
+    });
+    expect(amounts(beforeB)).toEqual({
+      exempt: '200.00', quotients: ['0.3333', '0.3333'], factor: '0.47', sheet: '94.00', paper: [[EXEMPT, '94.0000']], deductions: '-94.00', profit: '94.00',
+    });
+    expect(codes(beforeA.sheet)).toEqual([]);
+
+    await move(worker, b);
+    const [afterA, afterB] = [await both(a), await both(b)];
+    expect(amounts(afterA)).toEqual(amounts(beforeA));
+    expect(afterA.sheet.findings.map((x) => [x.code, x.text.params])).toEqual([
+      ['WORKERS-NOW-IN-ANOTHER-COMPANY', { year: 2026, workers: 1 }], ['WORKERS-NOW-IN-ANOTHER-COMPANY', { year: 2025, workers: 1 }],
+    ]);
+    expect(afterA.paper.findings.find((x) => x.code === 'ISR-ANNUAL-EXEMPT-PAY-REVIEW')?.text.params).toMatchObject({ count: 2 });
+    expect(afterB).toEqual(beforeB);
+
+    const table = await cli(a, '--year', '2026');
+    expect(table.err).toContain('2026: 1 worker paid by this entity is assigned to another company today');
+  });
+
+  it('gives nothing to a company that paid nobody', async () => {
+    const { a, b, worker } = await pair('no payroll');
+    await run(a, worker, 2026, SMALL);
+    const before = await both(b);
+    expect(before).toMatchObject({ sheet: { has_pay: false, exempt: '0.00' }, paper: { exempt_pay: null, items: [] } });
+    await move(worker, b);
+    expect(await both(b)).toEqual(before);
+    expect((await both(a)).sheet).toMatchObject({ has_pay: true, exempt: '100.00' });
+  });
+
+  it('in the middle of the year, each company has what it paid, and the second is not sent to capture what the first paid', async () => {
+    const { a, b, worker } = await pair('mid-year');
+    await run(a, worker, 2026, [...SMALL], { paidOn: '2026-06-30' });
+    await move(worker, b);
+    await run(b, worker, 2026, [['salary', '001', 400], ['aguinaldo', '002', 50, 50]], { start: '2026-07-01' });
+    const [first, second] = [(await both(a)).sheet, (await both(b)).sheet];
+    expect(first).toMatchObject({ exempt: '100.00', quotient: '0.2000' });
+    expect(codes(first)).toEqual(['WORKERS-NOW-IN-ANOTHER-COMPANY', 'DECEMBER-NOT-PAID', 'NO-PAY']);
+    expect(second).toMatchObject({ exempt: '50.00', quotient: '0.1111' });
+    expect(codes(second)).toEqual(['NO-PAY']);
+  });
+
+  it('leaves the opening figures and the leave in the company that has them', async () => {
+    const { a, b, worker } = await pair('opening figures');
+    for (const [base, wages] of [['isr_total_income', '90000.00'], ['isr_taxable_income', '80000.00']]) {
+      await addOpeningYtd(worker, { year: 2026, base, wages, source: 'Register', reason: 'Payroll moved here' }, scope(a), { userId: a.userId });
+    }
+    const hired = await hire(a);
+    await run(a, hired, 2026, [['salary', '001', 500], ['aguinaldo', '002', 100, 100]], { leave: 100 });
+    const [beforeA, beforeB] = [await both(a), await both(b)];
+    expect(beforeA.sheet).toMatchObject({ opening: { paid: '90000.00', exempt: '10000.00' }, exempt: '10100.00', non_deductible: '5353.00' });
+    for (const employee of [worker, hired]) await move(employee, b);
+    expect(amounts(await both(a))).toEqual(amounts(beforeA));
+    expect(await both(b)).toEqual(beforeB);
+
+    // B pays him from July: what came before is in A's opening figures, not missing from B.
+    await run(b, worker, 2026, SMALL, { start: '2026-07-01' });
+    expect((await both(b)).sheet).toMatchObject({ opening: null, exempt: '100.00', quotient: '0.2000' });
+    expect(codes((await both(b)).sheet)).toEqual(['NO-PAY']);
+    await run(a, hired, 2025, [['salary', '001', 500], ['aguinaldo', '002', 100, 100]], { leave: 100 });
+    expect((await both(a)).sheet.previous_quotient).toBe('0.2000');
+  });
+
+  it('a worker registered in another country today is named and not counted, and the factor is the one that needs no comparison', async () => {
+    const { a, worker } = await pair('another country');
+    const stays = await hire(a);
+    for (const year of [2025, 2026]) for (const w of [worker, stays]) await run(a, w, year, SMALL);
+    expect(amounts(await both(a))).toMatchObject({ exempt: '200.00', factor: '0.47', sheet: '94.00' });
+    await query(`UPDATE employees SET country_code = 'US', ssn_encrypted = 'x' WHERE id = $1`, [worker]);
+    const { sheet, paper } = await both(a);
+    expect(sheet).toMatchObject({ exempt: '100.00', quotient: null, previous_quotient: null, factor: '0.53', non_deductible: '53.00' });
+    expect(codes(sheet)).toEqual(['WORKERS-OF-ANOTHER-COUNTRY', 'WORKERS-OF-ANOTHER-COUNTRY']);
+    expect(exemptReview(paper)).toMatchObject({ count: 2 });
+    // With nobody else, the paper still says it: the pay of the year is not nothing.
+    await query(`UPDATE employees SET country_code = 'US', ssn_encrypted = 'x' WHERE id = $1`, [stays]);
+    expect(exemptReview((await both(a)).paper)).toMatchObject({ count: 2 });
+  });
+  const exemptReview = (p: { findings: Array<{ code: string; text: { params?: unknown } }> }) =>
+    p.findings.find((x) => x.code === 'ISR-ANNUAL-EXEMPT-PAY-REVIEW')?.text.params;
+});
+
 // Wages of 400.00 and an exempt benefit of 100.00 both years: 0.2000. The run
 // that moves in the middle carries 150.00 of wages, 12.50 of taxed benefit and
 // 100.00 of leave: with it, 112.50 of 562.50 is 0.2000 too. Its pay without its

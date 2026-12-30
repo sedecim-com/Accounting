@@ -108,20 +108,10 @@ export interface AnnualIsrSheet {
   findings: Array<{ code: string; text: KeyedText }>;
 }
 
-/**
- * The paychecks of a year, shared with the exempt pay of the year (MNE-001-944):
- * approved and paid runs whose pay date falls in it, of the Mexican workers of
- * the entity. $1 is the entity, $2 its tenant and $3 the year.
- */
-export const PAYCHECKS_OF_YEAR_SQL = `paychecks p
-         JOIN employees e ON e.id = p.employee_id AND e.entity_id = $1 AND e.tenant_id = $2 AND e.country_code = 'MX'
-         JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2 AND pr.status IN ('approved', 'paid')
-         JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
-        WHERE p.tenant_id = $2 AND pp.pay_date BETWEEN make_date($3, 1, 1) AND make_date($3, 12, 31)`;
 /** The exempt part of an earning line `pe`; a line from before the parts were stored is exempt or taxed whole, as its flag says. */
 export const EXEMPT_PART_SQL = 'COALESCE(pe.isr_exempt_amount, CASE WHEN pe.is_taxable_isr THEN 0 ELSE pe.amount END)';
 
-export interface WorkerYear {
+interface WorkerYear {
   employee_id: string;
   employee_number: string;
   name: string;
@@ -146,14 +136,18 @@ export interface WorkerYear {
 }
 
 /** One statement, bounded by the entity and its tenant: each worker with a paycheck or an opening figure in the year. */
-export async function readYear(client: pg.PoolClient, { tenantId, entityId }: EntityScope, year: number): Promise<WorkerYear[]> {
+async function readYear(client: pg.PoolClient, { tenantId, entityId }: EntityScope, year: number): Promise<WorkerYear[]> {
   const { rows } = await client.query<WorkerYear>(
     `WITH checks AS (
        SELECT p.id, p.employee_id, pp.pay_date, pp.period_start, p.gross_earnings, COALESCE(p.taxable_wages_isr, 0) AS taxable,
               COALESCE(p.subsidio_empleo, 0) AS subsidy,
               GREATEST(COALESCE(p.isr_withheld, 0) - COALESCE(p.subsidio_empleo, 0), 0) AS withheld,
               COALESCE(p.calculation_details -> $6 ->> 'treatment' = $7, false) AS not_withheld
-         FROM ${PAYCHECKS_OF_YEAR_SQL}
+         FROM paychecks p
+         JOIN employees e ON e.id = p.employee_id AND e.entity_id = $1 AND e.tenant_id = $2 AND e.country_code = 'MX'
+         JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2 AND pr.status IN ('approved', 'paid')
+         JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
+        WHERE p.tenant_id = $2 AND pp.pay_date BETWEEN make_date($3, 1, 1) AND make_date($3, 12, 31)
      ), paid AS (
        SELECT employee_id, MIN(period_start)::text AS first_day, MAX(pay_date)::text AS last_pay, SUM(gross_earnings) AS gross,
               SUM(taxable) AS taxable, SUM(subsidy) AS subsidy, SUM(withheld) AS withheld,
@@ -204,7 +198,10 @@ export async function readYear(client: pg.PoolClient, { tenantId, entityId }: En
  * Who was here on 1 January, was not paid here before the year and has no period that reaches it
  * was paid somewhere else first: a payroll adopted midway, with no opening figure to say how much.
  */
-export function paidElsewhereFirst(w: WorkerYear, year: number): boolean {
+export function paidElsewhereFirst(
+  w: Pick<WorkerYear, 'hired' | 'first_day' | 'paid_before' | 'opening'>,
+  year: number
+): boolean {
   return w.hired <= `${year}-01-01` && Object.keys(w.opening ?? {}).length === 0 && !w.paid_before
     && (w.first_day ?? '') > `${year}-01-01`;
 }
