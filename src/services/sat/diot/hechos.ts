@@ -734,9 +734,9 @@ export async function withheldVatStanding(
 
 /** MNE-001-1307 · Of what a month withheld on a bill, the share of the payments that credited it at once: all of it when no other payment counts. */
 function withheldCreditedAtOnce(
-  g: FilaGasto, event: HechoPagado['event'], withheld: string, porcion: PorcionPagada
+  g: FilaGasto, event: HechoPagado['event'], withheld: string, paid: PorcionPagada
 ): NonNullable<HechoPagado['creditedWithPayment']> {
-  const now = new Decimal(porcion.aplicadoAhora);
+  const now = new Decimal(paid.aplicadoAhora);
   const of = (applied: string | undefined): string =>
     q(now.greaterThan(0) ? Decimal.min(1, new Decimal(applied ?? '0').dividedBy(now)).times(withheld) : new Decimal(0));
   return event === 'bill' ? { proven: q(new Decimal(0)), unsaid: withheld } : { proven: of(g.early_applied), unsaid: of(g.unsaid_applied) };
