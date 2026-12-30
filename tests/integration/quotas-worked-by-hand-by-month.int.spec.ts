@@ -87,6 +87,8 @@ const WORKERS: Worker[] = [
   { is: 'by the week, across the two months', sbc: '524.65', credit: true, paid: { W1: { sep: [7] }, W2: { sep: [3], oct: [4] } } },
   { is: 'by the week, joined 23 September, left 2 October', sbc: '777.77', hired: '2026-09-23', left: '2026-10-02',
     paid: { W1: { sep: [5] }, W2: { sep: [3], oct: [2] } } },
+  // 78.91, 613.21 and 157.40: the odd cents have no half, and one of the months takes the one left.
+  { is: 'three days in each month, and an odd cent', sbc: '524.65', left: '2026-10-03', paid: { W1: { sep: [7] }, W2: { sep: [3], oct: [3] } } },
   { is: 'joined in the second month of the week', sbc: '333.33', hired: '2026-10-01', paid: { W2: { oct: [4] } } },
   { is: 'left in the first month of the week', sbc: '524.65', left: '2026-09-28', paid: { W1: { sep: [7] }, W2: { sep: [1] } } },
   { is: 'a certified leave from 30 September to 1 October', sbc: '777.77', leave: { period: 'W2', from: '2026-09-30', days: 2, certified: true },
