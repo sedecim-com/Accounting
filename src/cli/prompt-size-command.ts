@@ -1,9 +1,9 @@
 import type { Command } from 'commander';
-import { resolveEntity, bootstrapTenant } from '../ai/context.js';
+import { bootstrapTenant } from '../ai/context.js';
 import { buildSystemBlocks } from '../ai/system-prompt.js';
 import { buildTools } from '../ai/tools/index.js';
 import { docsIndex } from '../ai/tools/docs-tools.js';
-import { describeCommand, exitCodeFor, legible, optionByKey, render, withOutput, type RenderOptions, type Row } from './kernel/index.js';
+import { describeCommand, entityOfOutput, exitCodeFor, legible, optionByKey, render, withOutput, type RenderOptions, type Row } from './kernel/index.js';
 import { t } from '../i18n/index.js';
 
 // ============================================================
@@ -192,7 +192,7 @@ export function registerPromptSizeCommand(program: Command, deps: PromptSizeDeps
     .action(async (opts: RenderOptions & { entity?: string; tenant?: string }) => {
       try {
         bootstrapTenant(opts.tenant);
-        const ctx = await resolveEntity(opts.entity);
+        const ctx = await entityOfOutput(opts);
         // Reads the DB (chart of accounts) but NEVER calls a model.
         const blocks = await buildSystemBlocks(ctx);
         const stable = splitStableBlock(blocks[0]?.text ?? '');

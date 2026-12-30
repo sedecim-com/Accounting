@@ -77,7 +77,7 @@ npm run mnemosine -- entity create "Aceros del Centro SA de CV" \
 
 ## Paso 2 · Fijar la entidad activa
 
-**Qué quieres lograr.** Que los comandos siguientes trabajen sobre esta empresa sin tener que nombrarla cada vez. Si hay más de una dada de alta, `onboard`, `pending`, `ingest`, `drafts`, `review` y los comandos `sat` todavía no leen la entidad fijada: pásales `-e ACO850101AB1`.
+**Qué quieres lograr.** Que los comandos siguientes trabajen sobre esta empresa sin tener que nombrarla cada vez. Si hay más de una dada de alta, `onboard`, `pending`, `ingest`, `drafts`, `review` y los comandos `sat` todavía no leen la entidad fijada: pásales `-e ACO850101AB1`. (`drafts` sí la lee cuando lleva una opción de salida, como `--json`.)
 
 ```bash
 npm run mnemosine -- entity use ACO850101AB1

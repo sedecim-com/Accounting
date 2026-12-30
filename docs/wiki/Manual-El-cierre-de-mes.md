@@ -32,7 +32,7 @@ mnemosine close --period August       # funciona si sólo un periodo se llama as
 mnemosine close --period agosto       # NO encuentra nada: el nombre está en inglés
 ```
 
-Si no encuentra, el comando enumera los que se pueden cerrar. Si el mes existe pero ya está cerrado en duro o bloqueado, lo dice por su estado en vez de contestar «no encontrado». Y si fijaste una entidad con `entity use`, `close` y `closing` la respetan: `-e` gana, luego `MNEMOSINE_ENTITY`, luego la entidad fijada. No todos los comandos lo hacen todavía (`drafts` y `review`, por ejemplo, aún no leen la entidad fijada): en una firma con varias entidades, pásales `-e`. Las banderas `--period` caen en dos familias:
+Si no encuentra, el comando enumera los que se pueden cerrar. Si el mes existe pero ya está cerrado en duro o bloqueado, lo dice por su estado en vez de contestar «no encontrado». Y si fijaste una entidad con `entity use`, `close` y `closing` la respetan: `-e` gana, luego `MNEMOSINE_ENTITY`, luego la entidad fijada. No todos los comandos lo hacen todavía (`pending` y `review`, por ejemplo, aún no leen la entidad fijada): en una firma con varias entidades, pásales `-e`. Las banderas `--period` caen en dos familias:
 
 | Familia | Banderas | Qué acepta |
 |---|---|---|

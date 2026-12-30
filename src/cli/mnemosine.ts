@@ -89,6 +89,7 @@ import {
   withOutput,
   withSelection,
   globalsOf,
+  entityOfOutput,
   legible,
   readState,
   render,
@@ -1844,7 +1845,7 @@ sessionsCommand
   .addHelpText('after', EJEMPLOS.sessions)
   .action(async (opts: RenderOptions & { entity?: string; limit?: number }) => {
     try {
-      const ctx = await resolveEntity(opts.entity);
+      const ctx = await entityOfOutput(opts);
       const sessions = await listSessions(ctx, opts.limit);
       if (!legible(opts)) {
         // Field by field: the stored row also carries the tenant and the terminal (or webhook document) it came from.
@@ -1892,7 +1893,7 @@ draftsCommand
   .addHelpText('after', EJEMPLOS.drafts)
   .action(async (opts: RenderOptions & { entity?: string; status?: 'pending_review' | 'approved' | 'rejected' }) => {
     try {
-      const ctx = await resolveEntity(opts.entity);
+      const ctx = await entityOfOutput(opts);
       const drafts = await listDrafts(ctx, opts.status);
       if (!legible(opts)) {
         render(drafts.map((d) => printable(draftListRow(d))), {

@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { resolveEntity, bootstrapTenant } from '../ai/context.js';
+import { bootstrapTenant } from '../ai/context.js';
 import {
   getSession,
   getSessionMessages,
@@ -15,6 +15,7 @@ import {
 } from '../ai/compaction.js';
 import {
   describeCommand,
+  entityOfOutput,
   exitCodeFor,
   ExitCode,
   legible,
@@ -157,7 +158,7 @@ export function registerCompactCommand(program: Command, deps: CompactDeps): voi
       async (opts: RenderOptions & { entity?: string; tenant?: string; session?: string; keep?: string }) => {
         try {
           bootstrapTenant(opts.tenant);
-          const ctx = await resolveEntity(opts.entity);
+          const ctx = await entityOfOutput(opts);
           const session = opts.session
             ? await getSession(ctx, opts.session)
             : await latestSession(ctx);

@@ -717,6 +717,12 @@ provides:
     #   drop_tokens, keep_messages, keep_tokens}, the last four null with nothing to compact;
     #   a missing session, still exit 3, is the error envelope on stderr and not a sentence on
     #   stdout.
+    # With an output option and no -e, `sessions`, `drafts`, `prompt-size` and `compact` read
+    # the entity `draft list` reads: MNEMOSINE_ENTITY, then the one pinned with `entity use`,
+    # then the only one; a pinned entity that is no longer active is exit 3. The --json of
+    # `prompt-size` and `compact` took only the last rule, so with several entities it exited 1.
+    # Every command ends only when its reader has taken what it printed (as MNE-001-1456): on a
+    # slow pipe the output was cut past 64 KiB with exit 0. An interruption (130) does not wait.
     # Rollback: revert the commit; nothing is stored and no migration runs.
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers

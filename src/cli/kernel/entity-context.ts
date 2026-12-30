@@ -6,6 +6,7 @@ import { normalizeLocale, type EntityLocale } from '../../i18n/locale.js';
 import { entityLocaleOf, entityRungOf } from '../../services/jurisdiction/jurisdiction.js';
 import { ExitCode } from './exit.js';
 import { CliError } from './cli-error.js';
+import { legible, type RenderOptions } from './output.js';
 
 // ============================================================
 // ACTIVE ENTITY CONTEXT
@@ -300,6 +301,19 @@ export async function resolveActiveEntity(
     if (decideAgain !== null && !esFalloDeConexion(err)) dropEntityLanguage(home);
     throw err;
   }
+}
+
+/**
+ * The entity of a root leaf that was only text before it took the output
+ * options: `drafts`, `sessions`, `compact` and `prompt-size` (MNE-001-699).
+ *
+ * CONTRACT: with an output option it is the one every other list reads, under
+ * the single precedence rule, so that `drafts --json` and `draft list --all
+ * --json` answer about the same company. With none the leaf keeps its text of
+ * before, and the rule of before: `--entity`, or the only entity there is.
+ */
+export async function entityOfOutput(opts: RenderOptions & { entity?: string }): Promise<AgentContext> {
+  return legible(opts) ? resolveEntity(opts.entity) : (await resolveActiveEntity(opts)).ctx;
 }
 
 /** `entity use <id|name>`: pin the entity for subsequent commands. */
