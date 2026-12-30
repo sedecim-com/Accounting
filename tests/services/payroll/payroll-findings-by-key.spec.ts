@@ -130,7 +130,7 @@ const LIABILITY: readonly Case[] = [
     'La corrida tiene 3 recibo(s) mexicanos y el IMSS patronal suma cero. Revisa el SBC de esos ' +
       'trabajadores: sin él no hay cuota que acumular y el costo laboral de la corrida queda corto.'],
   ['payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual', { count: 2 },
-    '2 renglón(es) de cuotas patronales que esta corrida había apuntado por su cuenta se retiraron: ' +
+    '2 renglón(es) de cuotas patronales apuntados por corrida, de ésta o de otras de sus meses, se retiraron: ' +
       '`provision_cuotas_patronales` dice ahora «mensual_al_cierre» y el renglón del mes ya los incluye. ' +
       'Dejarlos habría duplicado el IMSS patronal del mes.'],
   ['payroll.finding.share_in_already_settled_month',

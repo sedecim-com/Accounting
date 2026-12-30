@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../src/database/connection.js';
@@ -9,7 +9,7 @@ import { untilItWaits, whileUncommitted } from './helpers/interleave.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { approvePayRun, calculatePayRun, createPayRun, type PayRunInput } from '../../src/services/payroll/common/pay-run-service.js';
-import { acumularPasivoPatronal } from '../../src/services/payroll/common/employer-liability-service.js';
+import { acumularPasivoPatronal, resplitStraddlingLiabilities } from '../../src/services/payroll/common/employer-liability-service.js';
 import { generateSuaFile } from '../../src/services/payroll/mx/sua-generator.js';
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
@@ -207,8 +207,9 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
     return content.split('\r\n').find((l) => l.startsWith(nss))?.slice(131, 133);
   };
 
-  beforeAll(async () => {
-    f = await crearInquilino('MNE-001-1434 · quota days');
+  /** `f` becomes a new tenant whose entity can calculate, approve and generate its sheet. */
+  async function newTenant(name: string): Promise<void> {
+    f = await crearInquilino(name);
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     await query(
       `UPDATE legal_entities SET tax_id = 'EKU9003173C9', tax_regime = '601', tax_postal_code = '42501',
@@ -216,6 +217,10 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       [f.entityId, f.tenantId]
     );
     await loadClassOneRiskPremium(f.tenantId, f.entityId);
+  }
+
+  beforeAll(async () => {
+    await newTenant('MNE-001-1434 · quota days');
     await query(
       `INSERT INTO mx_isn_tasas_estatales (estado, vigencia_desde, vigencia_hasta, tasa, regimen, exencion_mensual, fundamento)
        VALUES ('QUE', '2026-01-01', NULL, 0.03, 'tasa_plana', NULL, 'synthetic rate of this spec')`
@@ -988,6 +993,15 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
         expect(await r.both()).toEqual(halves);
       });
 
+      it('a bonus calculated once the later one is approved does not count the move, which is refused by then: it moves nothing back', async () => {
+        const r = await three();
+        expect(await saidOf(r.c, r.number)).toEqual({});
+        const bonus = await calculated(inputOf(r.period, r.id, [salary(500)], 'off_cycle'));
+        expect(reasons(bonus.notices)).toEqual(['employment_ended']);
+        expect(await saidOf(bonus.runId, r.number)).toEqual({});
+        expect(await byMonth([r.a, r.b, r.c, bonus.runId], r.nss, [9, 10])).toEqual(halves);
+      });
+
       it.each<[string, 'move' | 'bonus']>([['the move first', 'move'], ['the bonus first', 'bonus']])(
         'control: a bonus of the same date charges and moves nothing, so both are approved in any order, %s', async (_name, first) => {
           const r = await putBack({ credit: '2000' });
@@ -1069,18 +1083,17 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
         const less = (of: Record<string, string>, imss: string, housing: string) => ({
           imss_employer: new Decimal(of.imss_employer).minus(imss).toFixed(2), infonavit_employer: new Decimal(of.infonavit_employer).minus(housing).toFixed(2),
         });
-        const accrued: string[] = [];
-        beforeAll(async () => { await provisioned('mensual_al_cierre'); });
-        // The other cases read the liability by run: these runs are accrued again that way.
-        afterAll(async () => {
-          await provisioned('por_corrida');
-          await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND pay_run_id IS NULL AND to_char(period_end, 'YYYY-MM') IN ('2026-09', '2026-10')`, [f.tenantId]);
-          for (const payRunId of accrued) await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId });
-        });
+        // The other cases read the liability by run, and the row of the month absorbs it: these have a tenant of their own.
+        let byRunTenant: Fixture;
+        beforeAll(async () => {
+          byRunTenant = f;
+          await newTenant('MNE-001-1434 · by month');
+          await provisioned('mensual_al_cierre');
+        }, 120_000);
+        afterAll(() => { f = byRunTenant; });
 
         it('the row of the month: remitted first, the approval is refused; approved first, the remittance pays the row as it is left', async () => {
           const r = await putBack();
-          accrued.push(r.once, r.b, r.a);
           const before = await october();
           const whole = ['pay_run_id IS NULL', []] as const;
           const one = await whileUncommitted(
@@ -1112,7 +1125,6 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
           const one = await ready();
           await query(`UPDATE pay_runs SET status = 'calculated' WHERE id = $1`, [one.payRunId]);
           const two = await ready();
-          accrued.push(one.payRunId, two.payRunId);
           const { waited, outcome } = await whileUncommitted(
             async (client) => {
               await client.query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1`, [one.payRunId]);
@@ -1220,6 +1232,204 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       } finally {
         await query(`UPDATE policy_decisions SET resolved_value = 'por_corrida' WHERE tenant_id = $1 AND key = $2`, [f.tenantId, key]);
       }
+    });
+  });
+
+  // Each case has a tenant of its own: what is added up are ALL the rows of the entity, by month and tax, whichever run
+  // or month they are of, and each month's sheet, which is refused when it does not match them.
+  describe('the answer of provision_cuotas_patronales changes between the approvals of one month', () => {
+    const [byRun, monthly] = ['por_corrida', 'mensual_al_cierre'] as const;
+    type Mode = typeof byRun | typeof monthly;
+    let before: Fixture;
+    beforeAll(() => { before = f; });
+    beforeEach(async () => { await newTenant(`MNE-001-1434 · provision ${uuidv4().slice(0, 8)}`); }, 120_000);
+    afterAll(() => { f = before; });
+
+    const provisioned = (value: Mode) => query(
+      `UPDATE policy_decisions SET status = 'resolved', resolved_value = $3 WHERE tenant_id = $1 AND entity_id = $2 AND key = 'provision_cuotas_patronales'`,
+      [f.tenantId, f.entityId, value]
+    );
+    const approve = async (runId: string, mode: Mode, dryRun = false) => {
+      await provisioned(mode);
+      return (await approvePayRun(runId, f.userId, scope(), { dryRun })).hallazgos;
+    };
+    const codesOf = (findings: { codigo: string }[]) => findings.map((h) => h.codigo).filter((c) => c !== 'pasivo_por_corrida_absorbido_por_el_mensual');
+    const total = async (month: number, status = ['pending', 'deposited']) => (await query<{ imss: string; housing: string }>(
+      `SELECT COALESCE(SUM(amount) FILTER (WHERE tax_type = 'imss_employer'), 0)::numeric(14,2)::text AS imss,
+              COALESCE(SUM(amount) FILTER (WHERE tax_type = 'infonavit_employer'), 0)::numeric(14,2)::text AS housing
+         FROM employer_tax_liabilities
+        WHERE tenant_id = $1 AND entity_id = $2 AND EXTRACT(MONTH FROM period_end) = $3 AND status = ANY($4)`,
+      [f.tenantId, f.entityId, month, status]
+    )).rows[0];
+    /** What every row of the month adds up to; its sheet has to be generated and to declare the same. */
+    const owed = async (month: number) => {
+      const { filing, hallazgos } = await generateSuaFile(f.tenantId, f.entityId, 2026, month, { record: false });
+      const rows = await total(month);
+      expect(hallazgos).toEqual([]);
+      expect({ imss: filing.totals.imss_employer.toFixed(2), housing: filing.totals.infonavit_employer.toFixed(2) }).toEqual(rows);
+      return rows;
+    };
+    /** Marks the rows of the month as paid. */
+    const deposit = (month: number, taxes = ['imss_employer', 'infonavit_employer']) => query(
+      `UPDATE employer_tax_liabilities SET status = 'deposited', deposited_at = NOW()
+        WHERE tenant_id = $1 AND tax_type = ANY($3) AND EXTRACT(MONTH FROM period_end) = $2 AND status = 'pending'`, [f.tenantId, month, taxes]
+    );
+    const three = { imss: '295.03', housing: '75.00' };
+    const none = { imss: '0.00', housing: '0.00' };
+    const weekly = (start: string, end: string, more: { left?: string } = {}) => newPeriod(start, end, 'weekly').then(
+      async (period) => (await calculated(inputOf(period, await newEmployee('2025-01-06', { sbc: '500', ...more }), [salary(5000)]))).runId
+    );
+
+    /** B charges October by `mode` and is approved; A, calculated again with the date back at 30 September, moves it. */
+    const october = async (mode: Mode) => {
+      const period = await newPeriod('2026-09-28', '2026-10-04', 'weekly');
+      const employee = await newEmployee('2025-01-06', { left: '2026-09-30', sbc: '500' });
+      const nss = nssOf(hired);
+      const a = await calculated(inputOf(period, employee, [salary(5000)]));
+      await left(employee, '2026-10-03');
+      const b = await calculated(inputOf(period, employee, [salary(2000)], 'off_cycle'));
+      await approve(b.runId, mode);
+      await left(employee, '2026-09-30');
+      const moved = () => recalculated(a.runId, period, [employee]);
+      expect((await moved()).map((n) => (n as { reason: string }).reason)).toContain('quota_month_moved');
+      return { a: a.runId, b: b.runId, employee, nss, period, moved };
+    };
+
+    it.each<[Mode, Mode]>([[byRun, monthly], [monthly, byRun], [byRun, byRun], [monthly, monthly]])(
+      'October charged %s and moved to September %s: each month owes what one run to 30 September owes, and nothing is said twice', async (first, then) => {
+        const r = await october(first);
+        const rehearsal = codesOf(await approve(r.a, then, true));
+        expect(await total(10)).toEqual(three);
+        expect(codesOf(await approve(r.a, then))).toEqual(rehearsal);
+        expect(rehearsal).toEqual([]);
+        expect([await owed(9), await owed(10)]).toEqual([three, none]);
+        expect([(await sheetLine(9, r.nss)).days, (await sheetLine(10, r.nss)).days]).toEqual([3, 0]);
+      }
+    );
+
+    it('by run, by month and by run again: another run of the month never counts twice, moved or not, and the finding says how many rows went', async () => {
+      const [one, two, acrossMonths] = [await weekly('2026-10-12', '2026-10-18'), await weekly('2026-10-12', '2026-10-18'), await weekly('2026-10-26', '2026-11-01')];
+      const last = await weekly('2026-10-19', '2026-10-25');
+      // Seven days: 688.40 and 175.00. The last week has six of October, 590.06 and 150.00, and one of November.
+      await approve(acrossMonths, byRun);
+      await approve(one, byRun);
+      const absorbed = (await approve(two, monthly)).find((h) => h.codigo === 'pasivo_por_corrida_absorbido_por_el_mensual')!;
+      expect(findingText(absorbed, 'en')).toMatch(/^4 employer contribution row\(s\) booked by run, by this one or by others/);
+      const upToTwo = { imss: '1966.86', housing: '500.00' };
+      expect(await owed(10)).toEqual(upToTwo);
+      // Its day of November is still the row of its run.
+      expect(await liability(acrossMonths, 'infonavit_employer')).toEqual([{ period: '2026-11', amount: '25.00' }]);
+      expect(await owed(11)).toEqual({ imss: '98.34', housing: '25.00' });
+      expect(codesOf(await approve(last, byRun))).toEqual([]);
+      expect(await owed(10)).toEqual({ imss: '2655.26', housing: '675.00' });
+      expect(codesOf(await approve(await weekly('2026-10-05', '2026-10-11'), monthly))).toEqual([]);
+      expect(await owed(10)).toEqual({ imss: '3343.66', housing: '850.00' });
+    });
+
+    it('a run whose row was already deposited stays out of the row of the month, tax by tax', async () => {
+      await approve(await weekly('2026-10-12', '2026-10-18'), byRun);
+      await deposit(10, ['imss_employer']);
+      await approve(await weekly('2026-10-12', '2026-10-18'), monthly);
+      expect(await owed(10)).toEqual({ imss: '1376.80', housing: '350.00' });
+      expect(await total(10, ['pending'])).toEqual({ imss: '688.40', housing: '350.00' });
+    });
+
+    it('a row booked whole for two months, before they were split, is left to its own run and does not count twice', async () => {
+      const old = await weekly('2026-10-26', '2026-11-01');
+      await approve(old, byRun);
+      await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND pay_run_id = $2 AND tax_type <> 'isn' AND period_end = '2026-10-31'`, [f.tenantId, old]);
+      await query(`UPDATE employer_tax_liabilities SET period_start = '2026-10-26', amount = amount * 7 WHERE tenant_id = $1 AND pay_run_id = $2 AND tax_type = 'infonavit_employer'`, [f.tenantId, old]);
+      await query(`UPDATE employer_tax_liabilities SET period_start = '2026-10-26', amount = 688.40 WHERE tenant_id = $1 AND pay_run_id = $2 AND tax_type = 'imss_employer'`, [f.tenantId, old]);
+      await approve(await weekly('2026-10-12', '2026-10-18'), monthly);
+      expect([await total(10), await total(11)]).toEqual([{ imss: '688.40', housing: '175.00' }, { imss: '688.40', housing: '175.00' }]);
+      // The repair splits it, as before, and then each month is one row.
+      await resplitStraddlingLiabilities(f.tenantId, { apply: true });
+      expect([await owed(10), await owed(11)]).toEqual([{ imss: '1278.46', housing: '325.00' }, { imss: '98.34', housing: '25.00' }]);
+    });
+
+    it('September already deposited by month: what is moved to it is owed in a row of the run, and the repair adds nothing', async () => {
+      const early = await weekly('2026-09-28', '2026-10-04', { left: '2026-09-30' });
+      await approve(early, monthly);
+      const r = await october(monthly);
+      await deposit(9);
+      expect(codesOf(await approve(r.a, monthly))).toEqual(['share_in_already_settled_month', 'pasivo_ya_depositado_no_se_toca']);
+      expect(await total(9, ['deposited'])).toEqual(three);
+      expect(await liability(r.a, 'imss_employer')).toEqual([{ period: '2026-09', amount: '295.03' }]);
+      expect([await owed(9), await owed(10)]).toEqual([{ imss: '590.06', housing: '150.00' }, none]);
+      // `early` is in what was paid: accrued again, it owes nothing more.
+      await resplitStraddlingLiabilities(f.tenantId, { apply: true });
+      expect([await owed(9), await owed(10)]).toEqual([{ imss: '590.06', housing: '150.00' }, none]);
+    });
+
+    it('the row of another run is deposited while the row of the month absorbs it: the approval waits, and leaves it out', async () => {
+      const paid = await weekly('2026-10-12', '2026-10-18');
+      await approve(paid, byRun);
+      const next = await weekly('2026-10-12', '2026-10-18');
+      await provisioned(monthly);
+      const { waited, outcome } = await whileUncommitted(
+        (client) => client.query(
+          `UPDATE employer_tax_liabilities SET status = 'deposited', deposited_at = NOW() WHERE tenant_id = $1 AND pay_run_id = $2 AND tax_type <> 'isn'`, [f.tenantId, paid]
+        ),
+        () => approvePayRun(next, f.userId, scope())
+      );
+      expect([waited, outcome.status]).toEqual([true, 'fulfilled']);
+      expect(await total(10, ['deposited'])).toEqual({ imss: '688.40', housing: '175.00' });
+      expect(await owed(10)).toEqual({ imss: '1376.80', housing: '350.00' });
+    });
+
+    describe('a move whose approval the deposit of October refuses', () => {
+      const LOST = 'quotas_no_paycheck_charges';
+      const settlement = async (employee: string) => {
+        const { runId, notices } = await calculated(inputOf(await newPeriod('2026-10-05', '2026-10-11', 'weekly'), employee, [salary(3000)]));
+        return { runId, last: (notices[0] as { last_day: string }).last_day };
+      };
+
+      it.each<[Mode]>([[byRun], [monthly]])('does not cover the termination, before and after its run is calculated again; pending, it does: %s', async (mode) => {
+        const r = await october(mode);
+        const pending = await settlement(r.employee);
+        expect(pending.last).toBe('paid');
+        expect(codesOf(await approve(pending.runId, mode, true))).toEqual([]);
+
+        await deposit(10);
+        await expect(approve(r.a, mode)).rejects.toMatchObject({ messageKey: { key: 'payrun.approve.month_settled_meanwhile' } });
+        // The one calculated before the deposit is told at its approval, and one calculated after it, from its calculation on.
+        const after = await settlement(r.employee);
+        expect(after.last).toBe('unpaid');
+        const ofQuotas = async (runId: string) => codesOf(await approve(runId, mode, true)).filter((c) => c !== 'pasivo_ya_depositado_no_se_toca');
+        const said = async () => [await ofQuotas(pending.runId), await ofQuotas(after.runId)];
+        const uncovered = [['imss_patronal_en_cero', LOST], ['imss_patronal_en_cero']];
+        expect(await said()).toEqual(uncovered);
+        // A bonus of that week calculated meanwhile does not take September for charged either.
+        const bonus = await calculated(inputOf(r.period, r.employee, [salary(500)], 'off_cycle'));
+        expect(bonus.notices).toContainEqual(expect.objectContaining({ reason: 'quota_month_not_charged', month: '2026-09', because: 'settled', amount_employer: '295.03' }));
+
+        expect((await r.moved()).map((n) => (n as { reason: string }).reason)).toContain('quota_month_not_charged');
+        expect((await settlement(r.employee)).last).toBe('unpaid');
+        expect(await said()).toEqual(uncovered);
+      });
+
+      it('a move approved before the deposit is a fact: September stays covered', async () => {
+        const r = await october(byRun);
+        await approve(r.a, monthly);
+        await deposit(10);
+        const later = await settlement(r.employee);
+        expect(later.last).toBe('paid');
+        expect(codesOf(await approve(later.runId, monthly))).toEqual([]);
+      });
+
+      it('the deposit is recorded while the settlement is calculated: read once it is committed', async () => {
+        const r = await october(byRun);
+        const { outcome } = await whileUncommitted(
+          (client) => client.query(
+            `UPDATE employer_tax_liabilities SET status = 'deposited', deposited_at = NOW() WHERE tenant_id = $1 AND pay_run_id = $2 AND tax_type <> 'isn'`, [f.tenantId, r.b]
+          ),
+          () => settlement(r.employee)
+        );
+        const run = (outcome as PromiseFulfilledResult<{ runId: string; last: string }>).value;
+        // It did not wait, so it read October pending. Its approval comes after, and says it.
+        expect(run.last).toBe('paid');
+        expect(codesOf(await approve(run.runId, byRun))).toEqual(['imss_patronal_en_cero', LOST]);
+      });
     });
   });
 

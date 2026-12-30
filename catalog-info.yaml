@@ -726,6 +726,15 @@ external:
     # is owed in some month, on some side; it names the month and the amounts (POST /v1/payroll/pay-runs/:id/approve answers no finding). imss_patronal_en_cero is said of
     # such a paycheck too, where it was silent; share_in_already_settled_month is no longer
     # said of a run that charged nothing in the month, and is said of the month a run takes quotas from.
+    # A move whose approval would be refused with either 409 is not read as charged: last_day of
+    # employment_ended is unpaid, and quota_month_not_charged is said, until its run is calculated again.
+    # The IMSS and INFONAVIT rows of a month add up to its approved paychecks whichever answer of
+    # provision_cuotas_patronales each run was approved with. Provisioning by month removes the pending
+    # rows by run of every run in the months it touches, where it removed those of the run alone
+    # (pasivo_por_corrida_absorbido_por_el_mensual counts them all); a run whose row is no longer pending
+    # stays out of the row of the month; what is approved after the row of the month was deposited is
+    # written in a row of its run, where it was in no row. pasivo_mensual_y_por_corrida_a_la_vez, which
+    # makes `pay-run approve` exit 4, is said only when the row of the month does hold quotas booked by run too.
     # Rollback: revert the commit; nothing is migrated.
     # CONTRACT: the payroll CFDI's Folio is NOM-<employee number>-<pay date> when that fits
     # cfdv40.xsd (1-40 characters, no |), and otherwise NOM-<first 16 characters of the number,

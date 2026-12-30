@@ -1711,7 +1711,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.finding.quotas_no_paycheck_charges.last_day': '{employee}, recibo del {start} al {end}: las cuotas hasta el {terminated}, último día de la relación laboral, no están cobradas completas{months}',
   'payroll.finding.quotas_no_paycheck_charges.month': '; a {month} le faltan {employee} de IMSS del trabajador, {employer} de IMSS del patrón, {infonavit} de INFONAVIT y {credit} de su crédito',
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
-    '{count} renglón(es) de cuotas patronales que esta corrida había apuntado por su cuenta se retiraron: `provision_cuotas_patronales` dice ahora «mensual_al_cierre» y el renglón del mes ya los incluye. Dejarlos habría duplicado el IMSS patronal del mes.',
+    '{count} renglón(es) de cuotas patronales apuntados por corrida, de ésta o de otras de sus meses, se retiraron: `provision_cuotas_patronales` dice ahora «mensual_al_cierre» y el renglón del mes ya los incluye. Dejarlos habría duplicado el IMSS patronal del mes.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
     'Hay {count} renglón(es) de cuotas patronales provisionados AL CIERRE DEL MES en los meses que toca esta corrida ({rows}), y esta corrida los está apuntando además POR CORRIDA porque `provision_cuotas_patronales` cambió a «por_corrida». Lo provisionado queda contado dos veces. El renglón mensual agrega varias corridas y este cierre no lo puede retirar sin llevarse el pasivo de las demás: resuélvelo a mano antes de declarar.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} del mes que inicia el {monthStart}',

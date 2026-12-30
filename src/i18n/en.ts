@@ -1939,7 +1939,7 @@ export const EN = {
   'payroll.finding.quotas_no_paycheck_charges.last_day': '{employee}, paycheck of {start} to {end}: the quotas up to {terminated}, the last day of the employment, are not charged in full{months}',
   'payroll.finding.quotas_no_paycheck_charges.month': '; {month} lacks {employee} of the worker\'s IMSS, {employer} of the employer\'s, {infonavit} of INFONAVIT and {credit} of its credit',
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
-    '{count} employer contribution row(s) this run had booked on its own were removed: `provision_cuotas_patronales` now says «mensual_al_cierre» and the month\'s row already includes them. Leaving them would have doubled the employer IMSS of the month.',
+    '{count} employer contribution row(s) booked by run, by this one or by others of its months, were removed: `provision_cuotas_patronales` now says «mensual_al_cierre» and the month\'s row already includes them. Leaving them would have doubled the employer IMSS of the month.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
     'There are {count} employer contribution row(s) provisioned AT MONTH END in the months this run touches ({rows}), and this run is also booking them PER RUN because `provision_cuotas_patronales` changed to «por_corrida». The provision is counted twice. The monthly row adds up several runs and this close cannot remove it without taking the liability of the others with it: resolve it by hand before filing.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} of the month starting {monthStart}',

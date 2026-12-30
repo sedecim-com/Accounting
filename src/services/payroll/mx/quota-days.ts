@@ -61,6 +61,11 @@ import { PTU_EARNING } from './isr-exemption.js';
 // would be charged twice. Each paycheck with a move at stake stores which ones
 // it counted (`counted`). Whichever of two that did not count each other is
 // approved second is refused and calculated again (`refuseMonthsChargedMeanwhile`).
+//
+// AND ONE THAT CAN NO LONGER BE APPROVED MOVES NOTHING. Its run is refused until
+// it is calculated again, so whoever asks what is charged, or calculates another
+// paycheck, reads what it charges itself and not the month it meant to cover
+// (`standingPaychecks`).
 // ============================================================
 
 /** Its key in `paychecks.calculation_details`. Persisted: never rename it or its fields. */
@@ -102,13 +107,15 @@ export interface ChargedQuotas extends Record<QuotaPart, Decimal.Value> {
   quota_months: QuotaMonth[] | null;
   /** Its run is approved or paid: nobody calculates it again. */
   sealed?: boolean;
+  /** The months of its period with an IMSS or INFONAVIT liability of the entity that is no longer pending. */
+  settled_months?: string[];
+  /** Beside its months, when quotas are moved: the ids of the paychecks they count as they are. */
+  counted?: string[] | null;
 }
 
 /** A paycheck of another run of the period, as the one being calculated reads it. */
 export interface OtherQuotas extends ChargedQuotas {
   paycheck_id?: string;
-  /** The months of the period with an IMSS or INFONAVIT liability of the entity that is no longer pending. */
-  settled_months?: string[];
 }
 
 /** What a month owes and nobody charged for it, by side, in currency units. */
@@ -264,14 +271,32 @@ function withoutPendingMove<T extends ChargedQuotas>(p: T): T {
   return { ...p, quota_months: months };
 }
 
+const chargesQuotas = (amounts: Record<QuotaPart, Decimal.Value>): boolean => QUOTA_PARTS.some((part) => new Decimal(amounts[part]).greaterThan(0));
+
+/**
+ * The paychecks of one worker and one period, each without a move its approval
+ * would refuse today: out of a month settled since (`refuseMoveOutOfSettledMonth`),
+ * or beside an approved run when neither counted the other
+ * (`refuseMonthsChargedMeanwhile`). What it charges itself stays.
+ */
+function standingPaychecks<T extends ChargedQuotas & { paycheck_id?: string }>(paychecks: readonly T[]): T[] {
+  const counts = (p: T, other: T) => other.paycheck_id !== undefined && (p.counted ?? []).includes(other.paycheck_id);
+  return paychecks.map((p) => {
+    if (p.sealed || !movesQuotas(p)) return p;
+    const refused = (p.settled_months ?? []).some((month) => movesOutOf(p, month))
+      || paychecks.some((o) => o.sealed && (chargesQuotas(o) || movesQuotas(o)) && !counts(p, o) && !counts(o, p));
+    return refused ? withoutPendingMove(p) : p;
+  });
+}
+
 /**
  * The other paychecks of the period as a paycheck that charges `own` counts
  * them. With something to charge, a move of a run not approved is not counted:
- * the months it charges would hang from it. With nothing to charge the move is
- * counted, and is not made twice.
+ * the months it charges would hang from it. With nothing to charge a move that
+ * can still be approved is counted, and is not made twice.
  */
 export function othersCounted(others: readonly OtherQuotas[], own: Record<QuotaPart, Decimal.Value>): OtherQuotas[] {
-  return QUOTA_PARTS.some((part) => new Decimal(own[part]).greaterThan(0)) ? others.map(withoutPendingMove) : [...others];
+  return chargesQuotas(own) ? others.map(withoutPendingMove) : standingPaychecks(others);
 }
 
 /** Which paychecks the `months` of one count as they are, when a move is at stake, or undefined when none is. */
@@ -292,9 +317,10 @@ const owesNothing = (owed: Sides) => QUOTA_SIDES.every((side) => owed[side].isZe
  * The measure is the last one calculated: it read the SBC and the dates of
  * then, and charged what the others had not. After it a paycheck can only go
  * away. An amount it found in excess is not owed, so losing it uncovers nothing.
- * `paychecks`: one worker's, of one period, the last calculated first.
+ * `all`: the paychecks of one worker and one period, the last calculated first.
  */
-export function quotaGaps(paychecks: readonly PeriodPaycheck[], day?: string): QuotaGap[] | null {
+export function quotaGaps(all: readonly PeriodPaycheck[], day?: string): QuotaGap[] | null {
+  const paychecks = standingPaychecks(all);
   const last = paychecks.find((p) => !p.only_ptu && (!day || (p.period_start && p.period_end && p.period_start <= day && day <= p.period_end)));
   if (!last) return null;
   const owed = owedAt(last);
@@ -325,7 +351,7 @@ export function quotasStillCharged(paychecks: readonly PeriodPaycheck[], day?: s
  */
 async function periodPaychecks(client: Queryable, ctx: { tenantId: string; entityId: string; employeeIds: string[]; payPeriodIds: string[] }): Promise<PeriodPaycheck[]> {
   const r = await client.query<PeriodPaycheck>(
-    `SELECT ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}, p.id AS paycheck_id, p.employee_id, pr.pay_period_id, pr.status IN ('approved', 'paid') AS sealed,
+    `SELECT ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}, p.id AS paycheck_id, p.employee_id, pr.pay_period_id, ${approvalColumns('p', 'pr', 'pp', '$1', '$2')},
             e.termination_date::text AS terminated, p.calculation_details -> $5::text AS elsewhere,
             NOT EXISTS (SELECT 1 FROM paycheck_earnings pe WHERE pe.paycheck_id = p.id AND pe.earning_type <> $6) AS only_ptu
        FROM paychecks p
@@ -694,6 +720,11 @@ const settledMonthsSql = (tenant: string, entity: string, from: string, to: stri
     WHERE l.tenant_id = ${tenant} AND l.entity_id = ${entity} AND l.tax_type IN ('imss_employer', 'infonavit_employer')
       AND l.status <> 'pending' AND l.period_end >= date_trunc('month', ${from}) AND l.period_end < date_trunc('month', ${to}) + interval '1 month'`;
 
+/** The columns that say whether a paycheck's run is approved, and whether the approval of one that moves quotas would still pass. */
+const approvalColumns = (paycheck: string, run: string, period: string, tenant: string, entity: string): string =>
+  `${run}.status IN ('approved', 'paid') AS sealed, ${paycheck}.calculation_details #> '{${QUOTA_DAYS_DETAIL},counted}' AS counted,
+            ARRAY(${settledMonthsSql(tenant, entity, `${period}.period_start`, `${period}.period_end`)}) AS settled_months`;
+
 /**
  * The paychecks of the period's other runs that charged quotas or moved them,
  * by worker, each with its days and months. The caller holds the period's lock,
@@ -704,8 +735,7 @@ export async function otherQuotasOfPeriod(ctx: {
   tenantId: string; entityId: string; payRunId: string; payPeriodId: string;
 }): Promise<Map<string, OtherQuotas[]>> {
   const r = await query<OtherQuotas & { employee_id: string }>(
-    `SELECT p.id AS paycheck_id, p.employee_id, ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}, pr.status IN ('approved', 'paid') AS sealed,
-            ARRAY(${settledMonthsSql('$1', '$2', 'pp.period_start', 'pp.period_end')}) AS settled_months
+    `SELECT p.id AS paycheck_id, p.employee_id, ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}, ${approvalColumns('p', 'pr', 'pp', '$1', '$2')}
        FROM paychecks p
        JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
        JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
@@ -732,7 +762,7 @@ const takesSql = (month: string): string => QUOTA_PARTS.map((part) => `(${month}
  * was calculated: what was paid for that month would pay another one's in the
  * books and not at the IMSS. Calculated again, the run says the month lacks them.
  *
- * It LOCKS the liability rows of those months until the approval ends, so a
+ * The liability rows of those months stay LOCKED until the approval ends, so a
  * remittance goes before or after it and never between this check and what the
  * approval writes: one under way is waited for and read as it was left, and
  * one that comes later waits and reads the balance the approval left. Whoever
