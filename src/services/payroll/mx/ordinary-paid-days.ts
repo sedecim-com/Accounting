@@ -8,7 +8,7 @@ import { LEAVE_PERCEPTION_KEY } from './disability-leave.js';
 // NumDiasPagados was the calendar days of the pay period, whoever was paid: a
 // worker hired on the 10th and paid six days of the fortnight of the 1st to the
 // 15th got a receipt of 15. The SAT's filling guide (last change 16 Jan 2026,
-// quoted in src/ai/docs/payroll.md) asks for the days «pagados al trabajador».
+// quoted in src/ai/docs/payroll.md) asks for the days paid to the worker.
 //
 // Three counts of days that are not one another: the calendar days of the
 // period (FechaInicialPago to FechaFinalPago), the contribution days the IMSS

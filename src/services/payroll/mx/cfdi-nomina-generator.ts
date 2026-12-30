@@ -889,8 +889,8 @@ export function payrollLeavesNode(earnings: readonly StoredPerception[], deducti
  * CONTRACT: an ordinary receipt states the days of the employment it pays, and
  * not the calendar days of the period (#329, MNE-001-1457): see
  * `ordinaryPaidDays`, whose figure has the leaves out already. The dates of
- * the payment stay those of the period: the guide defines them as «la fecha
- * inicial del periodo de pago» and its end, whoever was hired inside it.
+ * the payment stay those of the period, whoever was hired inside it: the guide
+ * defines them as its first and last day.
  *
  * When the discount takes all the receipt pays, nothing was paid, and the
  * guide's question 3 says no payroll CFDI is issued: the stamp is refused by
