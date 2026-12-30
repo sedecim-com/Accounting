@@ -9,7 +9,7 @@ import { t } from '../../../src/i18n/index.js';
 // MNE-001-1305 (#1531) · THE VAT OF A SALE LINE, WITHOUT A DATABASE
 //
 // LIVA art. 1o.: 16 %. Art. 2o.-A: 0 %. Decree of DOF 31-12-2018, its eleventh
-// article: half of it in the northern border region, through 31-12-2026.
+// article: half of it in the northern border region, through 31-12-2027 (DOF 28-12-2026).
 // ============================================================
 
 const ENTITY = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -18,7 +18,7 @@ const ENTITY = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 function clientOf(e: { country?: string; standard?: string; region?: string | null; since?: string | null } = {}): pg.PoolClient {
   const rate = (key: string, onDate: string): string | null => {
     if (key === 'vat.standard_rate') return onDate >= '2010-01-01' ? '0.1600' : null;
-    if (key === 'vat.border_rate.northern') return onDate >= '2027-01-01' ? null : '0.0800';
+    if (key === 'vat.border_rate.northern') return onDate >= '2028-01-01' ? null : '0.0800';
     return null;
   };
   return {
@@ -99,7 +99,8 @@ describe('a rate is one in force on the invoice date', () => {
     expect(await why('2026-07-15')).toBe('undeclared');
     expect(await why('2026-07-15', { region: 'none', since: '2026-01-01' })).toBe('none');
     expect(await why('2025-12-31', north)).toBe('starts_later');
-    expect(await why('2027-01-01', north)).toBe('not_in_force');
+    expect(await read({ vat_regime: '8' }, '2027-12-31', north)).toEqual({ tipo_factor: 'tasa', tax_rate: '8' });
+    expect(await why('2028-01-01', north)).toBe('not_in_force');
   });
 
   it('the list of a border entity names its 8 %', async () => {
