@@ -2856,8 +2856,8 @@ export const E0_0: Criterio[] = [
       // solo commit y dado verde por no mirar. El catálogo está en el árbol,
       // lo versiona el mismo commit que cierra el flujo, y el arnés de
       // mutación puede tocarlo.
-      // The records written before 2026-12-30 left the tree (dated records are
-      // not edited, and the tree stopped carrying them). What proves each one is
+      // The records written before 2026-12-30 left the tree, so that
+      // they are not taken for living documents. What proves each one is
       // its row in docs/historical-documents.md: a permalink to the file at ONE
       // commit of develop, pinned here, where its text can no longer change or
       // be emptied. This list is closed: a flow that closes from now on files
