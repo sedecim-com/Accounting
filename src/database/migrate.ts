@@ -299,8 +299,16 @@ async function runMigrations() {
     // installation, as the tables are. A new one is born with it, one that has
     // none or a part of it gets the rest here, and doctor names this command.
     if (ok) {
-      const codes = await loadSatGroupingCodes((sql, params) => client.query(sql, params));
-      console.log(`SAT grouping codes (Anexo 24): ${codes.listed} listed, ${codes.added} added now.`);
+      try {
+        const codes = await loadSatGroupingCodes((sql, params) => client.query(sql, params));
+        console.log(`SAT grouping codes (Anexo 24): ${codes.listed} listed, ${codes.added} added now.`);
+      } catch (error) {
+        // Caught here so that nobody reads RUN_AGAIN, which says that the isolation
+        // policies did not run: they did, and only the list is missing.
+        logOperatorError(error, 'Loading the SAT grouping codes failed:');
+        console.error('The migrations and the isolation policies are applied. Run `npm run migrate` again to load the list.');
+        ok = false;
+      }
     }
   } finally {
     client.release();
