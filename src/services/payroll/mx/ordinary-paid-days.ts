@@ -62,6 +62,20 @@ import { REST_DAY_WORKED_EARNING } from './isr-exemption.js';
 //   overtime alone, or any other mix     E                    1, or L
 //
 // Never below 1 nor below L, and in no case above the days of the period.
+//
+// THE FIGURE IS HELD AGAINST WHAT ELSE THE RECEIPT PAYS. Overtime, a Sunday
+// premium and a rest day worked are paid for days that were worked, and a day
+// worked is a day paid. So wages of 2 days beside overtime worked on 3, or of 3
+// beside two weeks of 3, state fewer days than the receipt pays. How many they
+// really are is not known, since the concepts may share days or not, and no sum
+// is made up: the calculation refuses the lines, and the stamp refuses a
+// paycheck calculated before (`shortOfTheDaysWorked`). What is certain:
+//
+//   · Two weeks of overtime that share no day (MNE-001-1318) add up. Two lines
+//     of one week do not, and a week counts only for the days it must have
+//     inside the period: one worked before it, and paid late, for none.
+//   · The rest may be the same days as the overtime, so the largest is taken.
+//   · No day of a paid leave was worked: those of the leaves come on top.
 // ============================================================
 
 /** Wages, and what a contract with no employment is paid (c_TipoPercepcion). */
@@ -69,6 +83,9 @@ const WAGE_KEYS = ['001', '046'];
 const WAGE_TYPES = ['salary', 'hourly'];
 const OVERTIME_TYPES = ['overtime', 'overtime_triple'];
 const OVERTIME_KEY = '019';
+/** Paid for days worked, and with no week of their own to say that they were of an earlier period. */
+const WORKED_DAY_TYPES = ['sunday_premium', REST_DAY_WORKED_EARNING];
+const SUNDAY_PREMIUM_KEY = '020';
 
 interface LineWithDays {
   earning_type: string;
@@ -77,6 +94,8 @@ interface LineWithDays {
   days: number | null;
   /** The first day of a paid leave (014), 'YYYY-MM-DD'. */
   leave_from?: string | null;
+  /** The first day of the week an overtime line was worked in, 'YYYY-MM-DD'; none stated is null. */
+  overtime_week?: string | null;
 }
 
 /** A leave the receipt pays (014) or discounts (006). A row with no first day counts whole. */
@@ -84,6 +103,15 @@ interface LeaveDays {
   from: string | null;
   days: number;
 }
+
+const keyOf = (e: LineWithDays): string => (e.cfdi_clave_sat ?? '').trim();
+/** The days of an overtime line are those its hours were worked (MNE-001-931), not days it pays. */
+const isOvertime = (e: LineWithDays): boolean => OVERTIME_TYPES.includes(e.earning_type) || keyOf(e) === OVERTIME_KEY;
+const isLeave = (e: LineWithDays): boolean => keyOf(e) === LEAVE_PERCEPTION_KEY;
+const isDayWorked = (e: LineWithDays): boolean =>
+  isOvertime(e) || WORKED_DAY_TYPES.includes(e.earning_type) || keyOf(e) === SUNDAY_PREMIUM_KEY;
+const linesPaid = (earnings: readonly LineWithDays[]): LineWithDays[] =>
+  earnings.filter((e) => !new Decimal(e.amount).toDecimalPlaces(2).isZero());
 
 /**
  * What the lines say: `stated`, the days they pay, or null when they do not
@@ -93,13 +121,9 @@ interface LeaveDays {
 function daysOfTheLines(
   earnings: readonly LineWithDays[]
 ): { stated: number | null; atMost: number | null; onLeave: number; leaves: LeaveDays[] } {
-  const keyOf = (e: LineWithDays): string => (e.cfdi_clave_sat ?? '').trim();
-  const paid = earnings.filter((e) => !new Decimal(e.amount).toDecimalPlaces(2).isZero());
-  const isLeave = (e: LineWithDays): boolean => keyOf(e) === LEAVE_PERCEPTION_KEY;
+  const paid = linesPaid(earnings);
   const leaves = paid.filter(isLeave).map((e) => ({ from: e.leave_from ?? null, days: Number(e.days ?? 0) }));
   const others = paid.filter((e) => !isLeave(e));
-  // The days of an overtime line are those its hours were worked (MNE-001-931), not days it pays.
-  const isOvertime = (e: LineWithDays): boolean => OVERTIME_TYPES.includes(e.earning_type) || keyOf(e) === OVERTIME_KEY;
   // A rest day worked is paid on top of the wage of that day (LFT art. 73), whichever key the employer chose for it.
   const isWage = (e: LineWithDays): boolean =>
     !isOvertime(e) && e.earning_type !== REST_DAY_WORKED_EARNING && (WAGE_TYPES.includes(e.earning_type) || WAGE_KEYS.includes(keyOf(e)));
@@ -136,22 +160,31 @@ export interface EmploymentDates {
  */
 export const EMPLOYMENT_DATES_DETAIL = 'employment_dates';
 
-/**
- * The days an ordinary receipt pays, its discounted leaves already out, never
- * below 1: the guide's value where the days a payment covers cannot be
- * detailed. All dates are 'YYYY-MM-DD', both ends inclusive.
- */
-export function ordinaryPaidDays(p: {
+/** What an ordinary receipt pays, in which period and to whom. All dates are 'YYYY-MM-DD', both ends inclusive. */
+export interface OrdinaryReceipt extends EmploymentDates {
   periodStart: string;
   periodEnd: string;
   earnings: readonly LineWithDays[];
   discountedLeaves: readonly LeaveDays[];
-} & EmploymentDates): number {
+}
+
+const within = (from: string, to: string): number => Math.max(0, daysBetween(from, to) + 1);
+const later = (a: string, b: string): string => (a > b ? a : b);
+const earlier = (a: string, b: string): string => (a < b ? a : b);
+
+/**
+ * The days an ordinary receipt pays, its discounted leaves already out, never
+ * below 1: the guide's value where the days a payment covers cannot be
+ * detailed.
+ */
+export function ordinaryPaidDays(p: OrdinaryReceipt): number {
+  return readDays(p).days;
+}
+
+/** `days`, the figure; `said`, the one that comes from the lines or the employment, or null when it is the guide's 1. */
+function readDays(p: OrdinaryReceipt): { days: number; said: number | null; ofTheWages: number | null; paidLeave: number } {
   // A termination before the hire date is of an earlier employment: the receipt states the one in force.
   const left = p.terminated !== null && p.terminated >= p.hired ? p.terminated : p.periodEnd;
-  const within = (from: string, to: string): number => Math.max(0, daysBetween(from, to) + 1);
-  const later = (a: string, b: string): string => (a > b ? a : b);
-  const earlier = (a: string, b: string): string => (a < b ? a : b);
   const { stated, atMost, onLeave: paidLeave, leaves } = daysOfTheLines(p.earnings);
   const employment = [later(p.hired, p.periodStart), earlier(left, p.periodEnd)] as const;
   const inside = within(...employment) > 0;
@@ -167,5 +200,46 @@ export function ordinaryPaidDays(p: {
   const most = lessLeave(first, last) + paidOutside;
   const unsettled = inside && (atMost === null || atMost >= most) ? most : 1;
   // Each day of a paid leave is on the receipt by itself: no date of the employment takes it out.
-  return Math.max(1, Math.min(stated ?? unsettled, most), Math.min(paidLeave, lessLeave(p.periodStart, p.periodEnd)));
+  const days = Math.max(1, Math.min(stated ?? unsettled, most), Math.min(paidLeave, lessLeave(p.periodStart, p.periodEnd)));
+  const claimed = stated ?? atMost;
+  return {
+    days,
+    said: claimed === null && !inside ? null : Math.min(claimed ?? most, most),
+    ofTheWages: linesPaid(p.earnings).some((e) => !isDayWorked(e) && !isLeave(e)) ? claimed : null,
+    paidLeave: daysOf(leaves, p.periodStart, p.periodEnd),
+  };
+}
+
+/** The fewest days of the period the overtime must have been worked on. Hours with no week count as of one, any. */
+function daysOfOvertime(p: OrdinaryReceipt): number {
+  const weeks = new Map<string | null, number>();
+  for (const e of linesPaid(p.earnings).filter((x) => isOvertime(x) && x.days !== null)) {
+    const week = e.overtime_week ?? null;
+    weeks.set(week, Math.max(weeks.get(week) ?? 0, Number(e.days)));
+  }
+  let [sum, counted] = [0, ''];
+  for (const week of [...weeks.keys()].filter((w): w is string => w !== null).sort()) {
+    if (counted !== '' && daysBetween(counted, week) < 7) continue;
+    counted = week;
+    const outside = 7 - within(later(week, p.periodStart), earlier(addCalendarDays(week, 6), p.periodEnd));
+    sum += Math.max(0, (weeks.get(week) ?? 0) - outside);
+  }
+  return Math.max(sum, weeks.get(null) ?? 0);
+}
+
+/**
+ * The days the receipt would state and the ones its other lines prove, when
+ * they are more; null when nothing contradicts the figure. Overtime is held
+ * against the figure itself, because the receipt states its days beside it. A
+ * premium has no date and may be of an earlier period, so it is held only
+ * against what the wages beside it say: on its own receipt it may be paid late.
+ */
+export function shortOfTheDaysWorked(p: OrdinaryReceipt): { stated: number; proven: number } | null {
+  const { said, ofTheWages, paidLeave } = readDays(p);
+  const overtime = daysOfOvertime(p) + paidLeave;
+  if (said !== null && overtime > paidLeave && overtime > said) return { stated: said, proven: overtime };
+  const premiums = linesPaid(p.earnings).filter((e) => isDayWorked(e) && !isOvertime(e)).map((e) => Number(e.days ?? 0));
+  const premium = Math.max(0, ...premiums);
+  if (ofTheWages !== null && premium > 0 && premium + paidLeave > ofTheWages) return { stated: ofTheWages, proven: premium + paidLeave };
+  return null;
 }

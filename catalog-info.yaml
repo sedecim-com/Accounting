@@ -782,7 +782,11 @@ external:
     # other, and no time stored says which one was read: unless they all give the same days,
     # POST /v1/payroll/paychecks/:id/cfdi-nomina answers 409 payrun.cfdi.employment_end_unproven
     # before the PAC. A leave line (014 or 006) that rounds to 0.00 is refused: 422 payroll.leave.amount
-    # by the calculation, payroll.cfdi.line.leave_under_a_cent by the stamp. It was the calendar days of
+    # by the calculation, payroll.cfdi.line.leave_under_a_cent by the stamp. Lines that prove more days
+    # worked than the receipt would state are refused too: overtime (its weeks inside the period add up),
+    # and beside wages a Sunday premium or a rest day worked, with the days of the paid leaves on top:
+    # 422 payroll.paid_days_contradicted by the calculation, 409 payrun.cfdi.paid_days_contradicted by the
+    # stamp of a run approved before. It was the calendar days of
     # the period less those leaves, so a worker hired inside it got the whole period. A receipt
     # of a whole period whose line states no days, and an extraordinary one, do not change; no
     # amount, date or other attribute does. A stamped receipt keeps its number. `days` of a

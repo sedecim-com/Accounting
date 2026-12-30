@@ -15,7 +15,7 @@ import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import { OTHER_INCOME_KEY } from './other-income-key.js';
 import { DISABILITY_TYPE_KEYS, LEAVE_DEDUCTION_KEY, LEAVE_PERCEPTION_KEY } from './disability-leave.js';
 import { storedIsrParts, type StoredIsrEarning } from './isr-exemption.js';
-import { EMPLOYMENT_DATES_DETAIL, ordinaryPaidDays, type EmploymentDates } from './ordinary-paid-days.js';
+import { EMPLOYMENT_DATES_DETAIL, ordinaryPaidDays, shortOfTheDaysWorked, type EmploymentDates } from './ordinary-paid-days.js';
 import { closingContributionBase } from './contribution-base.js';
 import { EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL } from './employment-subsidy-month.js';
 import { cfdiTimestampAt, placeOfIssueZone } from '../../sat/cfdi40/place-of-issue-clock.js';
@@ -311,7 +311,7 @@ async function stampHoldingThePaycheck(
   const childScope = [paycheckId, scope.tenantId, scope.kind === 'entity' ? scope.entityId : null];
   const earnings = await tx.query<StoredPerception>(
     `SELECT cfdi_clave_sat, amount, description, earning_type,
-            is_taxable_isr, isr_exempt_amount, isr_taxable_amount, hours, days, disability_type, disability_from
+            is_taxable_isr, isr_exempt_amount, isr_taxable_amount, hours, days, disability_type, disability_from, overtime_week
        FROM paycheck_earnings
       WHERE paycheck_id = $1 AND ${paycheckChildInScope('paycheck_earnings')}`,
     childScope
@@ -361,15 +361,29 @@ async function stampHoldingThePaycheck(
     periodDays: daysBetween(periodStart, periodEnd) + 1,
     ordinaryDays: payrollType === 'O'
       ? () => {
-        const daysWith = (employment: EmploymentDates): number => ordinaryPaidDays({
-          periodStart, periodEnd, ...employment,
+        const receipt = {
+          periodStart, periodEnd,
           // The amount in the cents the receipt writes: what it leaves out pays no day.
           earnings: earnings.rows.map((e) => ({
             ...e, amount: centsPaidBy(e), leave_from: e.disability_from ? toCalendarDate(e.disability_from) : null,
+            overtime_week: e.overtime_week ? toCalendarDate(e.overtime_week) : null,
           })),
           discountedLeaves: discountedLeavesOf(deductions.rows),
-        });
-        if (r.calculated_employment) return daysWith(r.calculated_employment);
+        };
+        const daysWith = (employment: EmploymentDates): number => ordinaryPaidDays({ ...receipt, ...employment });
+        const statedWith = (employment: EmploymentDates): number => {
+          // CONTRACT: the lines prove more days than the receipt would state: 409 before the PAC. The calculation
+          // refuses them since MNE-001-1457; an approved run of an earlier version still has them.
+          const short = shortOfTheDaysWorked({ ...receipt, ...employment });
+          if (short) {
+            throw new ConflictError({
+              key: 'payrun.cfdi.paid_days_contradicted',
+              params: { id: paycheckId, employee: r.emp_number, ...short },
+            });
+          }
+          return daysWith(employment);
+        };
+        if (r.calculated_employment) return statedWith(r.calculated_employment);
         // A paycheck of an earlier version did not record its dates: the employee's of today.
         const terminated = r.termination_date ? toCalendarDate(r.termination_date) : null;
         const days = daysWith({ hired: hireDate, terminated });
@@ -389,7 +403,7 @@ async function stampHoldingThePaycheck(
             });
           }
         }
-        return days;
+        return statedWith({ hired: hireDate, terminated });
       }
       : undefined,
     received: new Decimal(r.gross_earnings).plus(r.subsidio_entregado_efectivo ?? 0),
@@ -712,6 +726,8 @@ export interface StoredPerception extends StoredIsrEarning {
   disability_type?: string | null;
   /** The first day of that leave: a DATE, which the driver hands over as a `Date`. */
   disability_from?: Date | string | null;
+  /** The first day of the week an overtime line was worked in (migration 422), a DATE too. */
+  overtime_week?: Date | string | null;
 }
 
 /** One `paycheck_deductions` row as the payroll CFDI reads it. */

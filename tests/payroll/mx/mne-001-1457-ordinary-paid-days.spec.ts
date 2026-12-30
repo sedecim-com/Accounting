@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ordinaryPaidDays } from '../../../src/services/payroll/mx/ordinary-paid-days.js';
+import { ordinaryPaidDays, shortOfTheDaysWorked } from '../../../src/services/payroll/mx/ordinary-paid-days.js';
 import { DECISION_TABLE, DISCOUNTED, type Row, type TableLine } from './paid-days-decision-table.js';
 
 // ============================================================
@@ -188,5 +188,83 @@ describe('MNE-001-1457 · every cell of the decision table, in both orders of th
     expect(paid({ earnings: [sunday, { ...overtime, amount: '0.00' }] })).toBe(1);
     expect(paid({ earnings: [overtime, { ...sunday, amount: '0.00' }] })).toBe(15);
     expect(paid({ earnings: [overtime, sunday, line(2, { amount: '0.00' })] })).toBe(15);
+  });
+});
+
+describe('MNE-001-1457 · the figure held against the days the receipt proves were worked', () => {
+  const overtime = (days: number | null, week: string | null, type = 'overtime'): Line =>
+    line(days, { earning_type: type, cfdi_clave_sat: null, amount: '900.00', overtime_week: week });
+  const premium = (days: number | null, type = 'sunday_premium', key: string | null = null): Line =>
+    line(days, { earning_type: type, cfdi_clave_sat: key, amount: '137.50' });
+  const [first, second, before, straddles] = ['2026-12-01', '2026-12-08', '2026-11-24', '2026-11-28'];
+  /** [stated, proven], or null; the same in both orders of the lines, or the case fails. */
+  const held = (earnings: Line[], given: Partial<Given> = {}): [number, number] | null => {
+    const [one, other] = [earnings, [...earnings].reverse()].map((lines) => shortOfTheDaysWorked({
+      periodStart: '2026-12-01', periodEnd: '2026-12-15', hired: '2025-01-06', terminated: null, discountedLeaves: [], ...given, earnings: lines,
+    }));
+    expect(one).toEqual(other);
+    return one && [one.stated, one.proven];
+  };
+
+  it.each<[string, Line[], [number, number] | null]>([
+    ['wages of 2, overtime worked on 3 days', [line(2), overtime(3, first)], [2, 3]],
+    ['wages of 3, two weeks of 3', [line(3), overtime(3, first), overtime(3, second)], [3, 6]],
+    ['wages of 5, two weeks of 3', [line(5), overtime(3, first), overtime(3, second)], [5, 6]],
+    ['wages of 6, two weeks of 3', [line(6), overtime(3, first), overtime(3, second)], null],
+    ['wages of 12, one week of 3', [line(12), overtime(3, first)], null],
+    ['wages of 3, two lines of one week', [line(3), overtime(3, first), overtime(2, first)], null],
+    ['wages of 3, a week before the period, paid late', [line(3), overtime(3, first), overtime(3, before)], null],
+    ['wages of 2, the same week before the period, alone', [line(2), overtime(3, before)], null],
+    // 28 November to 4 December: three of its days are out of the period.
+    ['wages of 2, 3 days of a week that straddles the start', [line(2), overtime(3, straddles)], null],
+    ['wages of 2, 6 days of it, of which 3 have to be inside', [line(2), overtime(6, straddles)], [2, 3]],
+    ['wages of 2, 3 days of a week that goes on after the end', [line(2), overtime(3, '2026-12-14')], null],
+    ['wages of 2, overtime with no week', [line(2), overtime(3, null)], [2, 3]],
+    ['wages of 3, a week of 3 and triple hours that may be of its days', [line(3), overtime(3, first), overtime(3, null, 'overtime_triple')], null],
+    ['wages of 2, overtime with no days', [line(2), overtime(null, first)], null],
+    ['wages of 2, overtime of 0.00', [line(2), { ...overtime(3, first), amount: '0.00' }], null],
+    ['wages of 1 and hours of 1, overtime on 3', [line(1), line(1, { earning_type: 'hourly' }), overtime(3, first)], [2, 3]],
+    ['wages of 3 and hours of 5, overtime on 3', [line(3), line(5, { earning_type: 'hourly' }), overtime(3, first)], null],
+    ['wages with no days, two weeks of 3', [line(null), overtime(3, first), overtime(3, second)], null],
+    ['two weeks of 3 and nothing else', [overtime(3, first), overtime(3, second)], null],
+    ['wages of 1, two Sundays', [line(1), premium(2)], [1, 2]],
+    ['wages of 1, two Sundays by the key alone', [line(1), premium(2, 'other', '020')], [1, 2]],
+    ['wages of 1, two rest days worked', [line(1), premium(2, 'rest_day_worked', '001')], [1, 2]],
+    ['wages of 3, two Sundays and overtime on 3, which may be the same', [line(3), premium(2), overtime(3, first)], null],
+    ['two Sundays on a receipt of their own', [premium(2)], null],
+    ['two Sundays and a bonus with no days', [premium(2), line(null, { earning_type: 'bonus', cfdi_clave_sat: '038' })], null],
+    // Not paid for a day worked: the days of a vacation premium are those of the vacation.
+    ['wages of 2, a vacation premium of 12', [line(2), premium(12, 'prima_vacacional', '021')], null],
+    // A day on leave was not worked.
+    ['wages of 2 and a paid leave of 5, overtime on 3', [line(2), paidLeave(5), overtime(3, first)], [7, 8]],
+    ['wages of 3 and a paid leave of 5, overtime on 3', [line(3), paidLeave(5), overtime(3, first)], null],
+    ['wages of 1 and a paid leave of 5, two Sundays', [line(1), paidLeave(5), premium(2)], [6, 7]],
+  ])('%s', (_case, earnings, answer) => {
+    expect(held(earnings)).toEqual(answer);
+  });
+
+  it('the employment is a limit too: hired on the 14th, nobody worked three days of the second week', () => {
+    expect(held([line(null), overtime(3, second)], { hired: '2026-12-14' })).toEqual([2, 3]);
+    expect(held([line(15), overtime(3, second)], { hired: '2026-12-14' })).toEqual([2, 3]);
+    expect(held([line(null), overtime(3, second)], { hired: '2026-12-10' })).toBeNull();
+    // On leave from the 11th to the 15th: the 10th is the only day worked.
+    expect(held([overtime(3, '2026-12-07'), paidLeave(5)], { hired: '2026-12-10' })).toEqual([6, 8]);
+    expect(held([overtime(1, '2026-12-07'), paidLeave(5)], { hired: '2026-12-10' })).toBeNull();
+    // A premium has no date: paid late to who left on the 2nd, it proves nothing.
+    expect(held([line(null), premium(3)], { terminated: '2026-12-02' })).toBeNull();
+  });
+
+  it('paid after the person left: the guide\'s 1 states no figure, and a line that does is held', () => {
+    const left = { terminated: '2026-11-30' };
+    expect(held([line(null), overtime(3, first)], left)).toBeNull();
+    expect(held([overtime(3, first)], left)).toBeNull();
+    expect(held([line(2), overtime(3, first)], left)).toEqual([2, 3]);
+    expect(held([line(2), overtime(3, before)], left)).toBeNull();
+  });
+
+  it('a discounted leave takes its days out first', () => {
+    const discountedLeaves = [{ from: '2026-12-01', days: 13 }];
+    expect(held([line(null), overtime(3, second)], { discountedLeaves })).toEqual([2, 3]);
+    expect(held([line(null), overtime(2, second)], { discountedLeaves })).toBeNull();
   });
 });

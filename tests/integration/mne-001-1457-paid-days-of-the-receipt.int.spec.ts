@@ -403,6 +403,54 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     expect([attribute(xml, 'NumDiasPagados'), attribute(xml, 'DiasIncapacidad')]).toEqual(['8', '5']);
   });
 
+  // Wages of 2 or 3 days beside overtime that was worked on more: 6 hours on 3 days of each week.
+  const CONTRADICTED = 'error.VALIDATION_ERROR.payroll.paid_days_contradicted';
+  const REFUSED_AT_THE_STAMP = 'payrun.cfdi.paid_days_contradicted';
+  const week = (first: string): Line => ({ earning_type: 'overtime', amount: 825, hours: 6, days: 3, overtime_week: first });
+  const [WEEK_1, WEEK_2, WEEK_BEFORE] = [week('2026-12-01'), week('2026-12-08'), week('2026-11-24')];
+  const PROVEN: [string, number, Line[], number | null][] = [
+    ['wages of 2, one week', 2, [WEEK_1], 3],
+    ['wages of 3, two weeks', 3, [WEEK_1, WEEK_2], 6],
+    ['wages of 1, two Sundays', 1, [{ earning_type: 'sunday_premium', amount: 275, days: 2 }], 2],
+    ['wages of 6, two weeks', 6, [WEEK_1, WEEK_2], null],
+    ['wages of 12, one week', 12, [WEEK_1], null],
+    ['wages of 3, a week of the period and one before it', 3, [WEEK_1, WEEK_BEFORE], null],
+  ];
+
+  it.each(PROVEN)('%s: calculated and stamped, or refused before anything is written', async (_case, days, others, proven) => {
+    for (const reversed of [false, true]) {
+      const lines = [wages(days, days * 550), ...others];
+      const employee = await hire();
+      const answer = await calculated({ employee, earnings: reversed ? [...lines].reverse() : lines })
+        .then(async (id) => attribute(await stamped(id), 'NumDiasPagados'), (e: unknown) => e as ValidationError);
+      if (proven === null) {
+        expect(answer).toBe(String(days));
+        continue;
+      }
+      expect(answer).toMatchObject({ messageKey: { key: CONTRADICTED, params: { stated: days, proven } } });
+      expect((await query('SELECT 1 FROM paychecks WHERE employee_id = $1 AND tenant_id = $2', [employee, f.tenantId])).rows).toEqual([]);
+    }
+  });
+
+  // Approved by a version that took the lines: stored with the days of the whole period, and then those.
+  it.each(PROVEN)('%s: approved by an earlier version, stamped or refused before the PAC, with its dates kept or not', async (_case, days, others, proven) => {
+    for (const [reversed, kept] of [[false, true], [true, true], [false, false]]) {
+      const lines = [wages(15, days * 550), ...others];
+      const id = await calculated({ earnings: reversed ? [...lines].reverse() : lines });
+      const { rowCount } = await query(
+        `UPDATE paycheck_earnings SET days = $2 WHERE paycheck_id = $1 AND earning_type = 'salary'
+            AND EXISTS (SELECT 1 FROM paychecks p WHERE p.id = $1 AND p.tenant_id = $3)`, [id, days, f.tenantId]
+      );
+      expect(rowCount).toBe(1);
+      if (!kept) await ofAnEarlierVersion(id);
+      expect(await statedOrRefused(id)).toBe(proven === null ? String(days) : REFUSED_AT_THE_STAMP);
+      if (proven === null) continue;
+      const refusal = await stamped(id).then(() => null, (e: unknown) => e as ConflictError);
+      expect(refusal).toMatchObject({ statusCode: 409, messageKey: { params: { id, stated: days, proven } } });
+      expect(refusal!.localized('es')).toContain('emítelo por fuera, con los días que se pagaron');
+    }
+  });
+
   it('the dates kept are of ordinary receipts only, and no answer carries them', async () => {
     const lines = {
       ordinary: [wages(6, 3300)], extraordinary: [{ earning_type: 'aguinaldo', cfdi_clave_sat: '002', amount: 3025 }],

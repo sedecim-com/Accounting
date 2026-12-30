@@ -22,6 +22,8 @@ export const wages = (days?: number): TableLine => ({
   earning_type: 'salary', cfdi_clave_sat: '001', amount: (days ?? 15) * 550, ...(days === undefined ? {} : { days }),
 });
 const overtime: TableLine = { earning_type: 'overtime', amount: 1650, hours: 6, days: 3, overtime_week: '2026-12-07' };
+/** Of one day: hired on the 10th and on leave from the 11th, nobody works overtime on three. */
+const overtimeOfADay: TableLine = { ...overtime, amount: 550, hours: 2, days: 1 };
 const triple: TableLine = { earning_type: 'overtime_triple', amount: 412.5, hours: 2, days: 1 };
 const sunday: TableLine = { earning_type: 'sunday_premium', amount: 1375, days: 1 };
 const restDay = (key: string): TableLine => ({ earning_type: 'rest_day_worked', cfdi_clave_sat: key, amount: 1300, days: 1 });
@@ -93,7 +95,7 @@ export const DECISION_TABLE: readonly Row[] = [
   row('overtime, a vacation premium', [overtime, vacationPremium], [15, 6, 1]),
   row('double and triple overtime', [overtime, triple], [15, 6, 1]),
   row('double and triple overtime, a Sunday premium', [overtime, triple, sunday], [15, 6, 1]),
-  row('overtime, a paid leave', [overtime, leave], [15, 6, 5]),
+  row('overtime, a paid leave', [overtimeOfADay, leave], [15, 6, 5]),
   row('a paid leave, a Sunday premium', [leave, sunday], [15, 6, 5]),
   row('a paid leave, a rest day worked', [leave, restDay('054')], [15, 6, 5]),
   row('a paid leave, a bonus', [leave, bonus], [15, 6, 5]),

@@ -2236,6 +2236,12 @@ export const EN = {
     'The line of type {type} sends days = {value}: the days on which its hours were worked are a whole number from 1 ' +
     'to {max}, the calendar days of the pay period. No paycheck was written.',
   // ---- end of MNE-001-931 ----
+  // An ordinary receipt whose other lines prove more days than it would state (MNE-001-1457).
+  'error.VALIDATION_ERROR.payroll.paid_days_contradicted':
+    'Employee {employee}: the receipt would state {stated} days paid, and the overtime, Sunday premium or rest day ' +
+    'worked it pays prove {proven} or more, the days of its paid leaves counted. Correct `days` on the wage line. If ' +
+    'the overtime was worked before the pay period, say its week in `overtime_week`; a premium of an earlier period ' +
+    'goes in a run of its own. No paycheck was written.',
   // ---- MNE-001-1318 · the labour limit of overtime, week by week ----
   'error.VALIDATION_ERROR.payroll.overtime_hours_missing':
     'An overtime line has no valid hours: LISR art. 93 fr. I exempts only the overtime within the labour limit (LFT art. 66), and a line without its hours cannot be checked against it. Send `hours` on every `overtime` line, or, for workers above the minimum wage, answer overtime_isr_exemption=taxed_in_full. No paycheck was written.',
@@ -16560,6 +16566,11 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Paycheck {id} was not stamped again: it already has a payroll CFDI, folio {uuid} ({status}), stamped at ' +
     '{stamped_at}. A second stamp would be a second CFDI before the SAT for the same payment. Nothing was sent ' +
     'to the PAC and nothing was written.',
+  'payrun.cfdi.paid_days_contradicted':
+    'Paycheck {id} of employee {employee} was not stamped: it would state {stated} days paid, and the overtime, Sunday ' +
+    'premium or rest day worked it pays prove {proven} or more, the days of its paid leaves counted. Its run is approved ' +
+    'and is not calculated again. This system cannot issue this receipt: issue it outside, with the days that were ' +
+    'paid. Nothing was sent to the PAC and nothing was written.',
   // A paycheck calculated before its employment's dates were recorded with it (MNE-001-1457).
   'payrun.cfdi.employment_end_unproven':
     'Paycheck {id} of employee {employee} was not stamped: nothing stored says which days it pays. An earlier version ' +
