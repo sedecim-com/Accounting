@@ -242,6 +242,12 @@ describe('contestada vs sin contestar: la diferencia que hace todo el tramo', ()
     expect(panel.unanswered).toEqual([]);
   });
 
+  it('MNE-001-1307 · an option the panel retired travels as the one it is read as, never as the criterion to follow', async () => {
+    mockPanel([filaPanel({ key: 'withheld_vat_credit_month', status: 'resolved', resolved_value: 'payment_month' })]);
+    const p = (await leerPanel(CTX)).policies[0];
+    expect([p.status, p.value, p.answered_value]).toEqual(['answered', 'after_remittance', 'payment_month']);
+  });
+
   it('una pendiente viaja con el defecto PERO marcada como no contestada', async () => {
     mockPanel([filaPanel()]);
     const panel = await leerPanel(CTX);

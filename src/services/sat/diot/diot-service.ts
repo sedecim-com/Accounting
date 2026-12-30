@@ -60,9 +60,9 @@ import type {
 //   · diot_third_party_vat → whether a bill paid on behalf of a third party
 //     (the third-party receivable role, MNE-001-1003) is left out of the DIOT, the default,
 //     or declared with its IVA as not creditable (thirdPartyVatTreatment).
-//   · withheld_vat_credit_month → whether the IVA withheld to a supplier is
-//     declared as creditable with its payment or after its remittance
-//     (MNE-001-909; withheld-vat.ts).
+//   · withheld_vat_credit_month → the IVA withheld to a supplier is declared
+//     as creditable after its remittance, its one answer (MNE-001-909, 1307;
+//     withheld-vat.ts).
 //
 // ARMAR NO SE NIEGA; ENTREGAR SÍ. `construirDiot` termina siempre y devuelve
 // todos los hallazgos, porque las dos políticas que se niegan prometen
@@ -457,9 +457,9 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     hallazgos.push(...hallazgosDelMayor);
 
     // ── EL DESGLOSE, DOCUMENTO POR DOCUMENTO ────────────────────────────
-    const withheldVat = pWithheldVat.value === 'after_remittance'
-      ? await withheldVatOfDiot(client, ctx, { year: anio, month: mes }, pUndoMonth.value, politicaBaseExenta)
-      : null;
+    const withheldVat = await withheldVatOfDiot(
+      client, ctx, { year: anio, month: mes }, pUndoMonth.value, politicaBaseExenta, pWithheldVat.retired
+    );
     const porTercero = new Map<string, { documentos: DocumentoDelRenglon[]; retenido: Decimal }>();
     for (const h of hechos) {
       const { desglose: whole, hallazgos: hallazgosDelDoc } = desglosarDocumento({
@@ -473,7 +473,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         unstatedRegime,
       });
       hallazgos.push(...hallazgosDelDoc);
-      const desglose = withheldVat?.creditedOf(h, whole) ?? whole;
+      const desglose = withheldVat.creditedOf(h, whole);
       if (h.renglones.length === 0) {
         hallazgos.push({
           codigo: 'DIOT-SIN-RENGLONES',
@@ -501,7 +501,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
 
     // MNE-001-909 · Before the credit notes below: the VAT remitted is declared beside the month's acts of the
     // supplier, and §3.3 compares it with their value before the notes (field 12), not net of them.
-    if (withheldVat) hallazgos.push(...withheldVat.addRemitted((id) => porTercero.get(id)?.documentos));
+    hallazgos.push(...withheldVat.addRemitted((id) => porTercero.get(id)?.documentos));
 
     // ── THE RECEIVED CREDIT NOTES (MNE-001-791) ─────────────────────────
     // Each takes off its month what its own entry took out of 1130, read by the IVA paper's own reader in one

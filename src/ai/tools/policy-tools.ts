@@ -6,7 +6,9 @@ import { listAccountRoles, rolesValidos } from '../../services/accounting/accoun
 import { panelTranslator } from '../../i18n/panel-text.js';
 import {
   askedJurisdictionSql,
+  currentOption,
   defaultIn,
+  getPolicySpec,
   policyWording,
   type SeededWording,
 } from '../../services/policy/policy-service.js';
@@ -262,7 +264,8 @@ export async function leerPanel(
       category: fila.category,
       question: wording.question,
       status: contestada ? 'answered' : 'unanswered',
-      value: respuesta ?? effectiveDefault ?? '',
+      // An option the panel retired travels as the one it is read as; `answered_value` keeps what is stored.
+      value: respuesta === null ? effectiveDefault ?? '' : currentOption(getPolicySpec(fila.key), respuesta),
       answered_value: respuesta,
       default_value: effectiveDefault,
       scope: fila.entity_id === null ? 'tenant' : 'entity',

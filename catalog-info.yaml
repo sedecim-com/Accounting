@@ -621,6 +621,17 @@ provides:
     # before it, in the month of its entry, and lowers the creditable IVA of its record; what
     # is above the month's acts is named by the warning DIOT-RETURNS-ABOVE-ACTS. The amounts of
     # the `generate` receipt and of the working paper are net of the notes, as 1130 is.
+    # CONTRACT (MNE-001-1307, #1534, breaking): withheld_vat_credit_month has one answer,
+    # after_remittance. It also took payment_month, which credited the IVA withheld to a
+    # vendor with its payment; LIVA art. 5o. fr. IV credits it in the return after the one
+    # that remitted it. `pending define` refuses payment_month (VALIDATION_ERROR), and an
+    # entity whose row still says it is read as after_remittance: the IVA workpaper and the
+    # DIOT of a payment made from then on credit what was paid to the vendor, and both name,
+    # once, the months the ledger credited early (IVA-WP-WITHHELD-VAT-CREDITED-EARLY,
+    # DIOT-WITHHELD-VAT-CREDITED-EARLY), as `doctor` does (check withheld-vat-credit-month).
+    # `filing workpaper generate --json` always carries `inputs.withheld_vat`. What was
+    # posted or filed does not change. No migration. Rollback: revert; the rows keep the
+    # answer the firm had given, and payment_month governs them again.
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers
     # in, because they become the Concepto of the Anexo 24 Polizas XML (#654,

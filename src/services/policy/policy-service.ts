@@ -406,6 +406,8 @@ export interface EffectivePolicy {
   jurisdiction: string | null;
   /** Which of the five links decided the value. */
   link: PolicyLink;
+  /** The option the row still says, when the panel retired it and `value` is the one it is read as. Absent otherwise. */
+  retiredAnswer?: string;
   /**
    * MNE-001-325: for a key denominated in the legal currency, the currency the
    * value is read in, the asked jurisdiction's (MXN without one). Absent on
@@ -457,6 +459,16 @@ export async function getPolicy(
  */
 export function currentOption(spec: PolicySpec | undefined, value: string): string {
   return spec?.retiredOptions?.find((r) => r.retired === value)?.readAs ?? value;
+}
+
+/**
+ * The value a new answer is filed as: the current option of a retired one, or
+ * the refusal that option carries, which cites the norm that took it away.
+ */
+export function filedOption(spec: PolicySpec | undefined, value: string): string {
+  const refusal = spec?.retiredOptions?.find((r) => r.retired === value)?.refusal;
+  if (refusal) throw new ValidationError({ key: refusal, params: { policy: spec.key, value } }, 'value');
+  return currentOption(spec, value);
 }
 
 /** The currency an amount key is read in for a jurisdiction; nothing for any other key (MNE-001-325). */
@@ -535,10 +547,12 @@ async function readPolicy(
 
   if (row?.status === 'resolved' && row.resolved_value !== null) {
     // A retired option is read as the one that replaced it (decision review #1514).
-    row.resolved_value = currentOption(spec, row.resolved_value);
+    const stored = row.resolved_value;
+    row.resolved_value = currentOption(spec, stored);
     validarDominio(spec, row.resolved_value);
     return { asked, effective: {
       key, value: row.resolved_value, defined: true,
+      ...(row.resolved_value === stored ? {} : { retiredAnswer: stored }),
       question: policyWording(row).question,
       // The reviewer's note is STATE — what someone wrote when resolving — so
       // it stays on the row.
@@ -840,8 +854,8 @@ export async function resolvePolicy(
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.policy.retired', params: { policy: key } }, 'key');
   }
   const spec = getPolicySpec(key);
-  // A retired option is filed as the one that replaced it (decision review #1514).
-  value = currentOption(spec, value);
+  // A retired option is filed as the one that replaced it (decision review #1514), or refused with its norm.
+  value = filedOption(spec, value);
 
   // UNA RESPUESTA EN BLANCO NO ES UNA RESPUESTA, y hasta hoy sí lo era.
   //

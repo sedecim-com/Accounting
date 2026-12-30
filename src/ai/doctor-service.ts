@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkSoDViolations } from '../api/rest/middleware/auth.js';
-import { query, withTenant } from '../database/connection.js';
+import { query, withTenant, withTransaction } from '../database/connection.js';
 import {
   CI_COLLATION, CI_COLLATION_STAND_IN, COLLATION_COLUMNS, readCollation, type CollationRow,
 } from '../database/ci-collation.js';
@@ -22,6 +22,7 @@ import {
 } from '../services/accounting/withholding-accounts.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
 import { getPolicy } from '../services/policy/policy-service.js';
+import { entitiesOnRetiredOption } from '../services/policy/unreadable-answers.js';
 import { censusVatWithoutDocument } from '../services/accounting/vat-support.js';
 import { censusRiskPremiumOfNextPeriod, riskPremiumCommand } from '../services/payroll/mx/risk-premium-of-next-period.js';
 import { config } from '../config/index.js';
@@ -105,6 +106,7 @@ export const CHECK_IDENTITIES = {
   migrations: { id: 'migrations-applied', get name(): string { return t('doctor.check.migrations_applied'); } },
   entities: { id: 'active-legal-entities', get name(): string { return t('doctor.check.active_legal_entities'); } },
   accountRoles: { id: 'account-roles-seeded', get name(): string { return t('doctor.check.account_roles_seeded'); } },
+  withheldVatMonth: { id: 'withheld-vat-credit-month', get name(): string { return t('doctor.check.withheld_vat_credit_month'); } },
   withholdingAccounts: { id: 'withholding-roles-follow-layout', get name(): string { return t('doctor.check.withholding_roles_follow_layout'); } },
   receivedIepsRoles: { id: 'creditable-ieps-can-post', get name(): string { return t('doctor.check.creditable_ieps_can_post'); } },
   riskPremium: { id: 'risk-premium-of-next-pay-period', get name(): string { return t('doctor.check.risk_premium_of_next_pay_period'); } },
@@ -162,6 +164,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     checks.push(await checkMigrations(deps));
     checks.push(await checkEntities());
     checks.push(await checkAccountRoles());
+    checks.push(await checkWithheldVatCreditMonth());
     checks.push(await checkWithholdingAccounts());
     checks.push(await checkReceivedIepsRoles());
     checks.push(await checkRiskPremiumOfNextPeriod(toCalendarDate(deps.now ?? new Date())));
@@ -389,6 +392,37 @@ export async function checkAccountRoles(): Promise<CheckResult> {
     ...CHECK_IDENTITIES.accountRoles,
     level: 'ok',
     detail: t('doctor.account_roles.ok', { roles: total, entities: r.rows.length }),
+  };
+}
+
+/**
+ * MNE-001-1307 (#1534): the entities whose row still says `payment_month`, the
+ * option LIVA art. 5o. fr. IV does not allow, each with the months its books
+ * credited withheld IVA in too soon. A warning: what was posted and filed stays
+ * as it is, and whether a month needs an amended return is a person's decision
+ * (CFF art. 32).
+ */
+export async function checkWithheldVatCreditMonth(scope: { tenantId?: string; entityId?: string } = {}): Promise<CheckResult> {
+  const { creditedEarly, monthsText, WITHHELD_VAT_CREDIT_MONTH_KEY: key } = await import('../services/fiscal/withheld-vat-credit.js');
+  const { readVendorUndoIvaMonth } = await import('../services/sat/diot/index.js');
+  const entities = await entitiesOnRetiredOption(key, 'payment_month', scope);
+  if (entities.length === 0) {
+    return { ...CHECK_IDENTITIES.withheldVatMonth, level: 'ok', detail: t('doctor.withheld_vat_month.ok') };
+  }
+  const named: string[] = [];
+  for (const e of entities) {
+    const months = await withTransaction(async (client) =>
+      creditedEarly(client, e.entityId, (await readVendorUndoIvaMonth({ tenantId: e.tenantId, entityId: e.entityId }, client)).value));
+    named.push(t('doctor.withheld_vat_month.entity', { entity: e.entityName, count: months.length, months: monthsText(months) }));
+  }
+  return {
+    ...CHECK_IDENTITIES.withheldVatMonth,
+    level: 'warn',
+    detail: t('doctor.withheld_vat_month.retired', { count: entities.length, list: named.join(' · ') }),
+    fix: t('doctor.withheld_vat_month.fix', {
+      reopen: `mnemosine pending reopen ${key} --entity <entity>`,
+      define: `mnemosine pending define ${key} after_remittance --entity <entity>`,
+    }),
   };
 }
 
