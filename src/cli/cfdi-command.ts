@@ -6,6 +6,7 @@ import { PreRegistrationService } from '../services/xml-ingestion/pre-registrati
 import { listRepAparcados } from '../services/xml-ingestion/rep-pendientes.js';
 import { AppError } from '../utils/errors.js';
 import { t } from '../i18n/index.js';
+import { listDates } from './list-period.js';
 import readline from 'node:readline/promises';
 import {
   listCfdis,
@@ -108,7 +109,7 @@ const EJEMPLOS = {
   list: `
 Examples:
   # Everything this entity issued during July 2026.
-  mnemosine cfdi list --direction emitido --since 2026-07-01 --until 2026-07-31
+  mnemosine cfdi list --direction emitido --period 2026-07
   # Received payment receipts (REP) only, as CSV.
   mnemosine cfdi list --direction recibido --type cfdi_pago --format csv
 `,
@@ -187,8 +188,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
         direction: opts.direction,
         type: opts.type,
         status: opts.status?.[0],
-        since: opts.since,
-        until: opts.until,
+        ...(await listDates(ctx.entityId, opts)),
         limit: opts.all ? undefined : (opts.limit ?? 50),
         offset: opts.offset,
       });

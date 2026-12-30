@@ -148,7 +148,7 @@ Una preparación que sí ayuda mucho: **antes de entrar a la cola, abre una segu
 npm run mnemosine -- cfdi list --since 2026-08-01 --until 2026-08-31 --direction recibido
 ```
 
-**`cfdi list --period` no filtra nada, así que aquí va con fechas.** El comando declara la bandera —se la da el juego de banderas de tiempo— pero su acción nunca la lee (la llamada a `listCfdis` recibe `since` y `until`, jamás `period`). Un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`, y sale con 0: no avisa de que no filtró. `--since`/`--until` sí funcionan.
+**`--period 2026-08` pide lo mismo que esas dos fechas.** Acepta también un trimestre (`2026-Q3`), un año o el nombre de un periodo; no se combina con `--since` ni `--until`, y un periodo que no nombra nada se rechaza.
 
 Atención al idioma de esa bandera: en `cfdi list` los valores de `--direction` son **en español** (`emitido`, `recibido`, `ajeno`), mientras que en `rep missing list` la misma bandera se escribe **en inglés** (`received`, `issued`). No es un error tuyo; el producto es así hoy.
 
