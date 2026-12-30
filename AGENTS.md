@@ -43,12 +43,12 @@ Esto se aplica igual a Claude Code, Codex, Grok Build, o cualquier ejecutor bara
 - **Sin aprobación humana explícita, no modificas:**
   - migraciones ya aplicadas en `src/database/migrations/`: se añade una nueva, nunca se edita una vieja;
   - `src/database/rls-policies.sql`, `src/ai/floor.ts`, `src/services/fiscal-credentials/`, `src/services/vault/`;
-  - `.github/workflows/` y `.github/CODEOWNERS`;
+  - `AGENTS.md`, `.github/workflows/` y `.github/CODEOWNERS`;
   - `docs/ROUTING.md`, que fija tu propio modelo y presupuesto.
 - **No añades dependencias** sin justificarlo en el PR.
 - **Datos:** nunca reales. Sólo `tests/fixtures/` y generadores sintéticos.
 - **Ambigüedad:** si la issue es ambigua, pregunta en la issue y pon `status:needs-clarification`. No adivines (ver «Si el plan está mal»).
-- **Fusiones:** no fusionas PRs y no apruebas tu propio trabajo. La puerta es la CI, sin revisión obligatoria de otro modelo, y la revisión humana que piden `docs/ROUTING.md` o A2/A3 sigue en pie. La única excepción es el coordinador, dentro de la delegación del dueño (`docs/ROUTING.md`, «Quién revisa»), que ningún otro agente hereda.
+- **Fusiones:** no apruebes ni fusiones tu propio trabajo. Exige los nueve controles de CI y `warden/review` sobre el HEAD vigente. En pruebas, sólo las seis rutas de `.github/CODEOWNERS` requieren por ruta aprobación formal y fusión manual de `@vic2099`. Esto no sustituye la autorización previa para implementar, ni levanta una reserva humana explícita. Consulta `docs/ROUTING.md`.
 
 ## Ciclo de trabajo, y cuidar los tokens
 

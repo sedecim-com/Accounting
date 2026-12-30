@@ -14860,6 +14860,7 @@ WHAT IS RECORDED
   'help.rep.missing.description': 'Payments and collections whose REP has not arrived or been issued',
   'help.rep.missing.list.description':
     'received: paid PPD bills without the supplier REP (the REP supports the VAT credit); issued: our collections without a REP',
+  'help.rep.missing.list.option.all': 'every payment without its REP, with no limit',
   'help.rep.missing.list.option.direction': 'received (default) or issued',
   'help.rep.missing.list.option.min_amount': 'only payments at or above this amount',
   'help.rep.reconcile.description':
