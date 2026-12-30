@@ -1,6 +1,6 @@
 # Documentos históricos
 
-> Gemela en español de [`historical-documents.md`](historical-documents.md) · source_sha: 4b274ae6f43bba1af041d3e08eff7877584f2099
+> Gemela en español de [`historical-documents.md`](historical-documents.md) · source_sha: 375d373f0a6f817629166c9aaf59b10ff460e73a
 
 Las auditorías, las investigaciones y los primeros planes de este proyecto son registros fechados: cada uno dice lo que era cierto en su día, y nadie lo edita después. El 2026-12-30 salieron del árbol, para que lo que está en el árbol sea lo que es cierto hoy. Su texto no se cambió.
 
@@ -33,7 +33,7 @@ Un comentario del código, una migración aplicada o una issue vieja pueden nomb
 
 ## Auditorías de un tramo
 
-Cada una cerró un tramo del primer plan. Las letras y los números son el código del tramo.
+Cada una audita un tramo del trabajo cuando se entregó. Las letras y los números son el código del tramo.
 
 | Fecha | Registro | Qué es |
 |---|---|---|

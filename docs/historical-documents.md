@@ -33,7 +33,7 @@ A comment in the code, an applied migration or an old issue may name one of thes
 
 ## Audits of one stage
 
-Each one closed a stage of the first plan. The letters and numbers are the stage's code.
+Each one audits a stage of the work as it was delivered. The letters and numbers are the stage's code.
 
 | Date | Record | What it is |
 |---|---|---|
