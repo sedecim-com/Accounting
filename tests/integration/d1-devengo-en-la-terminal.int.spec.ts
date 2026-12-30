@@ -413,11 +413,11 @@ describe('payroll accrue --idempotency-key', () => {
 
     // The mirror reversed in its turn, the month is in the ledger again and its result is what the key answers.
     await reverseJournalEntry(mirror.id, f.userId, { reason: 'the wage was right' });
-    const antes = await tamanoDelLibro();
+    const size = await tamanoDelLibro();
     const back = await retry();
     expect(back.exitCode, `${back.out}${back.err}`).toBe(ExitCode.OK);
     expect(`${back.out}${back.err}`).toContain(original);
-    expect(await tamanoDelLibro()).toEqual(antes);
+    expect(await tamanoDelLibro()).toEqual(size);
   });
 });
 
