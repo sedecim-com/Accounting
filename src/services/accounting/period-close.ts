@@ -33,7 +33,7 @@ import { planMonthlyProvisions, type ProvisionPlan } from '../accruals/provision
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
 import { inventoryWithoutOutflow, type InventoryWithoutOutflow } from '../inventory/year-end-count-link.js';
 import { missingYearCloseAttestations, SOURCE_OF_ATTESTATION, type YearCloseAttestationKind } from './year-close-attestations.js';
-import { sqlFiscalJurisdiction } from '../jurisdiction/jurisdiction.js';
+import { sqlFiscalJurisdiction, sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { AccountingError, NotFoundError, textIn, type KeyedText } from '../../utils/errors.js';
 import type { Language, TranslationKey } from '../../i18n/index.js';
 import { logger } from '../../utils/logger.js';
@@ -110,6 +110,20 @@ export const CLOSE_CHECK_CODES = [
   'inventory-outflow-recorded',
 ] as const;
 export type CloseCheckCode = (typeof CLOSE_CHECK_CODES)[number];
+
+/**
+ * MNE-001-995 · The boxes that look at a duty of Mexican tax law. An entity
+ * that keeps no Mexican books (`keepsMexicanBooks`) has none of them: the
+ * checklist neither asks nor lists them, and `closing explain` says so.
+ */
+export const MEXICAN_CLOSE_CHECKS: ReadonlySet<string> = new Set<CloseCheckCode>([
+  'fees-without-withholding',
+  'rep-parked',
+  'rep-missing',
+  'sat-agrupador-missing',
+  'withholding-accounts-layout',
+  'sat-census-missing',
+]);
 
 /**
  * La prosa de cada casilla, UNA vez. Los textos existentes se conservan
@@ -1205,10 +1219,11 @@ export async function getPeriodCloseStatus(
   // por pertenencia, como toda la serie TEN. La misma consulta resuelve el
   // inquilino, que varias casillas leen del panel de políticas (línea de
   // banco sin explicar, REP) y todas comparten.
-  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean; jurisdiction: string }>(
+  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean; jurisdiction: string; mexican_books: boolean }>(
     // `closes_year`: the definition the seal uses to decide that it sweeps,
     // the highest period_number of the fiscal year (MNE-001-661).
-    `SELECT le.tenant_id, ${sqlFiscalJurisdiction('le')} AS jurisdiction, to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
+    `SELECT le.tenant_id, ${sqlFiscalJurisdiction('le')} AS jurisdiction, ${sqlKeepsMexicanBooks('le')} AS mexican_books,
+            to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
             to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status, fp.period_type,
             NOT EXISTS (SELECT 1 FROM fiscal_periods later
                          WHERE later.entity_id = fp.entity_id AND later.fiscal_year_id = fp.fiscal_year_id
@@ -1222,6 +1237,8 @@ export async function getPeriodCloseStatus(
     throw new NotFoundError('Fiscal period', periodId);
   }
   const ctxPanel = { tenantId: dueno.rows[0].tenant_id, entityId };
+  // CONTRACT: false leaves out the boxes of MEXICAN_CLOSE_CHECKS (MNE-001-995).
+  const mexicanBooks = dueno.rows[0].mexican_books;
   // El corte del periodo, ya en texto ISO: la casilla del agrupador lo usa
   // como fecha de acumulación y varios mensajes lo citan.
   const finDelPeriodo = dueno.rows[0].end_date;
@@ -1518,20 +1535,22 @@ export async function getPeriodCloseStatus(
   // 3b. MNE-001-148 · FEES RECORDED WITHOUT THE ISR WITHHELD. Only a warning:
   // the firm chose to record them, and what is at stake is the deduction
   // (LISR 27-V), which the close cannot fix.
-  const unwithheldFees = await q<{ total_ofensores: string }>(FEES_WITHOUT_WITHHOLDING_ROWS, [entityId, periodId, 1]);
-  const unwithheldCount = parseInt(unwithheldFees.rows[0]?.total_ofensores ?? '0', 10);
-  checklist.push({
-    codigo: 'fees-without-withholding',
-    item: CLOSE_CHECK_ITEMS['fees-without-withholding'],
-    is_complete: unwithheldCount === 0,
-    severity: 'warning',
-    details:
-      unwithheldCount > 0
-        ? `${unwithheldCount} CFDI(s) recorded as issued without the withholding the law requires: the expense may not be deductible (LISR 27-V)`
-        : undefined,
-  });
-  if (unwithheldCount > 0) {
-    warnings.push(`${unwithheldCount} CFDI(s) recorded without the withholding the law requires (LISR 27-V)`);
+  if (mexicanBooks) {
+    const unwithheldFees = await q<{ total_ofensores: string }>(FEES_WITHOUT_WITHHOLDING_ROWS, [entityId, periodId, 1]);
+    const unwithheldCount = parseInt(unwithheldFees.rows[0]?.total_ofensores ?? '0', 10);
+    checklist.push({
+      codigo: 'fees-without-withholding',
+      item: CLOSE_CHECK_ITEMS['fees-without-withholding'],
+      is_complete: unwithheldCount === 0,
+      severity: 'warning',
+      details:
+        unwithheldCount > 0
+          ? `${unwithheldCount} CFDI(s) recorded as issued without the withholding the law requires: the expense may not be deductible (LISR 27-V)`
+          : undefined,
+    });
+    if (unwithheldCount > 0) {
+      warnings.push(`${unwithheldCount} CFDI(s) recorded without the withholding the law requires (LISR 27-V)`);
+    }
   }
 
   // 4. Check depreciation calculated
@@ -1713,6 +1732,9 @@ export async function getPeriodCloseStatus(
   // not reach leaves the month opening at the old figure, and ledger-integrity
   // stays green: its chain check only reads the links touching this period,
   // and a stale carry agrees with itself link by link.
+  //
+  // CONTRACT: ANY difference blocks (MNE-001-1299, CCom art. 33 E and 35): every
+  // posted entry foots exactly, so 0.0001 here is a fault and not a rounding.
   const trialBalance = await q<{ diff: string }>(
     `SELECT ABS(SUM(COALESCE(debit_total, 0)) - SUM(COALESCE(credit_total, 0))) as diff
      FROM account_balances
@@ -1722,7 +1744,7 @@ export async function getPeriodCloseStatus(
   const tbDiff = new Decimal(trialBalance.rows[0]?.diff || '0');
   const stale = await staleOpenings(entityId, periodId, q);
   const tbFindings = [
-    ...(tbDiff.greaterThan('0.01') ? [`Out of balance by ${tbDiff.toFixed(4)}`] : []),
+    ...(!tbDiff.isZero() ? [`Out of balance by ${tbDiff.toFixed(4)}`] : []),
     ...(stale.length > 0
       ? [
           `${stale.length} account(s) open at a figure the ledger does not give, ` +
@@ -1741,7 +1763,7 @@ export async function getPeriodCloseStatus(
     severity: 'blocking',
     details: tbFindings.length > 0 ? tbFindings.join('; ') : undefined,
   });
-  if (tbDiff.greaterThan('0.01')) {
+  if (!tbDiff.isZero()) {
     found('blocking', { key: 'accounting.close.finding.trial_balance_off', params: { amount: tbDiff.toFixed(4) } });
   }
   if (stale.length > 0) {
@@ -1807,75 +1829,77 @@ export async function getPeriodCloseStatus(
   // un REP fechado después del periodo se atiende en el cierre de SU mes, y
   // uno fechado antes era asunto del cierre anterior (la casilla 0 es la que
   // vigila que ese cierre haya ocurrido).
-  const repAparcados = await q<{ count: string }>(
-    `SELECT COUNT(*) as count FROM pre_registrations
-      WHERE entity_id = $1 AND document_type = 'payment'
-        AND validation_status = 'needs_review'
-        AND status NOT IN ('completed', 'rejected', 'duplicate')
-        AND document_date BETWEEN (SELECT start_date FROM fiscal_periods WHERE id = $2)
-                              AND (SELECT end_date   FROM fiscal_periods WHERE id = $2)`,
-    [entityId, periodId]
-  );
-  const aparcados = parseInt(repAparcados.rows[0].count, 10);
-  checklist.push({
-    codigo: 'rep-parked',
-    item: CLOSE_CHECK_ITEMS['rep-parked'],
-    is_complete: aparcados === 0,
-    severity: 'warning',
-    details: aparcados > 0 ? textIn({ key: 'accounting.close.detail.rep_parked', params: { count: aparcados } }, language) : undefined,
-  });
-  if (aparcados > 0) found('warning', { key: 'accounting.close.warning.rep_parked', params: { count: aparcados } }, language);
+  if (mexicanBooks) {
+    const repAparcados = await q<{ count: string }>(
+      `SELECT COUNT(*) as count FROM pre_registrations
+        WHERE entity_id = $1 AND document_type = 'payment'
+          AND validation_status = 'needs_review'
+          AND status NOT IN ('completed', 'rejected', 'duplicate')
+          AND document_date BETWEEN (SELECT start_date FROM fiscal_periods WHERE id = $2)
+                                AND (SELECT end_date   FROM fiscal_periods WHERE id = $2)`,
+      [entityId, periodId]
+    );
+    const aparcados = parseInt(repAparcados.rows[0].count, 10);
+    checklist.push({
+      codigo: 'rep-parked',
+      item: CLOSE_CHECK_ITEMS['rep-parked'],
+      is_complete: aparcados === 0,
+      severity: 'warning',
+      details: aparcados > 0 ? textIn({ key: 'accounting.close.detail.rep_parked', params: { count: aparcados } }, language) : undefined,
+    });
+    if (aparcados > 0) found('warning', { key: 'accounting.close.warning.rep_parked', params: { count: aparcados } }, language);
 
-  // MNE-001-125 (#327): only payments that really await a REP — completed,
-  // applied to a document the ledger treats as PPD (a PUE never takes one),
-  // and for collections only on a stamped invoice. See rep-expected.ts: the
-  // same list feeds `closing explain rep-missing` and `rep missing list`.
-  // The two policies are ALWAYS read (not only with a count > 0): the box
-  // publishes its `severity` even when complete, so `closing check` can say
-  // how strictly it watches each check.
-  const [repExpected, polRecibido, polEmitido] = await Promise.all([
-    listPaymentsAwaitingRep(q, entityId, { periodId }),
-    getPolicy(ctxPanel, 'rep_faltante_recibido'),
-    getPolicy(ctxPanel, 'rep_faltante_emitido'),
-  ]);
-  const watched = watchedAtClose(repExpected, polRecibido.value);
-  const pagosSinRepRecibidos = watched.filter((p) => p.direction === 'received').length;
-  const pagosSinRepEmitidos = watched.filter((p) => p.direction === 'issued').length;
-  // Con pendientes, la severidad es la del pendiente que HAY (un cobro sin
-  // REP bajo 'avisar' no puede volverse bloqueante porque la otra política
-  // sea estricta); completa, es la más grave de las dos configuradas.
-  const repFaltanteBloquea =
-    pagosSinRepRecibidos + pagosSinRepEmitidos > 0
-      ? (pagosSinRepRecibidos > 0 && polRecibido.value === 'bloquear') ||
-        (pagosSinRepEmitidos > 0 && polEmitido.value === 'bloquear')
-      : polRecibido.value === 'bloquear' || polEmitido.value === 'bloquear';
-  checklist.push({
-    codigo: 'rep-missing',
-    item: CLOSE_CHECK_ITEMS['rep-missing'],
-    is_complete: pagosSinRepRecibidos + pagosSinRepEmitidos === 0,
-    severity: repFaltanteBloquea ? 'blocking' : 'warning',
-    details:
+    // MNE-001-125 (#327): only payments that really await a REP — completed,
+    // applied to a document the ledger treats as PPD (a PUE never takes one),
+    // and for collections only on a stamped invoice. See rep-expected.ts: the
+    // same list feeds `closing explain rep-missing` and `rep missing list`.
+    // The two policies are ALWAYS read (not only with a count > 0): the box
+    // publishes its `severity` even when complete, so `closing check` can say
+    // how strictly it watches each check.
+    const [repExpected, polRecibido, polEmitido] = await Promise.all([
+      listPaymentsAwaitingRep(q, entityId, { periodId }),
+      getPolicy(ctxPanel, 'rep_faltante_recibido'),
+      getPolicy(ctxPanel, 'rep_faltante_emitido'),
+    ]);
+    const watched = watchedAtClose(repExpected, polRecibido.value);
+    const pagosSinRepRecibidos = watched.filter((p) => p.direction === 'received').length;
+    const pagosSinRepEmitidos = watched.filter((p) => p.direction === 'issued').length;
+    // Con pendientes, la severidad es la del pendiente que HAY (un cobro sin
+    // REP bajo 'avisar' no puede volverse bloqueante porque la otra política
+    // sea estricta); completa, es la más grave de las dos configuradas.
+    const repFaltanteBloquea =
       pagosSinRepRecibidos + pagosSinRepEmitidos > 0
-        ? textIn({ key: 'accounting.close.detail.rep_missing', params: { received: pagosSinRepRecibidos, issued: pagosSinRepEmitidos } }, language)
-        : undefined,
-  });
-  if (pagosSinRepRecibidos > 0) {
-    found(polRecibido.value === 'bloquear' ? 'blocking' : 'warning', {
-      key: 'accounting.close.finding.rep_missing_received',
-      params: { count: pagosSinRepRecibidos },
-    }, language);
-  }
-  if (pagosSinRepEmitidos > 0) {
-    found(polEmitido.value === 'bloquear' ? 'blocking' : 'warning', {
-      key: 'accounting.close.finding.rep_missing_issued',
-      params: { count: pagosSinRepEmitidos },
-    }, language);
-  }
-  // Collections of stamped invoices whose method is not in the mirror: the
-  // ledger assumed PUE, so they are not counted above, but the doubt is
-  // said out loud rather than hidden.
-  if (repExpected.unknownIssuedMethod.length > 0) {
-    found('warning', { key: 'accounting.close.warning.payment_method_unknown', params: { count: repExpected.unknownIssuedMethod.length } }, language);
+        ? (pagosSinRepRecibidos > 0 && polRecibido.value === 'bloquear') ||
+          (pagosSinRepEmitidos > 0 && polEmitido.value === 'bloquear')
+        : polRecibido.value === 'bloquear' || polEmitido.value === 'bloquear';
+    checklist.push({
+      codigo: 'rep-missing',
+      item: CLOSE_CHECK_ITEMS['rep-missing'],
+      is_complete: pagosSinRepRecibidos + pagosSinRepEmitidos === 0,
+      severity: repFaltanteBloquea ? 'blocking' : 'warning',
+      details:
+        pagosSinRepRecibidos + pagosSinRepEmitidos > 0
+          ? textIn({ key: 'accounting.close.detail.rep_missing', params: { received: pagosSinRepRecibidos, issued: pagosSinRepEmitidos } }, language)
+          : undefined,
+    });
+    if (pagosSinRepRecibidos > 0) {
+      found(polRecibido.value === 'bloquear' ? 'blocking' : 'warning', {
+        key: 'accounting.close.finding.rep_missing_received',
+        params: { count: pagosSinRepRecibidos },
+      }, language);
+    }
+    if (pagosSinRepEmitidos > 0) {
+      found(polEmitido.value === 'bloquear' ? 'blocking' : 'warning', {
+        key: 'accounting.close.finding.rep_missing_issued',
+        params: { count: pagosSinRepEmitidos },
+      }, language);
+    }
+    // Collections of stamped invoices whose method is not in the mirror: the
+    // ledger assumed PUE, so they are not counted above, but the doubt is
+    // said out loud rather than hidden.
+    if (repExpected.unknownIssuedMethod.length > 0) {
+      found('warning', { key: 'accounting.close.warning.payment_method_unknown', params: { count: repExpected.unknownIssuedMethod.length } }, language);
+    }
   }
 
   // 7. F07a · EL AGRUPADOR DEL ANEXO 24 EN LAS CUENTAS QUE SE MOVIERON.
@@ -1909,20 +1933,22 @@ export async function getPeriodCloseStatus(
   // Va por el POOL y no por `client`, como runLedgerChecks y por lo mismo:
   // son lecturas de datos confirmados y dentro del cierre la fila del periodo
   // ya está bajo FOR UPDATE.
-  const polAgrupador = await getPolicy(ctxPanel, 'agrupador_faltante_al_cierre');
-  const cobertura = await checkMappingCoverageDetallada(entityId, 'sat-agrupador', {
-    tenantId: ctxPanel.tenantId,
-    hasta: finDelPeriodo,
-    alcance: 'cuentas_con_movimientos',
-  });
-  const sinAgrupador = cobertura.huecos;
-  const casillaAgrupador = casillaDelAgrupador(cobertura, polAgrupador.value, finDelPeriodo, language);
-  checklist.push(casillaAgrupador);
-  if (sinAgrupador.length > 0) {
-    found(casillaAgrupador.severity, {
-      key: 'accounting.close.finding.accounts_without_agrupador',
-      params: { count: sinAgrupador.length },
-    }, language);
+  if (mexicanBooks) {
+    const polAgrupador = await getPolicy(ctxPanel, 'agrupador_faltante_al_cierre');
+    const cobertura = await checkMappingCoverageDetallada(entityId, 'sat-agrupador', {
+      tenantId: ctxPanel.tenantId,
+      hasta: finDelPeriodo,
+      alcance: 'cuentas_con_movimientos',
+    });
+    const sinAgrupador = cobertura.huecos;
+    const casillaAgrupador = casillaDelAgrupador(cobertura, polAgrupador.value, finDelPeriodo, language);
+    checklist.push(casillaAgrupador);
+    if (sinAgrupador.length > 0) {
+      found(casillaAgrupador.severity, {
+        key: 'accounting.close.finding.accounts_without_agrupador',
+        params: { count: sinAgrupador.length },
+      }, language);
+    }
   }
 
   // 8. MNE-001-035 (#98) · EACH SUBLEDGER AGREES WITH ITS CONTROL ACCOUNT.
@@ -1965,18 +1991,20 @@ export async function getPeriodCloseStatus(
   // A warning and never a block, by the owner's decision: the month posts
   // fine either way, only not on the accounts the firm chose. Through the
   // pool, like checks 7 and 8.
-  const [withholding] = await censusWithholdingLayout({ tenantId: ctxPanel.tenantId, entityId });
-  const withholdingOff = withholding !== undefined && needsSync(withholding);
-  checklist.push({
-    codigo: 'withholding-accounts-layout',
-    item: CLOSE_CHECK_ITEMS['withholding-accounts-layout'],
-    is_complete: !withholdingOff,
-    severity: 'warning',
-    details: withholdingOff
-      ? `${describeWithholdingPlan(withholding).join('; ')} (account role sync --dry-run shows the plan)`
-      : undefined,
-  });
-  if (withholdingOff) warnings.push(`${CLOSE_CHECK_ITEMS['withholding-accounts-layout']}: account role sync`);
+  if (mexicanBooks) {
+    const [withholding] = await censusWithholdingLayout({ tenantId: ctxPanel.tenantId, entityId });
+    const withholdingOff = withholding !== undefined && needsSync(withholding);
+    checklist.push({
+      codigo: 'withholding-accounts-layout',
+      item: CLOSE_CHECK_ITEMS['withholding-accounts-layout'],
+      is_complete: !withholdingOff,
+      severity: 'warning',
+      details: withholdingOff
+        ? `${describeWithholdingPlan(withholding).join('; ')} (account role sync --dry-run shows the plan)`
+        : undefined,
+    });
+    if (withholdingOff) warnings.push(`${CLOSE_CHECK_ITEMS['withholding-accounts-layout']}: account role sync`);
+  }
 
   // 9b. MNE-001-1042 (#1076) · THE NEXT PAY RUN HAS ITS WORK-RISK PREMIUM.
   // Only for a Mexican entity with workers. A warning and never a block: the
@@ -2000,17 +2028,19 @@ export async function getPeriodCloseStatus(
   // 10. MNE-001-119 (#312) · THE SAT CENSUS AGAINST THE BOOKS. Only for an
   // entity that has loaded a census at all: the box is opt-in by use, so a
   // firm that never loads one is not nagged by a check it cannot pass.
-  const rangoDelPeriodo = await q<{ start_date: string }>(
-    `SELECT to_char(start_date, 'YYYY-MM-DD') AS start_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1`,
-    [entityId, periodId]
-  );
-  const census = await reconcileCensus(
-    entityScope(ctxPanel.tenantId, entityId), rangoDelPeriodo.rows[0].start_date, finDelPeriodo
-  );
-  if (census.hasLoads) {
-    const box = censusBox(census, await censusGapPolicy(ctxPanel));
-    checklist.push(box);
-    if (!box.is_complete) found(box.severity, boxFinding('sat-census-missing', censusParts(census)));
+  if (mexicanBooks) {
+    const rangoDelPeriodo = await q<{ start_date: string }>(
+      `SELECT to_char(start_date, 'YYYY-MM-DD') AS start_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1`,
+      [entityId, periodId]
+    );
+    const census = await reconcileCensus(
+      entityScope(ctxPanel.tenantId, entityId), rangoDelPeriodo.rows[0].start_date, finDelPeriodo
+    );
+    if (census.hasLoads) {
+      const box = censusBox(census, await censusGapPolicy(ctxPanel));
+      checklist.push(box);
+      if (!box.is_complete) found(box.severity, boxFinding('sat-census-missing', censusParts(census)));
+    }
   }
 
   // 11. MNE-001-661 (#602) · THE YEAR'S LAST PERIOD WAITS FOR THE OTHERS. Only
