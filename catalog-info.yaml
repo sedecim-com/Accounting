@@ -269,8 +269,9 @@ provides:
     # movement, closing_balance, statement_movement, difference, ties, policy {key, value,
     # defined}}, the statement tied to the cash of the ledger, and the same in
     # `comparative.statement`; each is measured on the `cash_accounts` and under the `policies` its
-    # own statement carries. When it does not tie and the panel key flujo_efectivo_descuadre
-    # answers `bloquear` it answers 422 VALIDATION_ERROR (key
+    # own statement carries, and all of them are read from one snapshot of the ledger: an entry
+    # posted meanwhile is in every figure of the answer or in none. When it does not tie and the
+    # panel key flujo_efectivo_descuadre answers `bloquear` it answers 422 VALIDATION_ERROR (key
     # `error.VALIDATION_ERROR.cash_flow.untied_blocked`), where it used to answer 200 without a
     # word; `avisar`, the default, and `silencio` keep the 200. The message prints the command that
     # lists the entries, with the entity, the dates and the method of the report; for that

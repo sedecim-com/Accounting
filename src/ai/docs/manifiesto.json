@@ -180,7 +180,7 @@
     "src/services/reporting/cash-flow-service.ts": "4422ed0d01af143dbc2bb09dd461d20c643ebfcb",
     "src/services/reporting/cash-flow-reconcile.ts": "fab88bfb330ee838eba676f75577fc175ae22453",
     "src/index.ts": "7d919379c892f0a873ff3015a8323b7e5b659d0a",
-    "src/ai/tools/report-tools.ts": "c0ba954540334a3d0751f83d24fdcbf70b5305ff",
+    "src/ai/tools/report-tools.ts": "3579a8a2176c3c805442c53b225816132f8bc099",
     "src/ai/tools/question-tools.ts": "139e032e35e2a3d5e5406b8c65c4751e8d9a81a8",
     "src/ai/memory-service.ts": "51ffab1e042294ece8d9976beadedbe694d60dfc",
     "src/services/accruals/ptu.ts": "bf7b7d24cb6306d0301255805b2a46a3a8e51d1b",

@@ -33,9 +33,10 @@ let query: ConnectionModule['query'];
 let withTransaction: ConnectionModule['withTransaction'];
 let withTenant: ConnectionModule['withTenant'];
 let getClient: ConnectionModule['getClient'];
+let withReadSnapshot: ConnectionModule['withReadSnapshot'];
 
 beforeAll(async () => {
-  ({ query, withTransaction, withTenant, getClient } = await import('../../src/database/connection.js'));
+  ({ query, withTransaction, withTenant, getClient, withReadSnapshot } = await import('../../src/database/connection.js'));
 });
 
 beforeEach(() => {
@@ -108,6 +109,56 @@ describe('query under a tenant', () => {
     expect(whileHeld).toBe(1);
     expect(client.listenerCount('error')).toBe(0);
     expect(poolRelease).toHaveBeenCalledWith(lost);
+  });
+});
+
+describe('withReadSnapshot (MNE-001-1301)', () => {
+  const sent = () => clientQuery.mock.calls.map(([sql]) => sql as string);
+  const OPENING = 'BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY';
+  const MARK = 'SAVEPOINT before_the_reads';
+
+  it('every query of the body runs on one connection, in one read-only snapshot, as the tenant', async () => {
+    connect.mockClear();
+    const [a, b] = await withTenant('t', () => withReadSnapshot(async () => {
+      const first = await query('SELECT 1');
+      return [first, await withTenant('t', () => withReadSnapshot(() => query('SELECT 2')))];
+    }));
+    expect([a.rows, b.rows]).toEqual([[], []]);
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(sent()).toEqual([OPENING, 'SELECT set_config($1, $2, true)', MARK, 'SELECT 1', 'SELECT 2', 'COMMIT']);
+    expect(poolRelease).toHaveBeenCalledWith(undefined);
+  });
+
+  it('two reads asked at once go one after the other, and one that fails is not held against the next', async () => {
+    let running = 0;
+    let most = 0;
+    const failed = new Error('no such table');
+    clientQuery.mockImplementation(async (sql: string) => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((ok) => setTimeout(ok, 5));
+      running -= 1;
+      if (sql === 'SELECT bad') throw failed;
+      return { rows: [], rowCount: 0 };
+    });
+    await withReadSnapshot(async () => {
+      const [bad, good] = await Promise.allSettled([query('SELECT bad'), query('SELECT good')]);
+      expect([bad.status, good.status]).toEqual(['rejected', 'fulfilled']);
+    });
+    expect(most).toBe(1);
+    expect(sent()).toEqual([OPENING, MARK, 'SELECT bad', `ROLLBACK TO ${MARK}`, 'SELECT good', 'COMMIT']);
+  });
+
+  it('a body that fails is rolled back and keeps its own error', async () => {
+    const own = new Error('refused');
+    await expect(withReadSnapshot(async () => { throw own; })).rejects.toBe(own);
+    expect(sent()).toEqual([OPENING, MARK, 'ROLLBACK']);
+    expect(poolRelease).toHaveBeenCalledWith(undefined);
+  });
+
+  it('refuses a writing transaction inside it', async () => {
+    await expect(withReadSnapshot(() => withTransaction(async () => undefined))).rejects.toThrow(/a snapshot only reads/);
+    expect(sent()).toEqual([OPENING, MARK, 'ROLLBACK']);
   });
 });
 

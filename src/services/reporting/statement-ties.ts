@@ -1,4 +1,5 @@
 import { Decimal } from './ledger-decimal.js';
+import { withReadSnapshot } from '../../database/connection.js';
 import { getCashFlowStatement, politicasDeFlujo } from './cash-flow-service.js';
 import { conciliarFlujoDeEfectivo } from './cash-flow-reconcile.js';
 import { dayAfter } from './comparative.js';
@@ -220,6 +221,11 @@ async function profitAgainstBalanceSheet(
 
 /** The five ties of `[startDate, endDate]`, in the order of STATEMENT_TIES. It reads and corrects nothing. */
 export async function getStatementTies(entityId: string, range: DateRange): Promise<StatementTie[]> {
+  // Five statements compared with each other: all of them read the same ledger, or an entry posted meanwhile is a difference.
+  return withReadSnapshot(() => readStatementTies(entityId, range));
+}
+
+async function readStatementTies(entityId: string, range: DateRange): Promise<StatementTie[]> {
   const { totals } = await getTrialBalance(entityId, { sinceDate: range.startDate, untilDate: range.endDate });
   const income = await getIncomeStatement(entityId, range);
   const balanceSheet = await getBalanceSheet(entityId, { asOfDate: range.endDate });

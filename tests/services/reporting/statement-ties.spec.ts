@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // statements are the ones each surface prints from, mocked here, and what is
 // tested is which two figures each tie puts side by side, when one does not
 // apply, and that a difference of any size is a difference.
+vi.mock('../../../src/database/connection.js', async (o) => ({ ...(await o<Record<string, unknown>>()), withReadSnapshot: (fn: () => Promise<unknown>) => fn() }));
 vi.mock('../../../src/services/reporting/report-service.js', () => ({
   LEDGER_SCALE: 4,
   fiscalYearBounds: vi.fn(),

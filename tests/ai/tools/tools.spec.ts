@@ -293,13 +293,34 @@ describe('get_trial_balance', () => {
     expect(parsed.rounding_residual).toEqual(residual);
   });
 
+  // Two ledgers, one answer: 100.0040 listed, and 100.0040 or 100.0060 on each side of the account left out.
+  // The subtraction says 100.01 of both, and the first of them moved 100.00.
+  it('what an omitted account moved is not in the filtered answer: its own row says it', async () => {
+    const ledger = (omitted: string) => ({
+      rows: [['1111', '100.0040', '0.0000', '100.0040'], ['1120', omitted, omitted, '0.0000'], ['4100', '0.0000', '100.0040', '-100.0040']].map(
+        ([account_code, debit_total, credit_total, ending_balance]) => ({ account_code, account_name: '', account_type: 'asset', debit_total, credit_total, ending_balance })
+      ),
+    });
+    const said = async (omitted: string, filter: Record<string, unknown>) => {
+      mockQuery.mockResolvedValueOnce(ledger(omitted));
+      return parseResultado((await getTool('get_trial_balance').run(filter)) as string) as Omit<TrialBalanceSaid, 'accounts'> & { accounts: Array<Record<string, string>> };
+    };
+    const one = await said('100.0040', { only_with_balance: true });
+    expect(await said('100.0060', { only_with_balance: true })).toEqual(one);
+    expect(one.totals.total_debits).toBe('200.01');
+    expect(one.rounding_residual).toBeUndefined();
+    const own = async (omitted: string) => (await said(omitted, {})).accounts.find((a) => a.account_code === '1120')!.debit_total;
+    expect([await own('100.0040'), await own('100.0060')]).toEqual(['100.00', '100.01']);
+  });
+
   it('the tool and its guide say the two facts apart, with the figures of the case above', () => {
-    expect(getTool('get_trial_balance').description).toMatch(/not the rounding that rounding_residual names/);
+    expect(getTool('get_trial_balance').description).toMatch(/not the rounding that rounding_residual names. Never subtract the rounded figures/);
     const guide = readFileSync(path.join(__dirname, '../../../src/ai/docs/reports.md'), 'utf-8');
-    for (const figure of ['the totals say 200.00, and there is no `rounding_residual`', '50.01 + 50.01 = 100.02', 'the total says 200.02 and the residual is +0.01']) {
+    for (const figure of ['the totals say 200.00, and there is no `rounding_residual`', '50.01 + 50.01 = 100.02', 'the total says 200.02 and the residual is +0.01', '100.00 listed, 200.01 in total and no residual', 'read its own row']) {
       expect(guide).toContain(figure);
     }
     expect(guide).not.toContain('(rows − total)');
+    expect(guide).not.toContain('total − (rows');
   });
 
   it('foots exactly past 10^16, whatever the order of the accounts (MNE-001-1303)', async () => {

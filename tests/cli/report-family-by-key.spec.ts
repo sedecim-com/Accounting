@@ -12,7 +12,7 @@ const CTX = { tenantId: 't1', entityId: 'e1', entityName: 'Entidad Sintetica SA'
 vi.mock('../../src/ai/context.js', () => ({ bootstrapTenant: vi.fn() }));
 vi.mock('../../src/cli/kernel/entity-context.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
   resolveActiveEntity: vi.fn(async () => ({ ctx: CTX })), requireExplicitEntity: vi.fn(async () => CTX) }));
-vi.mock('../../src/database/connection.js', async (o) => ({ ...(await o<Record<string, unknown>>()), query: vi.fn(async () => ({ rows: [], rowCount: 0 })) }));
+vi.mock('../../src/database/connection.js', async (o) => ({ ...(await o<Record<string, unknown>>()), query: vi.fn(async () => ({ rows: [], rowCount: 0 })), withReadSnapshot: (fn: () => Promise<unknown>) => fn() }));
 vi.mock('../../src/services/reporting/report-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
   resolvePeriodRange: vi.fn(), getTrialBalance: vi.fn(), getBalanceSheet: vi.fn(), getGeneralLedger: vi.fn(), getAgedPayables: vi.fn() }));
 vi.mock('../../src/services/reporting/materialized-view-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), refreshReportingViews: vi.fn(), getReportingViewStatus: vi.fn() }));

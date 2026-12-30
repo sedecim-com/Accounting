@@ -104,7 +104,8 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
       'Trial balance: per account, total debits, credits, and balance (positive = debit balance). ' +
       'Only journal entries with posted status. Includes totals and whether the trial balance balances. ' +
       'The totals are those of the whole balance: with only_with_balance they still count the accounts omitted, so the rows ' +
-      'may add up to less; that is what those accounts moved, not the rounding that rounding_residual names.',
+      'may add up to less: those accounts moved too, and that is not the rounding that rounding_residual names. Never subtract ' +
+      'the rounded figures to say how much they moved: ask again without only_with_balance and read their rows.',
     inputSchema: z.object({
       as_of_date: dateInput('Cutoff YYYY-MM-DD; omit to include the full history').optional(),
       only_with_balance: z.boolean().optional().describe('true = omit zero-balance accounts'),

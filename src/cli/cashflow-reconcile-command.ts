@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { bootstrapTenant, type AgentContext } from '../ai/context.js';
+import { withReadSnapshot } from '../database/connection.js';
 import { resolvePeriodRange } from '../services/reporting/report-service.js';
 import {
   conciliarFlujoDeEfectivo,
@@ -212,13 +213,15 @@ Examples:
         const { ctx } = await resolveActiveEntity({ entity: opts.entity }, { home: deps.home, warn });
         const { startDate, endDate, scope } = await rangoDe(ctx, opts, note);
 
-        const derivado = await deps.construirEstado(ctx.entityId, { startDate, endDate, method });
-        const c = await conciliarFlujoDeEfectivo(ctx.entityId, {
-          startDate,
-          endDate,
-          derivado,
-          candidatos: opts.showCandidates ? SOSPECHOSOS_POR_OMISION : undefined,
-        });
+        // One snapshot for both sides and the suspects: an entry posted meanwhile is no residue.
+        const c = await withReadSnapshot(async () =>
+          conciliarFlujoDeEfectivo(ctx.entityId, {
+            startDate,
+            endDate,
+            derivado: await deps.construirEstado(ctx.entityId, { startDate, endDate, method }),
+            candidatos: opts.showCandidates ? SOSPECHOSOS_POR_OMISION : undefined,
+          })
+        );
 
         note(t('report.cashflow_reconcile.heading', { entity: ctx.entityName, currency: ctx.currency, scope }));
         note(

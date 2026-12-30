@@ -10,7 +10,7 @@ import {
 import { levantar, pedir, sesionDe, type Respuesta } from './helpers/servidor.js';
 import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 import reportsRouter from '../../src/api/rest/routes/reports.js';
-import { closeDatabase, enterTenant } from '../../src/database/connection.js';
+import { closeDatabase, enterTenant, query, withReadSnapshot } from '../../src/database/connection.js';
 import { createAccount } from '../../src/services/accounting/account-service.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
@@ -33,6 +33,20 @@ vi.mock('../../src/services/policy/policy-service.js', async (importOriginal) =>
       if (next instanceof Error) throw next;
       const read = await real.getPolicy(...args);
       return next === undefined ? read : { ...read, value: next, defined: true };
+    },
+  };
+});
+
+/** The movement of the bank waits here, on its given turn, until another session has committed. */
+const door = vi.hoisted(() => ({ turn: 0, wait: async (): Promise<void> => undefined }));
+vi.mock('../../src/services/reporting/report-service.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/services/reporting/report-service.js')>();
+  return {
+    ...real,
+    queryOpeningAndMovement: async (...args: Parameters<typeof real.queryOpeningAndMovement>) => {
+      door.turn -= 1;
+      if (door.turn === 0) await door.wait();
+      return real.queryOpeningAndMovement(...args);
     },
   };
 });
@@ -430,5 +444,82 @@ describe('the panel answers otherwise, or not at all, once the statement is buil
       expect(asked.cash).toMatchObject({ movement: '0.0000', closing_balance: '700.0000', ties: true, policy: { value: 'silencio' } });
       holds(comparative!.statement!);
     }
+  });
+});
+
+describe('another session posts between the statement and the movement of the bank', () => {
+  let f: Fixture;
+  let sales: string;
+  let unplaced: string;
+  const JULY = 'start_date=2026-07-01&end_date=2026-07-31';
+
+  beforeAll(async () => {
+    f = await crearInquilino('MNE-001-1301 in between');
+    enterTenant(f.tenantId);
+    await seedPolicies({ tenantId: f.tenantId });
+    await answer(f, 'flujo_efectivo_descuadre', 'bloquear');
+    await answer(f, 'flujo_efectivo_sin_clasificar', 'avisar');
+    sales = f.cuentas['4100'];
+    unplaced = (await createAccount({
+      code: '1997', name: 'Imported 1997', account_type: 'asset', account_subtype: null, fs_category: null,
+      entity_id: f.entityId, normal_balance: 'debit', created_by: f.userId,
+    } as unknown as Parameters<typeof createAccount>[0])).id;
+    await post(f, '2026-06-10', f.cuentas['1111'], f.cuentas['3100'], '1000.0000');
+  });
+  afterEach(() => { door.turn = 0; });
+
+  /** `read`, with a cash sale of `amount` committed by another session just before the bank is measured for the `turn`-th time. */
+  async function withASaleInside<T>(turn: number, date: string, amount: string, read: () => Promise<T>): Promise<T> {
+    let arrive!: () => void;
+    let leave!: () => void;
+    const arrived = new Promise<void>((ok) => { arrive = ok; });
+    const posted = new Promise<void>((ok) => { leave = ok; });
+    door.turn = turn;
+    door.wait = async () => { arrive(); await posted; };
+    // Started here and not from inside the read: it is another session, with its own connection.
+    const sale = arrived.then(() => post(f, date, f.cuentas['1111'], sales, amount)).finally(leave);
+    const answered = await read();
+    await sale;
+    return answered;
+  }
+
+  it('a sale alone is in both sides or in none: a 200 that ties, and the next reading holds it', async () => {
+    const during = await withASaleInside(1, '2026-07-05', '300.0000', () => getCashFlow(f, JULY));
+    expect(during.status).toBe(200);
+    expect(dataOf(during)).toMatchObject({ net_income: '0.0000', cash: { movement: '0.0000', difference: '0.0000', ties: true } });
+    expect(dataOf(await getCashFlow(f, JULY))).toMatchObject({ net_income: '300.0000', cash: { movement: '300.0000', ties: true } });
+  });
+
+  it('the compared statement too: the sale is of its month and comes before its own bank is measured', async () => {
+    const during = await withASaleInside(2, '2026-07-06', '40.0000', () => getCashFlow(f, 'start_date=2026-08-01&end_date=2026-08-31&compare=prior-period'));
+    expect(during.status).toBe(200);
+    expect(dataOf(during).comparative!.statement).toMatchObject({ net_income: '300.0000', cash: { movement: '300.0000', ties: true } });
+  });
+
+  it('the ties between the statements read one ledger as well', async () => {
+    const ties = await withASaleInside(1, '2026-07-07', '50.0000', () => getStatementTies(f.entityId, YEAR));
+    expect(ties.map((x) => [x.tie, x.status])).toEqual(ties.map((x) => [x.tie, 'ties']));
+  });
+
+  it('a read that fails inside leaves the others, still of the same ledger; and nothing can be written there', async () => {
+    const count = async () => Number((await query<{ n: string }>('SELECT COUNT(*) AS n FROM journal_entries WHERE entity_id = $1', [f.entityId])).rows[0].n);
+    const [first, second] = await withASaleInside(0, '2026-07-08', '1.0000', () => withReadSnapshot(async () => {
+      const before = await count();
+      await expect(query('SELECT no_such_column FROM journal_entries')).rejects.toMatchObject({ code: '42703' });
+      await door.wait();
+      return [before, await count()];
+    }));
+    expect(second).toBe(first);
+    expect(await count()).toBe(first + 1);
+    await expect(withReadSnapshot(() => query('UPDATE accounts SET name = name WHERE id = $1', [unplaced]))).rejects.toMatchObject({ code: '25006' });
+  });
+
+  it('300.00 to an account with no section are refused before the sale, during it and after it: it hides nothing', async () => {
+    await post(f, '2026-07-20', unplaced, f.cuentas['1111'], '300.0000');
+    expect((await getCashFlow(f, JULY)).status).toBe(422);
+    const during = await withASaleInside(1, '2026-07-21', '300.0000', () => getCashFlow(f, JULY));
+    expect(during.status).toBe(422);
+    expect(messageOf(during).message).toContain('300.0000');
+    expect((await getCashFlow(f, JULY)).status).toBe(422);
   });
 });

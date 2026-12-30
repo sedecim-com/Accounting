@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { Decimal } from '../services/reporting/ledger-decimal.js';
 import { bootstrapTenant, type AgentContext } from '../ai/context.js';
+import { withReadSnapshot } from '../database/connection.js';
 import { comparedPeriodRange, resolvePeriodRange } from '../services/reporting/report-service.js';
 import { compareBasisOf, withComparative } from '../services/reporting/comparative.js';
 import {
@@ -385,13 +386,24 @@ Examples:
       const ctx = await entityOf(opts);
       const { startDate, endDate, scope } = await rangoDeFlujo(ctx.entityId, opts, note);
 
-      const estado = await getCashFlowStatement(ctx.entityId, { startDate, endDate, metodo });
+      const tied = async (range: { startDate: string; endDate: string }) => {
+        const statement = await getCashFlowStatement(ctx.entityId, { ...range, metodo });
+        return { statement, cash: await movimientoRealDeEfectivo(ctx.entityId, { ...range, basis: statement.cash_basis }) };
+      };
+      // One snapshot for the statement, its tie and the compared ones, read before anything is written:
+      // an entry posted meanwhile is in both sides or in none.
+      const { asked, compared, before } = await withReadSnapshot(async () => {
+        const current = await tied({ startDate, endDate });
+        const other = basis && (await comparedPeriodRange(ctx.entityId, basis, { startDate, endDate }));
+        return { asked: current, compared: other, before: other && other.available ? await tied({ startDate: other.start_date!, endDate: other.end_date! }) : null };
+      });
+      const estado = asked.statement;
 
       // El movimiento real sale del MISMO módulo que usa `cashflow reconcile`
       // —una sola implementación del efectivo real— y sobre las mismas cuentas
       // que el estado. Sin esto el estado se publicaría sin nada contra qué
       // contrastarlo, que es como vivió este informe hasta hoy.
-      const efectivo = await movimientoRealDeEfectivo(ctx.entityId, { startDate, endDate, basis: estado.cash_basis });
+      const efectivo = asked.cash;
 
       // EL ENCABEZADO DE UN ESTADO FINANCIERO: quién, en qué moneda, de qué
       // periodo, y POR QUÉ MÉTODO. Va a stderr como toda nota, de modo que un
@@ -412,13 +424,9 @@ Examples:
       let rows = [...filasDelEstado(estado), ...filasDelAmarre(estado, efectivo)];
       // The comparative column (MNE-001-872): the same two engines over the
       // compared range, so the prior statement carries its own tie as well.
-      if (basis) {
-        const compared = await comparedPeriodRange(ctx.entityId, basis, { startDate, endDate });
-        const range = { startDate: compared.start_date!, endDate: compared.end_date! };
-        const prior = compared.available ? await getCashFlowStatement(ctx.entityId, { ...range, metodo }) : null;
-        const priorRows = prior && [...filasDelEstado(prior), ...filasDelAmarre(prior, await movimientoRealDeEfectivo(ctx.entityId, { ...range, basis: prior.cash_basis }))];
-        rows = withComparative(rows, priorRows);
-        const dates = `${range.startDate} → ${range.endDate}`;
+      if (basis && compared) {
+        rows = withComparative(rows, before && [...filasDelEstado(before.statement), ...filasDelAmarre(before.statement, before.cash)]);
+        const dates = `${compared.start_date} → ${compared.end_date}`;
         note(t(compared.available ? 'report.compare.scope' : 'report.compare.unavailable', { basis, dates }));
       }
       render(rows, { ...opts, idField: 'name', total: rows.length, numeric: basis ? ['amount', 'prior_amount', 'change_amount'] : ['amount'], labelled: { name: rowLabel } });

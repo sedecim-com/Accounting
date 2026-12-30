@@ -33,6 +33,20 @@ vi.mock('../../src/ai/context.js', () => ({
   listEntities: vi.fn(async () => [{ id: 'ent-1' }]),
 }));
 
+/** Whether the snapshot of the command is open: a read outside it may see another ledger. */
+const reads = vi.hoisted(() => ({ inside: false }));
+vi.mock('../../src/database/connection.js', async (o) => ({
+  ...(await o<Record<string, unknown>>()),
+  withReadSnapshot: vi.fn(async (fn: () => Promise<unknown>) => {
+    reads.inside = true;
+    try {
+      return await fn();
+    } finally {
+      reads.inside = false;
+    }
+  }),
+}));
+
 vi.mock('../../src/services/reporting/report-service.js', () => ({
   LEDGER_SCALE: 4,
   resolvePeriodRange: vi.fn(async () => ({
@@ -74,6 +88,7 @@ import type {
   SeccionDeFlujo,
 } from '../../src/services/reporting/cash-flow-service.js';
 import type { MovimientoRealDeEfectivo } from '../../src/services/reporting/cash-flow-reconcile.js';
+import { withReadSnapshot } from '../../src/database/connection.js';
 import * as motor from '../../src/services/reporting/cash-flow-service.js';
 import * as amarre from '../../src/services/reporting/cash-flow-reconcile.js';
 import * as informes from '../../src/services/reporting/report-service.js';
@@ -826,5 +841,20 @@ describe('cashflow generate --compare', () => {
     const r = await correr(['cashflow', 'generate', '--period', '2026-07', '--compare', 'ytd']);
     expect(r.code).toBe(2);
     expect(motor.getCashFlowStatement).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [['generate', '--compare', 'prior-period']], [['reconcile']],
+  ])('%s reads the statement and the movement of cash inside one snapshot', async (args) => {
+    const at: boolean[] = [];
+    const inside = <T>(value: T) => async () => { at.push(reads.inside); return value as never; };
+    vi.mocked(informes.comparedPeriodRange).mockImplementation(inside({ basis: 'prior-period', start_date: '2026-06-01', end_date: '2026-06-30', available: true }));
+    vi.mocked(motor.getCashFlowStatement).mockImplementation(inside(estado()));
+    vi.mocked(amarre.movimientoRealDeEfectivo).mockImplementation(inside(efectivo()));
+    vi.mocked(amarre.conciliarFlujoDeEfectivo).mockImplementation(inside(null));
+    vi.mocked(withReadSnapshot).mockClear();
+    await correr(['cashflow', ...args, '--period', '2026-07', '--json']).catch(() => undefined);
+    expect(at).toEqual(Array(args[0] === 'generate' ? 5 : 2).fill(true));
+    expect(withReadSnapshot).toHaveBeenCalledTimes(1);
   });
 });

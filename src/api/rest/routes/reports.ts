@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { ValidationError } from '../../../utils/errors.js';
+import { withReadSnapshot } from '../../../database/connection.js';
 import {
   getTrialBalance,
   getBalanceSheet,
@@ -438,6 +439,9 @@ async function cashOf(entityId: string, range: { startDate: string; endDate: str
   };
 }
 
+/** The panel answers that a statement that does not tie is not given. */
+const isRefused = (cash: Awaited<ReturnType<typeof cashOf>>): boolean => !cash.ties && cash.policy.value === 'bloquear';
+
 // GET /v1/reports/cash-flow
 //
 // EXTRACTED (G1b). The engine lived here, entire, and was the reason the CLI
@@ -493,9 +497,18 @@ router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess,
 
   // The one range the statement, the tie, the compared dates and the refusal use.
   const range = cashFlowRange({ startDate: oneDate(start_date, 'start_date'), endDate: oneDate(end_date, 'end_date') });
-  const statement = await tied(range);
+  // One snapshot for the statement, its tie and the compared ones: an entry posted meanwhile is in both sides or in none.
+  const { statement, compared, prior } = await withReadSnapshot(async () => {
+    const asked = await tied(range);
+    const other = basis && !isRefused(asked.cash) && (await comparedPeriodRange(entityId, basis, range));
+    return {
+      statement: asked,
+      compared: other,
+      prior: other && other.available ? await tied({ startDate: other.start_date!, endDate: other.end_date! }) : null,
+    };
+  });
   const { cash } = statement;
-  if (!cash.ties && cash.policy.value === 'bloquear') {
+  if (isRefused(cash)) {
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.cash_flow.untied_blocked',
       params: {
@@ -504,8 +517,6 @@ router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess,
       },
     });
   }
-  const compared = basis && (await comparedPeriodRange(entityId, basis, range));
-  const prior = compared?.available ? await tied({ startDate: compared.start_date!, endDate: compared.end_date! }) : null;
 
   res.json({ data: { ...statement, ...(compared ? { comparative: { ...compared, statement: prior } } : {}) }, meta: meta(req) });
 }));
