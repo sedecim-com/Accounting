@@ -373,6 +373,29 @@ describe('SD-004 · how the remote terminal is built', () => {
     expect(owed('RF-07'), 'a flag is not an approval').toMatch(/\(b\)[^)]*también con `--yes`/);
   });
 
+  it('ties an approval to what is written, and compares it in the transaction that writes', () => {
+    expect(passage(choice('S4'), '**`resolved`**')).toContain('`content`');
+    expect(rule(choice('S17'), 1)).toContain('la huella del contenido que enseñó');
+    const compared = passage(choice('S13'), '**El acto la calcula otra vez');
+    expect(lacks(compared, ['en la misma transacción que escribe', 'ya bloqueados', 'es un conflicto', 'no se postea nada', 'sale con 6'])).toEqual([]);
+    expect(lacks(passage(choice('S13'), '**El ensayo enseña el contenido entero'), ['su cuenta, su cargo, su abono', 'sale al mundo'])).toEqual([]);
+    const proof = passage(choice('S13'), 'Los casos que la cierran');
+    expect(lacks(proof, ['antes de repetir el ensayo', 'entre ese ensayo y la escritura', 'sigue en borrador', 'una sola vez'])).toEqual([]);
+    expect(choice('S17'), 'no gap is left as accepted').not.toContain('lo detienen sólo');
+    expect(owed('RF-13')).toMatch(/\(d\)[^(]*el importe de un renglón[^(]*entre el último ensayo y la escritura[^(]*una sola vez/);
+  });
+
+  it('never serves as a read the option of a read that asks the SAT and writes', () => {
+    const refused = rows(choice('S3'), /^`cfdi status show --refresh`$/);
+    expect(refused).toHaveLength(1);
+    expect(refused[0][1]).toContain('`cfdi status sync --live`');
+    expect(rows(choice('S3'), /^`[a-z].*/).filter(([, remedy]) => remedy !== undefined).length, 'the count the text gives').toBeGreaterThanOrEqual(8);
+    expect(choice('S3')).toContain('Estos ocho casos');
+    const why = passage(choice('S3'), 'con `--refresh` ya no lo es');
+    expect(lacks(why, ['no llega al SAT ni cambia una fila', 'C10', 'cada una de sus opciones'])).toEqual([]);
+    expect(owed('RF-10')).toContain('ninguna llama a un servicio de fuera ni cambia un dato');
+  });
+
   it('says what an approval does not prove, and what is left for later', () => {
     const limits = ['No prueba que fuera ella', 'No prueba que leyó', 'No dice quién está detrás', 'RF-40', 'escritas a mano'];
     expect(lacks(choice('S17'), limits)).toEqual([]);

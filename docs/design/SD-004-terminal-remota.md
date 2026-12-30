@@ -120,7 +120,7 @@ El servidor revisa la forma: que los argumentos no falten ni sobren, que cada op
 - **Un nombre es sólo la última parte de la ruta:** sin `/` ni `\`, sin caracteres de control, sin punto ni guion al principio, de hasta 120 caracteres y 255 bytes. Así no hay ruta absoluta ni `..`. No hay dos iguales en una petición; se comparan sin distinguir mayúsculas y con el Unicode normalizado, porque hay discos que no los distinguen. Un archivo vacío sí vale.
 - **Todo se queda en la carpeta de la petición** (S6): lo que entra, en `in/`, y lo que el comando escribe, en `out/`. De ahí sólo vuelven archivos de verdad: un enlace no se sigue ni se devuelve.
 
-**Lo que una petición no lleva.** Un hijo no tiene teclado, así que nada que se conteste a medio comando puede viajar, salvo un sí o un no (S13). Estos siete casos se rechazan con un 422 que dice el remedio, antes de arrancar nada:
+**Lo que una petición no lleva.** Un hijo no tiene teclado, así que nada que se conteste a medio comando puede viajar, salvo un sí o un no (S13). Tampoco viaja una opción que hace escribir o salir a una lectura. Estos ocho casos se rechazan con un 422 que dice el remedio, antes de arrancar nada:
 
 | Lo que no viaja | Qué se hace en su lugar |
 |---|---|
@@ -131,6 +131,9 @@ El servidor revisa la forma: que los argumentos no falten ni sobren, que cada op
 | `pending define` sin el valor | Escribirlo: `pending define <clave> <valor>`. `pending explain` enseña las opciones |
 | `question answer` sin el identificador o sin la respuesta | Escribir los dos. `question list` enseña las preguntas |
 | `outbox run` sin identificadores, salvo con `--dry-run` | Escribirlos. `outbox list` los enseña |
+| `cfdi status show --refresh` | Sin la opción enseña lo último que contestó el SAT, con su fecha. Para preguntarle otra vez, `cfdi status sync --live`, que es un acto externo con su aprobación y su llave; o en la máquina del servidor |
+
+**`cfdi status show` es una lectura; con `--refresh` ya no lo es.** Llama al SAT, cambia su espejo en `xml_documents` y, si contesta «Cancelado», marca la factura y la compra. El registro declara la clase del comando entero, así que sin este renglón entraría como lectura: con sólo `bills:read`, sin aprobación, sin llave y sin renglón en la bitácora. Es la única de las 156 con una opción así. Se rechaza para todos, también para quien tiene todos los permisos y con un sí, y no llega al SAT ni cambia una fila. La suite de conformidad (C10) cuida que no aparezca otra: corre cada lectura con cada una de sus opciones, y la pone en rojo una llamada hacia afuera o una fila cambiada fuera de la bitácora.
 
 ### S4 · La respuesta
 
@@ -157,7 +160,7 @@ Una corrida que ocurrió contesta con `data`, haya terminado como haya terminado
 - **`stdout` y `stderr`** son lo que el comando escribió, sin tocar.
 - **`files`** es lo que quedó en `out/`, con sus bytes en base64 y el nombre que se pidió. Sólo `sat package download` escribe una carpeta, y los suyos llevan dos partes: la carpeta y el archivo.
 - **`result`** es la salida estándar cuando es un solo documento JSON; si no, `null`.
-- **`resolved`** es lo que el comando escogió y nadie tecleó: la entidad (`entity`), la credencial (`credential`, una huella de su identificador), la cuenta bancaria (`account`), el día (`date`), el periodo (`period`) y los documentos (`documents`, una huella de sus identificadores). Trae la entidad siempre que la corrida tiene una, y lo demás, sólo si lo escogió.
+- **`resolved`** es lo que el comando escogió y nadie tecleó: la entidad (`entity`), la credencial (`credential`, una huella de su identificador), la cuenta bancaria (`account`), el día (`date`), el periodo (`period`) y los documentos (`documents`, una huella de sus identificadores). En los 75 actos de S17 trae además `content`, una huella de lo que el acto escribiría o mandaría (S13). Trae la entidad siempre que la corrida tiene una, y lo demás, sólo si lo escogió.
 - **`approval`** viene en el ensayo de un acto que aprueba una persona: el número que se aprueba (`nonce`) y hasta cuándo vale (`expires_at`). En lo demás es `null` (S17).
 - **`truncated`** es `true` cuando lo que volvía pasó de 20 MB. El texto se corta ahí. Un archivo nunca se corta: el que no cabe viene sin `content`. La terminal lo dice, y sale con 1 si el código era 0.
 
@@ -296,6 +299,15 @@ Los 65 comandos irreversibles o externos que corre el servidor tienen `--dry-run
 
 **La credencial se fija donde se usa.** `revokeCredential` busca hoy la activa y la destruye. En una corrida de la pasarela recibe el identificador de la que se enseñó y lo pone en esa misma búsqueda: si la activa es otra, es un conflicto, ninguna se revoca y la bóveda no se toca. `withCredential` hace lo mismo antes de firmar. Compararla antes y revocar después dejaría un hueco entre las dos cosas. Mientras el dueño no apruebe ese cambio (§6, «Lo que no se toca»), esos seis comandos contestan que se corren en el servidor.
 
+**El contenido se fija donde se escribe.** El identificador de una póliza no dice qué lleva: sus renglones pueden pasar de 100 por lado a 200 sin que cambie ni una palabra de lo que hoy imprime `entry post --dry-run`, que no enseña importes. Por eso, en los 75:
+
+- **El ensayo enseña el contenido entero y da su huella** en `resolved.content`. En un acto que deja asientos, es cada asiento con su fecha, su periodo, su moneda y su tipo de cambio, y cada renglón, en su orden, con su cuenta, su cargo, su abono, su tercero y su concepto. En uno que sale al mundo, lo que se mandaría y a quién. En uno que autoriza por adelantado o que firma, la regla entera o los bytes que se firman.
+- **El acto la calcula otra vez en la misma transacción que escribe,** con los asientos y sus renglones ya bloqueados y a partir de las filas que va a postear, no de una lectura anterior. Si no es la aprobada, es un conflicto: la transacción se deshace, no se postea nada y sale con 6. Compararla antes y postear después dejaría un hueco entre las dos cosas.
+- **Lo que sale al mundo se compara antes de salir,** con el documento bloqueado, y se manda lo que se comparó: no se arma otra vez.
+- **La huella es un argumento de la función que escribe,** como lo es ya el usuario: `postJournalEntry` recibe hoy el identificador y nada más. Desde la terminal no se pasa y nada cambia.
+
+Un comando de los 75 no tiene ruta hasta que su ensayo enseña ese contenido y su acto lo compara así: lo pone en rojo la misma prueba que mira el mapa (S9). Los casos que la cierran son tres, con una póliza de 100 por lado: cambiada a 200 antes de repetir el ensayo, un 409; cambiada entre ese ensayo y la escritura, salida 6; en los dos, la póliza sigue en borrador y no hay póliza nueva, saldo movido ni aprobación que sirva otra vez. Sin cambio, se postea una sola vez.
+
 En los 75, el servidor repite además el ensayo antes del acto, y si ya no dice lo mismo no se hace (S17). En las otras escrituras, lo demás que se enseñó no es una promesa: otra persona puede cambiar los libros mientras tanto; el acto lo revisa todo otra vez y puede negarse.
 
 Cuatro opciones convierten un comando irreversible en una consulta: `close --check`, `close --list`, `close --json` y `draft approve --query`. Con una de ellas la petición va como una lectura, sin ensayo, pregunta ni llave.
@@ -339,7 +351,7 @@ La suite de conformidad (C10) recorre este camino con las 156 lecturas y compara
 3. La terminal manda el acto con `yes`, la aprobación y una llave nueva.
 4. El servidor busca la llave. Si ya tiene respuesta, la devuelve; si la corrida sigue, contesta 409; si no hay nada, sigue.
 5. Comprueba la aprobación, repite el ensayo y lo compara con el que se enseñó. Si algo no es igual, contesta y no corre nada. Si todo lo es, anota quién aprobó qué, y corre.
-6. El hijo firma con la persona del token: es ella quien postea, en la póliza y en la bitácora.
+6. El hijo bloquea la póliza, compara sus renglones con los aprobados y la postea en la misma transacción (S13). Firma con la persona del token: es ella quien postea, en la póliza y en la bitácora.
 7. Al terminar, el servidor escribe el renglón de la corrida (S14), guarda la respuesta bajo la llave (S12) y contesta.
 8. Si la respuesta se pierde, la terminal pregunta por ella con la misma llave y recibe la misma. La póliza se posteó una vez.
 
@@ -426,6 +438,7 @@ La tabla habla de la primera respuesta a un envío. Mientras la terminal pregunt
 | La persona no tiene el permiso, no alcanza la entidad que nombró o no alcanza ninguna | 403 | Sale con 7 |
 | Falta la aprobación de una persona, venció, ya se usó o es de otro acto (S17) | 403, que dice cuál de las cuatro | Sale con 7. No corrió nada: se ensaya y se aprueba otra vez |
 | Lo que el ensayo enseñó ya cambió (S17) | 409 | Sale con 6. No corrió nada |
+| Lo que se iba a escribir cambió después de repetir el ensayo (S13) | El del código 6 del comando | Sale con 6. La transacción se deshizo: no se escribió nada, y se ensaya y se aprueba otra vez |
 | La persona alcanza varias entidades y no nombró una | 400, con sus nombres | Sale con 2 |
 | Una opción desconocida o un archivo mal nombrado | 422, que lo nombra | Sale con 4 |
 | No hay lugar, o el servidor se está apagando | 503, que dice cuál de los dos | Sale con 8. No corrió nada: se puede repetir con la misma llave |
@@ -585,11 +598,11 @@ No la piden los ensayos, las cuatro consultas de S13, los seis comandos sin `--l
 
 **Cómo se da:**
 
-1. **El ensayo la ofrece.** Si termina con 0, su respuesta trae en `approval` un número al azar que vale 10 minutos y una sola vez. El servidor recuerda a qué está atado: la persona, la entidad, el comando con sus argumentos, opciones y archivos, lo que el ensayo dijo y su `resolved`.
+1. **El ensayo la ofrece.** Si termina con 0, su respuesta trae en `approval` un número al azar que vale 10 minutos y una sola vez. El servidor recuerda a qué está atado: la persona, la entidad, el comando con sus argumentos, opciones y archivos, lo que el ensayo dijo y su `resolved`, con la huella del contenido que enseñó.
 2. **La persona entra otra vez.** Con su sí, la terminal abre el navegador en el proveedor de identidad y pide una entrada nueva (`prompt=login` y `max_age=0`), con ese número como `nonce`. El proveedor devuelve un *ID token* firmado que trae el `nonce` y la hora de la entrada (`auth_time`). Una sesión que ya estaba abierta en el navegador no sirve: su hora es anterior.
 3. **La terminal manda el acto** con `yes` y ese *ID token* en `Approval-Proof`.
 4. **El servidor lo comprueba:** la firma, el emisor, que se emitió para la terminal (`AUTH_OIDC_CLIENT_ID`), que la entrada no es anterior al ensayo, que es del mismo usuario de mnemosine que el token de acceso, por su `sub` o por su correo verificado, y que el número sigue vivo y es el de esa petición. Si falta o no vale, es un 403 y no corre nada, diga lo que diga el cliente.
-5. **Repite el ensayo** y lo compara con el que se enseñó. Si ya no dice lo mismo, es un 409 y no corre nada: así, una póliza que alguien editó entre la pregunta y el sí no se postea. El hijo recibe el `resolved` que el servidor recordó, no el que mande el cliente, y lo compara también (S13). El ensayo y el acto comparten los 120 segundos.
+5. **Repite el ensayo** y lo compara con el que se enseñó, también en su huella. Si ya no es el mismo, es un 409 y no corre nada: así, una póliza que alguien editó entre la pregunta y el sí no se postea. El hijo recibe el `resolved` que el servidor recordó, no el que mande el cliente, y lo compara también (S13). El ensayo y el acto comparten los 120 segundos.
 6. **Lo anota y después corre.** El renglón de la aprobación entra a la bitácora, que sólo admite añadir, antes que el acto (S14). Si no se pudo escribir, el acto no corre. El número se gasta ahí, termine como termine el acto.
 
 El *ID token* sólo aprueba: no abre ninguna ruta, no se guarda y no va al registro. Si el proveedor no devuelve el `nonce` o la hora, no hay aprobación y esos actos no corren a distancia. Tampoco sirve la entrada con código de `mnemosine login`, la de una máquina sin navegador, porque no lleva `nonce`.
@@ -600,7 +613,7 @@ El *ID token* sólo aprueba: no abre ninguna ruta, no se guarda y no va al regis
 - **No prueba que fuera ella.** Un programa que tuviera también su contraseña entraría igual si no hay un segundo factor (S15).
 - **No prueba que leyó lo que aprobó.** Lo enseña la terminal; la página del proveedor no lo dice.
 - **No dice quién está detrás de lo demás.** En las otras 120 escrituras el servidor no distingue a la persona de un programa con su token. 13 están abiertas a un agente. Las otras 107 no, y ahí la ruta lo avisa pero no lo impide: quedan firmadas por la persona. Ninguna declara que postea o que sale al mundo.
-- **Quedan unos segundos** entre repetir el ensayo y escribir. Un cambio hecho ahí lo detienen sólo `resolved` y lo que cada comando revisa.
+- **Quedan unos segundos** entre repetir el ensayo y escribir. Un cambio hecho ahí lo detiene la huella del contenido, que el acto calcula en la misma transacción que escribe (S13).
 
 **Qué queda para después:**
 
