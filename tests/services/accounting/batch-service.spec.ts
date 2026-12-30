@@ -585,7 +585,7 @@ describe('reverseBatch — el lote se reversa como unidad', () => {
 
   it('MNE-001-1047: every entry with a reconciled bank line is named, and none is mirrored', async () => {
     const seal = (n: number) => ({
-      entry: `JE-2026-0000${n}`, account: 'Operativa', currency: 'MXN', seal: `g-${n}`, match: `m-${n}`, day: '2026-07-15',
+      entry: `JE-2026-0000${n}`, account: 'Operativa', currency: 'MXN', seal: `g-${n}`, match: `m-${n}`, line: `l-${n}`, line_amount: '58.00', movement: `t-${n}`, item: `l-${n}`, own: true, day: '2026-07-15',
       amount: '58.00', session: null, session_status: null, posted_by_session: false,
     });
     cliente.query.mockResolvedValueOnce({ rows: [lote('posted')] });
