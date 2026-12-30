@@ -166,6 +166,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `tests/integration/f07d-polizas-y-su-rastro.int.spec.ts`
 - `tests/integration/g1b-ataque.int.spec.ts`
 - `tests/integration/ing3-issued-cfdi-to-ar.int.spec.ts`
+- `tests/integration/mne-001-1099-pay-run-void.int.spec.ts`
 - `tests/integration/mvp-month-end-to-end.int.spec.ts`
 - `tests/integration/o1-balanza-de-apertura.int.spec.ts`
 - `tests/integration/rep-ligadura.int.spec.ts`
