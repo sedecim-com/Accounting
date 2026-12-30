@@ -303,6 +303,30 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
     ]);
   });
 
+  it.each([
+    ['one of them outside the basic plane', (n: number) => `${'a'.repeat(n - 1)}\u{1D7DA}`],
+    ['all of them outside it', (n: number) => '\u{1D7DA}'.repeat(n)],
+    ['words of one such character', (n: number) => `${[...'\u{1D7DA} '.repeat(n)].slice(0, n - 2).join('')}ab`],
+  ])('REST, the file and the edit count characters, not UTF-16 units, %s: 99 and 100 are kept whole, 101 is refused', async (_what, text) => {
+    await cli('employee', 'create', '--file', record('E1', person('E1')), '--hire-date', '2024-01-01');
+    for (const n of [99, 100, 101]) {
+      const position = text(n);
+      expect([...position]).toHaveLength(n);
+      const fits = n <= 100;
+      const rest = await pedir(srv, 'POST', '/v1/payroll/employees', { entity_id: f.entityId, hire_date: '2026-02-01', ...person('E2'), position });
+      expect(rest.status, `REST ${n}`).toBe(fits ? 201 : 422);
+      const file = await cli('employee', 'create', '--file', record('E3', person('E3', { position })), '--hire-date', '2026-02-01');
+      expect(file.exitCode === 0, `file ${n}`).toBe(fits);
+      const edit = await cli('employee', 'edit', 'E1', '--position', position, '--position-from', '2025-01-01');
+      expect(edit.exitCode === 0, `edit ${n}`).toBe(fits);
+      const { rows } = await query(`SELECT puesto FROM employees WHERE entity_id = $1 AND employee_number IN ('E2', 'E3') OR id = $2`, [f.entityId, await idOf('E1')]);
+      if (fits) expect(rows).toEqual([{ puesto: position }, { puesto: position }, { puesto: position }]);
+      else expect(rows).toEqual([{ puesto: text(100) }]);
+      await query(`DELETE FROM employees WHERE entity_id = $1 AND employee_number IN ('E2', 'E3')`, [f.entityId]);
+    }
+    await query(`DELETE FROM employees WHERE entity_id = $1 AND employee_number = 'E1'`, [f.entityId]);
+  });
+
   it('REST registers it with the same history, and refuses what the terminal refuses', async () => {
     const post = (more: Record<string, unknown>) => pedir(srv, 'POST', '/v1/payroll/employees', {
       entity_id: f.entityId, hire_date: '2026-02-01', ...person('R'), ...more,
@@ -543,6 +567,16 @@ describe('MNE-001-1375 · the PTU distribution takes it from the employee file',
     // With U's position on file nobody is left out, and the averages of the cases below are figures again.
     await position('U', 'Vigilante', '2020-01-01');
     expect((await sheet()).said).not.toContain('with no position on file on the pay date');
+  });
+
+  it('the positions it shows are written and sorted the same in every database: by their bytes, not by its collation', async () => {
+    // A linguistic collation picks «cajera» among the two spellings, and puts F05 before F-20.
+    for (const [number, text, day] of [['O1', 'cajera', '2025-05-12'], ['O2', 'F05', '2025-05-13'], ['O3', 'F-20', '2025-05-14']]) {
+      await cli('employee', 'create', '--file', record(number, person(number, { position: text })), '--hire-date', '2020-01-01');
+      await pastRun(day, day, number, 'ptu', 1000);
+    }
+    expect((await sheet()).said).toContain('Positions with PTU on file from 2023 to 2025: "Cajera", "F-20", "F05", "Gerente", "Vigilante".');
+    for (const number of ['O1', 'O2', 'O3']) await takeBack(number);
   });
 
   it('who left is read in the position held on the day of leaving', async () => {

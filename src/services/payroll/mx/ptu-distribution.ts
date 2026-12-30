@@ -332,10 +332,11 @@ const paidPtu = (earning: string): string =>
  * year and position held on the line's day, or on leaving for who left before
  * it, read from `held`. `position` is what two positions are compared by (case
  * and outer blanks apart, '' for none on file) and `label` one of its spellings
- * as recorded.
+ * as recorded, the first by its bytes: a person reads it, and what they read must
+ * not depend on how the database sorts text.
  */
 const ptuByPosition = (paid: string): string =>
-  `SELECT employee_id, yr, lower(label) AS position, MIN(label) AS label,
+  `SELECT employee_id, yr, lower(label) AS position, MIN(label COLLATE "C") AS label,
           MIN(employee_number) AS employee_number, MIN(name) AS name, SUM(amount) AS amount
      FROM (SELECT l.employee_id, l.yr, l.amount, e.employee_number,
                   concat_ws(' ', e.first_name, e.last_name, e.second_last_name) AS name,
@@ -517,8 +518,8 @@ export async function readPtuDistribution(
          ), ptu AS (
            ${ptuByPosition('paid')}
          )
-         SELECT COALESCE((SELECT array_agg(label ORDER BY lower(label), label)
-                            FROM (SELECT MIN(label) AS label FROM ptu WHERE position <> '' GROUP BY position) p), '{}') AS paid,
+         SELECT COALESCE((SELECT array_agg(label ORDER BY position COLLATE "C")
+                            FROM (SELECT position, MIN(label COLLATE "C") AS label FROM ptu WHERE position <> '' GROUP BY position) p), '{}') AS paid,
                 COALESCE((SELECT array_agg(employee_number || ' ' || name ORDER BY employee_number COLLATE "C")
                             FROM (SELECT employee_number, MIN(name) AS name FROM ptu WHERE position = ''
                                    GROUP BY employee_id, employee_number) u), '{}') AS unplaced`,

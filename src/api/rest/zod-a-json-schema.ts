@@ -335,11 +335,13 @@ function applyStringFormat(node: EsquemaJson, check: z.core.$ZodCheckStringForma
       if (pattern === undefined) {
         throw new ZodNoTraducible(where, 'the string check "regex" carries no expression.');
       }
-      // `pattern` de JSON Schema NO lleva banderas, así que una expresión
-      // con `i` o `m` se publicaría más estricta —o más laxa— de lo que la
-      // API aplica. Ninguna de las 19 de hoy las usa; si alguna las
-      // estrena, se entera aquí y no en producción.
-      if (pattern.flags !== '') {
+      // `pattern` carries no flags, so an expression with `i` or `m` would be
+      // published stricter, or laxer, than what the API applies: it is refused
+      // here and not found out in production. `u` is no such flag: JSON Schema
+      // 2020-12, the one of OpenAPI 3.1, asks a reader to build every pattern
+      // with it (core, 6.4), and with it a length counts characters, not
+      // UTF-16 units.
+      if (pattern.flags !== '' && pattern.flags !== 'u') {
         throw new ZodNoTraducible(
           where,
           `the regular expression /${pattern.source}/${pattern.flags} has flags, and JSON ` +

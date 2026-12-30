@@ -549,6 +549,17 @@ describe('el conversor se niega a adivinar', () => {
     // Publicar /^abc$/i como `"^abc$"` convierte una regla que acepta «ABC»
     // en una que la rechaza. El contrato diría otra cosa que la API.
     expect(rechaza(z.string().regex(/^abc$/i))).toThrow(/has flags/);
+    expect(rechaza(z.string().regex(/^abc$/iu))).toThrow(/has flags/);
+  });
+
+  // MNE-001-1375: JSON Schema 2020-12 asks a reader to build `pattern` with `u`, so what is published is the rule applied.
+  it('an expression that counts characters (`u`) is published as it is, and a reader who follows JSON Schema measures the same', () => {
+    const schema = z.string().regex(/^[^|]{1,2}$/u);
+    const { pattern } = jsonSchemaDeZod(schema, 'probe') as { pattern: string };
+    expect(pattern).toBe('^[^|]{1,2}$');
+    for (const text of ['\u{1D7DA}', '\u{1D7DA}\u{1D7DA}', '\u{1D7DA}\u{1D7DA}\u{1D7DA}', 'ab', 'abc']) {
+      expect(new RegExp(pattern, 'u').test(text), text).toBe(schema.safeParse(text).success);
+    }
   });
 
   it('`z.preprocess` lanza: lo de dentro no es lo que el cliente manda', () => {

@@ -296,9 +296,10 @@ export function riskClassOf(value: string): string | null {
 
 /**
  * A position as it may be typed: 1 to 100 characters with no vertical bar once its spaces are single, as the payroll
- * CFDI takes it. A run of spaces counts as one, so the REST schema and the file of `employee create` measure the same.
+ * CFDI takes it. A run of spaces counts as one, so the REST schema, the file of `employee create` and `employee edit`
+ * measure the same. `u`: a character is a code point, as the XSD of the SAT and the column count it, not a UTF-16 unit.
  */
-export const EMPLOYEE_POSITION = /^\s*[^|\s](?:[^|\s]|\s+(?=[^|\s])){0,99}\s*$/;
+export const EMPLOYEE_POSITION = /^\s*[^|\s](?:[^|\s]|\s+(?=[^|\s])){0,99}\s*$/u;
 
 /** The name of a position, one space between words. */
 export function parseEmployeePosition(value: unknown): string {
