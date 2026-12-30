@@ -438,7 +438,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
     // art. 14 fr. I picks for the coefficient: an older return's losses still
     // hold what the year after it amortized. By year of origin when that
     // return was captured so (MNE-001-921): the reader leaves out what lapsed.
-    const reading = await pendingLossesFor(scope, year, lossesUpdateTarget(year, month), client);
+    const reading = await pendingLossesFor(scope, year, lossesUpdateTarget(year, month), 'provisional', client);
     let losses: PendingLosses | null = null;
     if (reading.kind === 'stale') {
       block('ISR-WP-LOSSES-STALE',
@@ -457,7 +457,9 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       } });
     } else if (reading.kind === 'losses') {
       losses = reading.losses;
-      // ISR-WP-LOSSES-LAST-YEAR, -LAPSED and -DIFFER: warnings, the figure stands.
+    }
+    if (reading.kind === 'losses' || reading.kind === 'not_updated') {
+      // ISR-WP-LOSSES-LAST-YEAR, -LAPSED and -DIFFER: warnings, also beside the block of a missing INPC.
       findings.push(...reading.findings.map((f): Hallazgo =>
         ({ codigo: `ISR-WP-LOSSES-${f.code}`, severidad: 'aviso', mensaje: f.text })));
     }
@@ -632,7 +634,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       nominalIncome: nominalIncome.toFixed(4),
       profitCoefficient: coefficient?.value ?? '0',
       ptuDeductible: ptuDeductibleIn(month, ptuPaid ?? 0).toFixed(4),
-      pendingLosses: losses ? new Decimal(losses.updated).toFixed(4) : '0.0000',
+      pendingLosses: losses?.updated ?? '0.0000',
       rate: rate?.value ?? '0',
       ...(deductionControl?.decree2027?.coefficientFactor ? { coefficientFactor: deductionControl.decree2027.coefficientFactor } : {}),
       ...(deductionControl?.lossShare ? { lossShare: deductionControl.lossShare } : {}),

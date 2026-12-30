@@ -1,8 +1,18 @@
 import Decimal from 'decimal.js';
-import { describe, expect, it } from 'vitest';
+import type pg from 'pg';
+import { describe, expect, it, vi } from 'vitest';
 import { parseAnnualFigure } from '../../../src/cli/annual-figure-command.js';
 import { t } from '../../../src/i18n/index.js';
-import { appliedUpdateFactor, factorFloorNote, shareCents, takeOldestFirst } from '../../../src/services/fiscal/pending-tax-losses.js';
+import { entityScope } from '../../../src/database/scope.js';
+import { factorEntrePeriodos } from '../../../src/services/fiscal/inpc/inpc-service.js';
+import {
+  appliedUpdateFactor, factorFloorNote, pendingLossesFor, shareRounded, takeOldestFirst,
+} from '../../../src/services/fiscal/pending-tax-losses.js';
+import { settleProvisionalIncomeTax } from '../../../src/services/fiscal/provisional-income-tax.js';
+
+vi.mock('../../../src/services/fiscal/inpc/inpc-service.js', async (original) => ({
+  ...(await original<object>()), factorEntrePeriodos: vi.fn(),
+}));
 
 // MNE-001-921 (#1388) · which loss a profit takes first, by hand: 100,000.00 of
 // 2016 and 50,000.00 of 2023, the oldest first.
@@ -33,24 +43,82 @@ describe('takeOldestFirst', () => {
   });
 });
 
-describe('shareCents', () => {
-  it.each<[string, string[], string, string[]]>([
-    ['the oldest takes the cent of a tie', ['102.705', '102.705'], '205.41', ['102.71', '102.70']],
-    ['the one cut the most takes it', ['10.001', '10.009'], '20.01', ['10.00', '10.01']],
-    ['three thirds of a cent are one cent', ['1.0033333', '1.0033333', '1.0033334'], '3.01', ['1.00', '1.00', '1.01']],
-    ['nothing to share', ['100000', '50000'], '150000.00', ['100000.00', '50000.00']],
-    ['no amount', [], '0.00', []],
-  ])('%s', (_name, amounts, total, shares) => {
-    expect(shareCents(amounts)).toEqual({ total, shares });
+describe('shareRounded', () => {
+  it.each<[string, number, string[], string, string[]]>([
+    ['the oldest takes the cent of a tie', 2, ['102.705', '102.705'], '205.41', ['102.71', '102.70']],
+    ['the one cut the most takes it', 2, ['10.001', '10.009'], '20.01', ['10.00', '10.01']],
+    ['three thirds of a cent are one cent', 2, ['1.0033333', '1.0033333', '1.0033334'], '3.01', ['1.00', '1.00', '1.01']],
+    ['nothing to share', 2, ['100000', '50000'], '150000.00', ['100000.00', '50000.00']],
+    ['no amount', 2, [], '0.00', []],
+    ['at four decimals nothing of the first case is cut', 4, ['102.705', '102.705'], '205.4100', ['102.7050', '102.7050']],
+    ['at four decimals the oldest takes the last one of a tie', 4, ['1.00005', '1.00005'], '2.0001', ['1.0001', '1.0000']],
+    ['no amount at four decimals', 4, [], '0.0000', []],
+  ])('%s', (_name, places, amounts, total, shares) => {
+    expect(shareRounded(amounts, places)).toEqual({ total, shares });
   });
 
-  it('the shares add up to the total, each less than a cent from its amount', () => {
+  it.each([2, 4])('at %i decimals the shares add up to the total, each less than a unit from its amount', (places) => {
     for (let seed = 1; seed <= 200; seed += 1) {
       const amounts = Array.from({ length: (seed % 7) + 1 }, (_, i) => new Decimal((seed * 7919 + i * 104729) % 1000003).div(9973).toFixed(8));
-      const { total, shares } = shareCents(amounts);
-      expect(shares.reduce((s, x) => s.plus(x), new Decimal(0)).toFixed(2)).toBe(total);
-      expect(total).toBe(amounts.reduce((s, x) => s.plus(x), new Decimal(0)).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2));
-      shares.forEach((x, i) => expect(new Decimal(x).minus(amounts[i]).abs().lt('0.01')).toBe(true));
+      const { total, shares } = shareRounded(amounts, places);
+      expect(shares.reduce((s, x) => s.plus(x), new Decimal(0)).toFixed(places)).toBe(total);
+      expect(total).toBe(amounts.reduce((s, x) => s.plus(x), new Decimal(0)).toFixed(places, Decimal.ROUND_HALF_UP));
+      shares.forEach((x, i) => expect(new Decimal(x).minus(amounts[i]).abs().lt(new Decimal(10).pow(-places))).toBe(true));
+    }
+  });
+});
+
+// The provisional paper multiplied the single figure and kept four decimals
+// before MNE-001-921. Its settlement rounds them again, to the peso or to the
+// cent, so a figure cut to the cent first gives another payment.
+describe('the provisional payment, against the figure of four decimals', () => {
+  const capture = { sourceFiscalYear: 2025, sourceFiledOn: '2026-03-20', sourceDocument: 'return', updatedThrough: '2025-12' };
+  /** The reader over captures given by hand: one figure, or the losses of several years. */
+  const read = async (values: string[], factor: string, paper: 'annual' | 'provisional') => {
+    vi.mocked(factorEntrePeriodos).mockResolvedValue({ factor } as Awaited<ReturnType<typeof factorEntrePeriodos>>);
+    const client = { query: async (sql: string) => ({
+      rows: sql.includes('income_tax_pending_losses')
+        ? (values.length === 1 ? [] : values.map((value, i) => ({ ...capture, lossYear: 2018 + i, value, seq: String(i + 1) })))
+        : (values.length === 1 ? [{ id: 'x', kind: 'pending_tax_losses', value: values[0], recordedAt: '2026-03-21', ...capture }] : [{ id: null }]),
+    }) } as unknown as pg.PoolClient;
+    const reading = await pendingLossesFor(entityScope('t', 'e'), 2026, { anio: 2026, mes: 6 }, paper, client);
+    if (reading.kind !== 'losses') throw new Error(reading.kind);
+    return reading.losses;
+  };
+  const payment = (pendingLosses: string, nominalIncome: string, rounding: 'cada_renglon' | 'solo_el_pago') => {
+    const s = settleProvisionalIncomeTax({
+      nominalIncome, profitCoefficient: '0.1000', ptuDeductible: '0', pendingLosses, rate: '0.3000',
+      priorProvisionalPayments: '0', withheldIncomeTax: '0',
+    }, rounding);
+    return { cents: s.resultCents, whole: s.resultWhole, lines: s.lines };
+  };
+
+  // 114.00 - 103 = 11, and 30 % of it 3.3. And 110.02 - 102.51 = 7.51, and 30 % of it 2.253.
+  it.each<['cada_renglon' | 'solo_el_pago', string, 'whole' | 'cents', string]>([
+    ['cada_renglon', '1140', 'whole', '3'],
+    ['solo_el_pago', '1100.20', 'cents', '2.25'],
+  ])('by hand, %s: 101.47 at 1.0102 is 102.5050, one capture or two', async (rounding, income, column, expected) => {
+    for (const values of [['101.4700'], ['100.0000', '1.4700']]) {
+      const losses = await read(values, '1.0102', 'provisional');
+      expect(losses.updated).toBe('102.5050');
+      expect(payment(losses.updated, income, rounding)[column]).toBe(expected);
+      expect((await read(values, '1.0102', 'annual')).updated).toBe('102.50');
+    }
+  });
+
+  it('a sweep of amounts, factors and incomes gives every line of the settlement as it was, in both options', async () => {
+    for (let i = 1; i <= 3000; i += 1) {
+      const value = new Decimal((i * 7919) % 1000003).div(i % 2 ? 100 : 10000).toFixed(4);
+      const factor = ['0.9900', '1.0000', '1.0102', '1.0250', '1.0375', '1.1234'][i % 6];
+      const income = new Decimal(value).times(10).plus((i * 104729) % 5000).toFixed(2);
+      const was = new Decimal(value).times(Decimal.max(factor, 1)).toFixed(4);
+      const older = new Decimal(value).times('0.37').toFixed(4);
+      for (const values of [[value], [older, new Decimal(value).minus(older).toFixed(4)]]) {
+        const now = (await read(values, factor, 'provisional')).updated;
+        for (const rounding of ['cada_renglon', 'solo_el_pago'] as const) {
+          expect(payment(now, income, rounding), `${values} x ${factor}, income ${income}, ${rounding}`).toEqual(payment(was, income, rounding));
+        }
+      }
     }
   });
 });

@@ -8,7 +8,7 @@ import { buildAnnualIncomeTaxWorkpaper, recordWorkpaperItem } from '../../src/se
 import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
 import { recordPendingLoss } from '../../src/services/fiscal/pending-tax-losses.js';
 import { lastFiledAnnualReturnYear, recordIncomeTaxInput } from '../../src/services/fiscal/provisional-income-tax-inputs.js';
-import { buildProvisionalIncomeTaxWorkpaper } from '../../src/services/fiscal/provisional-income-tax.js';
+import { buildProvisionalIncomeTaxWorkpaper, settleProvisionalIncomeTax } from '../../src/services/fiscal/provisional-income-tax.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
@@ -104,7 +104,7 @@ describe('the losses by year of origin', () => {
       tenantId: fx.tenantId, entityId: fx.entityId, year: 2026, month: 7, forms: ['isr'], ptuPaidInYear: '0' });
     expect(paper.sections[0].inputs.losses).toMatchObject({
       value: '150000.0000', factor: '1.0000', applied: '150000.0000',
-      byOrigin: '2016:100000.0000x1.0000(2026-06..2026-06)=100000.00 2023:50000.0000x1.0000(2026-06..2026-06)=50000.00',
+      byOrigin: '2016:100000.0000x1.0000(2026-06..2026-06)=100000.0000 2023:50000.0000x1.0000(2026-06..2026-06)=50000.0000',
     });
   });
 
@@ -208,6 +208,33 @@ describe('the losses by year of origin', () => {
     expect((await july(fx)).figures.pendingLosses).toBe('152500.0000');
   });
 
+  it('a missing INPC blocks the tax and keeps the warnings that do not need it, in both papers', async () => {
+    // INPC of December 2025 and June 2026 are in; the one of November 2025, which the loss of 2023 asks for, is not.
+    const fx = await company('blocked and warned');
+    await lose(fx, 2015, '7000.0000');
+    await lose(fx, 2016, '100000.0000');
+    await lose(fx, 2023, '50000.0000', 2025, '2025-11');
+    await single(fx, '150000.0000');
+    const notices = async () => {
+      const [a, p] = [await annual(fx), await july(fx)];
+      return {
+        annual: a.findings.filter((x) => x.code.includes('LOSSES')).map((x) => [x.code.replace('ISR-ANNUAL-', ''), x.blocking, x.text.params?.losses]),
+        provisional: p.findings.filter((x) => x.codigo.includes('LOSSES'))
+          .map((x) => [x.codigo.replace('ISR-WP-', ''), x.severidad === 'bloqueante', (x.mensaje as { params?: Record<string, unknown> }).params?.losses]),
+        taxResult: a.tax_result, settled: p.settlement !== null, blocked: p.blockedBy.includes('ISR-WP-LOSSES-NOT-UPDATED'),
+      };
+    };
+    const warnings = [
+      ['LOSSES-LAST-YEAR', false, '2016: 100000.00'], ['LOSSES-LAPSED', false, '2015: 7000.00'], ['LOSSES-DIFFER', false, undefined],
+    ];
+    const without = await notices();
+    const block = ['LOSSES-NOT-UPDATED', true, undefined];
+    expect(without).toEqual({ annual: [block, ...warnings], provisional: [block, ...warnings], taxResult: null, settled: false, blocked: true });
+
+    await query(`INSERT INTO inpc_serie (anio, mes, valor, base, fuente) VALUES (2025, 11, 100, '2018-07-Q2', 'manual')`);
+    expect(await notices()).toMatchObject({ annual: warnings, provisional: warnings, taxResult: '0.00', blocked: false });
+  });
+
   it('a capture by year witnesses that its return was filed', async () => {
     const fx = await company('witness');
     await lose(fx, 2023, '50000.0000');
@@ -231,7 +258,8 @@ describe('the losses by year of origin', () => {
 });
 
 // The INPC of June 2026 is 102.5 and the losses come updated to December (100,
-// so 1.0250), to January (103.5354, so 0.9900) or to February (102.5, so 1.0000).
+// so 1.0250), to January (103.5354, so 0.9900), to February (102.5, so 1.0000)
+// or to November (101.464, so 1.0102).
 describe('the cents and the factor of each loss, the same in both papers', () => {
   const DECEMBER = '2025-12';
   const BELOW = '2026-01';
@@ -239,7 +267,7 @@ describe('the cents and the factor of each loss, the same in both papers', () =>
   beforeAll(async () => {
     await query('DELETE FROM inpc_serie');
     await query(`INSERT INTO inpc_serie (anio, mes, valor, base, fuente) VALUES (2025, 12, 100, '2018-07-Q2', 'manual'),
-      (2026, 1, 103.5354, '2018-07-Q2', 'manual'), (2026, 2, 102.5, '2018-07-Q2', 'manual'), (2026, 6, 102.5, '2018-07-Q2', 'manual')`);
+      (2026, 1, 103.5354, '2018-07-Q2', 'manual'), (2026, 2, 102.5, '2018-07-Q2', 'manual'), (2025, 11, 101.464, '2018-07-Q2', 'manual'), (2026, 6, 102.5, '2018-07-Q2', 'manual')`);
   });
   const filing = async (fx: Fixture) => (await generateFilingWorkpaper({
     tenantId: fx.tenantId, entityId: fx.entityId, year: 2026, month: 7, forms: ['isr'], ptuPaidInYear: '0' })).sections[0].inputs.losses;
@@ -261,7 +289,27 @@ describe('the cents and the factor of each loss, the same in both papers', () =>
     expect((await annual(byYear)).losses?.by_origin?.map((l) => [l.loss_year, l.updated, l.applied, l.left]))
       .toEqual([[2020, '102.71', '102.71', '0.00'], [2023, '102.70', '102.70', '0.00']]);
     expect((await filing(byYear))?.byOrigin)
-      .toBe('2020:100.2000x1.0250(2025-12..2026-06)=102.71 2023:100.2000x1.0250(2025-12..2026-06)=102.70');
+      .toBe('2020:100.2000x1.0250(2025-12..2026-06)=102.7050 2023:100.2000x1.0250(2025-12..2026-06)=102.7050');
+  });
+
+  it('101.47 at 1.0102 is 102.5050 in the provisional payment, as before the losses by year, one capture or two', async () => {
+    const byYear = await company('100.00 and 1.47');
+    await lose(byYear, 2020, '100.0000', 2025, '2025-11');
+    await lose(byYear, 2023, '1.4700', 2025, '2025-11');
+    const oneFigure = await company('one of 101.47');
+    await single(oneFigure, '101.4700', 2025, '2025-11');
+    for (const fx of [byYear, oneFigure]) {
+      const { figures } = await july(fx);
+      expect(figures).toMatchObject({ pendingLosses: '102.5050', rate: '0.3000' });
+      const pay = (nominalIncome: string, rounding: 'cada_renglon' | 'solo_el_pago') =>
+        settleProvisionalIncomeTax({ ...figures, nominalIncome, profitCoefficient: '0.1000' }, rounding);
+      expect(pay('1140', 'cada_renglon').resultWhole).toBe('3');
+      expect(pay('1100.20', 'solo_el_pago').resultCents).toBe('2.25');
+      expect((await annual(fx)).losses?.updated).toBe('102.50');
+      expect((await filing(fx))?.applied).toBe('102.5050');
+    }
+    expect((await filing(byYear))?.byOrigin)
+      .toBe('2020:100.0000x1.0102(2025-11..2026-06)=101.0200 2023:1.4700x1.0102(2025-11..2026-06)=1.4850');
   });
 
   it.each([['50.0049', '50.00', '50.00'], ['50.0050', '50.01', '49.99'], ['50.0051', '50.01', '49.99']])(
@@ -275,17 +323,17 @@ describe('the cents and the factor of each loss, the same in both papers', () =>
     });
 
   it.each([
-    ['below 1', BELOW, '0.9900', '1.0000', '100.20', `x 1.0000 ${BELOW}..2026-06; INPC 0.9900 < 1, CFF 17-A`, `x1.0000(${BELOW}..2026-06; INPC 0.9900 < 1, CFF 17-A)=100.20`],
-    ['of 1', EQUAL, '1.0000', '1.0000', '100.20', `x 1.0000 ${EQUAL}..2026-06`, `x1.0000(${EQUAL}..2026-06)=100.20`],
-    ['above 1', DECEMBER, '1.0250', '1.0250', '102.71', `x 1.0250 ${DECEMBER}..2026-06`, `x1.0250(${DECEMBER}..2026-06)=102.71`],
-  ])('a quotient %s: both papers show the factor they applied', async (name, through, factor, applied, updated, source, breakdown) => {
+    ['below 1', BELOW, '0.9900', '1.0000', '100.20', '100.2000', `x 1.0000 ${BELOW}..2026-06; INPC 0.9900 < 1, CFF 17-A`, `x1.0000(${BELOW}..2026-06; INPC 0.9900 < 1, CFF 17-A)=100.2000`],
+    ['of 1', EQUAL, '1.0000', '1.0000', '100.20', '100.2000', `x 1.0000 ${EQUAL}..2026-06`, `x1.0000(${EQUAL}..2026-06)=100.2000`],
+    ['above 1', DECEMBER, '1.0250', '1.0250', '102.71', '102.7050', `x 1.0250 ${DECEMBER}..2026-06`, `x1.0250(${DECEMBER}..2026-06)=102.7050`],
+  ])('a quotient %s: both papers show the factor they applied', async (name, through, factor, applied, updated, provisional, source, breakdown) => {
     const byYear = await company(`by year, ${name}`);
     await lose(byYear, 2023, '100.2000', 2025, through);
     const oneFigure = await company(`one figure, ${name}`);
     await single(oneFigure, '100.2000', 2025, through);
     for (const fx of [byYear, oneFigure]) {
       expect((await annual(fx)).losses).toMatchObject({ factor, factor_applied: applied, updated });
-      expect(await filing(fx)).toMatchObject({ factor, factorApplied: applied, applied: `${updated}00` });
+      expect(await filing(fx)).toMatchObject({ factor, factorApplied: applied, applied: provisional });
     }
     expect((await filing(byYear))?.byOrigin).toBe(`2023:100.2000${breakdown}`);
     expect((await shown(byYear)).pending_losses_2023).toMatchObject({ amount: updated, source: `return of 2025 (${source})` });

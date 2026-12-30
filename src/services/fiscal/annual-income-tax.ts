@@ -288,7 +288,7 @@ export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: nu
     let losses: AnnualIncomeTaxWorkpaper['losses'] = null;
     let lossesBlocked = false;
     const target = lossesUpdateTarget(year, 12);
-    const reading = await pendingLossesFor(scope, year, target, client);
+    const reading = await pendingLossesFor(scope, year, target, 'annual', client);
     if (reading.kind === 'none') {
       note('ISR-ANNUAL-LOSSES-NOT-CAPTURED', 'annual.income_tax.workpaper.finding.losses_not_captured', { year: year - 1 });
     } else if (reading.kind === 'stale') {
@@ -315,7 +315,9 @@ export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: nu
         updated_through: l.updatedThrough, updated_to: l.updatedTo, factor: l.factor, factor_applied: l.factorApplied, updated: l.updated,
         ...(byOrigin ? { by_origin: byOrigin } : {}),
       };
-      // ISR-ANNUAL-LOSSES-LAST-YEAR, -LAPSED and -DIFFER: warnings, the figure stands.
+    }
+    if (reading.kind === 'losses' || reading.kind === 'not_updated') {
+      // ISR-ANNUAL-LOSSES-LAST-YEAR, -LAPSED and -DIFFER: warnings, also beside the block of a missing INPC.
       for (const f of reading.findings) findings.push({ code: `ISR-ANNUAL-LOSSES-${f.code}`, blocking: false, text: f.text });
     }
 

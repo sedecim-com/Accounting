@@ -199,7 +199,7 @@
     "src/services/payroll/common/paycheck-service.ts": "62ee0d33906262b3317411dc70635314d80e06da",
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "9d26cfe7fa1370fd3ad34078bed19a6c3d47adf5",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
-    "src/services/fiscal/provisional-income-tax.ts": "fba1374989f88f8324cba61ccea47eeccda1bf10",
+    "src/services/fiscal/provisional-income-tax.ts": "b2effb63bab506cb112b03ba6946bb1c7f4fc888",
     "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba",
     "src/services/entity/fiscal-identity.ts": "1411f46e81951b90f0501e9bb6401d6ea3021364",
     "src/services/payroll/mx/annual-isr.ts": "ca3a176bdc6d303cc39ce53c673b315092449be2"

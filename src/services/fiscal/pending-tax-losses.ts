@@ -36,10 +36,15 @@ import {
 // return's are stale: they still hold what the year after it took. That rule
 // is the same for the two ways of capturing them.
 //
-// THE CENTS ARE SHARED HERE, once for both papers: the total is the sum of the
-// updated losses rounded to the cent, and the cents of the lines are the
-// total's (shareCents). Rounded one by one, two losses of the same factor
-// could add up to a cent more than the same losses captured as one figure.
+// ROUNDED ONCE, ON THE SUM, at the decimals each paper states (LOSS_DECIMALS):
+// the annual one the cent, and the provisional one four, as its settlement has
+// always read them. The lines share the total's last decimals (shareRounded):
+// rounded one by one, two losses could add up to more than the same losses
+// captured as one figure. So the two ways of capturing give one same tax.
+//
+// THE WARNINGS DO NOT WAIT FOR THE INPC: what lapsed, what lapses this year and
+// what does not agree are facts of the captures, so they come out with the
+// losses and also when a missing index stops them.
 //
 // It reads and updates; how much of it a profit takes is each paper's.
 // ============================================================
@@ -48,6 +53,12 @@ import {
 export const LOSS_LIFE_YEARS = 10;
 /** The first year of LISR arts. 78-A to 78-E (DOF 13-11-2026): what art. 78-C did not let a year take goes on for twenty. */
 const FIRST_YEAR_OF_LOSS_LIMIT = 2027;
+/**
+ * The decimals of the updated losses in each paper. NOTE: in the provisional one
+ * they are four and not two, because cutting to the cent before its settlement
+ * rounds to the peso changes the payment: 101.47 x 1.0102 is 102.5050 there.
+ */
+export const LOSS_DECIMALS = { annual: 2, provisional: 4 } as const;
 
 /** The loss of one year, in force and alive for the paper. */
 export interface PendingLoss {
@@ -60,7 +71,7 @@ export interface PendingLoss {
   factor: string;
   /** What multiplied the loss: never below 1. */
   factorApplied: string;
-  /** value x factorApplied, to the cent: its share of the total. */
+  /** value x factorApplied, at the decimals of the paper: its share of the total. */
   updated: string;
   sourceFiledOn: string;
   sourceDocument: string;
@@ -78,7 +89,7 @@ export interface PendingLosses {
   factor: string | null;
   /** Null when the losses by year do not share one factor applied. */
   factorApplied: string | null;
-  /** To the cent, and the sum of the ones by year. */
+  /** At the decimals of the paper, and the sum of the ones by year. */
   updated: string;
   /** Oldest first. Null when the single figure of the return rules. */
   byOrigin: PendingLoss[] | null;
@@ -93,8 +104,8 @@ export interface LossFinding {
 export type PendingLossReading =
   | { kind: 'none' }
   | { kind: 'stale'; sourceFiscalYear: number }
-  /** The INPC of a month is missing. `lossYear` is null for the single figure. */
-  | { kind: 'not_updated'; lossYear: number | null; updatedThrough: string; updatedTo: string; reason: string }
+  /** The INPC of a month is missing. `lossYear` is null for the single figure. The warnings stand all the same. */
+  | { kind: 'not_updated'; lossYear: number | null; updatedThrough: string; updatedTo: string; reason: string; findings: LossFinding[] }
   | { kind: 'losses'; losses: PendingLosses; findings: LossFinding[] };
 
 const toCents = (d: Decimal.Value): Decimal => new Decimal(d).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
@@ -114,19 +125,20 @@ export function applyUpdateFactor(amount: Decimal.Value, quotient: string): Deci
 }
 
 /**
- * The amounts in cents that add up to their sum rounded to the cent. Each is
- * cut to the cent, and the cents missing go one by one to the amounts cut the
- * most; the first one wins a tie. No share is a whole cent away from its amount.
+ * The amounts at `places` decimals that add up to their sum rounded there. Each
+ * is cut, and the units missing go one by one to the amounts cut the most; the
+ * first one wins a tie. No share is a whole unit away from its amount.
  */
-export function shareCents(amounts: readonly Decimal.Value[]): { total: string; shares: string[] } {
-  const total = toCents(amounts.reduce<Decimal>((s, a) => s.plus(a), new Decimal(0)));
-  const shares = amounts.map((a) => new Decimal(a).toDecimalPlaces(2, Decimal.ROUND_DOWN));
-  const missing = total.minus(shares.reduce((s, x) => s.plus(x), new Decimal(0))).times(100).toNumber();
+export function shareRounded(amounts: readonly Decimal.Value[], places: number): { total: string; shares: string[] } {
+  const unit = new Decimal(10).pow(-places);
+  const total = amounts.reduce<Decimal>((s, a) => s.plus(a), new Decimal(0)).toDecimalPlaces(places, Decimal.ROUND_HALF_UP);
+  const shares = amounts.map((a) => new Decimal(a).toDecimalPlaces(places, Decimal.ROUND_DOWN));
+  const missing = total.minus(shares.reduce((s, x) => s.plus(x), new Decimal(0))).div(unit).toNumber();
   amounts.map((a, i) => ({ i, cut: new Decimal(a).minus(shares[i]) }))
     .sort((a, b) => b.cut.comparedTo(a.cut) || a.i - b.i)
     .slice(0, missing)
-    .forEach(({ i }) => { shares[i] = shares[i].plus('0.01'); });
-  return { total: total.toFixed(2), shares: shares.map((x) => x.toFixed(2)) };
+    .forEach(({ i }) => { shares[i] = shares[i].plus(unit); });
+  return { total: total.toFixed(places), shares: shares.map((x) => x.toFixed(places)) };
 }
 
 /**
@@ -163,15 +175,18 @@ async function factorTo(target: Periodo, updatedThrough: string): Promise<string
 }
 
 /**
- * The losses left at the close of the year before `year`, updated to `target`.
+ * The losses left at the close of the year before `year`, updated to `target`
+ * and stated at the decimals of `paper`.
  * Bounded by the entity and its tenant; a foreign entity answers 404.
  */
 export async function pendingLossesFor(
   scope: EntityScope,
   year: number,
   target: Periodo,
+  paper: keyof typeof LOSS_DECIMALS,
   client?: pg.PoolClient
 ): Promise<PendingLossReading> {
+  const places = LOSS_DECIMALS[paper];
   // December's due date admits every return of the previous year, so it finds that one if captured.
   const single = await incomeTaxInputForPayment(scope, 'pending_tax_losses', decemberOf(year), {}, client);
   const { rows } = await runOn(client)<StoredLoss & { sourceFiscalYear: number }>(
@@ -199,10 +214,10 @@ export async function pendingLossesFor(
       return { kind: 'losses', findings: [], losses: {
         sourceFiscalYear: input.sourceFiscalYear, sourceFiledOn: input.sourceFiledOn, sourceDocument: input.sourceDocument,
         value: input.value, updatedThrough, updatedTo, factor, factorApplied: appliedUpdateFactor(factor),
-        updated: toCents(applyUpdateFactor(input.value, factor)).toFixed(2), byOrigin: null,
+        updated: applyUpdateFactor(input.value, factor).toFixed(places), byOrigin: null,
       } };
     } catch (e) {
-      return { kind: 'not_updated', lossYear: null, updatedThrough, updatedTo, reason: (e as Error).message };
+      return { kind: 'not_updated', lossYear: null, updatedThrough, updatedTo, reason: (e as Error).message, findings: [] };
     }
   }
 
@@ -210,21 +225,6 @@ export async function pendingLossesFor(
   const pending = rows.filter((r) => !new Decimal(r.value).isZero());
   const alive = pending.filter((r) => r.lossYear + LOSS_LIFE_YEARS >= year);
   const lapsed = pending.filter((r) => r.lossYear + LOSS_LIFE_YEARS < year);
-  const exact: PendingLoss[] = [];
-  for (const r of alive) {
-    try {
-      const factor = await factorTo(target, r.updatedThrough);
-      exact.push({
-        lossYear: r.lossYear, value: r.value, updatedThrough: r.updatedThrough, updatedTo, factor,
-        factorApplied: appliedUpdateFactor(factor), updated: applyUpdateFactor(r.value, factor).toFixed(), sourceFiledOn: r.sourceFiledOn, sourceDocument: r.sourceDocument,
-      });
-    } catch (e) {
-      return { kind: 'not_updated', lossYear: r.lossYear, updatedThrough: r.updatedThrough, updatedTo, reason: (e as Error).message };
-    }
-  }
-  const { total: updated, shares } = shareCents(exact.map((l) => l.updated));
-  const byOrigin = exact.map((l, i) => ({ ...l, updated: shares[i] }));
-
   const findings: LossFinding[] = [];
   const note = (code: LossFinding['code'], key: TranslationKey, params: Record<string, string | number>): void => {
     findings.push({ code, text: { key, params } });
@@ -245,6 +245,22 @@ export async function pendingLossesFor(
     note('DIFFER', 'income_tax.losses.finding.differ',
       { year: year - 1, by_year: total(pending).toFixed(2), single: new Decimal(single.value).toFixed(2) });
   }
+
+  const exact: PendingLoss[] = [];
+  for (const r of alive) {
+    try {
+      const factor = await factorTo(target, r.updatedThrough);
+      exact.push({
+        lossYear: r.lossYear, value: r.value, updatedThrough: r.updatedThrough, updatedTo, factor,
+        factorApplied: appliedUpdateFactor(factor), updated: applyUpdateFactor(r.value, factor).toFixed(), sourceFiledOn: r.sourceFiledOn, sourceDocument: r.sourceDocument,
+      });
+    } catch (e) {
+      return { kind: 'not_updated', lossYear: r.lossYear, updatedThrough: r.updatedThrough, updatedTo, reason: (e as Error).message, findings };
+    }
+  }
+  const { total: updated, shares } = shareRounded(exact.map((l) => l.updated), places);
+  const byOrigin = exact.map((l, i) => ({ ...l, updated: shares[i] }));
+
   // The return, as its last capture identifies it.
   const last = rows.reduce((a, b) => (BigInt(b.seq) > BigInt(a.seq) ? b : a));
   const shared = <K extends 'updatedThrough' | 'factor' | 'factorApplied'>(k: K): string | null =>

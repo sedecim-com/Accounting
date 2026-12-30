@@ -617,15 +617,16 @@ provides:
     # `factor` and `updatedThrough` are null when the losses do not share one), `annual income-tax
     # show --json` gains the lines `pending_losses_<year>`, `losses_applied_<year>` and
     # `losses_left_<year>`, and the findings ISR-WP-LOSSES- and ISR-ANNUAL-LOSSES-LAST-YEAR, -LAPSED
-    # and -DIFFER are new, all warnings. The total is rounded to the cent once, on the sum, and the
-    # amounts by year share its cents: both papers apply the same total, the one the single figure
-    # gives. `inputs.losses` also gains `factorApplied`, what multiplied the loss: `factor` stays the
-    # INPC quotient, and CFF art. 17-A applies 1 when it is below 1. In that case, and only then, the
-    # text beside the amount changes: the source of `pending_losses` (and of its lines by year), and
-    # `inputs.asset_sale_fiscal_gain.schedules` for a sale, print the factor applied, 1.0000, with the
-    # quotient beside it; before, they printed the quotient as if it had multiplied. With only the
-    # single figure the tax of both papers is as before, and `inputs.losses.applied` is stated to
-    # the cent, as the settlement already took it.
+    # and -DIFFER are new, all warnings, and stand beside a block for a missing INPC too. The total
+    # is rounded once, on the sum, and the amounts by year add up to it: to the cent in the annual
+    # paper and to four decimals in the provisional one, as each stated the single figure before, so
+    # the losses by year give the tax of the single figure. `inputs.losses` also gains
+    # `factorApplied`, what multiplied the loss: `factor` stays the INPC quotient, and CFF art. 17-A
+    # applies 1 when it is below 1. In that case, and only then, the text beside the amount changes:
+    # the source of `pending_losses` (and of its lines by year), and
+    # `inputs.asset_sale_fiscal_gain.schedules` for a sale, print the factor applied, 1.0000, with
+    # the quotient beside it; before, they printed the quotient as if it had multiplied. With only
+    # the single figure the tax of both papers and `inputs.losses.applied` are as before.
     # Rollback: revert the commit; the table stays, unread, and the single figure rules again.
     # CONTRACT (MNE-001-944, #1422, compatible): `annual income-tax show --json` takes the
     # non-deductible exempt pay (LISR art. 28 fr. XXX) from the paychecks of the year when no one
