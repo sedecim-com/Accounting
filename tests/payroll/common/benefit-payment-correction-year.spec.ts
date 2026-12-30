@@ -1,15 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { yearToCorrect } from '../../../src/services/payroll/common/benefit-payment-correction.js';
+import { isFiscalYearSealed } from '../../../src/services/accounting/ledger-checks.js';
 import type { BenefitPaymentFinding } from '../../../src/services/payroll/common/benefit-payment-census.js';
 
 // ============================================================
 // Decision review #1502 · A correction of an earlier year's payment is dated
 // in that year, never in the current one (NIF B-1, as the register of entries
 // carries it: an error of the year in course is corrected in that year,
-// against the original accounts). A fiscal year counts as closed only once
-// every period, 13 included, is sealed, so from January to March the prior
-// year's payments are still "open". One draft per fiscal year: a request
-// corrects the earliest year that has payments, and names the later ones.
+// against the original accounts). A fiscal year counts as closed once its last
+// period is sealed (MNE-001-1300), so until then, from January to March as a
+// rule, the prior year's payments are still "open". One draft per fiscal
+// year: a request corrects the earliest year that has payments, and names the
+// later ones.
 // ============================================================
 
 const finding = (entryNumber: string, entryDate: string): BenefitPaymentFinding => ({
@@ -26,12 +28,12 @@ const finding = (entryNumber: string, entryDate: string): BenefitPaymentFinding 
   expensedWhileHeld: '100.00',
 });
 
-const year = (n: number, status: string) => ({
+const year = (n: number, sealed: 'open' | 'sealed') => ({
   id: `fy-${n}`,
   year_number: n,
   start_date: `${n}-01-01`,
   end_date: `${n}-12-31`,
-  status,
+  sealed: sealed === 'sealed',
 });
 
 describe('which fiscal year a request corrects', () => {
@@ -53,8 +55,8 @@ describe('which fiscal year a request corrects', () => {
     expect([r.year?.year_number, r.earlier, r.corrects, r.waiting]).toEqual([2027, false, [jan2027], []]);
   });
 
-  it('a closed year is left out and named, and the earliest open year is corrected', () => {
-    const r = yearToCorrect([jul2025, dec2026, jan2027], [year(2025, 'closed'), year(2026, 'open'), year(2027, 'open')], '2027-02-10');
+  it('a sealed year is left out and named, and the earliest open year is corrected', () => {
+    const r = yearToCorrect([jul2025, dec2026, jan2027], [year(2025, 'sealed'), year(2026, 'open'), year(2027, 'open')], '2027-02-10');
     expect(r.leftOut).toEqual([jul2025]);
     expect([r.year?.year_number, r.corrects, r.waiting]).toEqual([2026, [dec2026], [jan2027]]);
   });
@@ -65,7 +67,14 @@ describe('which fiscal year a request corrects', () => {
   });
 
   it('nothing open: no year, nothing to correct', () => {
-    const r = yearToCorrect([jul2025], [year(2025, 'closed')], '2027-02-10');
+    const r = yearToCorrect([jul2025], [year(2025, 'sealed')], '2027-02-10');
     expect([r.year, r.earlier, r.corrects, r.waiting, r.leftOut]).toEqual([undefined, false, [], [], [jul2025]]);
+  });
+});
+
+describe('the predicate that says a year is sealed', () => {
+  it('reads the alias it is given, and refuses one that is not an identifier', () => {
+    expect(isFiscalYearSealed('p13')).toContain("p13.status IN ('hard_close', 'locked')");
+    expect(() => isFiscalYearSealed('p; DROP TABLE x')).toThrow(/Invalid table alias/);
   });
 });

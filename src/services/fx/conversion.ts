@@ -170,6 +170,22 @@ export function convertirImporte(
     .toFixed(DECIMALES_IMPORTE);
 }
 
+/**
+ * MNE-001-1299 · Whether a STORED functional amount is the conversion of its
+ * origin: `convertirImporte`, or the same product at the column's four
+ * decimals, the way a line was written before MNE-001-862. No tolerance.
+ */
+export function isConversionOf(
+  functionalAmount: Decimal.Value,
+  foreignAmount: string,
+  rate: string,
+  functionalCurrency?: string
+): boolean {
+  const stated = new Decimal(functionalAmount);
+  return stated.equals(convertirImporte(foreignAmount, rate, functionalCurrency)) ||
+    stated.equals(new D(foreignAmount).times(new D(rate)).toFixed(DECIMALES_IMPORTE, Decimal.ROUND_HALF_UP));
+}
+
 function esDecimalValido(v: string): boolean {
   try {
     const d = new Decimal(v);
@@ -293,15 +309,13 @@ export function verificarOrigenFx(
 
   // THE CHECK: the functional amount must BE foreign × rate, half-up at the
   // minor unit of the functional currency (MNE-001-862): exact, no tolerance.
-  // The 0.01 tolerance of validation.ts forgives old readings; a NEW line has
-  // no excuse not to foot.
+  // `isConversionOf` also takes the four decimals of an earlier line; here only
+  // a mirror has that excuse, because a NEW line has none not to foot.
   const esperado = convertirImporte(importeExtranjero, exchange_rate, monedaFuncional);
-  const asPostedBefore = (): string =>
-    new D(importeExtranjero).times(new D(exchange_rate)).toFixed(DECIMALES_IMPORTE, Decimal.ROUND_HALF_UP);
-  if (
-    !new Decimal(importeFuncional).equals(new Decimal(esperado)) &&
-    !(mirror && new Decimal(importeFuncional).equals(asPostedBefore()))
-  ) {
+  const foots = mirror
+    ? isConversionOf(importeFuncional, importeExtranjero, exchange_rate, monedaFuncional)
+    : new Decimal(importeFuncional).equals(esperado);
+  if (!foots) {
     throw new AccountingError(
       'FX_CONVERSION_NO_CASA',
       {
