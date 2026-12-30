@@ -29,12 +29,12 @@ permissions:
 
 env:
   GCP_REGION: us-central1
-  CLOUD_RUN_SERVICE: mnemosine-api
-  ARTIFACT_REPO: mnemosine
+  CLOUD_RUN_SERVICE: mnemosyne-api
+  ARTIFACT_REPO: mnemosyne
 
 jobs:
   build-web:
-    name: Build Mnemosine Web Console
+    name: Build Mnemosyne Web Console
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -56,7 +56,7 @@ jobs:
       - name: Upload built frontend artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: mnemosine-web-dist
+          name: mnemosyne-web-dist
           path: frontend/dist
           retention-days: 3
 
@@ -106,10 +106,10 @@ jobs:
           PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: |
           for secret_name in \
-            mnemosine-database-url \
-            mnemosine-redis-url \
-            mnemosine-jwt-secret \
-            mnemosine-encryption-key; do
+            mnemosyne-database-url \
+            mnemosyne-redis-url \
+            mnemosyne-jwt-secret \
+            mnemosyne-encryption-key; do
             state="$(gcloud secrets versions describe latest --secret="$secret_name" --project="$PROJECT_ID" --format="value(state)")"
             if [ "$state" != "ENABLED" ]; then
               echo "::error::Required GCP Secret Manager secret '$secret_name' latest version is not ENABLED (state='$state')."
@@ -121,7 +121,7 @@ jobs:
         if: steps.creds.outputs.ready == 'true'
         run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
 
-      - name: Build and push Mnemosine API image
+      - name: Build and push Mnemosyne API image
         if: steps.creds.outputs.ready == 'true'
         env:
           PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
@@ -131,7 +131,7 @@ jobs:
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
 
-      - name: Deploy mnemosine-api to Cloud Run
+      - name: Deploy mnemosyne-api to Cloud Run
         if: steps.creds.outputs.ready == 'true'
         env:
           PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
@@ -146,7 +146,7 @@ jobs:
             --min-instances 0 \
             --max-instances 5 \
             --set-env-vars "^@^NODE_ENV=production@TRUST_PROXY=2@ALLOWED_ORIGINS=https://${PROJECT_ID}.web.app,https://${PROJECT_ID}.firebaseapp.com@METRICS_ENABLED=false" \
-            --set-secrets "DATABASE_URL=mnemosine-database-url:latest,REDIS_URL=mnemosine-redis-url:latest,JWT_SECRET=mnemosine-jwt-secret:latest,ENCRYPTION_KEY=mnemosine-encryption-key:latest"
+            --set-secrets "DATABASE_URL=mnemosyne-database-url:latest,REDIS_URL=mnemosyne-redis-url:latest,JWT_SECRET=mnemosyne-jwt-secret:latest,ENCRYPTION_KEY=mnemosyne-encryption-key:latest"
 
   deploy-firebase-hosting:
     name: Deploy Frontend to Firebase Hosting
@@ -178,7 +178,7 @@ jobs:
         if: steps.fb.outputs.ready == 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: mnemosine-web-dist
+          name: mnemosyne-web-dist
           path: frontend/dist
 
       - name: Select Firebase Hosting config non-destructively
