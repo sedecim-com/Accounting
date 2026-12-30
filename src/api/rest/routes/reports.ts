@@ -458,16 +458,17 @@ const isRefused = (cash: Awaited<ReturnType<typeof cashOf>>): boolean => !cash.t
 // the ledger. Keeping the names over the corrected numbers would publish a
 // concept the sections no longer carry; the account-level `lines` now say
 // what moved, and `self_check` says whether every account that moved landed
-// in a section — which is what decides whether this document can tie to the
-// bank at all. The three section keys keep their published names.
+// in a section. The three section keys keep their published names.
 //
 // That sentence names `self_check.all_classified`, and until T13 there was no
 // such field: the only boolean was `ties`, computed from the SUM of the
 // unclassified section, so two imported accounts of +5,000 and −5,000 left it
 // true and the body claimed a classification nobody had made. The two facts
 // are published separately now because they are two facts: `ties` is the net
-// against cash, `all_classified` is the section-by-section claim, and only the
-// second one can be read as «this statement stands».
+// against cash, and is what `cash.ties` measures in the ledger;
+// `all_classified` is the section-by-section claim. This statement stands when
+// both are true: with every account classified, a close typed by hand against a
+// bank (`self_check.closing_cash_movement`) still leaves it untied.
 //
 // `method` is no longer echoed. Asking for the direct method used to return
 // the indirect one labelled as direct; now it fails with what is missing.

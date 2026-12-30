@@ -1929,8 +1929,9 @@ export async function comparedPeriodRange(
 // Neither ever counts the closing entries, whatever the panel answers in
 // `informes_asientos_de_cierre` (MNE-001-1301). That key says what the income
 // statement and the trial balance show; the closing entry is no operation of
-// the period and never touches cash (NIF B-2, IAS 7). Counted here, it was
-// disclosed as an investing or financing transaction that moved no cash.
+// the period (NIF B-2, IAS 7). Counted here, it was disclosed as an investing
+// or financing transaction that moved no cash. The one the system posts touches
+// no cash; one typed by hand may, and queryClosingMovement measures it.
 // ------------------------------------------------------------
 
 export interface PeriodAccountMovementRow {
@@ -1983,6 +1984,30 @@ export async function queryPeriodMovementByAccount(
     [entityId, opts.startDate, opts.endDate, [...opts.excludeAccountIds]]
   );
   return r.rows;
+}
+
+/**
+ * MNE-001-1301 · the net debit of `accountIds` from the closing entries of the
+ * range and their reversals: what the statement leaves out and the ledger still
+ * counts. The same condition decides both, so no entry is in neither.
+ */
+export async function queryClosingMovement(
+  entityId: string,
+  opts: { startDate: string; endDate: string; accountIds: readonly string[] }
+): Promise<string> {
+  if (opts.accountIds.length === 0) return '0';
+  const r = await query<{ net: string }>(
+    `SELECT COALESCE(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)), 0)::text AS net
+       FROM journal_entries je
+       JOIN journal_entry_lines jel ON jel.journal_entry_id = je.id
+      WHERE je.entity_id = $1
+        AND je.status = 'posted'
+        AND je.entry_date BETWEEN $2 AND $3
+        AND jel.account_id = ANY($4::uuid[])
+        AND ${condicionDeCierre('je')}`,
+    [entityId, opts.startDate, opts.endDate, [...opts.accountIds]]
+  );
+  return r.rows[0]?.net ?? '0';
 }
 
 /**

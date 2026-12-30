@@ -136,6 +136,14 @@ describe('predicadoSinCierre', () => {
     expect(p).toMatch(/^AND NOT /);
   });
 
+  it('follows the chain of reversals to its first entry, inside the entity (MNE-001-1301)', () => {
+    const p = predicadoSinCierre();
+    expect(p).toMatch(/WITH RECURSIVE reversed AS/);
+    expect(p).toMatch(/rev\.id = reversed\.reverses_entry_id/);
+    // Both steps of the walk, the first one and the next ones.
+    expect(p.match(/rev\.entity_id = je\.entity_id/g)).toHaveLength(2);
+  });
+
   it('no descarta la reversa de un asiento normal, que sí es actividad', () => {
     // El reconocimiento es por el asiento REVERSADO, no por el tipo del
     // espejo: por eso la cancelación de una venta —que apunta a un

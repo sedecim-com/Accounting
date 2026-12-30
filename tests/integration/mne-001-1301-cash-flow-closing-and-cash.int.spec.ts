@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -13,10 +13,10 @@ import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 import reportsRouter from '../../src/api/rest/routes/reports.js';
 import { closeDatabase, enterTenant, query, withReadSnapshot } from '../../src/database/connection.js';
 import { createAccount } from '../../src/services/accounting/account-service.js';
-import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
-import type { PoliticasDeFlujo } from '../../src/services/reporting/cash-flow-service.js';
+import type { AutoComprobacion, PoliticasDeFlujo } from '../../src/services/reporting/cash-flow-service.js';
 import { buildReportTools } from '../../src/ai/tools/report-tools.js';
 import type { AgentContext } from '../../src/ai/context.js';
 import { getIncomeStatement, getTrialBalance } from '../../src/services/reporting/report-service.js';
@@ -69,15 +69,15 @@ afterAll(async () => {
 
 const YEAR = { startDate: '2026-01-01', endDate: '2026-12-31' };
 
-async function post(f: Fixture, date: string, debit: string, credit: string, amount: string) {
+async function post(f: Fixture, date: string, debit: string, credit: string, amount: string, type = JournalEntryType.STANDARD, reversesEntryId?: string) {
   const description = `MNE-001-1301 ${date}`;
   return createJournalEntry(
-    f.entityId, date, JournalEntryType.STANDARD, description,
+    f.entityId, date, type, description,
     [
       { account_id: debit, debit_amount: amount, credit_amount: null, description },
       { account_id: credit, debit_amount: null, credit_amount: amount, description },
     ],
-    f.userId, { autoPost: true }
+    f.userId, { autoPost: true, ...(reversesEntryId ? { isReversal: true, reversesEntryId } : {}) }
   );
 }
 
@@ -110,8 +110,9 @@ interface Statement {
   operating_activities: { total: string };
   investing_activities: { total: string };
   financing_activities: { total: string };
-  non_cash_transactions: unknown[];
+  non_cash_transactions: Array<{ entry_id: string }>;
   closing?: { entries: number; included: boolean; note: string };
+  self_check: AutoComprobacion;
   cash: Cash;
 }
 
@@ -448,13 +449,126 @@ describe('the panel answers otherwise, or not at all, once the statement is buil
   });
 });
 
+// By hand. A close typed against the bank: 300.00 to it, from sales. The statement leaves the close out and
+// declares 0.00; the ledger counts it and moved 300.00. Every account of the statement has its section all the same.
+describe('a closing entry typed by hand that moves the bank', () => {
+  let f: Fixture;
+  let unplaced: string;
+  const JULY = 'start_date=2026-07-01&end_date=2026-07-31';
+  const AUGUST = 'start_date=2026-08-01&end_date=2026-08-31&compare=prior-period';
+  const LEFT_OUT = { statement_movement: '0.0000', movement: '300.0000', difference: '-300.0000', ties: false };
+
+  beforeEach(async () => {
+    f = await crearInquilino('MNE-001-1301 close against the bank');
+    enterTenant(f.tenantId);
+    await seedPolicies({ tenantId: f.tenantId });
+    unplaced = (await createAccount({
+      code: '1996', name: 'Imported 1996', account_type: 'asset', account_subtype: null, fs_category: null,
+      entity_id: f.entityId, normal_balance: 'debit', created_by: f.userId,
+    } as unknown as Parameters<typeof createAccount>[0])).id;
+    await post(f, '2026-07-10', f.cuentas['1111'], f.cuentas['4100'], '300.0000', JournalEntryType.CLOSING);
+  });
+
+  const untied = (s: Statement) => {
+    expect(s.cash).toMatchObject(LEFT_OUT);
+    expect(s.self_check).toMatchObject({ all_classified: true, ties: false, closing_cash_movement: '300.0000', unclassified_total: '0.0000' });
+    expect(s.self_check.note).toContain('does not tie to the cash of the ledger');
+    expect(s.self_check.note).toContain('300.0000 on cash');
+    expect(s.self_check.note).not.toContain('by construction');
+  };
+
+  it('avisar: a 200 whose two answers about the tie are the same, no', async () => {
+    const r = await getCashFlow(f, JULY);
+    expect(r.status).toBe(200);
+    untied(dataOf(r));
+  });
+
+  it('bloquear: a 422 for its month, and said in the compared statement of the next one', async () => {
+    await answer(f, 'flujo_efectivo_descuadre', 'bloquear');
+    const refused = await getCashFlow(f, JULY);
+    expect(refused.status).toBe(422);
+    expect(messageOf(refused).message).toContain('declara un neto de 0.0000 y caja y bancos se movió 300.0000 en el mayor, una diferencia de -300.0000');
+    const august = await getCashFlow(f, AUGUST);
+    expect(august.status).toBe(200);
+    expect(dataOf(august)).toMatchObject({ cash: { ties: true }, self_check: { all_classified: true, ties: true, closing_cash_movement: '0.0000' } });
+    untied(dataOf(august).comparative!.statement!);
+  });
+
+  it('with 300.00 to an account with no section the two amounts cancel: it ties, and says why that is no comfort', async () => {
+    await post(f, '2026-07-11', unplaced, f.cuentas['1111'], '300.0000');
+    const s = dataOf(await getCashFlow(f, JULY));
+    expect(s.cash).toMatchObject({ movement: '0.0000', difference: '0.0000', ties: true });
+    expect(s.self_check).toMatchObject({ all_classified: false, ties: true, closing_cash_movement: '300.0000', unclassified_total: '-300.0000' });
+    expect(s.self_check.note).toContain('1996');
+    expect(s.self_check.note).toContain('the two amounts cancel out');
+  });
+
+  it('with 40.00 to an account with no section neither fact hides the other', async () => {
+    await post(f, '2026-07-11', unplaced, f.cuentas['1111'], '40.0000');
+    const s = dataOf(await getCashFlow(f, JULY));
+    expect(s.cash).toMatchObject({ statement_movement: '0.0000', movement: '260.0000', difference: '-260.0000', ties: false });
+    expect(s.self_check).toMatchObject({ all_classified: false, ties: false, closing_cash_movement: '300.0000', unclassified_total: '-40.0000' });
+  });
+});
+
+// By hand. Sales of 50,000.00 to the bank, their close to capital, and an ordinary entry of 10,000.00 between the
+// same two accounts, which moved no cash and is disclosed. Then both are reversed, and the reversals, three times.
+describe('a reversal can be reversed: the whole chain of a close is of the close, and the chain of an ordinary entry is not', () => {
+  it('from none to three reversals, under the three answers of informes_asientos_de_cierre', async () => {
+    const f = await crearInquilino('MNE-001-1301 chain of reversals');
+    enterTenant(f.tenantId);
+    await seedPolicies({ tenantId: f.tenantId });
+    await post(f, '2026-03-10', f.cuentas['1111'], f.cuentas['4100'], '50000.0000');
+    const close = [(await post(f, '2026-03-31', f.cuentas['4100'], f.cuentas['3100'], '50000.0000', JournalEntryType.CLOSING)).id];
+    const ordinary = [(await post(f, '2026-03-20', f.cuentas['4100'], f.cuentas['3100'], '10000.0000')).id];
+    for (let reversals = 0; reversals <= 3; reversals += 1) {
+      if (reversals > 0) {
+        for (const chain of [close, ordinary]) {
+          chain.push((await reverseJournalEntry(chain[chain.length - 1], f.userId, { reason: 'chain', reversalDate: '2026-03-31' })).id);
+        }
+      }
+      // An even number of reversals leaves the first entry standing; an odd one undoes it.
+      const stands = reversals % 2 === 0;
+      const sales = stands ? '40000.0000' : '50000.0000';
+      for (const [value, net] of [
+        ['estado_sin_cierre_balanza_con_cierre', sales], ['excluir_siempre', sales],
+        ['incluir_siempre_y_advertir', stands ? '-10000.0000' : '50000.0000'],
+      ]) {
+        enterTenant(f.tenantId);
+        await answer(f, 'informes_asientos_de_cierre', value);
+        const at = `${reversals} reversals, ${value}`;
+        const s = dataOf(await getCashFlow(f, 'start_date=2026-03-01&end_date=2026-03-31'));
+        expect([at, s.non_cash_transactions.map((x) => x.entry_id).sort()]).toEqual([at, [...ordinary].sort()]);
+        expect([at, s.closing!.entries]).toEqual([at, close.length]);
+        expect([at, s.cash.movement, s.cash.ties, s.self_check.ties]).toEqual([at, '50000.0000', true, true]);
+        enterTenant(f.tenantId);
+        const income = await getIncomeStatement(f.entityId, { startDate: '2026-03-01', endDate: '2026-03-31' });
+        expect([at, income.net_income, income.closing!.entries]).toEqual([at, net, close.length]);
+      }
+    }
+  });
+
+  it('a link to the close of another company of the firm is not of this one', async () => {
+    const f = await crearInquilino('MNE-001-1301 chain across companies');
+    enterTenant(f.tenantId);
+    await seedPolicies({ tenantId: f.tenantId });
+    const sister = await crearEntidadHermana(f, 'Sister of the chain');
+    const foreign = await post(sister, '2026-03-31', sister.cuentas['4100'], sister.cuentas['3100'], '500.0000', JournalEntryType.CLOSING);
+    const own = await post(f, '2026-03-20', f.cuentas['3100'], f.cuentas['4100'], '500.0000', JournalEntryType.REVERSING, foreign.id);
+    const s = dataOf(await getCashFlow(f, 'start_date=2026-03-01&end_date=2026-03-31'));
+    expect(s.non_cash_transactions.map((x) => x.entry_id)).toEqual([own.id]);
+    expect(s.closing).toBeUndefined();
+  });
+});
+
 describe('another session posts between the statement and the movement of the bank', () => {
   let f: Fixture;
   let sales: string;
   let unplaced: string;
   const JULY = 'start_date=2026-07-01&end_date=2026-07-31';
 
-  beforeAll(async () => {
+  // A firm for each case: none finds what another left, and any of them runs alone.
+  beforeEach(async () => {
     f = await crearInquilino('MNE-001-1301 in between');
     enterTenant(f.tenantId);
     await seedPolicies({ tenantId: f.tenantId });
@@ -492,9 +606,11 @@ describe('another session posts between the statement and the movement of the ba
   });
 
   it('the compared statement too: the sale is of its month and comes before its own bank is measured', async () => {
+    await post(f, '2026-07-05', f.cuentas['1111'], sales, '300.0000');
     const during = await withASaleInside(2, '2026-07-06', '40.0000', () => getCashFlow(f, 'start_date=2026-08-01&end_date=2026-08-31&compare=prior-period'));
     expect(during.status).toBe(200);
     expect(dataOf(during).comparative!.statement).toMatchObject({ net_income: '300.0000', cash: { movement: '300.0000', ties: true } });
+    expect(dataOf(await getCashFlow(f, JULY))).toMatchObject({ net_income: '340.0000', cash: { movement: '340.0000', ties: true } });
   });
 
   it('the ties between the statements read one ledger as well', async () => {

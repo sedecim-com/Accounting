@@ -699,6 +699,27 @@ describe('el residuo se imprime, no se absorbe', () => {
     expect(a.note).toContain('ties to cash by construction');
   });
 
+  // MNE-001-1301: the difference against the ledger is the accounts with no section plus the cash of the close
+  // left out. `ties` is true exactly when the two add up to zero, whatever `all_classified` says.
+  it.each([
+    // [unclassified debit, unclassified credit, cash of the close, classified, ties]
+    ['0', '0', '0', true, true],
+    ['0', '0', '300', true, false],
+    ['0', '0', '-300', true, false],
+    ['300', '0', '0', false, false],
+    ['300', '0', '300', false, true],
+    ['0', '300', '300', false, false],
+    ['0.0001', '0', '0', false, false],
+  ])('no section %s/%s and a close that moved %s on cash: classified %s, ties %s', (debit, credit, closingCash, classified, ties) => {
+    const f = construirIndirecto([...ENERO, mov('9999', 'Cuenta Importada', 'asset', null, debit, credit)]);
+    const a = autoComprobar(f, 4, closingCash);
+    expect([a.all_classified, a.ties]).toEqual([classified, ties]);
+    expect(Number(a.unclassified_total) + Number(a.closing_cash_movement) === 0).toBe(ties);
+    expect(/\bties to cash by construction\b/.test(a.note)).toBe(classified && ties);
+    if (closingCash !== '0') expect(a.note).toContain(`${Number(closingCash).toFixed(4)} on cash`);
+    if (!classified) expect(a.note).toContain(closingCash === '0' ? 'account(s) moved' : '9999');
+  });
+
   // ============================================================
   // ESTAS DOS PRUEBAS FIJAN LO QUE LA AUTOCOMPROBACIÓN NO MEDÍA.
   //

@@ -15,6 +15,7 @@ import {
   LEDGER_SCALE,
   queryAssetDisposalMovements,
   queryEntryMovementsTouching,
+  queryClosingMovement,
   queryMovementFromSourceOnAccounts,
   queryPeriodMovementByAccount,
   type DisposalMovementRow,
@@ -1013,11 +1014,19 @@ export interface AutoComprobacion {
    */
   all_classified: boolean;
   /**
-   * true cuando el NETO del estado ata contra el efectivo por construcción.
+   * What the closing entries the statement leaves out moved on cash
+   * (MNE-001-1301). Zero for the close the system posts; a close typed by hand
+   * against a bank moves it, and by that amount the statement and the ledger
+   * differ although every account has its section.
+   */
+  closing_cash_movement: string;
+  /**
+   * true when the net of the statement ties to cash: the accounts with no
+   * section and the cash of the closing entries left out add up to zero. It is
+   * the same fact as `cash.ties`, and neither `all_classified` nor this one
+   * implies the other.
    *
-   * Es una afirmación MÁS DÉBIL que `all_classified`, y por eso son dos campos
-   * y no uno: `all_classified` implica `ties`, pero `ties` no implica
-   * `all_classified`. Dos cuentas sin sección que se compensan dejan el neto
+   * Dos cuentas sin sección que se compensan dejan el neto
    * exacto —el amarre contra el banco lo confirma— y las tres secciones mal
    * cada una por su parte. Publicar un solo booleano obligaba a elegir cuál de
    * las dos cosas se decía, y se decía la que no se había medido.
@@ -1029,9 +1038,11 @@ export interface AutoComprobacion {
 /**
  * Lo que el estado puede afirmar sobre sí mismo sin volver a la base.
  *
- * Si esto dice `all_classified: true`, el estado cuadra contra el efectivo POR
- * CONSTRUCCIÓN —la identidad de la partida doble no deja otra opción—, y el
- * amarre de `cash-flow-reconcile` lo confirmará contra el mayor. Si dice
+ * TO CLASSIFY IS NOT TO TIE (MNE-001-1301). By double entry the difference
+ * against the cash of the ledger is the accounts with no section plus what the
+ * closing entries left out moved on cash. `all_classified` answers for the first
+ * and says nothing of the second; `ties` answers for both, and the tie of
+ * `cash-flow-reconcile` confirms it against the ledger. Si `all_classified` dice
  * `false`, ya se sabe qué cuentas abren el hueco antes de que nadie compare
  * nada contra el banco, y `ties` dice si además el hueco llega al neto o se
  * queda dentro de las secciones.
@@ -1046,19 +1057,31 @@ export interface AutoComprobacion {
  */
 export function autoComprobar(
   flujo: FlujoIndirecto,
-  scale: number = LEDGER_SCALE
+  scale: number = LEDGER_SCALE,
+  closingCash: string = '0'
 ): AutoComprobacion {
   const total = new Decimal(flujo.unclassified.total);
+  const closing = new Decimal(closingCash);
   const sinSeccion = flujo.unclassified.lines;
   const todasClasificadas = sinSeccion.length === 0;
   const netoAta = total.isZero();
+  const ties = total.plus(closing).isZero();
   const conNombre = sinSeccion.map((l) => `${l.code} ${l.name} (${l.amount})`).join('; ');
   return {
     unclassified_total: total.toFixed(scale),
     candidates: sinSeccion,
     all_classified: todasClasificadas,
-    ties: netoAta,
-    note: todasClasificadas
+    closing_cash_movement: closing.toFixed(scale),
+    ties,
+    note: !closing.isZero()
+      ? (todasClasificadas
+          ? 'Every account that moved outside the close was classified into a section'
+          : `${sinSeccion.length} account(s) moved ${total.toFixed(scale)} without falling into any section (${conNombre})`) +
+        `, and the year-end closing entries left out of this statement moved ${closing.toFixed(scale)} on cash: ` +
+        (ties
+          ? 'the two amounts cancel out, so the net ties to cash although neither belongs there.'
+          : 'the statement does not tie to the cash of the ledger. Review the closing entries that touch a cash account.')
+      : todasClasificadas
       ? 'Every account that moved was classified into a section, so the statement ties to cash by construction.'
       : netoAta
         ? // SE DICE LO MEDIDO Y NADA MÁS. Aquí se afirmaba que «los subtotales de
@@ -1225,14 +1248,17 @@ export async function getCashFlowStatement(
   const interestByNifB2 = movimientos.some((m) => interestOf(m) !== undefined) && (await keepsNifBooks(entityId));
 
   const flujo = construirIndirecto(movimientos, scale, cashRevaluation, disposals, interestByNifB2);
-  const autoComprobacion = autoComprobar(flujo, scale);
-
   const closing = await avisoDeCierreEnRango(
     entityId,
     { sinceDate: startDate, untilDate: endDate },
     // Always left out here, so the note says so under every answer of the key.
     'cash-flow'
   );
+  // Read only when there is a close in the range, which is one month a year.
+  const closingCash = closing
+    ? await queryClosingMovement(entityId, { startDate, endDate, accountIds: cashAccountIds })
+    : '0';
+  const autoComprobacion = autoComprobar(flujo, scale, closingCash);
 
   // «bloquear»: el estado NO se emite si el motor no pudo clasificar todo lo
   // que se movió. Es la opción del panel para quien prefiere no tener
@@ -1262,7 +1288,7 @@ export async function getCashFlowStatement(
       key: 'error.VALIDATION_ERROR.cash_flow.unclassified_blocked',
       params: {
         count: String(autoComprobacion.candidates.length),
-        offset: autoComprobacion.ties ? 'yes' : 'no',
+        offset: new Decimal(autoComprobacion.unclassified_total).isZero() ? 'yes' : 'no',
         difference: autoComprobacion.unclassified_total,
         accounts: culpables || '—',
       },
