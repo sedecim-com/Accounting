@@ -40,8 +40,11 @@ type EntryToUndo = Pick<
 /** A match that stays although the entry of its book line is undone; kept in the audit row of the act. */
 export interface KeptMatch {
   entry: string;
-  bank_account: string;
-  /** The money of this entry's lines under the seal, debit-positive, in the account's currency. */
+  /** Null when nothing says which one: a seal with no match group. */
+  bank_account: string | null;
+  /** The code of the sealed line's ledger account, told when there is no bank account to name. */
+  ledger_account?: string;
+  /** The money of this entry's lines under the seal, debit-positive, in the account's currency (the books', with no account). */
   amount: string;
   /**
    * What its own matches take of the bank movements, on the same side as `amount`. Not always
@@ -56,9 +59,15 @@ export interface KeptMatch {
 
 interface SealedLine {
   entry: string;
-  account: string;
-  account_type: string;
-  currency: string;
+  account: string | null;
+  account_type: string | null;
+  currency: string | null;
+  /** The code of the line's ledger account, where the mirror's line stays whatever its bank account reads today. */
+  ledger: string;
+  /** The bank account of the group reads another ledger account today: the mirror would not be a book item of it. */
+  moved: boolean;
+  /** The bank account that reads the line's ledger account today, whichever it was when it was sealed. */
+  reader: string | null;
   seal: string;
   line: string;
   line_amount: string;
@@ -95,12 +104,18 @@ interface Seal extends SealedLine {
   others: Set<string>;
 }
 
+/** The entry of the closing revaluation (fx-revaluation.ts, which imports posting.ts and so this module). */
+const REVALUATION_SOURCE = 'fx_revaluation';
+
 /**
  * The seals on the bank lines of the entries. The group names the bank
- * account; a seal with no group (nothing forbids one: the column has no
- * foreign key) reads it from the ledger account. Only a line that counts in
- * the account's currency is a book item, so a seal on a revaluation line
- * blocks nothing (#1501). A seal may have no live match left: the reopening of
+ * account, and only it does: a bank account can be moved to another ledger
+ * account and another one take its place, so the one that reads the line's
+ * ledger account today is not evidence of who sealed it. A seal with no group
+ * (nothing forbids one: the column has no foreign key) is told with no bank
+ * account, and still asks. Only a line that counts in the account's currency
+ * is a book item, so a seal on a revaluation line blocks nothing (#1501); with
+ * no bank account to say the currency, the entry says that it is one. A seal may have no live match left: the reopening of
  * a reconciliation seals an entry with its mirror. The entries are of this
  * tenant and entity, whatever ids the caller holds.
  */
@@ -108,7 +123,13 @@ async function sealsOf(db: Queryable, params: [string, string, string[]]): Promi
   const { counts, amount } = bankLineInAccountCurrencySql('jel', 'ba', '$1');
   const { rows } = await db.query<SealedLine & pg.QueryResultRow>(
     `SELECT je.entry_number AS entry, ba.account_name AS account, ba.account_type, ba.currency_code AS currency,
-            jel.reconciliation_id AS seal, jel.id AS line, (${amount})::numeric(19,4)::text AS line_amount,
+            a.code AS ledger, ba.id IS NOT NULL AND ba.gl_account_id IS DISTINCT FROM jel.account_id AS moved,
+            (SELECT now_on.account_name FROM bank_accounts now_on
+              WHERE now_on.entity_id = je.entity_id AND now_on.gl_account_id = jel.account_id
+              ORDER BY now_on.id LIMIT 1) AS reader,
+            jel.reconciliation_id AS seal, jel.id AS line,
+            (CASE WHEN ba.id IS NULL THEN COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)
+                  ELSE ${amount} END)::numeric(19,4)::text AS line_amount,
             m.id AS match, m.match_amount, m.movement, m.item, m.own, m.day, m.amount,
             s.id AS session, s.status AS session_status,
             EXISTS (SELECT 1 FROM reconciliation_adjustments ra
@@ -117,9 +138,9 @@ async function sealsOf(db: Queryable, params: [string, string, string[]]): Promi
        FROM journal_entry_lines jel
        JOIN journal_entries je ON je.id = jel.journal_entry_id AND je.entity_id = $1
        JOIN legal_entities le ON le.id = je.entity_id AND le.tenant_id = $2
+       JOIN accounts a ON a.id = jel.account_id
        LEFT JOIN reconciliation_match_groups g ON g.id = jel.reconciliation_id AND g.entity_id = je.entity_id
-       JOIN bank_accounts ba ON ba.entity_id = je.entity_id
-                            AND (ba.id = g.bank_account_id OR (g.id IS NULL AND ba.gl_account_id = jel.account_id))
+       LEFT JOIN bank_accounts ba ON ba.id = g.bank_account_id AND ba.entity_id = je.entity_id
        LEFT JOIN LATERAL (
               SELECT rm.id, rm.matched_amount::numeric(19,4)::text AS match_amount, rm.reconciliation_session_id, bt.id AS movement, rm.matched_entity_id AS item,
                      (rm.matched_entity_id = je.source_id
@@ -131,19 +152,26 @@ async function sealsOf(db: Queryable, params: [string, string, string[]]): Promi
                WHERE rm.group_id = g.id AND rm.unapplied_at IS NULL) m ON true
        LEFT JOIN reconciliation_sessions s ON s.id = COALESCE(m.reconciliation_session_id, g.reconciliation_session_id)
                                           AND s.entity_id = je.entity_id
-      WHERE je.id = ANY($3::uuid[]) AND jel.is_reconciled AND ${counts}
-      ORDER BY je.entry_number COLLATE "C", ba.account_name COLLATE "C", jel.reconciliation_id, m.day, m.id`,
+      WHERE je.id = ANY($3::uuid[]) AND jel.is_reconciled
+        AND CASE WHEN ba.id IS NOT NULL THEN ${counts}
+                 ELSE je.source_type IS DISTINCT FROM '${REVALUATION_SOURCE}' AND NOT EXISTS (
+                        SELECT 1 FROM journal_entries mirrored
+                         WHERE mirrored.id = je.reverses_entry_id AND mirrored.entity_id = je.entity_id
+                           AND mirrored.source_type = '${REVALUATION_SOURCE}') END
+      ORDER BY je.entry_number COLLATE "C", ba.account_name COLLATE "C", a.code COLLATE "C", jel.reconciliation_id, m.day, m.id`,
     params
   );
   const seals = new Map<string, Seal>();
   for (const row of rows) {
-    const of = [row.entry, row.account, row.seal].join('|');
+    const of = [row.entry, row.account ?? row.ledger, row.seal].join('|');
     const seal: Seal = seals.get(of)
       ?? {
         ...row, lines: new Map(), own_matches: [], group_matches: [],
         movements: new Set(), own_movements: new Map(), taken: new Decimal(0), others: new Set(),
       };
     seal.lines.set(row.line, row.line_amount);
+    // Posted before and after its bank account moved: the line left behind is the one that says so.
+    if (row.moved && !seal.moved) Object.assign(seal, { moved: true, ledger: row.ledger, reader: row.reader });
     // Two lines of one entry in the same group bring each match twice.
     if (row.match && row.movement && row.item && !seal.group_matches.includes(row.match)) {
       seal.group_matches.push(row.match);
@@ -187,6 +215,7 @@ const matchOf = (s: Seal): string | undefined => s.own_matches[0] ?? s.group_mat
  * sealed, not matched.
  */
 function described(s: Seal): KeyedText {
+  if (s.account === null) return { key: 'accounting.reconciled_entry.seal_of_no_group', params: { entry: s.entry, ledger: s.ledger } };
   const params = { entry: s.entry, account: s.account, session: s.session ?? 'none', status: s.session_status ?? '' };
   if (s.own_matches.length === 0) return { key: 'accounting.reconciled_entry.seal', params };
   const movements = [...s.own_movements.values()];
@@ -198,11 +227,11 @@ function described(s: Seal): KeyedText {
       ...params,
       match: s.own_matches[0],
       count: movements.length,
-      movements: movements.map((m) => `${m.day} ${shown(m.amount)} ${s.currency}`).join(', '),
+      movements: movements.map((m) => `${m.day} ${shown(m.amount)} ${String(s.currency)}`).join(', '),
       part: s.taken.equals(sum(movements.map((m) => m.amount))) ? 'none' : shown(s.taken),
       books: s.taken.equals(books) ? 'none' : shown(books),
       others: s.others.size,
-      currency: s.currency,
+      currency: String(s.currency),
     },
   };
 }
@@ -218,10 +247,21 @@ function undoing(s: Seal, reopened: boolean): KeyedText {
     own: s.own_matches.length > 0 ? 'yes' : 'none',
   };
   if (s.posted_by_session) return { key: 'accounting.reconciled_entry.undo_session_entry', params };
-  if (!match) return { key: 'accounting.reconciled_entry.undo_nothing', params };
+  if (!match) return waitsNowhere(s) ? { key: 'accounting.reconciled_entry.undo_on_the_ledger', params: onTheLedger(s) } : { key: 'accounting.reconciled_entry.undo_nothing', params };
   const signed = !reopened && isSigned(s);
   return { key: signed ? 'accounting.reconciled_entry.undo_signed' : 'accounting.reconciled_entry.undo_match', params };
 }
+
+/** What was matched cannot meet the mirror: its bank account no longer reads the ledger account where the mirror's line stays. */
+const cannotKeep = (s: Seal): boolean => s.moved && (matchOf(s) !== undefined || s.posted_by_session);
+
+/** Nothing to undo, and no bank account of its own where its mirror would wait: kept, the seal says so. */
+const waitsNowhere = (s: Seal): boolean => (s.moved || s.account === null) && !cannotKeep(s);
+
+/** Where the mirror's line would stay, and who reads it today. */
+const onTheLedger = (s: Seal): Record<string, string> => ({
+  entry: s.entry, account: s.account ?? '', ledger: s.ledger, read: s.reader === null ? 'by_none' : 'by_another', reader: s.reader ?? '',
+});
 
 const isSigned = (s: Seal): boolean => s.session_status === 'approved' || s.session_status === 'posted';
 
@@ -244,10 +284,14 @@ function refusalOf(seals: readonly Seal[], door: UndoDoor): AccountingError {
     undo.set(target, undoing(s, already));
     if (s.session !== null && (s.posted_by_session || (matchOf(s) && isSigned(s)))) reopened.add(s.session);
   }
+  for (const s of seals.filter(cannotKeep)) {
+    undo.set(`${String(s.account)}|${s.ledger}`, { key: 'accounting.reconciled_entry.keep_after_move', params: onTheLedger(s) });
+  }
+  const matched = seals.filter((s) => s.own_matches.length > 0).length;
   return new AccountingError('ENTRY_LINE_RECONCILED', {
     key: REFUSAL[door],
     // With no match of its own among them, no movement is matched to what is undone: only a seal is left.
-    params: { entry: seals[0].entry, matched: seals.filter((s) => s.own_matches.length > 0).length },
+    params: { entry: seals[0].entry, matched, keep: seals.some(cannotKeep) ? 'refused' : matched === 0 && seals.some(waitsNowhere) ? 'on_the_ledger' : 'offered' },
     lists: {
       seals: { join: '; ', items: seals.map(described) },
       undo: { join: ' ', items: [...undo.values()] },
@@ -259,7 +303,10 @@ function refusalOf(seals: readonly Seal[], door: UndoDoor): AccountingError {
  * Refuses to undo entries with a reconciled bank line, all of them named, or
  * with `keepMatch` answers which matches stay. An entry that is not posted, or
  * is already reversed, is left to the core, which says so; and so is the entry
- * of an asset still disposed of, whose door is `asset restore`.
+ * of an asset still disposed of, whose door is `asset restore`. A match whose
+ * bank account reads another ledger account today is not kept: the mirror is
+ * posted where the entry is, so nothing of that bank would ever meet it. It is
+ * undone, or the bank account goes back to its ledger account first.
  *
  * On a transaction's client it runs under the lock the caller holds on the
  * entries, and that one is enough: a match or its undoing writes the seal on
@@ -281,9 +328,9 @@ export async function requireUnreconciledLines(
   const db: Queryable = client ?? { query };
   const seals = await sealsOf(db, params);
   if (seals.length === 0) return [];
-  if (keepMatch) {
+  if (keepMatch && !seals.some(cannotKeep)) {
     return seals.map((s) => ({
-      entry: s.entry, bank_account: s.account, amount: shown(booksOf(s)),
+      entry: s.entry, bank_account: s.account, ...(s.account === null ? { ledger_account: s.ledger } : {}), amount: shown(booksOf(s)),
       matched_amount: shown(inLedgerFrame(s.account_type, s.taken)), matches: s.own_matches,
       group: { id: s.seal, matches: s.group_matches, movements: [...s.movements] },
     }));

@@ -9,6 +9,8 @@ import { registerEntryCommand } from '../../src/cli/entry-command.js';
 import { createJournalEntry, drainAttestations, reverseJournalEntry, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { requireUnreconciledLines } from '../../src/services/accounting/reconciled-entry-door.js';
 import { checkBatch, postBatch, reverseBatch } from '../../src/services/accounting/batch-service.js';
+import { setBankGlMapping } from '../../src/services/banking/bank-account-service.js';
+import { listarPartidasDeLibros } from '../../src/services/banking/book-items.js';
 import { crearGrupoDeCotejo, desaplicarCotejo } from '../../src/services/banking/match-service.js';
 import {
   abrirSesion, aprobarSesion, cerrarSesion, clasificarPartidasDeSesion, contabilizarSesion, reopenSession,
@@ -63,7 +65,8 @@ const scope = () => entityScope(f.tenantId, f.entityId);
 const by = () => ({ userId: f.userId });
 interface Bank { id: string; gl: string; code: string; name: string }
 
-async function account(currency = 'MXN', type = 'checking'): Promise<Bank> {
+/** A ledger account no bank account reads. */
+async function ledgerAccount(): Promise<Bank> {
   serial += 1;
   const bank = { id: uuidv4(), gl: uuidv4(), code: `1112-47${serial}`, name: `Operativa 1047 ${serial}` };
   await query(
@@ -71,6 +74,11 @@ async function account(currency = 'MXN', type = 'checking'): Promise<Bank> {
      VALUES ($1,$2,$3,'asset','current_assets',$4,'debit',$5)`,
     [bank.gl, bank.code, bank.name, f.entityId, f.userId]
   );
+  return bank;
+}
+
+async function account(currency = 'MXN', type = 'checking'): Promise<Bank> {
+  const bank = await ledgerAccount();
   await query(
     `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
      VALUES ($1,$2,$3,'Banco de prueba',$4,$5,$6)`,
@@ -114,6 +122,20 @@ async function matched(entryId: string, bank: Bank, session?: string, statement:
   const tx = await movement(bank, line.amount, DAY, statement);
   const g = await crearGrupoDeCotejo(scope(), { cuentaId: bank.id, banco: [tx], libros: [{ id: line.id }], ...(session ? { sesionId: session } : {}) }, by());
   return g.cotejos[0].matchId;
+}
+
+/** A seal written by hand on the entry's line of `bank`: `seal` is its group, or an id no group has. */
+const sealedBy = async (entryId: string, bank: Bank, seal: string): Promise<void> => {
+  await query('UPDATE journal_entry_lines SET is_reconciled = true, reconciled_at = NOW(), reconciliation_id = $2 WHERE id = $1', [(await lineOf(entryId, bank)).id, seal]);
+};
+async function emptyGroup(bank: Bank): Promise<string> {
+  const id = uuidv4();
+  await query(
+    `INSERT INTO reconciliation_match_groups (id, entity_id, bank_account_id, total_banco, total_libros, total_ajustes, residual, residual_mode, origen, created_by)
+     VALUES ($1, $2, $3, 0, 0, 0, 0, 'keep', 'manual', $4)`,
+    [id, f.entityId, bank.id, f.userId]
+  );
+  return id;
 }
 
 /** The statement of July, whose only movement is a charge of 58.00. */
@@ -540,18 +562,88 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     expect(await reversal).toBe('error.ENTRY_LINE_RECONCILED');
     // Nothing forbids a seal with no group: the refusal gives no command that would fail.
     const said = await refused(() => reverseJournalEntry(entry.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED');
-    expect(said).toContain('sealed with no live match of its own');
+    expect(said).toContain(`${entry.entry_number}, on ledger account ${bank.code}, sealed as reconciled with no match`);
     expect(said).not.toContain('unapply');
   });
 
-  it('an old seal on a line that is no money of the account, a revaluation, blocks nothing', async () => {
+  it.each(['in a group', 'in no group'])('an old seal on a line that is no money of the account, a revaluation, blocks nothing: sealed %s', async (sealed) => {
     const dollars = await account('USD');
-    const entry = await expense('58.00', dollars);
-    await query(
-      `UPDATE journal_entry_lines SET is_reconciled = true, reconciled_at = NOW(), reconciliation_id = $2 WHERE id = $1`,
-      [(await lineOf(entry.id, dollars)).id, uuidv4()]
+    const entry = await createJournalEntry(
+      f.entityId, DAY, JournalEntryType.ADJUSTING, 'Revaluation of July',
+      [
+        { account_id: f.cuentas['6100'], debit_amount: '58.00', credit_amount: null, description: 'Revaluation' },
+        { account_id: dollars.gl, debit_amount: null, credit_amount: '58.00', description: 'Revaluation' },
+      ],
+      f.userId, { autoPost: true, sourceType: 'fx_revaluation' }
     );
+    await sealedBy(entry.id, dollars, sealed === 'in a group' ? await emptyGroup(dollars) : uuidv4());
     await expect(reverseJournalEntry(entry.id, f.userId, { reason: WHY })).resolves.toMatchObject({ status: 'posted' });
+  });
+
+  describe('the bank account reads another ledger account than when the line was sealed', () => {
+    /** The two acts of the terminal, `bank account set`: A leaves its ledger account and, `taken`, B takes it. */
+    const move = (bank: Bank, code: string) => setBankGlMapping(scope(), bank.id, code, { ...by(), force: true, reason: 'New chart of accounts' });
+    const moved = async (state: 'unchanged' | 'free' | 'taken') => {
+      const bank = await account();
+      const other = await account();
+      const spare = await ledgerAccount();
+      return {
+        bank, other,
+        go: async () => {
+          if (state === 'unchanged') return;
+          await move(bank, spare.code);
+          if (state === 'taken') await move(other, bank.code);
+        },
+      };
+    };
+    const loose = async (bank: Bank) => (await listarPartidasDeLibros(f.entityId, bank.id)).map((p) => p.importe);
+
+    it.each(['unchanged', 'free', 'taken'] as const)('sealed in no group, its ledger account %s: refused by every door, told by its ledger account and never as of another bank account', async (state) => {
+      const { bank, other, go } = await moved(state);
+      const entry = await expense('58.00', bank);
+      await sealedBy(entry.id, bank, uuidv4());
+      await go();
+      const said = await refused(() => reverseJournalEntry(entry.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED');
+      expect(said).toContain(`${entry.entry_number}, on ledger account ${bank.code}, sealed as reconciled with no match, and nothing says for which bank account`);
+      expect(said).toContain({ unchanged: `which ${bank.name} reads today`, free: 'no bank account reads today', taken: `which ${other.name} reads today` }[state]);
+      await refused(() => voidJournalEntry(entry.id, f.userId, WHY), 'error.ENTRY_LINE_RECONCILED.void');
+      await expect(requireUnreconciledLines(null, who(), [entry], 'batch')).rejects.toMatchObject({ messageKey: { key: 'error.ENTRY_LINE_RECONCILED.batch' } });
+      expect(await mirrorOf(entry.id)).toBeNull();
+      // Said that it stands, it posts, and its trail names no bank account.
+      await reverseJournalEntry(entry.id, f.userId, { reason: WHY, keepMatch: true });
+      expect(await keptIn(entry.id)).toMatchObject([[{ bank_account: null, ledger_account: bank.code, amount: '-58.00', matches: [] }]]);
+    });
+
+    it.each(['free', 'taken'] as const)('matched, its ledger account %s: the match is not kept, since nobody would find the mirror on that bank account; undone, it is reversed', async (state) => {
+      const { bank, other, go } = await moved(state);
+      const entry = await expense('58.00', bank);
+      const match = await matched(entry.id, bank);
+      await go();
+      for (const keepMatch of [false, true]) {
+        const said = await refused(() => reverseJournalEntry(entry.id, f.userId, { reason: WHY, keepMatch }), 'error.ENTRY_LINE_RECONCILED');
+        expect(said).toContain(`${entry.entry_number}, in ${bank.name}, the movement 2026-07-15 -58.00 MXN (match ${match})`);
+        expect(said).toContain(`${bank.name} no longer reads ledger account ${bank.code}`);
+        expect(said).not.toContain('the mirror waits');
+        if (state === 'taken') expect(said).toContain(`${other.name} reads it today`);
+        else expect(said).toContain(`bank account set "${bank.name}" --gl-account ${bank.code} --force`);
+      }
+      expect(await mirrorOf(entry.id)).toBeNull();
+      await desaplicarCotejo(scope(), match, { ...by(), motivo: 'cotejo-erroneo' });
+      await expect(reverseJournalEntry(entry.id, f.userId, { reason: WHY })).resolves.toMatchObject({ status: 'posted' });
+    });
+
+    it('the way back it names, done as it says: the mirror is a book item of the bank account, and the return is matched with it', async () => {
+      const { bank, go } = await moved('free');
+      const entry = await expense('58.00', bank);
+      await matched(entry.id, bank);
+      await go();
+      await refused(() => reverseJournalEntry(entry.id, f.userId, { reason: WHY, keepMatch: true }), 'error.ENTRY_LINE_RECONCILED');
+      await move(bank, bank.code);
+      const mirror = await reverseJournalEntry(entry.id, f.userId, { reason: 'The transfer bounced', keepMatch: true });
+      expect((await loose(bank)).map(Number)).toEqual([58]);
+      await matched(mirror.id, bank);
+      expect(await loose(bank)).toEqual([]);
+    });
   });
 
   it('an entry with no reconciled line, and one already reversed, answer as before', async () => {

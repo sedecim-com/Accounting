@@ -211,6 +211,45 @@ describe('requireUnreconciledLines', () => {
     ]);
   });
 
+  const left = { moved: true, ledger: '1111', reader: null };
+  it.each(DOORS)('its bank account reads another ledger account today: the match is not offered to be kept at the door of %s, and the way back is named', async (door) => {
+    const free = await refusal([line(left)], door);
+    expect(free.message).toContain('JE-1, in Operativa, the movement 2026-07-15');
+    expect(free.message).toContain('mnemosine bank match unapply m-1');
+    expect(free.message).toContain('Operativa no longer reads ledger account 1111, where the mirror of JE-1 would stay.');
+    expect(free.message).toContain('mnemosine bank account set "Operativa" --gl-account 1111 --force --reason "<why>", and then reverse the entry with --keep-match.');
+    expect(free.message).not.toMatch(/waits|entry reverse (JE-1|<number>) --keep-match|repeat with/);
+    const taken = await refusal([line({ ...left, reader: 'Nomina' })], door);
+    expect(taken.message).toContain('Nomina reads it today, so the return could not be matched on Operativa');
+    expect(taken.message).not.toMatch(/--keep-match|bank account set/);
+    expect(taken.localized('es')).toContain('Operativa ya no lee la cuenta de mayor 1111');
+    // Its reconciliation posted it: reopening is the way, and the match is not kept either.
+    const posted = await refusal([line({ ...left, session: 's-1', session_status: 'posted', posted_by_session: true })], door);
+    expect(posted.message).toContain('bank reconciliation reopen s-1');
+    expect(posted.message).not.toContain('repeat with');
+  });
+
+  it('asked to keep a match whose bank account moved, it refuses all the same; one line left behind is enough', async () => {
+    pool.mockResolvedValue({ rows: [line({ ledger: '1112', moved: false }), line({ ...left, line: 'l-2' })] });
+    const e = (await requireUnreconciledLines(null, SCOPE, [entry()], 'reverse', true).catch((x: unknown) => x)) as AccountingError;
+    expect(e).toMatchObject({ code: 'ENTRY_LINE_RECONCILED' });
+    expect(e.message).toContain('no longer reads ledger account 1111');
+  });
+
+  it.each(DOORS)('a seal nothing says the bank account of is told by its ledger account at the door of %s, and never of the one that reads it today', async (door) => {
+    const bare = { account: null, account_type: null, currency: null, ledger: '1111', moved: false, match: null, movement: null, item: null, own: null, day: null, amount: null };
+    const free = await refusal([line({ ...bare, reader: null })], door);
+    expect(free.message).toContain('JE-1, on ledger account 1111, sealed as reconciled with no match, and nothing says for which bank account');
+    expect(free.message).toContain('no bank account reads today');
+    expect(free.message).toContain('--keep-match');
+    expect(free.message).not.toMatch(/waits|unapply|\bnull\b/);
+    const taken = await refusal([line({ ...bare, reader: 'Nomina' })], door);
+    expect(taken.message).toContain('which Nomina reads today, whichever account it was sealed for');
+    expect(taken.localized('es')).toContain('hoy lee Nomina, sea cual sea la cuenta para la que se selló');
+    pool.mockResolvedValue({ rows: [line({ ...bare, reader: 'Nomina' })] });
+    expect(await requireUnreconciledLines(null, SCOPE, [entry()], door, true)).toMatchObject([{ bank_account: null, ledger_account: '1111', amount: '-58.00', matches: [] }]);
+  });
+
   it('leaves to the core what the core refuses: a draft, an entry already reversed, the sale of an asset', async () => {
     const asked = (o: Record<string, unknown>) => requireUnreconciledLines(null, SCOPE, [entry(o)], 'reverse');
     expect(await asked({ status: JournalEntryStatus.DRAFT })).toEqual([]);

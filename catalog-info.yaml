@@ -225,6 +225,11 @@ provides:
     # its matches and what they take of the bank movements, `matched_amount`; and apart, its
     # group's matches and bank movements, each movement once however many matches split it).
     # An entry its reconciliation sealed with no match of its own keeps none: `matches` is empty.
+    # When its bank account reads another ledger account today (`bank account set --force`),
+    # `keep_match` answers the same 422: the mirror stays on the old ledger account, where that
+    # bank account would never find it. A sealed line whose bank account nothing says (no match
+    # group) is refused too, told by its ledger account and never as of the bank account that
+    # reads it today; kept, `bank_account` is null and `ledger_account` has the code.
     # /void has no such field. An entry with no reconciled line answers as before.
     # Rollback: revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-1047, breaking by refusal): both also answer 422

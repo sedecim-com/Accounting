@@ -92,6 +92,8 @@ Un cotejo equivocado se deshace con su motivo: `bank match unapply <match-id> --
 
 Una póliza conciliada no se reversa ni se anula mientras su cotejo siga en pie: `entry reverse` y `entry void` la rechazan nombrando la cuenta, el movimiento y el cotejo. Si la póliza estaba mal, deshaz primero el cotejo. Si el movimiento sí ocurrió y el banco regresó el dinero en otro (una transferencia devuelta), usa `entry reverse <folio> --reason "..." --keep-match`: el cotejo se queda y el espejo espera a ese otro movimiento en la conciliación.
 
+Si después del cotejo cambiaste la cuenta de mayor del banco (`bank account set --force`), `--keep-match` también se rechaza: el espejo se registra en la cuenta anterior y ese banco ya no lo vería. El rechazo dice qué hacer. Si nadie más usa la cuenta anterior, regresa el banco a ella y reversa con `--keep-match`. Si ya la usa otro banco, deshaz el cotejo, reversa la póliza y registra el movimiento y su devolución en la cuenta que el banco lee ahora.
+
 ---
 
 ## 5. Explicar la diferencia
