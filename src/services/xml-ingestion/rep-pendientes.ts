@@ -38,31 +38,54 @@ export interface PagoSinRep {
   edad_dias: number;
 }
 
+/** One page of the list, with the figures of the whole list beside it. */
+export interface MissingRepPage {
+  rows: PagoSinRep[];
+  /** Every payment the filters let through, not only the ones of the page. */
+  total: number;
+  /** How many of `total` have a method that only the ledger's default decided. */
+  unknownMethod: number;
+}
+
+/**
+ * Without `limit` it returns every payment: RMF 2.7.1.32 gives each receipt a
+ * deadline, so a list cut without saying so hides an obligation. The order is
+ * day, number, id: two payments of one day never change places between pages.
+ */
 export async function listPagosSinRep(
   entityId: string,
-  opts: { direction: 'received' | 'issued'; overdueOnly?: boolean; minAmount?: number; limit?: number } = { direction: 'received' }
-): Promise<PagoSinRep[]> {
+  opts: { direction: 'received' | 'issued'; minAmount?: number; limit?: number; offset?: number } = { direction: 'received' }
+): Promise<MissingRepPage> {
   if (!['received', 'issued'].includes(opts.direction)) {
     throw new ValidationError(`--direction ilegible "${opts.direction}": received o issued.`);
   }
-  const limit = opts.limit ?? 200;
   const expected = await listPaymentsAwaitingRep(query, entityId);
   const candidates =
     opts.direction === 'received'
       ? expected.awaiting.filter((p) => p.direction === 'received')
       : [...expected.awaiting.filter((p) => p.direction === 'issued'), ...expected.unknownIssuedMethod];
-  return candidates
+  const found = candidates
     .filter((p) => Number(p.amount) >= (opts.minAmount ?? 0))
-    .sort((x, y) => x.payment_date.localeCompare(y.payment_date) || x.payment_number.localeCompare(y.payment_number))
-    .slice(0, limit)
-    .map((p) => ({
+    .sort(
+      (x, y) =>
+        x.payment_date.localeCompare(y.payment_date) ||
+        x.payment_number.localeCompare(y.payment_number) ||
+        x.payment_id.localeCompare(y.payment_id)
+    );
+  const offset = opts.offset ?? 0;
+  const page = found.slice(offset, opts.limit === undefined ? undefined : offset + opts.limit);
+  return {
+    rows: page.map((p) => ({
       payment_number: p.payment_number,
       payment_date: p.payment_date,
       contraparte: p.counterparty,
       amount: p.amount,
       metodo: p.method,
       edad_dias: p.age_days,
-    }));
+    })),
+    total: found.length,
+    unknownMethod: found.filter((p) => p.method === 'desconocido').length,
+  };
 }
 
 export interface RepAparcado {
