@@ -17,6 +17,7 @@ import { MATCHED_ENTITY_TYPES } from '../../../database/enums.js';
 import { finerThanMinorUnit, minorUnitDecimals } from '../../../services/fx/conversion.js';
 import { itemErrorText } from '../item-error.js';
 import { declararRiesgoRuta } from '../risk.js';
+import { declareNotAvailable } from '../not-available.js';
 import { arregloAcotado, MAX_MOVIMIENTOS_POR_IMPORTACION } from '../topes.js';
 
 const router = Router();
@@ -496,17 +497,16 @@ router.post('/:account_id/auto-match', declararRiesgoRuta({ riesgo: 'escritura',
 // one still refuses: closing is an attestation a person makes (IA ✗ and
 // irreversible in the CLI), and the REST does not offer it. The refusal names
 // the command that does.
-// Declarada aunque hoy conteste 501: la clase describe el ACTO, no el
-// estado de la implementacion. Si alguien la vuelve a cablear, la
-// declaracion ya dice que es un cierre y no una anotacion mas.
-router.post('/reconciliations/:id/complete', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'reconciliation_sessions.status — el cierre que la lista de cierre de periodo lee como evidencia de que la cuenta cuadra. Hoy 501.' }), requirePermission('journal_entries:create'), asyncHandler(async () => {
-  throw new NotImplementedError(
-    'The REST API cannot complete a bank reconciliation. Close the session with ' +
-      '`mnemosine bank reconciliation close <session>`, which computes the book balance and the ' +
-      'variance and marks it balanced only when they agree; `approve` signs it and `post` posts ' +
-      'the adjustments it found. Marking the session balanced here, without that arithmetic, ' +
-      'would tell the period-close checklist that this account was verified against the bank.'
-  );
+const COMPLETE_RECONCILIATION_REFUSAL =
+  'The REST API cannot complete a bank reconciliation. Close the session with ' +
+  '`mnemosine bank reconciliation close <session>`, which computes the book balance and the ' +
+  'variance and marks it balanced only when they agree; `approve` signs it and `post` posts ' +
+  'the adjustments it found. Marking the session balanced here, without that arithmetic, ' +
+  'would tell the period-close checklist that this account was verified against the bank.';
+// The risk class describes the ACT, not the state of the implementation: whoever
+// wires this route again finds it already declared as a close.
+router.post('/reconciliations/:id/complete', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'nothing: it answers 501. The act it names is the close of the session (reconciliation_sessions.status), which the period-close checklist reads as evidence that the account agrees.' }), requirePermission('journal_entries:create'), declareNotAvailable(COMPLETE_RECONCILIATION_REFUSAL), asyncHandler(async () => {
+  throw new NotImplementedError(COMPLETE_RECONCILIATION_REFUSAL);
 }));
 
 export default router;
