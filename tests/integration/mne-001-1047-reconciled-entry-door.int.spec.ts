@@ -754,6 +754,20 @@ describe('an undo is whole or it is nothing, and it is done once', () => {
     expect(await keptIn(entry.id)).toHaveLength(1);
   });
 
+  it('a writer that holds the line and then writes its seal, as a match does, and a reversal between the two: no deadlock', async () => {
+    const bank = await account();
+    const entry = await expense('58.00', bank);
+    const { id } = await lineOf(entry.id, bank);
+    await withTransaction(async (client) => {
+      await client.query('SELECT id FROM journal_entry_lines WHERE id = $1 FOR UPDATE', [id]);
+      const reversal = reverseJournalEntry(entry.id, f.userId, { reason: WHY }).then(() => 'posted', (e: AppError) => e.message);
+      await Promise.race([reversal, new Promise((ok) => setTimeout(ok, 1500))]);
+      await client.query('UPDATE journal_entry_lines SET is_reconciled = true, reconciled_at = NOW(), reconciliation_id = $2 WHERE id = $1', [id, uuidv4()]);
+      expect(await reversal).toBe('posted');
+    });
+    expect(await keptIn(entry.id)).toEqual([null]);
+  });
+
   it('a match undone while its entry is reversed: the reversal is refused by the match or finds the line free, never half', async () => {
     const bank = await account();
     for (let i = 0; i < 15; i += 1) {
