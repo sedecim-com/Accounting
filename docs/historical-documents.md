@@ -2,7 +2,7 @@
 
 > Spanish twin: [`historical-documents.es.md`](historical-documents.es.md) (it carries the `source_sha` of the English it translates).
 
-The audits, the research and the first plans of this project are dated records: each one says what was true on its day, and nobody edits it afterwards. On 2026-12-30 they left the tree, so that what is in the tree is what is true today. Their text was not changed.
+The audits, the research and the first plans of this project are dated records: each one says what was true on its day. On 2026-12-30 they left the tree, so that they are not taken for the living documents. Leaving did not change their text; a few had received dated notes before, and the commit below has them.
 
 This page says where to read each one. The living documents are still in [`docs/`](.): start with [`SCOPE.md`](SCOPE.md), and [`HISTORY.md`](HISTORY.md) for what was delivered and when.
 
