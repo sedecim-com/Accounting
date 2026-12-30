@@ -59,7 +59,7 @@ router.get('/', requirePermission('settings:manage'), asyncHandler(async (req: R
 }));
 
 // DELETE /v1/webhooks/:id
-router.delete('/:id', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'DELETE de webhook_subscriptions: borrado duro, sin copia' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
+router.delete('/:id', declararRiesgoRuta({ riesgo: 'irreversible', ofTheFirm: true, escribe: 'DELETE de webhook_subscriptions: borrado duro, sin copia' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
   // R2: acotado por inquilino; cero filas = no existe o no es tuyo → 404.
   const borrado = await deleteWebhook(req.params.id, req.user!.tenant_id);
   if (!borrado) throw new NotFoundError('Webhook', req.params.id);
@@ -67,7 +67,7 @@ router.delete('/:id', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'DEL
 }));
 
 // POST /v1/webhooks/:id/test
-router.post('/:id/test', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada en la base; ENTREGA a la URL del suscriptor' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/test', declararRiesgoRuta({ riesgo: 'externo', ofTheFirm: true, escribe: 'nada en la base; ENTREGA a la URL del suscriptor' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
   await dispatchEvent(req.user!.tenant_id, 'test.ping', { message: 'Test webhook delivery' });
 
   res.json({
@@ -92,7 +92,7 @@ router.get('/:id/deliveries', requirePermission('settings:manage'), asyncHandler
 }));
 
 // POST /v1/webhook-deliveries/:id/retry
-router.post('/deliveries/:id/retry', declararRiesgoRuta({ riesgo: 'externo', escribe: 'webhook_deliveries + reenvia a la URL del suscriptor' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
+router.post('/deliveries/:id/retry', declararRiesgoRuta({ riesgo: 'externo', ofTheFirm: true, escribe: 'webhook_deliveries + reenvia a la URL del suscriptor' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
   const retried = await retryDelivery(req.params.id, req.user!.tenant_id);
   if (!retried) throw new NotFoundError('Webhook delivery', req.params.id);
 

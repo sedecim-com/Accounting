@@ -351,7 +351,7 @@ router.post('/bitcoin/estimate', declararRiesgoRuta({ riesgo: 'lectura' }), requ
 }));
 
 // POST /v1/admin/bitcoin/anchor-now
-router.post('/bitcoin/anchor-now', declararRiesgoRuta({ riesgo: 'externo', escribe: 'anclajes de Bitcoin; el acto que nombra es emitir una transaccion en la red' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
+router.post('/bitcoin/anchor-now', declararRiesgoRuta({ riesgo: 'externo', ofTheFirm: true, escribe: 'anclajes de Bitcoin; el acto que nombra es emitir una transaccion en la red' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
   const result = await blockchainOrchestrator.anchorToBitcoin({ tenantId: req.user!.tenant_id });
 
   if (!result) {

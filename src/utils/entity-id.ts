@@ -18,5 +18,14 @@ export function spelledEntityId(text: string): string | null {
 /** That id, or the value as it came when it spells none: such a one is only equal to itself. */
 export const canonicalEntityId = <T>(id: T): T | string => (typeof id === 'string' ? (spelledEntityId(id) ?? id) : id);
 
+/**
+ * The canonical `id` in the spellings another tool writes: in either case, with braces or
+ * none, hyphenated as Postgres does, every four digits or not at all. Twelve, each of `id`.
+ */
+export function usualSpellings(id: string): string[] {
+  const digits = id.replaceAll('-', '');
+  return [id, digits, digits.replace(/(.{4})(?=.)/g, '$1-')].flatMap((s) => [s, s.toUpperCase()]).flatMap((s) => [s, `{${s}}`]);
+}
+
 /** The entities a list names, in its order and each once: what `user show` prints is what `user list` counts. */
 export const distinctEntityIds = <T>(ids: readonly T[]): Array<T | string> => [...new Set(ids.map((id) => canonicalEntityId(id)))];

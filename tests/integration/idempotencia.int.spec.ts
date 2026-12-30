@@ -88,6 +88,29 @@ describe('el contrato del almacén', () => {
     await expect(intento).rejects.toMatchObject({ statusCode: 409 });
   });
 
+  it('another hash is the same act only when the caller says so, before the act and when another process took the key', async () => {
+    const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+    const act = (clave: string, carga: string, sameAct: boolean) => ({
+      scope: 'prueba', clave, payloadHash: hashDeCarga(carga),
+      sameAct: (row: { payload_hash: string; entity_id: string | null }) => {
+        expect(row).toMatchObject({ payload_hash: hashDeCarga('first'), entity_id: f.entityId });
+        return sameAct;
+      },
+    });
+    const run = async (n: number) => ({ n });
+    await conLlave(ctx, act('K-SAME', 'first', false), () => run(1));
+    expect(await conLlave(ctx, act('K-SAME', 'second', true), () => run(2))).toEqual({ repetido: true, resultado: { n: 1 } });
+    await expect(conLlave(ctx, act('K-SAME', 'second', false), () => run(2))).rejects.toThrow(ConflictoDeIdempotencia);
+
+    const overtaken = (clave: string, sameAct: boolean) =>
+      conLlave(ctx, act(clave, 'second', sameAct), async () => {
+        await conLlave(ctx, act(clave, 'first', false), () => run(1));
+        return { n: 2 };
+      });
+    expect(await overtaken('K-RACE-1', true)).toEqual({ repetido: false, resultado: { n: 2 } });
+    await expect(overtaken('K-RACE-2', false)).rejects.toThrow(ConflictoDeIdempotencia);
+  });
+
   it('la unicidad es por (tenant, scope, clave): otro despacho y otro scope no chocan', async () => {
     const otroTenant = await conLlave(
       { tenantId: g.tenantId, entityId: g.entityId },

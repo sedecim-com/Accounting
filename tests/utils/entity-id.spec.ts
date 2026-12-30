@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalEntityId, distinctEntityIds, spelledEntityId } from '../../src/utils/entity-id.js';
+import { canonicalEntityId, distinctEntityIds, spelledEntityId, usualSpellings } from '../../src/utils/entity-id.js';
 
 // MNE-001-1403 (#1306): one rule says which entity a stored, signed or typed id names.
 describe('the entity an id spells', () => {
@@ -11,6 +11,13 @@ describe('the entity an id spells', () => {
       expect(spelledEntityId(text)).toBe(id);
       expect(canonicalEntityId(text)).toBe(id);
     }
+  });
+
+  it('the usual spellings of an id are twelve, and each of them is that id and no other', () => {
+    const usual = usualSpellings(id);
+    expect(new Set(usual).size).toBe(12);
+    expect(usual).toEqual(expect.arrayContaining([id, id.toUpperCase(), `{${id}}`, bare, `{${bare.toUpperCase()}}`, '0a1b-2c3d-4e5f-4a6b-8c7d-9e0f-1a2b-3c4d']));
+    expect(usual.map((text) => spelledEntityId(text))).toEqual(usual.map(() => id));
   });
 
   it('any other text spells none and stays as it came', () => {

@@ -340,6 +340,12 @@ provides:
     # commit; nothing is migrated.
     # CONTRACT: a request that repeats an `Idempotency-Key` gets the recorded answer only if
     # it passes the permission and entity checks of the route; otherwise it answers 403.
+    # CONTRACT (MNE-001-1403, compatible): that request also gets it when the default entity of its
+    # session is no longer the one it was (taken away, or its id kept in another spelling) and the
+    # request works on the same entity as the act: the one its body, path or query string names, or
+    # its header or default when they name none. An act of the whole firm (webhooks, integrations,
+    # `bitcoin/anchor-now`) has no entity to compare. It used to answer 409, which stays for any
+    # other difference. Rollback: revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-1392): what a repeated request gets back is a summary. `data.xml` of
     # POST /v1/payroll/paychecks/:id/cfdi-nomina and `data.content` of POST /v1/payroll/nacha
     # are only in the first answer to an `Idempotency-Key`. The stamping answer also says

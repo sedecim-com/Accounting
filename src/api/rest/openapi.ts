@@ -633,7 +633,10 @@ const COMPONENTES: Record<string, unknown> = {
       description:
         'OPTIONAL, and honoured when sent. Same key + same payload replays the recorded ' +
         'response without re-running the act; same key + a different payload is rejected with ' +
-        '409. The record is the whole response, or a summary of it where `x-escribe` says so. ' +
+        '409. The payload is the body, the path, the query string and the entity the request ' +
+        'works on: when they are the same the answer is replayed, though the default entity of ' +
+        'the session is another one now. The record is the whole response, or a summary of it ' +
+        'where `x-escribe` says so. ' +
         'Sending no key touches nothing. Only success is recorded, and only after the ' +
         'act, so a retry after a 5xx is not locked out. Whether this should be mandatory on ' +
         'irreversible routes is an open question, named in middleware/idempotencia.ts.',

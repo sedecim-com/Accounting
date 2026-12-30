@@ -2,11 +2,13 @@ import type { Request, RequestHandler, Response } from 'express';
 import {
   conLlave,
   hashDeCarga,
+  type RecordedAct,
 } from '../../../services/idempotency/idempotency-store.js';
 import { ValidationError } from '../../../utils/errors.js';
 import { logger } from '../../../utils/logger.js';
 import { safeErrorLog } from '../../../utils/safe-error-log.js';
-import { permisosDeManejador, requireEntityAccess } from './auth.js';
+import { canonicalEntityId, usualSpellings } from '../../../utils/entity-id.js';
+import { payloadNamesEntity, permisosDeManejador, requireEntityAccess } from './auth.js';
 
 // ============================================================
 // LA CABECERA `Idempotency-Key`, POR FIN LEÍDA.
@@ -161,15 +163,49 @@ function canonico(v: unknown): unknown {
  * concatenación con separador de `hashDeCarga` haría que ["a|b","c"] y
  * ["a","b|c"] compartieran hash.
  */
-function hashDeLaPeticion(req: Request): string {
-  return hashDeCarga(
-    JSON.stringify([
-      canonico((req as { body?: unknown }).body ?? null),
-      canonico(req.params ?? {}),
-      canonico(req.query ?? {}),
-      req.entityId ?? null,
-    ])
-  );
+function hashDeLaPeticion(req: Request): (entity: string | null | undefined) => string {
+  // Read once: the guards of the route rewrite the body and the query string.
+  const payload = [
+    canonico((req as { body?: unknown }).body ?? null),
+    canonico(req.params ?? {}),
+    canonico(req.query ?? {}),
+  ];
+  return (entity) => hashDeCarga(JSON.stringify([...payload, entity ?? null]));
+}
+
+/**
+ * CONTRACT (MNE-001-1403): whether a record whose hash is not the one of this
+ * request is of this same act. The hash holds the entity the SESSION had, in
+ * the header or by default, and that can change between the act and its retry:
+ * the default was taken away, or the record has its id in another spelling.
+ *
+ * Two conditions, both needed:
+ *
+ *   1. The payload is the same. The row says which entity went into its hash,
+ *      so the hash is made again with that one, in the spellings an id can have
+ *      had: the usual ones, and those of this token and header. All of them are
+ *      of one entity, the one of the row, so a match proves that body, path and
+ *      query are equal and differs from this request in the session's entity only.
+ *   2. The act is on the same entity. It is when the payload names it, for the
+ *      payload is equal; when the act is of the firm; or when the entity of the
+ *      row is the one this request works on, which its guards have just let in.
+ *
+ * Anything else is a conflict, as before. So is a row that says no entity, unless
+ * the payload names the one of the act or the act is of the firm.
+ */
+function sameActAs(
+  req: Request,
+  hashWith: (entity: string | null) => string,
+  entityIsInPayload: boolean
+): (recorded: RecordedAct) => boolean {
+  return ({ payload_hash: hash, entity_id: entity = null }) => {
+    if (!entityIsInPayload && (entity === null || entity !== canonicalEntityId(req.entityId))) return false;
+    if (entity === null) return hash === hashWith(null);
+    const carried = [req.headers['x-entity-id'], ...(req.entitiesAsSpelled ?? [])].filter(
+      (id): id is string => typeof id === 'string' && canonicalEntityId(id) === entity
+    );
+    return [...usualSpellings(entity), ...carried].some((id) => hash === hashWith(id));
+  };
 }
 
 /**
@@ -259,7 +295,7 @@ function runGuardsOfTheRoute(req: Request, res: Response): void {
  * `externo`. Ésa es la única razón por la que no puede olvidarse en una
  * ruta nueva — la clase es obligatoria, y la clase trae la llave.
  */
-export function bajoLlaveDeIdempotencia(recorded: RecordedBody = (body) => body): RequestHandler {
+export function bajoLlaveDeIdempotencia(recorded: RecordedBody = (body) => body, ofTheFirm = false): RequestHandler {
   return (req, res, next) => {
     let clave: string | undefined;
     try {
@@ -284,8 +320,10 @@ export function bajoLlaveDeIdempotencia(recorded: RecordedBody = (body) => body)
     }
 
     const alcance = alcanceDeLaRuta(req);
-    const payloadHash = hashDeLaPeticion(req);
+    const hashWith = hashDeLaPeticion(req);
     const entityId = req.entityId;
+    const payloadHash = hashWith(entityId);
+    const sameAct = sameActAs(req, hashWith, ofTheFirm || payloadNamesEntity(req));
 
     // After the hash: `requireEntityAccess` rewrites `req.entityId`, and the
     // key must hash the request as it arrived, as every key on file does.
@@ -304,7 +342,7 @@ export function bajoLlaveDeIdempotencia(recorded: RecordedBody = (body) => body)
 
     void conLlave<RespuestaGrabada>(
       { tenantId, entityId },
-      { scope: alcance, clave, payloadHash },
+      { scope: alcance, clave, payloadHash, sameAct },
       () => {
         // ─────────────────────────────────────────────────────────────
         // LA RESPUESTA SALE DESPUÉS DE QUE LA LLAVE ESTÉ GRABADA.

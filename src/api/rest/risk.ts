@@ -74,6 +74,12 @@ export interface DeclaracionRuta {
    * body when absent. A repeated request answers what the record has.
    */
   recorded?: RecordedBody;
+  /**
+   * True when the act is of the firm and not of one entity: the handler reads
+   * neither `req.entityId` nor an `entity_id`. A repeated request then gets its
+   * recorded answer whichever entity it carries.
+   */
+  ofTheFirm?: boolean;
 }
 
 export interface RiesgoResueltoRuta extends DeclaracionRuta {
@@ -171,7 +177,7 @@ export function declararRiesgoRuta(decl: DeclaracionRuta): RequestHandler {
   // Sin cabecera `Idempotency-Key` el guardián cede el paso sin tocar la
   // base: el coste de esto en una petición que no la manda es una
   // comparación.
-  const guardia = resuelto.exigeLlaveDeIdempotencia ? bajoLlaveDeIdempotencia(decl.recorded) : undefined;
+  const guardia = resuelto.exigeLlaveDeIdempotencia ? bajoLlaveDeIdempotencia(decl.recorded, decl.ofTheFirm) : undefined;
   const marcador: ManejadorMarcado = (req, res, next) => {
     res.locals.riesgoDeLaRuta = resuelto;
     if (guardia) {

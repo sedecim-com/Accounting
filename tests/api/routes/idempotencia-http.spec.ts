@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll, beforeAll, vi } from 'vitest';
 import express, { Router, type Request, type Response } from 'express';
+import { createHash } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -23,7 +24,7 @@ import type { AddressInfo } from 'node:net';
 // ============================================================
 
 const almacen = vi.hoisted(() => {
-  const filas = new Map<string, { payload_hash: string; resultado: unknown }>();
+  const filas = new Map<string, { payload_hash: string; entity_id: unknown; resultado: unknown }>();
   const sentencias: string[] = [];
   const k = (tenant: unknown, scope: unknown, clave: unknown): string =>
     `${String(tenant)}|${String(scope)}|${String(clave)}`;
@@ -43,6 +44,7 @@ vi.mock('../../../src/database/connection.js', () => {
       if (almacen.filas.has(clave)) return { rows: [], rowCount: 0 };
       almacen.filas.set(clave, {
         payload_hash: String(params[4]),
+        entity_id: params[1],
         // JSONB va y vuelve por JSON: un `undefined` no sobrevive el viaje,
         // y eso es justo lo que hace que un 204 se relea sin cuerpo.
         resultado: JSON.parse(String(params[5])),
@@ -101,6 +103,15 @@ beforeAll(async () => {
       res.status(201).json({
         data: { folio: `PAGO-${corridas.pagos}`, monto: (req.body as { monto?: unknown }).monto },
       });
+    })
+  );
+
+  r.post(
+    '/del-despacho',
+    declararRiesgoRuta({ riesgo: 'externo', ofTheFirm: true, escribe: 'a made-up act of the firm' }),
+    asyncHandler(async (_req: Request, res: Response) => {
+      corridas.despacho = (corridas.despacho ?? 0) + 1;
+      res.json({ data: { n: corridas.despacho } });
     })
   );
 
@@ -293,6 +304,38 @@ describe('la misma llave con OTRA carga falla, y lo dice', () => {
     await pedir('POST', '/v1/pagos', { cuerpo: { monto: '1' }, llave: 'K-9' });
     const otra = await pedir('DELETE', '/v1/suscripciones/s-1', { llave: 'K-9' });
     expect(otra.status).toBe(204);
+  });
+});
+
+// MNE-001-1403 · what makes two requests the same act when the entity of the session differs.
+describe('the same payload, with another entity in the session', () => {
+  const [A, B] = ['aaaaaaaa-1111-4111-8111-111111111111', 'bbbbbbbb-1111-4111-8111-111111111111'];
+
+  it('is the same act when the payload names its entity, in the body or in the query string', async () => {
+    for (const [i, how] of [{ ruta: '/v1/pagos', cuerpo: { entity_id: B } }, { ruta: `/v1/pagos?entity_id=${B}`, cuerpo: {} }].entries()) {
+      const first = await pedir('POST', how.ruta, { cuerpo: how.cuerpo, llave: `E-${i}`, entidad: A });
+      expect(await pedir('POST', how.ruta, { cuerpo: how.cuerpo, llave: `E-${i}`, entidad: B })).toEqual({ ...first, repetida: true });
+    }
+    expect(corridas.pagos).toBe(2);
+  });
+
+  it.each([[[B]], [''], [7], [null]])('is another one when what the body has there is %j, which not every route read as an entity', async (entity) => {
+    const cuerpo = { entity_id: entity };
+    await pedir('POST', '/v1/pagos', { cuerpo, llave: 'E-3', entidad: A });
+    expect((await pedir('POST', '/v1/pagos', { cuerpo, llave: 'E-3', entidad: B })).status).toBe(409);
+    // The same entity in capitals is the one of the row.
+    expect((await pedir('POST', '/v1/pagos', { cuerpo, llave: 'E-3', entidad: A.toUpperCase() })).repetida).toBe(true);
+  });
+
+  it('is the same act when the route declares it is of the firm, also for a row with no entity', async () => {
+    const first = await pedir('POST', '/v1/del-despacho', { cuerpo: { x: 1 }, llave: 'E-4', entidad: A });
+    expect(await pedir('POST', '/v1/del-despacho', { cuerpo: { x: 1 }, llave: 'E-4', entidad: B })).toEqual({ ...first, repetida: true });
+    expect((await pedir('POST', '/v1/del-despacho', { cuerpo: { x: 2 }, llave: 'E-4', entidad: B })).status).toBe(409);
+    const [row] = almacen.filas.values();
+    row.entity_id = null;
+    row.payload_hash = createHash('sha256').update(JSON.stringify([{ x: 1 }, {}, {}, null])).digest('hex');
+    expect((await pedir('POST', '/v1/del-despacho', { cuerpo: { x: 1 }, llave: 'E-4', entidad: B })).repetida).toBe(true);
+    expect(corridas.despacho).toBe(1);
   });
 });
 

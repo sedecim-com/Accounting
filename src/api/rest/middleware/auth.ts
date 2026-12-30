@@ -33,6 +33,8 @@ declare global {
       user?: JwtPayload;
       tenantId?: string;
       entityId?: string;
+      /** The entities of the token as it spells them: `user.entities` has them canonical. */
+      entitiesAsSpelled?: readonly unknown[];
     }
   }
 }
@@ -59,6 +61,7 @@ async function authenticateAsync(req: Request, _res: Response): Promise<void> {
 
   const external = isAsymmetric(token);
   const payload = external ? await verifyExternal(token) : await verifyLocal(token);
+  req.entitiesAsSpelled = payload.entities;
   // Only this request reads them so: the token and the list of its user keep theirs.
   payload.entities = distinctEntityIds(payload.entities);
   // The default of a local token is the first entity it names, also when its
@@ -352,6 +355,19 @@ function namedIn(source: EntitySource, value: unknown): NamedEntity[] {
   return (Array.isArray(value) ? value : [value])
     .filter((v): v is string => typeof v === 'string' && v.length > 0)
     .map((v) => ({ source, value: canonicalEntityId(v) }));
+}
+
+/**
+ * Whether the path, the query string or the body names an entity. The header is not asked:
+ * it is not in the payload a record of `Idempotency-Key` compares. Neither is a body whose
+ * entity is not a text, which the routes did not always read as one.
+ */
+export function payloadNamesEntity(req: Request): boolean {
+  const inBody = (req.body as { entity_id?: unknown } | undefined)?.entity_id;
+  return (
+    [...namedIn('route', req.params.entity_id), ...namedIn('query', req.query.entity_id)].length > 0 ||
+    (typeof inBody === 'string' && inBody.length > 0)
+  );
 }
 
 /** The entity of a body, written as the schemas and the handlers after it read an id. Any other value stays as it came. */
