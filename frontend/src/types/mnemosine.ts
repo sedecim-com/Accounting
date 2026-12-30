@@ -266,6 +266,8 @@ export interface CustomerParty {
   id: string;
   company_name: string;
   tax_id: string;
+  /** What kind of identifier `tax_id` is. A list may leave it unsaid. */
+  tax_id_type?: string | null;
   email?: string;
   currency_code: string;
   payment_terms: string;
@@ -277,6 +279,8 @@ export interface VendorParty {
   id: string;
   company_name: string;
   tax_id: string;
+  /** What kind of identifier `tax_id` is. A list may leave it unsaid. */
+  tax_id_type?: string | null;
   email?: string;
   currency_code: string;
   payment_terms: string;
@@ -299,7 +303,8 @@ export interface CustomerInvoice {
   balance_due: number;
   currency: string;
   status: 'draft' | 'posted' | 'partial' | 'paid' | 'cancelled';
-  cfdi_status: 'none' | 'stamped' | 'cancelled';
+  /** Blank when the list does not say it. */
+  cfdi_status: '' | 'none' | 'pending' | 'stamped' | 'failed' | 'cancelled';
   cfdi_uuid?: string;
 }
 

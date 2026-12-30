@@ -4,8 +4,8 @@ import { App } from '@/App';
 import { formatMoney } from '@/components/SoftLabel';
 import { API_CONFIG_STORAGE_KEY, READ_ONLY_CONSOLE } from '@/services/mnemosine-api';
 import { closeStatusFromApi, preRegistrationFromApi } from '@/services/live-rows';
-import { fromCfdiPreReg, generateCfdiPdfBytes } from '@/utils/cfdi-pdf';
-import type { CfdiPreRegistration } from '@/types/mnemosine';
+import { fromCfdiPreReg, fromCustomerInvoice, fromVendorBill, generateCfdiPdfBytes } from '@/utils/cfdi-pdf';
+import type { CfdiPreRegistration, CustomerInvoice, VendorBill } from '@/types/mnemosine';
 
 // MNE-001-1440: the console as it is served, over the rows as the API answers them: the names of its
 // columns, amounts as text, days as instants. Every page reads them, and what they do not say is said to be missing.
@@ -61,15 +61,22 @@ class NoResize { observe() {} unobserve() {} disconnect() {} }
 const text = () => document.body.textContent ?? '';
 const UNREAD = /undefined|NaN|null|Invalid Date|T00:00:00/;
 
+/** The lists the API serves by pages, saying how many there are. */
+const PAGED = ['accounts', 'journal-entries', 'customers', 'vendors', 'invoices', 'bills', 'xml/pre-registrations'].map((list) => `/v1/${list}`);
+/** The lists that fail, and those of which there are more than the page brings. */
+type Answers = { fails?: string[]; total?: Record<string, number> };
+
 /** The console, live, with those rows on that page. The portfolio of the API names no RFC, regime nor currency. */
-const open = async (path: string, rows: Rows = FULL) => {
+const open = async (path: string, rows: Rows = FULL, { fails = [], total = {} }: Answers = {}) => {
   vi.stubGlobal('ResizeObserver', NoResize);
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const asked = new URL(url, 'http://localhost').pathname;
     const data = asked === '/v1/portfolio'
       ? [{ entity_id: ENTITY, name: 'Entidad Uno', is_active: true, current_period: { id: PERIOD, name: 'Periodo 12/2026', status: 'open' }, ended_open_periods: 0, pending_drafts: 0, pending_questions: 0 }]
       : asked.endsWith('/close-status') ? CLOSE : (rows[asked] ?? []);
-    return new Response(JSON.stringify({ data }), { status: 200 });
+    if (fails.some((list) => asked.endsWith(list))) return new Response('{}', { status: 500 });
+    const pagination = PAGED.includes(asked) ? { page: 1, per_page: 100, total_count: total[asked] ?? (data as unknown[]).length } : undefined;
+    return new Response(JSON.stringify({ data, pagination }), { status: 200 });
   }));
   window.localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify({ mode: 'live', baseUrl: 'http://localhost:3000', entityId: ENTITY, language: 'es-MX', useGatewayCookie: true }));
   window.history.pushState({}, '', path);
@@ -83,6 +90,13 @@ const read = (blob: Blob) => new Promise<string>((done) => {
   reader.onload = () => done(String(reader.result));
   reader.readAsText(blob, 'latin1');
 });
+/** The text of a PDF, read from its bytes as any reader does: each string it draws, unescaped, in the encoding its fonts declare. */
+const textOf = (pdf: string): string => {
+  const encoding = pdf.match(/\/BaseFont [^>]*\/Encoding \/WinAnsiEncoding/g)?.length === 3 ? 'windows-1252' : 'us-ascii';
+  const drawn = Array.from(pdf.matchAll(/\(((?:\\.|[^\\()])*)\) Tj/g), ([, string]) =>
+    string.replace(/\\([0-7]{3}|.)/g, (_all, code: string) => (code.length === 3 ? new TextDecoder(encoding).decode(Uint8Array.of(parseInt(code, 8))) : code)));
+  return drawn.join('\n');
+};
 /** What the PDF of that button says, and the name of its file. */
 const pdfOf = async (button: HTMLElement) => {
   const blobs: Blob[] = [];
@@ -92,7 +106,7 @@ const pdfOf = async (button: HTMLElement) => {
   URL.revokeObjectURL = () => undefined;
   fireEvent.click(button);
   vi.restoreAllMocks();
-  return { bytes: await read(blobs[0]), name: names[0] };
+  return { said: textOf(await read(blobs[0])), name: names[0] };
 };
 /** Opens the document of a row, reads the view, downloads its PDF from there and closes it. */
 const documentOf = async (button: HTMLElement) => {
@@ -102,8 +116,8 @@ const documentOf = async (button: HTMLElement) => {
   const pdf = await pdfOf(within(dialog).getByRole('button', { name: /PDF/i }));
   fireEvent.click(screen.getByLabelText(/Cerrar visualizador CFDI/i));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  for (const said of [view, pdf.bytes, pdf.name]) expect(said).not.toMatch(UNREAD);
-  return { view, pdf: pdf.bytes, name: pdf.name };
+  for (const said of [view, pdf.said, pdf.name]) expect(said).not.toMatch(UNREAD);
+  return { view, pdf: pdf.said, name: pdf.name };
 };
 const tab = (name: RegExp) => fireEvent.click(screen.getByRole('tab', { name }));
 
@@ -166,12 +180,18 @@ describe('the rows of the API, on the pages', { timeout: 60_000 }, () => {
   it.each(Object.keys(PAGES) as Page[])('%s: a row that says none of it is opened and printed, saying what is missing', async (page) => {
     const { path, button } = PAGES[page];
     await open(path, bare);
-    const { view, pdf } = await documentOf(await button());
+    const { view, pdf, name } = await documentOf(await button());
     expect(text()).not.toMatch(UNREAD);
     for (const said of [view, pdf]) {
       expect(said).toContain('No informado');
       expect(said).not.toMatch(/MXN|\$0\.00|98-7654321|XAXX010101000/);
+      expect(said).not.toMatch(/FAC|CXP|PENDIENTE-TIMBRE|SIN-UUID/);
+      // Nor is it said to be unstamped: the row does not say that either.
+      expect(said).not.toMatch(/NO TIMBRADO|Timbrado: PENDIENTE/);
+      expect(said).toMatch(/UUID\)?: ?\n?No informado/);
+      expect(said).toMatch(/Serie ?\/ ?Folio: No informado/);
     }
+    expect(name).toBe('CFDI.pdf');
   });
 
   it.each(['/', '/comercial', '/fiscal', '/contabilidad', '/informes', '/bancos', '/activos', '/nomina', '/administracion', '/asistencia-ia', '/perfil/capturista', '/perfil/configurador', '/perfil/ingesta-ocr', '/perfil/ejecutivo', '/perfil/consejo', '/perfil/autorizador'])('%s opens with them', async (path) => {
@@ -261,5 +281,150 @@ describe('one row', () => {
   it('an amount nobody stated is a dash, and one without its currency carries none', () => {
     expect(formatMoney(NaN)).toBe('—');
     expect(formatMoney(12.5, '')).toBe('12.50');
+  });
+});
+
+// What a party is on file with, and whether it is an RFC. All of them are made up.
+const EIN = '98-7654321';
+describe('the tax id of a party', { timeout: 60_000 }, () => {
+  const SIDES = {
+    customer: { rows: (id: string, kind: string | null) => ({ '/v1/invoices': [invoice], '/v1/customers': [party('cus-1', id, kind)] }), tab: /Facturas de clientes|Facturas clientes/i },
+    vendor: { rows: (id: string, kind: string | null) => ({ '/v1/bills': [bill], '/v1/vendors': [party('ven-1', id, kind)] }), tab: /Facturas proveedores/i },
+  };
+  it.each((['customer', 'vendor'] as const).flatMap((side) => [
+    [side, 'an RFC by its kind', 'CLI190202BB2', 'rfc', true], [side, 'an RFC by its shape, with no kind', 'CLI190202BB2', null, true],
+    [side, 'an EIN with no kind', EIN, null, false], [side, 'an EIN by its kind', EIN, 'ein', false],
+    [side, 'the shape of an RFC on a day that does not exist', 'CLI190230BB2', null, false], [side, 'the shape of an RFC, of another kind', 'CLI190202BB2', 'vat', false],
+  ] as const))('%s, %s: only an RFC is called one', async (side, _case, id, kind, isAnRfc) => {
+    await open('/comercial', SIDES[side].rows(id, kind));
+    if (side === 'vendor') tab(SIDES.vendor.tab);
+    expect(text().includes(id)).toBe(isAnRfc);
+    const { view, pdf } = await documentOf(screen.getByRole('button', { name: /CFDI\/PDF/i }));
+    for (const said of [view, pdf]) {
+      expect(said.includes(id)).toBe(isAnRfc);
+      expect(new RegExp(`RFC( Emisor)?: ${id}`).test(said)).toBe(isAnRfc);
+    }
+    // The directory shows the id all the same, by its own name.
+    tab(/Directorio/i);
+    expect(text()).toContain(`: ${id}`);
+    expect(text().includes(`RFC: ${id}`)).toBe(isAnRfc);
+  });
+
+  it('two RFCs that differ in Ñ are two in the PDF, and & is kept, for the issuer and the receiver', () => {
+    const drawn = (issuer: string, receiver: string) => {
+      const model = fromCustomerInvoice({ id: 'i', invoice_number: 'F-1', customer_name: 'Señal & Compañía (Güera) — «Ω»', customer_rfc: receiver, issue_date: '2026-12-01', due_date: '2026-12-31', subtotal: 1, tax: 0, total: 1, balance_due: 1, currency: 'MXN', status: 'posted', cfdi_status: 'none' } as CustomerInvoice, 'Peña y Año', issuer, { mode: 'live' });
+      return textOf(new TextDecoder('latin1').decode(generateCfdiPdfBytes(model)));
+    };
+    const RFCS = ['ÑAÑ200101AB1', 'NAN200101AB1', 'A&Ñ200101AB1'];
+    for (const issuer of RFCS) for (const receiver of RFCS) {
+      const said = drawn(issuer, receiver).split('\n');
+      expect(said.filter((line) => line.startsWith('RFC: '))).toEqual([`RFC: ${issuer}`, `RFC: ${receiver}`]);
+    }
+    expect(drawn('ÑAÑ200101AB1', 'A&Ñ200101AB1')).toContain('Señal & Compañía (Güera) — «?»');
+  });
+});
+
+describe('what is owed, and since when', { timeout: 60_000 }, () => {
+  const owed = (id: string, over: Rows) => ({ ...invoice, id, invoice_number: id, total_amount: '100.0000', amount_due: '100.0000', currency_code: 'MXN', ...over });
+  const many = Array.from({ length: 100 }, (_, i) => owed(`F${i}`, {}));
+  const CASES: Array<[string, unknown[], Answers]> = [
+    ['a draft', [owed('F1', { status: 'draft' })], {}],
+    ['two currencies', [owed('F1', {}), owed('F2', { currency_code: 'USD' })], {}],
+    ['101 of them, in pages of 100', many, { total: { '/v1/invoices': 101, '/v1/bills': 101 } }],
+    ['one due after the day the demo is aged at', [owed('F1', { due_date: '2026-12-28T00:00:00.000Z' })], {}],
+    ['none', [], {}],
+    ['a read that failed', [], { fails: ['/v1/invoices', '/v1/bills'] }],
+  ];
+  it.each(CASES)('%s: no total is given, and the report that has it is named', async (_case, invoices, answers) => {
+    const rows = { '/v1/invoices': invoices, '/v1/bills': invoices.map((i) => ({ ...(i as Rows), bill_number: (i as Rows).invoice_number, bill_date: '2026-12-15T00:00:00.000Z' })) };
+    await open('/perfil/consejo', rows, answers);
+    expect(text()).toContain('CxC abiertas: —');
+    cleanup();
+    await open('/informes', rows, answers);
+    for (const name of screen.getAllByRole('tab').map((t) => t.textContent)) {
+      tab(new RegExp(`^${name!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+      expect(text()).not.toMatch(/Vigente|1-30 d|\$[\d,]*00\.00/);
+    }
+    for (const said of ['mnemosine report aged-receivable show', 'mnemosine report aged-payable show']) expect(text()).toContain(said);
+  });
+});
+
+describe('how many there are', { timeout: 60_000 }, () => {
+  const PAGES_COUNTING: Array<[string, RegExp, string, string]> = [
+    ['/comercial', /^Facturas (de )?clientes/i, '/v1/invoices', 'facturas de clientes'],
+    ['/comercial', /^Facturas (de )?proveedores/i, '/v1/bills', 'facturas de proveedores'],
+    ['/contabilidad', /^Pólizas y mayor/, '/v1/journal-entries', 'pólizas'],
+    ['/contabilidad', /^Catálogo de cuentas/, '/v1/accounts', 'catálogo de cuentas'],
+    ['/fiscal', /\(/, '/v1/xml/pre-registrations', 'CFDI recibidos'],
+  ];
+  const label = (name: RegExp) => screen.getAllByRole('tab', { name })[0].textContent;
+  it.each(PAGES_COUNTING)('%s %s: said only of a list read whole, and a failed read is not a zero', async (path, name, list, called) => {
+    await open(path);
+    expect(label(name)).toContain('(1)');
+    expect(text()).not.toMatch(/No se pudo leer|Lectura incompleta/);
+    cleanup();
+    await open(path, { ...FULL, [list]: [] });
+    expect(label(name)).toContain('(0)');
+    cleanup();
+    await open(path, FULL, { total: { [list]: 101 } });
+    expect(label(name)).toContain('(—)');
+    expect(text()).toContain(`Lectura incompleta: ${called}.`);
+    cleanup();
+    await open(path, { ...FULL, [list]: [] }, { fails: [list] });
+    expect(label(name)).toContain('(—)');
+    expect(text()).toContain(`No se pudo leer: ${called}.`);
+  });
+
+  it('a close that was not read is neither open nor free of blocks', async () => {
+    await open('/contabilidad', FULL, { fails: ['/close-status'] });
+    tab(/Diagnóstico de cierre/);
+    expect(text()).toContain('No se leyó el diagnóstico de cierre');
+    expect(text()).not.toMatch(/Ningún bloqueo pendiente|\(0 bloqueos\)/);
+  });
+
+  it('what the console never asks for is not counted as zero', async () => {
+    for (const [path, name] of [['/activos', /Activo/i], ['/nomina', /Corridas|Nómina/i], ['/fiscal', /Lotes/i]] as const) {
+      await open(path);
+      expect(label(name)).toContain('(—)');
+      cleanup();
+    }
+    await open('/perfil/ejecutivo');
+    tab(/^Decisiones|^Bitácora/i);
+    expect(text()).not.toContain('Integridad criptográfica verificada');
+  });
+});
+
+describe('the figure and the words of a document', () => {
+  const said = (total: number, moneda: string) => {
+    const model = fromCfdiPreReg({ ...preRegistrationFromApi(received), total, moneda }, 'Entidad Uno', 'EUN200101AB1', { mode: 'live' });
+    return { view: formatMoney(total, moneda), words: model.totalEnLetra, pdf: textOf(new TextDecoder('latin1').decode(generateCfdiPdfBytes(model))) };
+  };
+  it.each([
+    [1.005, 'USD', '1.01', 'UN DÓLAR 01/100 USD'], [0.25, 'USD', '0.25', 'CERO DÓLARES 25/100 USD'], [2, 'USD', '2.00', 'DOS DÓLARES 00/100 USD'],
+    [0.995, 'MXN', '1.00', 'UN PESO 00/100 M.N.'], [1.015, 'MXN', '1.02', 'UN PESO 02/100 M.N.'], [0, 'MXN', '0.00', 'CERO PESOS 00/100 M.N.'],
+    [1160, 'EUR', '1,160.00', 'MIL CIENTO SESENTA EUR 00/100'], [2_001_021.5, 'MXN', '2,001,021.50', 'DOS MILLONES MIL VEINTIUN PESOS 50/100 M.N.'],
+    [1_500_000_000, 'MXN', '1,500,000,000.00', 'MIL QUINIENTOS MILLONES PESOS 00/100 M.N.'], [-1.005, 'USD', '-1.01', 'MENOS UN DÓLAR 01/100 USD'],
+  ])('%s %s: %s, %s', (total, currency, figure, words) => {
+    const { view, words: written, pdf } = said(total, currency);
+    expect(view.replace(/[^\d.,-]/g, '')).toBe(figure);
+    expect(written).toBe(words);
+    expect(pdf).toContain(words);
+    expect(pdf).toContain(`$${figure} ${currency}`);
+  });
+});
+
+describe('the number of a document', () => {
+  const common = { issue_date: '2026-12-01', due_date: '2026-12-31', subtotal: 1, tax: 0, total: 1, balance_due: 1, currency: 'MXN', status: 'posted' };
+  const drawn = (number: string, mode: 'live' | 'demo') => [
+    fromCustomerInvoice({ ...common, id: 'i', invoice_number: number, customer_name: 'C', cfdi_status: 'none' } as CustomerInvoice, 'E', '', { mode }),
+    fromVendorBill({ ...common, id: 'b', bill_number: number, vendor_name: 'V' } as VendorBill, 'E', '', { mode }),
+  ].map((model) => textOf(new TextDecoder('latin1').decode(generateCfdiPdfBytes(model))).match(/Serie\/Folio: (.*?) {3}/)?.[1]);
+  it.each(['F1842', 'FAC-9', 'A-B-7'])('%s is written once, whole', (number) => {
+    for (const mode of ['live', 'demo'] as const) expect(drawn(number, mode)).toEqual([number, number]);
+  });
+
+  it('an invoice whose status says it has no stamp is said to have none, without a UUID', () => {
+    const model = fromCustomerInvoice({ ...common, id: 'i', invoice_number: 'F1', customer_name: 'C', cfdi_status: 'none' } as CustomerInvoice, 'E', '', { mode: 'live' });
+    expect(model).toMatchObject({ uuid: '', serie: '', folio: 'F1', selloSat: 'SIN TIMBRE FISCAL (NO TIMBRADO)', fechaTimbrado: 'PENDIENTE' });
   });
 });

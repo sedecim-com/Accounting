@@ -1,4 +1,5 @@
 import type { CfdiConcepto, CfdiPreRegistration, CustomerInvoice, VendorBill } from '@/types/mnemosine';
+import { amountToSpanishWords, toCents } from '@/utils/money';
 
 export interface CfdiVisualModel {
   uuid: string;
@@ -57,48 +58,6 @@ function pseudoHash(seed: string, len: number): string {
     out += chars[Math.abs(h) % chars.length];
   }
   return out;
-}
-
-export function amountToSpanishWords(amount: number, currency = 'MXN'): string {
-  const units = ['', 'UN', 'DOS', 'TRES', 'CUATRO', 'CINCO', 'SEIS', 'SIETE', 'OCHO', 'NUEVE'];
-  const teens = ['DIEZ', 'ONCE', 'DOCE', 'TRECE', 'CATORCE', 'QUINCE', 'DIECISEIS', 'DIECISIETE', 'DIECIOCHO', 'DIECINUEVE'];
-  const tens = ['', '', 'VEINTE', 'TREINTA', 'CUARENTA', 'CINCUENTA', 'SESENTA', 'SETENTA', 'OCHENTA', 'NOVENTA'];
-  const hundreds = ['', 'CIENTO', 'DOSCIENTOS', 'TRESCIENTOS', 'CUATROCIENTOS', 'QUINIENTOS', 'SEISCIENTOS', 'SETECIENTOS', 'OCHOCIENTOS', 'NOVECIENTOS'];
-
-  const convertBelow1000 = (n: number): string => {
-    if (n === 0) return '';
-    if (n === 100) return 'CIEN';
-    const c = Math.floor(n / 100);
-    const rem = n % 100;
-    const hStr = c > 0 ? hundreds[c] : '';
-    if (rem === 0) return hStr;
-    let rStr: string;
-    if (rem < 10) rStr = units[rem];
-    else if (rem < 20) rStr = teens[rem - 10];
-    else if (rem < 30 && rem > 20) rStr = `VEINTI${units[rem - 20]}`;
-    else {
-      const d = Math.floor(rem / 10);
-      const u = rem % 10;
-      rStr = u > 0 ? `${tens[d]} Y ${units[u]}` : tens[d];
-    }
-    return [hStr, rStr].filter(Boolean).join(' ');
-  };
-
-  const totalCents = Math.round(Math.abs(amount) * 100);
-  const intPart = Math.floor(totalCents / 100);
-  const cents = String(totalCents % 100).padStart(2, '0');
-  if (intPart === 0) return `CERO PESOS ${cents}/100 ${currency === 'MXN' ? 'M.N.' : currency}`;
-
-  const millions = Math.floor(intPart / 1_000_000);
-  const thousands = Math.floor((intPart % 1_000_000) / 1000);
-  const rest = intPart % 1000;
-  const parts: string[] = [];
-  if (millions > 0) parts.push(millions === 1 ? 'UN MILLON' : `${convertBelow1000(millions)} MILLONES`);
-  if (thousands > 0) parts.push(thousands === 1 ? 'MIL' : `${convertBelow1000(thousands)} MIL`);
-  if (rest > 0) parts.push(convertBelow1000(rest));
-
-  const curLabel = currency === 'MXN' ? `PESOS ${cents}/100 M.N.` : `${currency} ${cents}/100`;
-  return `${parts.join(' ')} ${curLabel}`;
 }
 
 export function buildQrMatrix(text: string): boolean[][] {
@@ -161,7 +120,7 @@ export function fromCfdiPreReg(
   pre: CfdiPreRegistration,
   entityName = 'Grupo Industrial Nómada S.A. de C.V.',
   entityRfc = '',
-  options?: { mode?: 'demo' | 'live' },
+  options?: { mode?: 'demo' | 'live'; notStamped?: boolean },
 ): CfdiVisualModel {
   const isLive = options?.mode === 'live';
   // With real data nothing is worked out or made up: what the row does not say is said to be missing.
@@ -190,11 +149,13 @@ export function fromCfdiPreReg(
   const hasRealStamps = Boolean(pre.sello_cfdi && pre.sello_sat);
   const isSimulated = !hasRealStamps;
   // SECURITY: Never fabricate fake SAT digital stamps in live mode.
-  const selloCfdi = pre.sello_cfdi || (isLive ? 'SIN TIMBRE FISCAL (NO TIMBRADO)' : pseudoHash(`${pre.uuid}:cfd`, 128));
-  const selloSat = pre.sello_sat || (isLive ? 'SIN TIMBRE FISCAL (NO TIMBRADO)' : pseudoHash(`${pre.uuid}:sat`, 128));
-  const fechaTimbrado = pre.fecha_timbrado || (isLive ? 'PENDIENTE' : `${pre.fecha}T12:04:19`);
-  const noCertEmisor = pre.no_certificado_emisor || (isLive ? 'N/A' : '00001000000509182736');
-  const noCertSat = pre.no_certificado_sat || (isLive ? 'N/A' : '00001000000504465028');
+  // Nor is a document said to be unstamped because its list gives no stamp: only its status says so.
+  const unstamped = (said: string) => (options?.notStamped ? said : NOT_STATED);
+  const selloCfdi = pre.sello_cfdi || (isLive ? unstamped('SIN TIMBRE FISCAL (NO TIMBRADO)') : pseudoHash(`${pre.uuid}:cfd`, 128));
+  const selloSat = pre.sello_sat || (isLive ? unstamped('SIN TIMBRE FISCAL (NO TIMBRADO)') : pseudoHash(`${pre.uuid}:sat`, 128));
+  const fechaTimbrado = pre.fecha_timbrado || (isLive ? unstamped('PENDIENTE') : `${pre.fecha}T12:04:19`);
+  const noCertEmisor = pre.no_certificado_emisor || (isLive ? unstamped('N/A') : '00001000000509182736');
+  const noCertSat = pre.no_certificado_sat || (isLive ? unstamped('N/A') : '00001000000504465028');
   // The entity's name and RFC go together, and only on a CFDI somebody else is known to
   // have issued that says nothing of its receiver: a receiver that is named never gets the
   // RFC of the entity, and an issuer with no RFC may be the entity itself.
@@ -215,8 +176,9 @@ export function fromCfdiPreReg(
 
   const base: Omit<CfdiVisualModel, 'xmlRaw'> = {
     uuid: pre.uuid,
-    version: '4.0',
-    serie: orDemo(pre.serie, 'A', ''),
+    version: isLive ? '' : '4.0',
+    // A number with no series in it is given one that is blank: the demo's stands only for one nobody gave.
+    serie: pre.serie ?? (isLive ? '' : 'A'),
     folio: orDemo(pre.folio, pre.id.slice(-4).toUpperCase(), ''),
     tipo: pre.tipo_comprobante,
     tipoLabel: TIPO_MAP[pre.tipo_comprobante] || pre.tipo_comprobante || NOT_STATED,
@@ -248,6 +210,12 @@ export function fromCfdiPreReg(
   return { ...base, xmlRaw: pre.xml_raw || (isLive ? '' : buildSynthesizedXml(base)) };
 }
 
+/** Series and folio of a demo number. With real data the number is one datum, and nothing says which part of it is a series. */
+const numberParts = (number: string, isLive: boolean): { serie: string; folio: string } => {
+  const dash = isLive ? -1 : number.indexOf('-');
+  return dash > 0 ? { serie: number.slice(0, dash), folio: number.slice(dash + 1) } : { serie: '', folio: number };
+};
+
 export function fromCustomerInvoice(
   inv: CustomerInvoice,
   entityName: string,
@@ -259,9 +227,8 @@ export function fromCustomerInvoice(
   return fromCfdiPreReg(
     {
       id: inv.id,
-      uuid: inv.cfdi_uuid || `PENDIENTE-TIMBRE-${inv.invoice_number}`,
-      serie: inv.invoice_number.split('-')[0] || 'FAC',
-      folio: inv.invoice_number.split('-').slice(1).join('-') || inv.invoice_number,
+      uuid: inv.cfdi_uuid || (isLive ? '' : `PENDIENTE-TIMBRE-${inv.invoice_number}`),
+      ...numberParts(inv.invoice_number, isLive),
       tipo_comprobante: 'I',
       emisor_rfc: entityRfc,
       emisor_nombre: entityName,
@@ -292,7 +259,7 @@ export function fromCustomerInvoice(
     },
     inv.customer_name,
     inv.customer_rfc || '',
-    options,
+    { ...options, notStamped: !inv.cfdi_uuid && ['none', 'pending', 'failed'].includes(inv.cfdi_status) },
   );
 }
 
@@ -306,9 +273,8 @@ export function fromVendorBill(
   return fromCfdiPreReg(
     {
       id: bill.id,
-      uuid: bill.cfdi_uuid || `SIN-UUID-${bill.bill_number}`,
-      serie: bill.bill_number.split('-')[0] || 'CXP',
-      folio: bill.bill_number.split('-').slice(1).join('-') || bill.bill_number,
+      uuid: bill.cfdi_uuid || (isLive ? '' : `SIN-UUID-${bill.bill_number}`),
+      ...numberParts(bill.bill_number, isLive),
       tipo_comprobante: 'I',
       emisor_rfc: bill.vendor_rfc || '',
       emisor_nombre: bill.vendor_name,
@@ -405,15 +371,27 @@ export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> 
 
 // ─── Native Zero-Dependency Vector PDF 1.4 Generator (US Letter 612x792 pt) ───
 
-function pdfAscii(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\x20-\x7E]/g, ' ')
-    .replace(/\\/g, '\\\\')
-    .replace(/\(/g, '\\(')
-    .replace(/\)/g, '\\)');
-}
+/** What WinAnsi draws between 0x80 and 0x9F, of what a name or a description brings. */
+const WIN_ANSI: Record<string, number> = {
+  '€': 0x80, '…': 0x85, 'Š': 0x8a, 'Ž': 0x8e, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97, 'š': 0x9a, 'ž': 0x9e, 'Ÿ': 0x9f,
+};
+
+/**
+ * One character of a PDF string in WinAnsi, the encoding its fonts declare. An RFC may carry Ñ or &,
+ * and the one with N in its place is of somebody else, so they are kept. A byte over ASCII goes as an
+ * octal escape: the offsets of the file count one byte per character. What the font cannot draw loses
+ * its accent, or is a «?».
+ */
+const pdfChar = (char: string): string => {
+  const code = WIN_ANSI[char] ?? char.codePointAt(0) ?? 0;
+  if ('\\()'.includes(char)) return `\\${char}`;
+  if (code >= 0x20 && code <= 0x7e) return char;
+  if (char in WIN_ANSI || (code > 0xa0 && code <= 0xff)) return `\\${code.toString(8)}`;
+  if (/\s/.test(char)) return ' ';
+  const bare = char.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return /^[A-Za-z]$/.test(bare) ? bare : '?';
+};
+const pdfText = (text: string): string => Array.from(text.normalize('NFC'), pdfChar).join('');
 
 function wrapText(text: string, maxChars: number): string[] {
   const clean = text.replace(/\s+/g, ' ').trim();
@@ -443,13 +421,13 @@ function wrapText(text: string, maxChars: number): string[] {
 
 function moneyTxt(v: number, cur: string): string {
   if (!Number.isFinite(v)) return NOT_STATED;
-  return `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
+  return `$${(toCents(v) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
 }
 
 export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
   const cmds: string[] = [];
   const text = (x: number, y: number, str: string, size = 9, font: 'F1' | 'F2' | 'F3' = 'F1', rgb = '0.11 0.13 0.15') => {
-    cmds.push(`BT ${rgb} rg /${font} ${size} Tf 1 0 0 1 ${x} ${y} Tm (${pdfAscii(str)}) Tj ET`);
+    cmds.push(`BT ${rgb} rg /${font} ${size} Tf 1 0 0 1 ${x} ${y} Tm (${pdfText(str)}) Tj ET`);
   };
   const rect = (x: number, y: number, w: number, h: number, fillRgb?: string, strokeRgb?: string) => {
     if (fillRgb) cmds.push(`${fillRgb} rg ${x} ${y} ${w} ${h} re f`);
@@ -459,6 +437,8 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
     cmds.push(`${strokeRgb} RG 0.6 w ${x1} ${y1} m ${x2} ${y2} l S`);
   };
 
+  const cfdi = ['CFDI', model.version].filter(Boolean).join(' ');
+
   // Top Header Band (Minimal Slate #1C252E + emerald accent bar #00A76F)
   rect(36, 706, 540, 56, '0.11 0.15 0.18');
   rect(36, 706, 540, 3.5, model.isSimulated ? '0.85 0.35 0.08' : '0.00 0.65 0.44');
@@ -466,13 +446,13 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
     48,
     742,
     model.isSimulated
-      ? 'SIMULACION / NO VALIDO FISCALMENTE — VISTA PREVIA CFDI 4.0'
-      : 'CFDI 4.0 — REPRESENTACION IMPRESA DE COMPROBANTE FISCAL DIGITAL',
+      ? `SIMULACION / NO VALIDO FISCALMENTE — VISTA PREVIA ${cfdi}`
+      : `${cfdi} — REPRESENTACION IMPRESA DE COMPROBANTE FISCAL DIGITAL`,
     11,
     'F2',
     '1 1 1',
   );
-  text(48, 725, `${model.emisorNombre.slice(0, 62)}  |  RFC: ${model.emisorRfc}`, 9, 'F1', '0.92 0.96 0.98');
+  text(48, 725, `${model.emisorNombre.slice(0, 62)}  |  RFC: ${model.emisorRfc || NOT_STATED}`, 9, 'F1', '0.92 0.96 0.98');
   text(48, 713, `Serie/Folio: ${folioOf(model) || NOT_STATED}   |   Tipo: ${model.tipoLabel}   |   Expedicion CP: ${model.lugarExpedicion}`, 8, 'F1', '0.78 0.85 0.88');
 
   // Folio Fiscal & Dates Box
@@ -486,13 +466,13 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
   rect(36, 576, 264, 66, '1 1 1', '0.84 0.87 0.90');
   text(44, 630, 'EMISOR', 8, 'F2', '0.00 0.47 0.40');
   text(44, 617, model.emisorNombre.slice(0, 52), 8, 'F2');
-  text(44, 604, `RFC: ${model.emisorRfc}`, 8, 'F3');
+  text(44, 604, `RFC: ${model.emisorRfc || NOT_STATED}`, 8, 'F3');
   text(44, 591, `Regimen: ${model.emisorRegimen.slice(0, 45)}`, 7.5, 'F1', '0.39 0.45 0.51');
 
   rect(312, 576, 264, 66, '1 1 1', '0.84 0.87 0.90');
   text(320, 630, 'RECEPTOR', 8, 'F2', '0.00 0.47 0.40');
   text(320, 617, model.receptorNombre.slice(0, 52), 8, 'F2');
-  text(320, 604, `RFC: ${model.receptorRfc}`, 8, 'F3');
+  text(320, 604, `RFC: ${model.receptorRfc || NOT_STATED}`, 8, 'F3');
   text(320, 591, `Uso CFDI: ${model.receptorUsoCfdi.slice(0, 44)}`, 7.5, 'F1', '0.39 0.45 0.51');
 
   // Payment terms band
@@ -596,7 +576,7 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
 
   // Footer
   line(36, 56, 576, 56);
-  text(36, 42, 'Este documento es una representacion impresa de un CFDI v4.0 generada desde Mnemosine (sedecim-com/Accounting).', 7.5, 'F1', '0.40 0.45 0.50');
+  text(36, 42, `Este documento es una representacion impresa de un ${cfdi} generada desde Mnemosine (sedecim-com/Accounting).`, 7.5, 'F1', '0.40 0.45 0.50');
 
   const streamContent = cmds.join('\n');
   const encoder = new TextEncoder();
@@ -606,9 +586,9 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
     '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>\nendobj\n',
-    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
-    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
-    '6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n',
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n',
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n',
+    '6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n',
     `7 0 obj\n<< /Length ${streamByteLen} >>\nstream\n${streamContent}\nendstream\nendobj\n`,
   ];
 

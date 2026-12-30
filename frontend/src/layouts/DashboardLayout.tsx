@@ -61,6 +61,7 @@ import { useThemeMode } from '@/theme';
 import { kbIndex } from '@/services/kb-service';
 import { USER_PROFILES, type UserProfileId } from '@/config/profiles';
 import { CommandPalette } from '@/components/CommandPalette';
+import { ListsNotRead } from '@/components/ListsNotRead';
 
 const NAV_WIDTH = 282;
 const MINI_WIDTH = 80;
@@ -96,18 +97,24 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
     aiQuestions,
     ruleProposals,
     ocrDocuments,
+    counted,
     activeProfileId,
     activeProfile,
     setActiveProfileId,
     setCommandPaletteOpen,
   } = useApp();
 
-  const pendingDraftsCount = aiDrafts.filter((d) => d.status === 'pending_review').length;
-  const pendingQuestionsCount = aiQuestions.filter((q) => q.status === 'pending').length;
-  const pendingApprovalsTotal =
-    pendingDraftsCount +
-    ruleProposals.filter((r) => r.status === 'pending_approval').length +
-    ocrDocuments.filter((o) => o.status === 'pending_approval').length;
+  const draftsPending = aiDrafts.filter((d) => d.status === 'pending_review').length;
+  const questionsPending = aiQuestions.filter((q) => q.status === 'pending').length;
+  const pendingDraftsCount = counted(draftsPending, 'drafts');
+  const pendingQuestionsCount = counted(questionsPending, 'questions');
+  const pendingAiCount = counted(draftsPending + questionsPending, 'drafts', 'questions');
+  const pendingApprovalsTotal = counted(
+    draftsPending +
+      ruleProposals.filter((r) => r.status === 'pending_approval').length +
+      ocrDocuments.filter((o) => o.status === 'pending_approval').length,
+    'drafts', 'proposals', 'ocr',
+  );
 
   const handleProfileChange = (nextId: UserProfileId) => {
     setActiveProfileId(nextId);
@@ -182,7 +189,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
         {
           subheader: 'Perfil 3 · Ingesta PDF / OCR',
           items: [
-            { title: 'Carga PDF y OCR', path: '/perfil/ingesta-ocr', icon: <ScanText size={19} />, badge: ocrDocuments.filter((o) => o.status === 'ocr_ready').length || undefined },
+            { title: 'Carga PDF y OCR', path: '/perfil/ingesta-ocr', icon: <ScanText size={19} />, badge: counted(ocrDocuments.filter((o) => o.status === 'ocr_ready').length, 'ocr') || undefined },
             { title: 'Extractos Bancarios', path: '/bancos', icon: <Landmark size={19} /> },
             { title: 'Bandeja XML CFDI', path: '/fiscal', icon: <FileText size={19} /> },
           ],
@@ -272,7 +279,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
             title: 'Asistencia con IA',
             path: '/asistencia-ia',
             icon: <Bot size={19} />,
-            badge: pendingDraftsCount + pendingQuestionsCount || undefined,
+            badge: pendingAiCount || undefined,
           },
         ],
       },
@@ -775,7 +782,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
               }
             >
               <IconButton onClick={() => navigate(activeProfileId === 'autorizador' ? '/perfil/autorizador' : '/asistencia-ia')}>
-                <Badge badgeContent={activeProfileId === 'autorizador' ? pendingApprovalsTotal : pendingDraftsCount + pendingQuestionsCount} color="error">
+                <Badge badgeContent={activeProfileId === 'autorizador' ? pendingApprovalsTotal : pendingAiCount} color="error">
                   <Bot size={19} />
                 </Badge>
               </IconButton>
@@ -804,9 +811,10 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
           {apiConfig.mode === 'live' && (
             <Alert severity="info" variant="outlined" sx={{ mb: 2 }}>
               Avance de sólo consulta: con datos reales, nada de lo que captures aquí se guarda ni se contabiliza. Hazlo en
-              la terminal con <code>mnemosine</code>.
+              la terminal con <code>mnemosine</code>. Una raya (—) es un dato que la consola no leyó, no un cero.
             </Alert>
           )}
+          <ListsNotRead />
           {children}
         </Box>
       </Box>

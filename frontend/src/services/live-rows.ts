@@ -30,10 +30,23 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 const amount = (value: unknown): number => (value === null || value === undefined || value === '' ? NaN : Number(value));
 const day = (value: unknown): string => text(value).slice(0, 10);
 const list = (value: unknown): ApiRow[] => (Array.isArray(value) ? (value as ApiRow[]) : []);
-/** The RFC a party has on file: a tax id of another kind is not one. */
+
+/** The shape of an RFC, with a day that exists: the same rule as the API's own check of a vendor. */
+const hasRfcShape = (id: string): boolean => {
+  const [, year, month, date] = /^[A-ZÑ&]{3,4}(\d{2})(\d{2})(\d{2})[A-Z0-9]{3}$/.exec(id.toUpperCase()) ?? [];
+  if (!year) return false;
+  const born = new Date(Date.UTC(2000 + Number(year), Number(month) - 1, Number(date)));
+  return born.getUTCMonth() === Number(month) - 1 && born.getUTCDate() === Number(date);
+};
+
+/** Whether the tax id of a party is an RFC. A party may be on file without the kind of its id: only its shape can say it then. */
+export const isRfc = (party: { tax_id?: unknown; tax_id_type?: unknown }): boolean =>
+  text(party.tax_id_type) ? party.tax_id_type === 'rfc' : hasRfcShape(text(party.tax_id));
+
+/** The RFC a party has on file, or none. */
 const rfcOf = (parties: readonly ApiRow[], id: unknown): string => {
   const party = parties.find((p) => p.id === id);
-  return party && (party.tax_id_type ?? 'rfc') === 'rfc' ? text(party.tax_id) : '';
+  return party && isRfc(party) ? text(party.tax_id) : '';
 };
 
 /** `document_type` of the inbox, in the letters of the SAT. A document of another kind is not a CFDI. */
@@ -97,7 +110,7 @@ export function invoiceFromApi(row: ApiRow, customers: readonly ApiRow[] = []): 
     customer_rfc: rfcOf(customers, row.customer_id),
     issue_date: day(row.invoice_date),
     status: text(row.status) as CustomerInvoice['status'],
-    cfdi_status: (text(row.cfdi_status) || 'none') as CustomerInvoice['cfdi_status'],
+    cfdi_status: text(row.cfdi_status) as CustomerInvoice['cfdi_status'],
   };
 }
 

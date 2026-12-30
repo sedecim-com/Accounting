@@ -27,7 +27,7 @@ import {
   Typography,
 } from '@mui/material';
 import { AlertTriangle, Archive, CheckCircle2, Lock, Pencil, Plus, RotateCcw, Send, ShieldAlert, Trash2 } from 'lucide-react';
-import { useApp } from '@/context/AppContext';
+import { NOT_READ, useApp } from '@/context/AppContext';
 import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLabel';
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
@@ -56,9 +56,12 @@ export const AccountingPage: React.FC = () => {
     closeStatus,
     resolveBlockerDemo,
     runPeriodClose,
+    counted,
+    apiConfig,
   } = useApp();
 
   const [tab, setTab] = useState(0);
+  const blockers = counted(closeStatus.blockers.length, 'close');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
   const [accountQuery, setAccountQuery] = useState('');
   const [accountDialog, setAccountDialog] = useState(false);
@@ -67,7 +70,7 @@ export const AccountingPage: React.FC = () => {
 
   const [entryDialog, setEntryDialog] = useState(false);
   const [entryDesc, setEntryDesc] = useState('');
-  const [entryDate, setEntryDate] = useState('2026-12-26');
+  const [entryDate, setEntryDate] = useState(apiConfig.mode === 'live' ? '' : '2026-12-26');
   const [draftLines, setDraftLines] = useState<DraftLine[]>([
     { account_code: '6015-01', debit: '10000', credit: '', memo: 'Base gravable' },
     { account_code: '1180-01', debit: '1600', credit: '', memo: 'IVA 16%' },
@@ -170,9 +173,9 @@ export const AccountingPage: React.FC = () => {
 
       <Card>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Catálogo de cuentas (${accounts.length})`} />
-          <Tab label={`Pólizas y mayor (${filteredEntries.length})`} />
-          <Tab label={`Diagnóstico de cierre (${closeStatus.blockers.length} bloqueos)`} />
+          <Tab label={`Catálogo de cuentas (${counted(accounts.length, 'accounts')})`} />
+          <Tab label={`Pólizas y mayor (${counted(filteredEntries.length, 'entries')})`} />
+          <Tab label={`Diagnóstico de cierre (${blockers} bloqueos)`} />
         </Tabs>
 
         {tab === 0 && (
@@ -223,7 +226,7 @@ export const AccountingPage: React.FC = () => {
                         </SoftLabel>
                       </TableCell>
                       <TableCell align="right" className="mono-num">
-                        {formatMoney(acc.balance ?? 0, acc.currency_code)}
+                        {formatMoney(acc.balance ?? (apiConfig.mode === 'live' ? NaN : 0), acc.currency_code)}
                       </TableCell>
                       <TableCell align="right">
                         {!acc.is_header && acc.is_active && (
@@ -264,7 +267,7 @@ export const AccountingPage: React.FC = () => {
               <PeriodFilterBar
                 value={periodFilter}
                 onChange={setPeriodFilter}
-                resultCount={filteredEntries.length}
+                resultCount={counted(filteredEntries.length, 'entries')}
                 resultLabel="pólizas"
               />
               <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1}>
@@ -339,8 +342,11 @@ export const AccountingPage: React.FC = () => {
           <CardContent>
             <Stack spacing={2.5}>
               <Alert severity={closeStatus.can_close ? 'success' : 'warning'} variant="outlined">
-                <strong>Periodo {closeStatus.period_name}</strong> · Estado actual: <code>{closeStatus.period_status}</code>.{' '}
-                {closeStatus.can_close
+                <strong>Periodo {closeStatus.period_name}</strong> · Estado actual:{' '}
+                <code>{blockers === NOT_READ ? NOT_READ : closeStatus.period_status}</code>.{' '}
+                {blockers === NOT_READ
+                  ? 'No se leyó el diagnóstico de cierre: no se sabe si hay bloqueos.'
+                  : closeStatus.can_close
                   ? 'Sin bloqueos activos. Puedes ejecutar cierre preliminar (soft-close) o definitivo (hard-close).'
                   : `Existen ${closeStatus.blockers.length} bloqueo(s) que impiden el cierre definitivo (MNE-FUN-044).`}
               </Alert>
@@ -348,9 +354,11 @@ export const AccountingPage: React.FC = () => {
               <Grid container spacing={2}>
                 <Grid size={{ xs: 12, md: 6 }}>
                   <Card variant="outlined">
-                    <CardHeader title={`Bloqueos (${closeStatus.blockers.length})`} avatar={<ShieldAlert size={18} />} />
+                    <CardHeader title={`Bloqueos (${blockers})`} avatar={<ShieldAlert size={18} />} />
                     <CardContent sx={{ pt: 0 }}>
-                      {closeStatus.blockers.length === 0 ? (
+                      {blockers === NOT_READ ? (
+                        <Typography variant="body2" color="text.secondary">No se leyeron.</Typography>
+                      ) : closeStatus.blockers.length === 0 ? (
                         <Typography variant="body2" color="text.secondary">Ningún bloqueo pendiente.</Typography>
                       ) : (
                         <Stack spacing={1.25}>
@@ -371,7 +379,7 @@ export const AccountingPage: React.FC = () => {
 
                 <Grid size={{ xs: 12, md: 6 }}>
                   <Card variant="outlined">
-                    <CardHeader title={`Advertencias (${closeStatus.warnings.length}) y verificaciones (${closeStatus.checks.length})`} avatar={<AlertTriangle size={18} />} />
+                    <CardHeader title={`Advertencias (${counted(closeStatus.warnings.length, 'close')}) y verificaciones (${counted(closeStatus.checks.length, 'close')})`} avatar={<AlertTriangle size={18} />} />
                     <CardContent sx={{ pt: 0 }}>
                       <Stack spacing={1}>
                         {closeStatus.warnings.map((w) => (
@@ -382,7 +390,7 @@ export const AccountingPage: React.FC = () => {
                         ))}
                         {closeStatus.checks.map((c) => (
                           <Stack key={c.code} direction="row" spacing={1} alignItems="center">
-                            <CheckCircle2 size={16} color="#00A76F" />
+                            {c.status === 'passed' ? <CheckCircle2 size={16} color="#00A76F" /> : <AlertTriangle size={16} color="#FFAB00" />}
                             <Typography variant="body2">{c.label}</Typography>
                           </Stack>
                         ))}

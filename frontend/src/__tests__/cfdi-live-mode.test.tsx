@@ -124,6 +124,7 @@ function makeLiveAppState() {
     addBill: vi.fn(),
     approveBill: vi.fn(),
     recordBillPayment: vi.fn(),
+    counted: (n: number) => n,
     notify: vi.fn(),
   };
 }
@@ -143,15 +144,15 @@ describe('CFDI visual builders in live mode', () => {
 
     for (const model of models) {
       expect(model.isSimulated).toBe(true);
-      expect(model.selloCfdi).toBe('SIN TIMBRE FISCAL (NO TIMBRADO)');
-      expect(model.selloSat).toBe('SIN TIMBRE FISCAL (NO TIMBRADO)');
-      expect(model.noCertificadoEmisor).toBe('N/A');
-      expect(model.noCertificadoSat).toBe('N/A');
-      expect(model.fechaTimbrado).toBe('PENDIENTE');
       expect(model.satVerifyUrl).toMatch(/^SIMULACION-NO-VALIDA-SAT:/);
       expect(model.cadenaOriginal).toContain('SIMULACION');
       expect(model.xmlRaw).toBe('');
     }
+
+    // Only the invoice is known to have no stamp: its status says so. Of the others the list does not say.
+    const stamps = models.map((m) => [m.selloCfdi, m.selloSat, m.fechaTimbrado, m.noCertificadoEmisor, m.noCertificadoSat]);
+    const [unknown, unstamped] = [Array(5).fill('No informado'), ['SIN TIMBRE FISCAL (NO TIMBRADO)', 'SIN TIMBRE FISCAL (NO TIMBRADO)', 'PENDIENTE', 'N/A', 'N/A']];
+    expect(stamps).toEqual([unknown, unstamped, unknown]);
   });
 
   it('preserves authentic SAT stamps and raw XML in live mode when present', () => {
@@ -184,8 +185,11 @@ describe('CFDI visual builders in live mode', () => {
   });
 });
 
+/** The two seals the viewer shows, each below its heading. */
+const seals = () => ['SELLO DIGITAL DEL CFDI', 'SELLO DIGITAL DEL SAT'].map((heading) => screen.getByText(heading).nextElementSibling?.textContent);
+
 describe('UI callers forward apiConfig.mode into cfdi-pdf builders', () => {
-  it('FiscalCfdiPage passes live mode and renders unstamped placeholder without synthetic XML', () => {
+  it('FiscalCfdiPage passes live mode and says the stamp is not stated, without synthetic XML', () => {
     mockUseApp.mockReturnValue(makeLiveAppState());
 
     render(
@@ -196,10 +200,10 @@ describe('UI callers forward apiConfig.mode into cfdi-pdf builders', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Ver CFDI/i }));
 
-    expect(screen.getAllByText('SIN TIMBRE FISCAL (NO TIMBRADO)').length).toBeGreaterThanOrEqual(2);
+    expect(seals()).toEqual(['No informado', 'No informado']);
     expect(screen.getByRole('button', { name: /Descargar XML/i }).hasAttribute('disabled')).toBe(true);
 
-    fireEvent.click(screen.getByRole('tab', { name: /XML CFDI 4\.0/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /^XML CFDI$/i }));
     expect(screen.getByText(/Sin XML timbrado disponible/i)).toBeTruthy();
     expect(screen.queryByText(/<cfdi:Comprobante/i)).toBeNull();
   });
@@ -222,7 +226,7 @@ describe('UI callers forward apiConfig.mode into cfdi-pdf builders', () => {
     fireEvent.click(screen.getByLabelText(/Cerrar visualizador CFDI/i));
     fireEvent.click(screen.getByRole('tab', { name: /Facturas proveedores/i }));
     fireEvent.click(screen.getByRole('button', { name: /CFDI\/PDF/i }));
-    expect(screen.getAllByText('SIN TIMBRE FISCAL (NO TIMBRADO)').length).toBeGreaterThanOrEqual(2);
+    expect(seals()).toEqual(['No informado', 'No informado']);
     expect(screen.getByRole('button', { name: /Descargar XML/i }).hasAttribute('disabled')).toBe(true);
   });
 
@@ -241,7 +245,7 @@ describe('UI callers forward apiConfig.mode into cfdi-pdf builders', () => {
 
     // First row: CFDI pre-reg
     fireEvent.click(viewButtons[0]);
-    expect(screen.getAllByText('SIN TIMBRE FISCAL (NO TIMBRADO)').length).toBeGreaterThanOrEqual(2);
+    expect(seals()).toEqual(['No informado', 'No informado']);
     expect(screen.getByRole('button', { name: /Descargar XML/i }).hasAttribute('disabled')).toBe(true);
 
     // Second row: Customer invoice

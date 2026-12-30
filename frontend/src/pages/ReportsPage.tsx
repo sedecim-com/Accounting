@@ -37,8 +37,11 @@ import {
   type PeriodFilterValue,
 } from '@/utils/period-filter';
 
+/** The day the demo's documents are aged at. Real ones are aged by the terminal, at the day it is asked for. */
+const DEMO_CUTOFF = '2026-12-26';
+
 const agingBucket = (dueDate: string) => {
-  const ref = new Date('2026-12-26').getTime();
+  const ref = new Date(DEMO_CUTOFF).getTime();
   const due = new Date(dueDate).getTime();
   const days = Math.floor((ref - due) / (1000 * 60 * 60 * 24));
   if (days <= 0) return 'corriente';
@@ -471,10 +474,10 @@ export const ReportsPage: React.FC = () => {
           </CardContent>
         )}
 
-        {tab === 4 && (
+        {!live && tab === 4 && (
           <CardContent>
             <Grid container spacing={2.5}>
-              {!live && <Grid size={{ xs: 12 }}>
+              <Grid size={{ xs: 12 }}>
                 <Card variant="outlined">
                   <CardHeader title="Flujo de efectivo (método indirecto)" subheader="GET /v1/reports/cash-flow · NIF B-2 / ASC 230" />
                   <CardContent sx={{ pt: 0 }}>
@@ -492,7 +495,7 @@ export const ReportsPage: React.FC = () => {
                     </Stack>
                   </CardContent>
                 </Card>
-              </Grid>}
+              </Grid>
               <Grid size={{ xs: 12 }}>
                 <Card variant="outlined">
                   <CardHeader

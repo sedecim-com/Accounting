@@ -46,6 +46,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
   const qrGrid = useMemo(() => (model ? buildQrMatrix(model.satVerifyUrl) : []), [model]);
 
   if (!model) return null;
+  const cfdi = ['CFDI', model.version].filter(Boolean).join(' ');
 
   const handleExportPdf = () => {
     const file = downloadCfdiPdf(model);
@@ -54,7 +55,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
 
   const handleExportXml = () => {
     const file = downloadCfdiXml(model);
-    notify(`XML CFDI 4.0 descargado: ${file}`);
+    notify(`XML ${cfdi} descargado: ${file}`);
   };
 
   return (
@@ -63,7 +64,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
         <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
           <Box>
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-              <Typography variant="h6">Visualizador CFDI {model.version}</Typography>
+              <Typography variant="h6">Visualizador {cfdi}</Typography>
               <Chip label={model.tipoLabel} size="small" color="primary" />
               <SoftLabel color={model.metodoPago === 'PUE' ? 'success' : 'warning'}>{model.metodoPago || `Método: ${NOT_STATED}`}</SoftLabel>
             </Stack>
@@ -78,8 +79,8 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
       </DialogTitle>
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ px: 3, borderBottom: 1, borderColor: 'divider' }}>
-        <Tab label="Representación impresa (CFDI 4.0)" />
-        <Tab label="XML CFDI 4.0" />
+        <Tab label={`Representación impresa (${cfdi})`} />
+        <Tab label={`XML ${cfdi}`} />
       </Tabs>
 
       <DialogContent dividers>
@@ -98,7 +99,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                 <Box>
                   <Typography variant="subtitle1" fontWeight={700} color="inherit">{model.emisorNombre}</Typography>
                   <Typography variant="caption" className="mono-num" sx={{ color: 'rgba(255,255,255,0.88)' }}>
-                    RFC Emisor: {model.emisorRfc} · Régimen: {model.emisorRegimen}
+                    RFC Emisor: {model.emisorRfc || NOT_STATED} · Régimen: {model.emisorRegimen}
                   </Typography>
                 </Box>
                 <Box textAlign={{ sm: 'right' }}>
@@ -118,7 +119,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                 <Paper variant="outlined" sx={{ p: 1.75, height: '100%' }}>
                   <Typography variant="overline" color="primary.main" fontWeight={700}>Receptor</Typography>
                   <Typography variant="subtitle2">{model.receptorNombre}</Typography>
-                  <Typography variant="caption" className="mono-num" display="block">RFC: {model.receptorRfc}</Typography>
+                  <Typography variant="caption" className="mono-num" display="block">RFC: {model.receptorRfc || NOT_STATED}</Typography>
                   <Typography variant="caption" color="text.secondary" display="block">Uso CFDI: {model.receptorUsoCfdi}</Typography>
                 </Paper>
               </Grid>
@@ -214,7 +215,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                       row.map((on, c) => (on ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#111" /> : null)),
                     )}
                   </svg>
-                  <Typography variant="caption" color="text.secondary" display="block">QR verificación SAT</Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">{model.isSimulated ? 'QR simulado (no válido ante el SAT)' : 'QR verificación SAT'}</Typography>
                 </Grid>
                 <Grid size={{ xs: 12, sm: 9 }}>
                   <Stack spacing={1}>
@@ -253,7 +254,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                 disabled={!model.xmlRaw}
                 onClick={() => {
                   navigator.clipboard?.writeText(model.xmlRaw);
-                  notify('XML CFDI 4.0 copiado al portapapeles.');
+                  notify(`XML ${cfdi} copiado al portapapeles.`);
                 }}
               >
                 Copiar XML

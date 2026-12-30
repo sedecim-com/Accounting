@@ -7,6 +7,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import { BookOpen } from 'lucide-react';
+import { toCents } from '@/utils/money';
 
 export type LabelColor = 'default' | 'primary' | 'secondary' | 'info' | 'success' | 'warning' | 'error';
 
@@ -231,5 +232,5 @@ export function formatMoney(value: number, currency = 'MXN'): string {
     ...(currency ? { style: 'currency' as const, currency } : {}),
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(value);
+  }).format(toCents(Number(value)) / 100);
 }

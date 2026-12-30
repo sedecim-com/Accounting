@@ -73,10 +73,10 @@ const TEMPLATES: { label: string; desc: string; lines: LineRow[] }[] = [
 
 export const ProfileManualEntryPage: React.FC = () => {
   const navigate = useNavigate();
-  const { activeEntity, accounts, journalEntries, addJournalEntry, postJournalEntry, voidJournalEntry } = useApp();
+  const { activeEntity, accounts, journalEntries, addJournalEntry, postJournalEntry, voidJournalEntry, apiConfig, counted } = useApp();
 
   const postable = useMemo(() => accounts.filter((a) => !a.is_header && a.is_active), [accounts]);
-  const [entryDate, setEntryDate] = useState('2026-12-26');
+  const [entryDate, setEntryDate] = useState(apiConfig.mode === 'live' ? '' : '2026-12-26');
   const [desc, setDesc] = useState(TEMPLATES[0].desc);
   const [lines, setLines] = useState<LineRow[]>(TEMPLATES[0].lines);
 
@@ -318,13 +318,15 @@ export const ProfileManualEntryPage: React.FC = () => {
         <Grid size={{ xs: 12, lg: 4 }}>
           <Card sx={{ height: '100%' }}>
             <CardHeader
-              title={`Borradores capturados (${drafts.length})`}
+              title={`Borradores capturados (${counted(drafts.length, 'entries')})`}
               subheader="Revisa tus pólizas antes de aplicarlas o enviarlas a revisión"
             />
             <CardContent sx={{ pt: 0 }}>
               {drafts.length === 0 ? (
                 <Typography variant="body2" color="text.secondary">
-                  No hay borradores pendientes. Guarda tu primera póliza desde el editor de la izquierda.
+                  {counted(0, 'entries') === 0
+                    ? 'No hay borradores pendientes. Guarda tu primera póliza desde el editor de la izquierda.'
+                    : 'No se leyeron todas las pólizas: puede haber borradores que aquí no se ven.'}
                 </Typography>
               ) : (
                 <Stack spacing={1.5}>
@@ -358,7 +360,7 @@ export const ProfileManualEntryPage: React.FC = () => {
           </Card>
 
           <Card variant="outlined" sx={{ mt: 2 }}>
-            <CardHeader title={`Últimas contabilizadas (${journalEntries.filter((j) => j.status === 'posted').length})`} />
+            <CardHeader title={`Últimas contabilizadas (${counted(journalEntries.filter((j) => j.status === 'posted').length, 'entries')})`} />
             <Table size="small">
               <TableHead>
                 <TableRow>

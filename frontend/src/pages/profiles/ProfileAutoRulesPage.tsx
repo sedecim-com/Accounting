@@ -22,7 +22,7 @@ import {
   Typography,
 } from '@mui/material';
 import { BookOpen, Cpu, Lock, Play, Send, SlidersHorizontal, Sparkles } from 'lucide-react';
-import { useApp } from '@/context/AppContext';
+import { NOT_READ, useApp } from '@/context/AppContext';
 import { SoftLabel, StatWidgetCard } from '@/components/SoftLabel';
 
 export const ProfileAutoRulesPage: React.FC = () => {
@@ -36,6 +36,7 @@ export const ProfileAutoRulesPage: React.FC = () => {
     ruleProposals,
     proposeAutoRule,
     aiPrecedents,
+    counted,
   } = useApp();
 
   const [ruleName, setRuleName] = useState('');
@@ -96,13 +97,13 @@ export const ProfileAutoRulesPage: React.FC = () => {
 
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <StatWidgetCard title="Cobertura bulk actual" value={`${coveragePct}%`} subtitle={`${processedBulk} de ${totalBulk} registros clasificados`} color="primary" icon={<Cpu size={20} />} />
+          <StatWidgetCard title="Cobertura bulk actual" value={counted(coveragePct, 'batches') === coveragePct ? `${coveragePct}%` : NOT_READ} subtitle={`${counted(processedBulk, 'batches')} de ${counted(totalBulk, 'batches')} registros clasificados`} color="primary" icon={<Cpu size={20} />} />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <StatWidgetCard title="Reglas activas" value={xmlRules.length} subtitle={`${aiPrecedents.length} precedentes de la firma`} color="success" icon={<SlidersHorizontal size={20} />} />
+          <StatWidgetCard title="Reglas activas" value={counted(xmlRules.length, 'rules')} subtitle={`${counted(aiPrecedents.length, 'precedents')} precedentes de la firma`} color="success" icon={<SlidersHorizontal size={20} />} />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <StatWidgetCard title="Propuestas en Perfil 4" value={pendingProps} subtitle="Esperando visto bueno del Autorizador" color="warning" icon={<Send size={20} />} />
+          <StatWidgetCard title="Propuestas en Perfil 4" value={counted(pendingProps, 'proposals')} subtitle="Esperando visto bueno del Autorizador" color="warning" icon={<Send size={20} />} />
         </Grid>
       </Grid>
 
@@ -137,7 +138,7 @@ export const ProfileAutoRulesPage: React.FC = () => {
                   placeholder="Ej. NAZ190510H41 | 81112101 | Nube"
                   helperText={
                     matchPattern.trim()
-                      ? `Simulación en bandeja actual: coincide con ${simulatedMatches} CFDI pendiente(s).`
+                      ? `Simulación en bandeja actual: coincide con ${counted(simulatedMatches, 'preRegs')} CFDI pendiente(s).`
                       : 'Al escribir un patrón se simula en vivo contra los pre-registros descargados.'
                   }
                   fullWidth
@@ -184,7 +185,7 @@ export const ProfileAutoRulesPage: React.FC = () => {
         <Grid size={{ xs: 12, lg: 6 }}>
           <Card sx={{ height: '100%' }}>
             <CardHeader
-              title={`Lotes descargados en bulk (${xmlBatches.length})`}
+              title={`Lotes descargados en bulk (${counted(xmlBatches.length, 'batches')})`}
               subheader="Descargas automáticas listas para aplicar reglas de clasificación en staging"
             />
             <CardContent sx={{ pt: 0 }}>
@@ -222,7 +223,7 @@ export const ProfileAutoRulesPage: React.FC = () => {
 
       <Card>
         <CardHeader
-          title={`Propuestas enviadas al Autorizador (${ruleProposals.length}) y reglas activas (${xmlRules.length})`}
+          title={`Propuestas enviadas al Autorizador (${counted(ruleProposals.length, 'proposals')}) y reglas activas (${counted(xmlRules.length, 'rules')})`}
         />
         <TableContainer>
           <Table size="small">

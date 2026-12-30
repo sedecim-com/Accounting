@@ -20,7 +20,7 @@ import {
 } from '@mui/material';
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Landmark, Printer, ShieldAlert, TrendingUp } from 'lucide-react';
-import { useApp } from '@/context/AppContext';
+import { NOT_READ, useApp } from '@/context/AppContext';
 import { DEMO_MONTHLY_FINANCIALS } from '@/data/demo-data';
 import { SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
 import { FiguresNotRead } from '@/components/FiguresNotRead';
@@ -42,6 +42,10 @@ interface BoardFinding {
   recommendation: string;
 }
 
+/** With real data the console looks at two things only, and one it could not read raises no finding. */
+const FINDINGS_READ =
+  'Con datos reales sólo se revisan el cierre del periodo y los borradores de IA; que no aparezca un hallazgo no quiere decir que no lo haya.';
+
 export const ProfileBoardPage: React.FC = () => {
   const navigate = useNavigate();
   const {
@@ -51,13 +55,13 @@ export const ProfileBoardPage: React.FC = () => {
     closeStatus,
     inventoryItems,
     invoices,
-    bills,
     journalEntries,
     payrollRuns,
     anchors,
     aiDrafts,
     ocrDocuments,
     ruleProposals,
+    counted,
   } = useApp();
 
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
@@ -81,13 +85,12 @@ export const ProfileBoardPage: React.FC = () => {
     const ivaPpdAsset = trialBalance.find((r) => r.account_code === '1190-01')?.ending_balance ?? 0;
     const ivaPpdLiab = Math.abs(trialBalance.find((r) => r.account_code === '2090-01')?.ending_balance ?? 0);
     const cxcOpen = invoices.filter((i) => matchesPeriodFilter(i.issue_date, periodFilter)).reduce((s, i) => s + i.balance_due, 0);
-    const cxpOpen = bills.filter((b) => matchesPeriodFilter(b.issue_date, periodFilter)).reduce((s, b) => s + b.balance_due, 0);
     const marginPct = rev > 0 ? ((netIncome / rev) * 100).toFixed(1) : '0.0';
     const isBalanced = Math.abs(assets - (liab + equity + (revBase - expBase))) < 0.01;
     // With real data nothing gives these figures: they are not zero, they are not known.
-    if (live) return { assets: NaN, cash: NaN, liab: NaN, equity: NaN, rev: NaN, exp: NaN, netIncome: NaN, marginPct: '—', ivaPpdAsset: 0, ivaPpdLiab: 0, cxcOpen, cxpOpen, isBalanced: false };
-    return { assets, cash, liab, equity: equity + (revBase - expBase), rev, exp, netIncome, marginPct, ivaPpdAsset, ivaPpdLiab, cxcOpen, cxpOpen, isBalanced };
-  }, [live, trialBalance, invoices, bills, periodFilter, filteredMonthly]);
+    if (live) return { assets: NaN, cash: NaN, liab: NaN, equity: NaN, rev: NaN, exp: NaN, netIncome: NaN, marginPct: '—', ivaPpdAsset: 0, ivaPpdLiab: 0, cxcOpen: NaN, isBalanced: false };
+    return { assets, cash, liab, equity: equity + (revBase - expBase), rev, exp, netIncome, marginPct, ivaPpdAsset, ivaPpdLiab, cxcOpen, isBalanced };
+  }, [live, trialBalance, invoices, periodFilter, filteredMonthly]);
 
   const findings = useMemo<BoardFinding[]>(() => {
     const list: BoardFinding[] = [];
@@ -139,13 +142,14 @@ export const ProfileBoardPage: React.FC = () => {
       aiDrafts.filter((d) => d.status === 'pending_review').length +
       ocrDocuments.filter((o) => o.status === 'pending_approval').length +
       ruleProposals.filter((r) => r.status === 'pending_approval').length;
-    if (pendingGov > 0) {
+    // Of these, only the drafts are read with real data.
+    if (counted(pendingGov, 'drafts') !== NOT_READ && pendingGov > 0) {
       list.push({
         id: 'f-gov',
         severity: 'warning',
         category: 'Gobierno y control 4 ojos',
         title: `${pendingGov} decisión(es) pendientes en puerta de autorización (Perfil 4)`,
-        impact: 'Incluye borradores IA, documentos PDF/OCR y reglas de autoclasificación pendientes de firma.',
+        impact: live ? 'Borradores de IA pendientes de firma.' : 'Incluye borradores IA, documentos PDF/OCR y reglas de autoclasificación pendientes de firma.',
         recommendation: 'Revisar SLA de autorización para evitar acumulación al cierre.',
       });
     }
@@ -159,9 +163,11 @@ export const ProfileBoardPage: React.FC = () => {
       recommendation: 'Continuar sellado criptográfico en cada cierre mensual.',
     });
     return list;
-  }, [live, activeEntity.currency, aiDrafts, anchors, closeStatus, inventoryItems, ocrDocuments, ruleProposals, summary]);
+  }, [live, counted, activeEntity.currency, aiDrafts, anchors, closeStatus, inventoryItems, ocrDocuments, ruleProposals, summary]);
 
   const materialOps = useMemo(() => {
+    // The console reads the latest entries, drafts among them: the largest of those are not the largest of the period.
+    if (live) return [];
     const topEntries = [...journalEntries]
       .filter((e) => matchesPeriodFilter(e.entry_date, periodFilter))
       .sort((a, b) => b.total_debit - a.total_debit)
@@ -184,7 +190,7 @@ export const ProfileBoardPage: React.FC = () => {
         status: p.status,
       }));
     return [...topEntries, ...topPayroll].sort((a, b) => b.amount - a.amount).slice(0, 6);
-  }, [journalEntries, payrollRuns, periodFilter]);
+  }, [live, journalEntries, payrollRuns, periodFilter]);
 
   const exportBoardPack = () => {
     const lines = [
@@ -199,9 +205,11 @@ export const ProfileBoardPage: React.FC = () => {
       `- Ecuación contable: ${live ? 'No informado' : summary.isBalanced ? 'Cuadrada (is_balanced: true)' : 'Requiere revisión'}`,
       '',
       '## Hallazgos sobre Estados Financieros',
+      ...(live ? [FINDINGS_READ] : []),
       ...findings.map((f) => `- **[${f.category}] ${f.title}**: ${f.impact} _Acción:_ ${f.recommendation}`),
       '',
       '## Operaciones Relevantes',
+      ...(live ? ['No informado'] : []),
       ...materialOps.map((op) => `- ${op.date} | ${op.type} | ${op.detail} | ${formatMoney(op.amount, activeEntity.currency)} (${op.status})`),
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8;' });
@@ -258,7 +266,7 @@ export const ProfileBoardPage: React.FC = () => {
         <Grid size={{ xs: 6, md: 3 }}>
           <StatWidgetCard
             title="Hallazgos críticos / alerta"
-            value={findings.filter((f) => f.severity !== 'success').length}
+            value={live ? NOT_READ : findings.filter((f) => f.severity !== 'success').length}
             subtitle={`Capital: ${formatMoney(summary.equity, activeEntity.currency)}`}
             color={findings.some((f) => f.severity === 'error') ? 'error' : 'warning'}
             icon={<ShieldAlert size={20} />}
@@ -271,7 +279,7 @@ export const ProfileBoardPage: React.FC = () => {
           <Card sx={{ height: '100%' }}>
             <CardHeader
               title="Hallazgos y alertas sobre estados financieros"
-              subheader="Evaluados en tiempo real sobre cierre, valuación, flujo fiscal y control interno"
+              subheader={live ? FINDINGS_READ : 'Evaluados en tiempo real sobre cierre, valuación, flujo fiscal y control interno'}
               avatar={<AlertTriangle size={18} />}
             />
             <CardContent sx={{ pt: 0 }}>
@@ -336,7 +344,15 @@ export const ProfileBoardPage: React.FC = () => {
           title="Operaciones y datos relevantes del periodo"
           subheader="Transacciones de mayor materialidad contable y nómina reportadas al Consejo"
         />
-        <TableContainer>
+        {live && (
+          <CardContent>
+            <Alert severity="info" variant="outlined">
+              Con datos reales, la consola no lee todas las pólizas del periodo ni las ordena por importe. Búscalas en la terminal:{' '}
+              <code>mnemosine entry list</code>.
+            </Alert>
+          </CardContent>
+        )}
+        {!live && <TableContainer>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -363,7 +379,7 @@ export const ProfileBoardPage: React.FC = () => {
               ))}
             </TableBody>
           </Table>
-        </TableContainer>
+        </TableContainer>}
       </Card>
     </Stack>
   );

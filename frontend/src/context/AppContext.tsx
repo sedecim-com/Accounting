@@ -114,6 +114,27 @@ import type {
   XmlProcessingRule,
 } from '@/types/mnemosine';
 
+/** The lists a page shows, counts or adds up. */
+export type ListName =
+  | 'entities' | 'accounts' | 'entries' | 'customers' | 'vendors' | 'invoices' | 'bills' | 'preRegs' | 'rules' | 'employees'
+  | 'drafts' | 'questions' | 'webhooks' | 'integrations' | 'close'
+  // With real data the console never asks for these: no page may count them.
+  | 'bankLines' | 'batches' | 'payrollRuns' | 'assets' | 'inventory' | 'precedents' | 'anchors' | 'ocr' | 'proposals' | 'auditLog';
+
+/** How much of a list the last sync read. One that is not here was not read. */
+export type ListReads = Partial<Record<ListName, 'whole' | 'partial' | 'failed'>>;
+
+/** What stands for a number nobody read: a zero would say that there is nothing. */
+export const NOT_READ = '—';
+
+/** What a page of the API says of its list. An answer that does not say how many there are may be the first page of more. */
+const readOf = (res: ApiExecutionResult, paged: boolean): ListReads[ListName] => {
+  const body = res.data as { data?: unknown; pagination?: { total_count?: unknown }; meta?: { omitted?: { unresolved?: unknown } } } | null;
+  if (!res.ok || !Array.isArray(body?.data)) return 'failed';
+  if (Number(body.meta?.omitted?.unresolved ?? 0) > 0) return 'partial';
+  return !paged || Number(body.pagination?.total_count ?? NaN) <= body.data.length ? 'whole' : 'partial';
+};
+
 interface ToastState {
   /** Each notice counts its own time on screen. */
   number: number;
@@ -129,6 +150,9 @@ interface AppContextValue {
   reading: number;
   signOut: () => Promise<ApiExecutionResult>;
   liveSyncing: boolean;
+  listReads: ListReads;
+  /** The number, if it can be said: with real data, only when each of its lists was read whole (MNE-001-1440). */
+  counted: (n: number, ...lists: ListName[]) => number | typeof NOT_READ;
   syncFromLiveApi: () => Promise<void>;
   entities: PortfolioEntity[];
   activeEntity: PortfolioEntity;
@@ -290,6 +314,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const lastSync = useRef(0);
   const isInitialLive = apiConfig.mode === 'live';
   const [liveSyncing, setLiveSyncing] = useState(false);
+  const [listReads, setListReads] = useState<ListReads>({});
+  const counted = useCallback(
+    (n: number, ...lists: ListName[]) => (apiConfig.mode !== 'live' || lists.every((list) => listReads[list] === 'whole') ? n : NOT_READ),
+    [apiConfig.mode, listReads],
+  );
   const [entities, setEntities] = useState<PortfolioEntity[]>(() => (isInitialLive ? [] : DEMO_ENTITIES));
   const [accounts, setAccounts] = useState<AccountItem[]>(() => (isInitialLive ? [] : DEMO_ACCOUNTS));
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>(() => (isInitialLive ? [] : DEMO_JOURNAL_ENTRIES));
@@ -358,6 +387,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   /** What was read for one entity: with another one on screen, or none, it is not shown (MNE-001-1440). */
   const clearEntityRows = useCallback(() => {
+    setListReads(({ entities, webhooks, integrations }) => ({ entities, webhooks, integrations }));
     setAccounts([]);
     setJournalEntries([]);
     setExtraPostedEntries([]);
@@ -389,6 +419,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIntegrations([]);
     setWebhooks([]);
     clearEntityRows();
+    setListReads({});
   }, [clearEntityRows]);
 
   const restoreDemoState = useCallback(() => {
@@ -611,6 +642,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }),
       ]);
       if (outdated()) return;
+      setListReads({
+        entities: readOf(portRes, false),
+        accounts: readOf(accRes, true),
+        entries: readOf(jeRes, true),
+        customers: readOf(custRes, true),
+        vendors: readOf(vendRes, true),
+        invoices: readOf(invRes, true),
+        bills: readOf(billRes, true),
+        preRegs: readOf(preRes, true),
+        rules: readOf(rulesRes, false),
+        employees: readOf(empRes, false),
+        drafts: readOf(draftsRes, false),
+        questions: readOf(qRes, false),
+        webhooks: readOf(whRes, false),
+        integrations: readOf(intRes, false),
+      });
 
       const rowsOf = (res: { ok: boolean; data: unknown }): ApiRow[] => {
         const data = (res.data as { data?: unknown })?.data;
@@ -695,6 +742,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (outdated()) return;
         if (closeRes.ok && (closeRes.data as { data?: PeriodCloseStatus })?.data) {
           setCloseStatus(closeStatusFromApi((closeRes.data as { data: ApiRow }).data, period));
+          setListReads((reads) => ({ ...reads, close: 'whole' }));
           synced++;
         } else {
           setCloseStatus({
@@ -702,6 +750,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             period_id: period.id,
             period_name: period.name,
           });
+          setListReads((reads) => ({ ...reads, close: 'failed' }));
         }
       } else {
         setCloseStatus(EMPTY_LIVE_CLOSE_STATUS);
@@ -2084,6 +2133,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     reading,
     signOut,
     liveSyncing,
+    listReads,
+    counted,
     syncFromLiveApi,
     entities,
     activeEntity,

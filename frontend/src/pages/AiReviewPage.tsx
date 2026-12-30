@@ -32,7 +32,7 @@ import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer'
 
 export const AiReviewPage: React.FC = () => {
   const navigate = useNavigate();
-  const { activeEntity, aiDrafts, resolveAiDraft, aiQuestions, answerAiQuestion, dismissAiQuestion, aiPrecedents } = useApp();
+  const { activeEntity, aiDrafts, resolveAiDraft, aiQuestions, answerAiQuestion, dismissAiQuestion, aiPrecedents, counted } = useApp();
   const [tab, setTab] = useState(0);
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -93,9 +93,9 @@ export const AiReviewPage: React.FC = () => {
 
       <Card>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Borradores IA (${pendingDrafts} pendientes)`} />
-          <Tab label={`Aclaraciones (${pendingQuestions} abiertas)`} />
-          <Tab label={`Precedentes de la firma (${aiPrecedents.length})`} />
+          <Tab label={`Borradores IA (${counted(pendingDrafts, 'drafts')} pendientes)`} />
+          <Tab label={`Aclaraciones (${counted(pendingQuestions, 'questions')} abiertas)`} />
+          <Tab label={`Precedentes de la firma (${counted(aiPrecedents.length, 'precedents')})`} />
         </Tabs>
 
         {tab === 0 && (
@@ -113,7 +113,7 @@ export const AiReviewPage: React.FC = () => {
                             {draft.status}
                           </SoftLabel>
                           <RiskBadge risk="irreversible" />
-                          <Chip label={`Confianza ${Math.round(draft.confidence * 100)}%`} size="small" variant="outlined" />
+                          <Chip label={Number.isFinite(draft.confidence) ? `Confianza ${Math.round(draft.confidence * 100)}%` : 'Confianza no informada'} size="small" variant="outlined" />
                         </Stack>
                         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
                           Fecha: {draft.entry_date} · Fuente: <code>{draft.source_ref}</code>

@@ -42,11 +42,12 @@ export const PayrollPage: React.FC = () => {
     addEmployee,
     terminateEmployee,
     generatePayrollFiling,
+    counted,
   } = useApp();
 
   const [tab, setTab] = useState(0);
   const [runOpen, setRunOpen] = useState(false);
-  const [periodLabel, setPeriodLabel] = useState('2026-12 · Quincena 2');
+  const [periodLabel, setPeriodLabel] = useState(apiConfig.mode === 'live' ? '' : '2026-12 · Quincena 2');
   const [selectedPayPeriodId, setSelectedPayPeriodId] = useState('');
   const [runJurisdiction, setRunJurisdiction] = useState<'MX' | 'US'>('MX');
 
@@ -109,8 +110,8 @@ export const PayrollPage: React.FC = () => {
 
       <Card>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Corridas de nómina (${payrollRuns.length})`} />
-          <Tab label={`Colaboradores (${employees.length})`} />
+          <Tab label={`Corridas de nómina (${counted(payrollRuns.length, 'payrollRuns')})`} />
+          <Tab label={`Colaboradores (${counted(employees.length, 'employees')})`} />
         </Tabs>
 
         {tab === 0 && (

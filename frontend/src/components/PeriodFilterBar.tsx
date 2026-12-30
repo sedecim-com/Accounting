@@ -25,7 +25,8 @@ interface PeriodFilterBarProps {
   value: PeriodFilterValue;
   onChange: (next: PeriodFilterValue) => void;
   years?: number[];
-  resultCount?: number;
+  /** A dash when nobody read how many there are. */
+  resultCount?: number | string;
   resultLabel?: string;
 }
 

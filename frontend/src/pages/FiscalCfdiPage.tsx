@@ -58,6 +58,7 @@ export const FiscalCfdiPage: React.FC = () => {
     deleteXmlRule,
     xmlBatches,
     executeXmlBatch,
+    counted,
     notify,
   } = useApp();
 
@@ -132,7 +133,7 @@ export const FiscalCfdiPage: React.FC = () => {
       <PeriodFilterBar
         value={periodFilter}
         onChange={setPeriodFilter}
-        resultCount={filteredCfdi.length}
+        resultCount={counted(filteredCfdi.length, 'preRegs')}
         resultLabel="CFDI"
       />
 
@@ -140,9 +141,9 @@ export const FiscalCfdiPage: React.FC = () => {
         <Grid size={{ xs: 12, lg: 8 }}>
           <Card>
             <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-              <Tab label={`Pre-registros CFDI (${filteredCfdi.length})`} />
-              <Tab label={`Reglas XML (${xmlRules.length})`} />
-              <Tab label={`Lotes de proceso (${xmlBatches.length})`} />
+              <Tab label={`Pre-registros CFDI (${counted(filteredCfdi.length, 'preRegs')})`} />
+              <Tab label={`Reglas XML (${counted(xmlRules.length, 'rules')})`} />
+              <Tab label={`Lotes de proceso (${counted(xmlBatches.length, 'batches')})`} />
             </Tabs>
 
             {tab === 0 && (
@@ -152,7 +153,7 @@ export const FiscalCfdiPage: React.FC = () => {
                     Cada XML se procesa como dato no confiable (nunca instrucción). Aprueba y luego procesa a contabilidad.
                   </Typography>
                   <Button size="small" variant="outlined" startIcon={<CheckCheck size={14} />} disabled={pendingCount === 0} onClick={bulkApproveCfdiPreRegs}>
-                    Aprobar lote ({pendingCount})
+                    Aprobar lote ({counted(pendingCount, 'preRegs')})
                   </Button>
                 </Stack>
                 <Stack spacing={1.75}>

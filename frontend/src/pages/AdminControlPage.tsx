@@ -46,6 +46,7 @@ export const AdminControlPage: React.FC = () => {
     anchors,
     commitPeriodBlockchain,
     anchorBitcoinNow,
+    counted,
   } = useApp();
 
   const [tab, setTab] = useState(0);
@@ -90,9 +91,9 @@ export const AdminControlPage: React.FC = () => {
 
       <Card>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Integraciones y PAC (${integrations.length})`} />
-          <Tab label={`Webhooks salientes (${webhooks.length})`} />
-          <Tab label={`Blockchain y Bitcoin (${anchors.length})`} />
+          <Tab label={`Integraciones y PAC (${counted(integrations.length, 'integrations')})`} />
+          <Tab label={`Webhooks salientes (${counted(webhooks.length, 'webhooks')})`} />
+          <Tab label={`Blockchain y Bitcoin (${counted(anchors.length, 'anchors')})`} />
           <Tab label="Verificador /public/v1 y CLI" />
         </Tabs>
 

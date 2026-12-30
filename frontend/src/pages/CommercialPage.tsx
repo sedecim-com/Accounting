@@ -30,8 +30,13 @@ import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLa
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
-import { fromCustomerInvoice, fromVendorBill, type CfdiVisualModel } from '@/utils/cfdi-pdf';
+import { NOT_STATED, fromCustomerInvoice, fromVendorBill, type CfdiVisualModel } from '@/utils/cfdi-pdf';
+import { isRfc } from '@/services/live-rows';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
+
+/** The tax id of a party, called an RFC only when it is one. */
+const taxIdText = (party: { tax_id: string; tax_id_type?: string | null }): string =>
+  party.tax_id ? `${isRfc(party) ? 'RFC' : party.tax_id_type?.toUpperCase() || 'Identificación sin tipo'}: ${party.tax_id}` : '';
 
 export const CommercialPage: React.FC = () => {
   const {
@@ -51,6 +56,7 @@ export const CommercialPage: React.FC = () => {
     addBill,
     approveBill,
     recordBillPayment,
+    counted,
   } = useApp();
 
   const [tab, setTab] = useState(0);
@@ -153,15 +159,15 @@ export const CommercialPage: React.FC = () => {
       <PeriodFilterBar
         value={periodFilter}
         onChange={setPeriodFilter}
-        resultCount={filteredInvoices.length + filteredBills.length}
+        resultCount={counted(filteredInvoices.length + filteredBills.length, 'invoices', 'bills')}
         resultLabel="comprobantes CxC/CxP"
       />
 
       <Card>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Facturas clientes (${filteredInvoices.length})`} />
-          <Tab label={`Facturas proveedores (${filteredBills.length})`} />
-          <Tab label={`Directorio (${customers.length + vendors.length})`} />
+          <Tab label={`Facturas clientes (${counted(filteredInvoices.length, 'invoices')})`} />
+          <Tab label={`Facturas proveedores (${counted(filteredBills.length, 'bills')})`} />
+          <Tab label={`Directorio (${counted(customers.length + vendors.length, 'customers', 'vendors')})`} />
         </Tabs>
 
         {tab === 0 && (
@@ -204,7 +210,7 @@ export const CommercialPage: React.FC = () => {
                             {inv.status}
                           </SoftLabel>
                           <SoftLabel color={inv.cfdi_status === 'stamped' ? 'success' : 'default'}>
-                            CFDI: {inv.cfdi_status}
+                            CFDI: {inv.cfdi_status || NOT_STATED.toLowerCase()}
                           </SoftLabel>
                         </Stack>
                       </TableCell>
@@ -322,7 +328,7 @@ export const CommercialPage: React.FC = () => {
             <Grid container spacing={2.5}>
               <Grid size={{ xs: 12, md: 6 }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.25 }}>
-                  <Typography variant="subtitle1">Clientes ({customers.length})</Typography>
+                  <Typography variant="subtitle1">Clientes ({counted(customers.length, 'customers')})</Typography>
                   <Button size="small" variant="outlined" startIcon={<Plus size={14} />} onClick={() => setModal('customer')}>
                     Nuevo cliente
                   </Button>
@@ -330,7 +336,7 @@ export const CommercialPage: React.FC = () => {
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>Razón social / RFC</TableCell>
+                      <TableCell>Razón social / Identificación fiscal</TableCell>
                       <TableCell>Plazo</TableCell>
                       <TableCell align="right">Saldo CxC</TableCell>
                     </TableRow>
@@ -340,7 +346,7 @@ export const CommercialPage: React.FC = () => {
                       <TableRow key={c.id} hover>
                         <TableCell>
                           <Typography variant="body2">{c.company_name}</Typography>
-                          <Typography variant="caption" color="text.secondary" className="mono-num">{c.tax_id}</Typography>
+                          <Typography variant="caption" color="text.secondary" className="mono-num">{taxIdText(c)}</Typography>
                         </TableCell>
                         <TableCell><Chip label={c.payment_terms} size="small" variant="outlined" /></TableCell>
                         <TableCell align="right" className="mono-num">{formatMoney(c.balance_due, c.currency_code)}</TableCell>
@@ -351,7 +357,7 @@ export const CommercialPage: React.FC = () => {
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.25 }}>
-                  <Typography variant="subtitle1">Proveedores DIOT ({vendors.length})</Typography>
+                  <Typography variant="subtitle1">Proveedores DIOT ({counted(vendors.length, 'vendors')})</Typography>
                   <Button size="small" variant="outlined" startIcon={<Plus size={14} />} onClick={() => setModal('vendor')}>
                     Nuevo proveedor
                   </Button>
@@ -359,7 +365,7 @@ export const CommercialPage: React.FC = () => {
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>Proveedor / RFC</TableCell>
+                      <TableCell>Proveedor / Identificación fiscal</TableCell>
                       <TableCell>DIOT</TableCell>
                       <TableCell align="right">Saldo CxP</TableCell>
                     </TableRow>
@@ -369,7 +375,7 @@ export const CommercialPage: React.FC = () => {
                       <TableRow key={v.id} hover>
                         <TableCell>
                           <Typography variant="body2">{v.company_name}</Typography>
-                          <Typography variant="caption" color="text.secondary" className="mono-num">{v.tax_id}</Typography>
+                          <Typography variant="caption" color="text.secondary" className="mono-num">{taxIdText(v)}</Typography>
                         </TableCell>
                         <TableCell>
                           <Typography variant="caption" display="block">Tercero: {v.tipo_tercero}</Typography>
