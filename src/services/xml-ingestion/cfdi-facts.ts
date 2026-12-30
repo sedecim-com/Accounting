@@ -436,7 +436,7 @@ export function extractImpuestosLocales(cfdi: CFDIParsed): { trasladados: number
 }
 
 /** The third parties the parser named (cfdi-parser.ts, `thirdParties`). */
-function thirdPartiesOf(cfdi: CFDIParsed): { thirdParties?: ThirdParty[] } {
+export function thirdPartiesOf(cfdi: CFDIParsed): { thirdParties?: ThirdParty[] } {
   const parties = cfdi.complementos.find((x) => x.type === 'Terceros')?.data.thirdParties;
   return Array.isArray(parties) && parties.length > 0 ? { thirdParties: parties as ThirdParty[] } : {};
 }

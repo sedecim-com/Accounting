@@ -13,6 +13,7 @@ import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { registerReceiptCommand } from '../../src/cli/receipt-command.js';
 import { exitCodeFor } from '../../src/cli/kernel/index.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
+import { textIn } from '../../src/utils/errors.js';
 
 /**
  * MNE-001-585 (#792, part 2/3) · THE PANEL KEY plain_receipt_unapply_iva LETS
@@ -195,7 +196,7 @@ describe('repark_same_month', () => {
     expect([Number(may.figures.charged.tasa16.base).toFixed(2), Number(may.figures.charged.tasa16.iva).toFixed(2)]).toEqual(['1000.00', '160.00']);
     expect(may.ledger.iva_trasladado).toBe('0.0000');
     const gap = may.findings.find((h) => h.codigo === TIE_OUT);
-    expect(gap?.mensaje).toContain('re-aparcó');
+    expect(textIn(gap?.mensaje ?? '', 'es')).toContain('re-aparcó');
   }, 180_000);
 
   it('I · unapplied 06-10, a month after the collection: kept caused as by default, and the dry run says why', async () => {

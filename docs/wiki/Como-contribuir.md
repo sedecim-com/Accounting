@@ -1,33 +1,32 @@
 # Cómo contribuir
 
 El flujo completo vive en
-[`CONTRIBUTING.md`](https://github.com/sedecim-com/Accounting/blob/main/CONTRIBUTING.md)
+[`CONTRIBUTING.md`](https://github.com/sedecim-com/Accounting/blob/develop/CONTRIBUTING.md)
 y no se copia aquí. Esta página cuenta **cómo se contribuye de verdad** —qué pide
 la CI, qué se revisa y por qué— y se detiene en las reglas que sorprenden a quien
 llega de otro repositorio, porque son las que hacen que un PR bien intencionado
 se atore.
 
-La primera regla no es de estilo: **este repositorio lleva contabilidad de
-contribuyentes reales**. Lo que sigue son las condiciones bajo las que un cambio
-puede tocar el dinero de alguien sin romperlo.
+Mnemosine está en etapa de pruebas (`lifecycle: experimental`). Sólo se trabaja
+con datos y credenciales sintéticos: usa `tests/fixtures/` o generadores
+sintéticos. Hay que endurecer la política de fusión antes de usar datos o
+credenciales reales, aunque el catálogo todavía diga `experimental`.
 
 ## El PR
 
 - **Uno por idea.** Un PR que arregla tres cosas no se puede revisar ni revertir.
 - **Rama con nombre propio**: `fase-0-1-cli-y-cimientos`, `aud-7-bitacora`. No
   `patch-1`.
-- **Contra `develop`.** La regla de las ramas no pide aprobaciones: la puerta
-  son los cinco checks de CI, y la revisión humana que pide cada issue la fija
-  `docs/ROUTING.md` («Quién revisa»).
-- **[`CODEOWNERS`](https://github.com/sedecim-com/Accounting/blob/main/.github/CODEOWNERS)
-  nombra al dueño de cada archivo, y un PR que toca una ruta con dueño
-  reforzado espera su revisión y su fusión** (`docs/ROUTING.md`). Hay rutas con dueño
-  explícito, y no porque valgan más: porque su falla es **silenciosa** y su daño,
-  **retroactivo**. La custodia de credenciales fiscales y la bóveda que las
-  cifra; las migraciones y `rls-policies.sql`, porque una migración mal hecha se
-  aplica sola en cada despliegue y una política ausente no avisa; `src/ai/floor.ts`,
-  los límites que ninguna configuración puede levantar; y `.github/workflows/`,
-  porque quien edita la CI edita la puerta.
+- **Contra `develop`.** En la etapa de pruebas, A2 es el valor por omisión.
+  Fuera de las seis rutas reservadas, GitHub puede cerrar el PR con auto-merge
+  tras los nueve checks de CI y `warden/review` en verde para el HEAD exacto,
+  incluso en D3 o D4.
+- **Rutas reservadas.** Sólo si el diff toca una de las seis rutas de
+  [`CODEOWNERS`](https://github.com/sedecim-com/Accounting/blob/develop/.github/CODEOWNERS),
+  `warden` marca `FUSION-HUMANA` y se exige `APPROVE` de `@vic2099` para ese HEAD
+  y fusión manual por él, sin auto-merge, una vez que CI y `warden/review` estén
+  en verde. La autorización para implementar y los invariantes siguen vigentes:
+  [«Quién revisa»](https://github.com/sedecim-com/Accounting/blob/develop/docs/ROUTING.md#quién-revisa).
 - La plantilla del PR pide tres cosas: **qué** cambia, **por qué** —el problema
   que existía antes; un PR sin porqué no se puede revisar, sólo leer— y **cómo se
   verificó**. Un hueco declarado ahí es información; uno callado es una sorpresa
@@ -35,36 +34,18 @@ puede tocar el dinero de alguien sin romperlo.
 
 ## Las puertas de CI, en el orden en que fallan más barato
 
-Siete trabajos en
-[`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/main/.github/workflows/ci.yml)
-—más los de CodeQL y el triaje, que viven en workflows aparte—. Un rojo se
-arregla; no se explica en un comentario.
+Para fusionar, GitHub exige **nueve checks de CI**, incluidos `Lint` y
+`Commit subjects`, más **`warden/review`** de la revisión independiente. La
+lista completa de checks obligatorios y lo que corre cada uno están en
+[[Pruebas-y-CI]]. Un rojo se arregla; no se explica en un comentario.
 
-**Que un trabajo exista no es que BLOQUEE.** Lo que impide fusionar es la lista
-de comprobaciones obligatorias del repositorio, que es un ajuste fuera del árbol
-y al 2026-11-16 nombra **cinco**: `Tipos`, `Pruebas unitarias`,
-`Estado del plan`, `Integración contra Postgres` y `Aislamiento por inquilino`.
-`Lint` y `Commit subjects` salen rojos en la página del PR y dejan pasar el
-botón. Se dice aquí porque esta página afirmaba lo contrario, y una puerta que
-se cree cerrada es peor que una abierta.
-
-| Trabajo | Qué corre | Qué atrapa |
-|---|---|---|
-| **Tipos** | `npm run typecheck` y `typecheck:tests` | Lo de siempre, y lo más barato |
-| **Lint** | `npm run lint` | ESLint 10 **con información de tipos** sobre `src/`, `tests/` y `scripts/` |
-| **Commit subjects** | `scripts/language/commit-subjects.ts` | Que el asunto de un commit nuevo —y el título del PR— nazca en inglés |
-| **Pruebas unitarias** | `npm test` y `npx vitest run --coverage` | La suite, más un trinquete de cobertura por archivo sobre el motor contable |
-| **Estado del plan** | `plan:status --exigir=…` y `catalogo-estado --check` | El **retroceso** de un paquete cerrado, y que el catálogo de comandos esté al día |
-| **Integración contra Postgres** | `npm run migrate` y `npm run test:integration` | Lo que sólo se ve contra una base real |
-| **Aislamiento por inquilino** | `provision-roles.sql`, `migrate`, `seed`, `verify-isolation.sh` | Que RLS filtre de verdad |
-
-Localmente, en ese mismo orden:
+Para el bucle rápido local:
 
 ```bash
 npm run typecheck && npm run typecheck:tests && npm run lint && npm test && npm run plan:status
 ```
 
-Tres notas sobre esa tabla que valen el tiempo de leerlas.
+Tres detalles sobre las pruebas:
 
 **El lint ya no es un adorno.** Lo fue: durante mucho tiempo el `package.json`
 declaraba `lint` sin configuración que lo respaldara, y la documentación decía
@@ -156,7 +137,7 @@ cambia el comportamiento de alguien»— que lo vigila.
 
 No se negocian en un PR. Si tu cambio necesita romper uno, el PR **es** esa
 conversación, no el rodeo. Están enteros en
-[`CONTRIBUTING.md`](https://github.com/sedecim-com/Accounting/blob/main/CONTRIBUTING.md);
+[`CONTRIBUTING.md`](https://github.com/sedecim-com/Accounting/blob/develop/CONTRIBUTING.md);
 en corto:
 
 1. **La IA nunca escribe el mayor ni sistemas externos por su cuenta.** Propone

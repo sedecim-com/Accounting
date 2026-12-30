@@ -50,6 +50,16 @@ Es un archivo propio, distinto del de la bóveda (`VAULT_KEY_FILE`): perder o fi
 
 [`Production-upgrade.es.md`](wiki/Production-upgrade.es.md) ([inglés](wiki/Production-upgrade.md)) dice el orden: respaldo restaurado de prueba, todo detenido, tag, build, `npm run migrate` y `doctor` en verde. Dice también qué queda en la base si una migración falla a medias, y cómo volver a la versión anterior con el respaldo.
 
+**Una copia anterior del programa no trabaja sobre una base ya actualizada** (MNE-001-1391). Si la base tiene aplicada una migración con un número mayor que el de la última que trae esa copia:
+
+- **En la terminal**, un comando que usa la base termina con código 5 antes de leer nada del despacho. Siguen sirviendo `doctor`, que lo marca como falla, los respaldos (`backup create`, `verify`, `list` y `restore`), la ayuda y lo que no usa la base.
+- **La API** no arranca: termina con código 1 antes de escuchar, y su log dice `newer_database` con el número de migraciones y la última.
+- **`npm run migrate`** termina en rojo antes de aplicar un archivo y antes de volver a poner las políticas de aislamiento de esa copia, que no conocen las tablas nuevas.
+
+El mensaje dice cuántas migraciones son, la última y las dos salidas: actualizar esa copia, o volver al respaldo de antes. Se pregunta una vez, al empezar: lo que ya estaba corriendo no se detiene solo, así que detén todo antes de migrar. Una copia anterior a la 1.0.0 no sabe preguntarlo: después de actualizar, no abras ninguna.
+
+Una copia que no puede leer sus propias migraciones (un build que las perdió, una carpeta sin permiso) no puede compararse con la base, así que también se detiene, en la terminal, en la API y en `npm run migrate`, y el mensaje nombra la carpeta. Si lo que no contesta es la base, la terminal y la API siguen como siempre, y `npm run migrate` termina en rojo sin tocar las políticas.
+
 ## Liberar una versión
 
 **Una sola regla para el número:** la versión es la SemVer de `package.json`, `mnemosine --version` imprime ese número, y la etiqueta es el mismo número con una `v` delante (MNE-001-966).
@@ -170,7 +180,8 @@ La lista trae `v1.0.0`; las dos líneas de `rev-parse` son el mismo commit; la c
 
 ## Rollback
 
-- **Código:** revertir el PR y reinstalar. Cada fusión de `release` a `main` deja un tag (ADR-0008); hasta el primer corte no hay tag anterior al que volver (#338).
+- **Código:** revertir el PR y reinstalar. Cada fusión de `release` a `main` deja un tag (ADR-0008); hasta el primer corte no hay tag anterior al que volver (#338). Si el PR traía una migración ya aplicada, su archivo se queda en el árbol: sin él, si era la última, el programa ve una base más nueva que él y se niega a trabajar.
+- **Volver a la versión anterior con la base ya migrada:** con el código solo no se puede, porque esa versión se niega («Actualizar a una versión nueva»). Se restaura el respaldo de antes, como dice «Volver» en [`Production-upgrade.es.md`](wiki/Production-upgrade.es.md). En Cloud Run, una instancia de la revisión anterior termina antes de escuchar, así que no atiende ninguna petición, y su log dice por qué (`newer_database`).
 - **Esquema:** una migración nueva que deshace; una migración aplicada nunca se edita (`AGENTS.md`, «Límites»).
 - **Datos contables:** no se borran. Un asiento equivocado se corrige con otro asiento; el mayor es inmutable por diseño.
 
@@ -273,6 +284,7 @@ Las cifras de ley son de toda la instalación: `legal_parameters`, `inpc_serie` 
 - **Una tasa del ISN que se capturó sin fecha de término** se cierra con el mismo procedimiento antes de capturar la siguiente: `UPDATE mx_isn_tasas_estatales SET vigencia_hasta = '2027-01-01' WHERE estado = 'JAL' AND vigencia_desde = '2026-01-01' AND vigencia_hasta IS NULL;`. La fecha es el primer día de la tasa nueva.
 - **`tax_tables` y `tax_parameters`** no se corrigen a mano: la corrección es una migración de una versión nueva. Abre una issue con la fuente.
 - **Si `npm run migrate` se detiene en la 417** porque `tax_tables` tiene un tramo más de una vez, el mensaje dice cuáles. Lee esas filas, comprueba cuál es la de la ley, borra las demás por su `id` (`DELETE FROM tax_tables WHERE id = '…';`, una por una, en una transacción) y vuelve a correr `npm run migrate`.
+- **Si `npm run migrate` se detiene en la 429** porque `legal_parameters` ya tiene, en cualquier día de 2027, otra cifra u otra unidad del subsidio para el empleo, el mensaje dice la llave, la fecha, el motivo y qué dice el decreto del DOF del 28 de diciembre de 2026; lo que la fila tiene escrito no lo repite: léela con el `SELECT` del paso 4. No cargó nada. Comprueba la cifra en el decreto, corrige esa fila con los pasos de arriba (`value`, `unit`, `source_url` y `source_note`) y vuelve a correr `npm run migrate`. Si la fila es de un decreto posterior y su cifra es la correcta, **no la borres**: después de la 429 ya no se podría volver a cargar, porque su fecha coincide con una de las que carga o cae entre ellas. Deja la actualización detenida, sigue con la versión que tenías y abre una issue con la liga del decreto: hace falta una migración que lo contemple. No calcules nómina de 2027 con la versión nueva hasta que `npm run migrate` termine y `mnemosine legal-parameter list` muestre la vigencia correcta. Una corrida de 2027 que ya se calculó con la cifra anterior se vuelve a calcular si no está aprobada.
 
 ## Un CFDI guardado dos veces
 

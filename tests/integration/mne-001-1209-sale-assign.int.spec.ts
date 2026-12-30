@@ -91,7 +91,7 @@ async function ingested(concepts: Concept[], date = '2026-03-05') {
 /** The same CFDI, posted with `cfdi post`: an invoice of the entity with no item on its lines. */
 async function outside(concepts: Concept[], date?: string) {
   const { uuid } = await ingested(concepts, date);
-  const posted = await new PreRegistrationService().postIssuedCfdiByHand({ entityId: f.entityId, cfdiUuid: uuid, userId: f.userId });
+  const posted = await new PreRegistrationService().postIssuedCfdiByHand({ entityId: f.entityId, cfdiUuid: uuid, userId: f.userId, anotherSaleReason: 'stamped outside the system' });
   return { uuid, id: posted.invoice.id, number: posted.invoice.number };
 }
 

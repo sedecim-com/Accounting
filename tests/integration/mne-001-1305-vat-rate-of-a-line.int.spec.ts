@@ -97,7 +97,10 @@ describe('capturing a Mexican sale', () => {
     try {
       const draft = await create(mx, [{ tax_rate: '8' }]);
       expect(await linesOf(draft.id)).toEqual(['tasa 8.00 80.00']);
-      expect(await refusedBy(updateDraftInvoice(draft.id, { entityId: mx.entityId, invoice_date: '2027-01-04' }, mx.userId)))
+      // The decrees run to 31 December 2027 (DOF 28-12-2026, MNE-001-1388).
+      await updateDraftInvoice(draft.id, { entityId: mx.entityId, invoice_date: '2027-01-04' }, mx.userId);
+      expect(await linesOf(draft.id)).toEqual(['tasa 8.00 80.00']);
+      expect(await refusedBy(updateDraftInvoice(draft.id, { entityId: mx.entityId, invoice_date: '2028-01-01' }, mx.userId)))
         .toBe('error.VALIDATION_ERROR.invoice.vat_border_rate');
       await updateDraftInvoice(draft.id, { entityId: mx.entityId, invoice_date: '2026-07-20' }, mx.userId);
     } finally {

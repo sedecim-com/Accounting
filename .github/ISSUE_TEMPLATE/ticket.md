@@ -8,9 +8,10 @@ assignees: ''
 
 <!--
 Definition of Ready (docs/PROCESS.md §1 and docs/ROUTING.md). An issue moves to
-`status:agent-ready` only if it has EVERYTHING below, is D1–D2 and is not blocked;
-D3–D4 also need a human's `/confirmar`. If a new developer could not solve it
-without asking, neither can an agent.
+`status:agent-ready` only if it has EVERYTHING below and is not blocked. D3
+needs `/confirmar` from the owner or, outside the reserved paths, the authorized
+coordinator. Work on a reserved path or D4 needs the owner's `/confirmar` before
+implementation. PR merge requirements depend only on the paths changed.
 -->
 
 ## Goal
@@ -60,7 +61,7 @@ without asking, neither can an agent.
 |---|---|---|---|---|---|
 | | | | | | D? |
 
-- **Autonomy:** A1 | A2 | A3. This repo is **A3 by default**: it holds PII and regulated financial functions.
+- **Autonomy:** A1 | A2 | A3. During experimental testing, **A2 is the default**; reserved paths are A3.
 - **Estimated size:** ~N lines. Over ~400, split it before `agent-ready`.
 
 ## Constraints

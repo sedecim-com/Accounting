@@ -581,7 +581,7 @@ describe('doctor devuelve el hallazgo de precedentes en conflicto', () => {
       const rows = (r: unknown[]) => Promise.resolve({ rows: r, rowCount: r.length });
       if (q.includes('current_database()')) return rows([{ libc: 'en_US.utf8', provider: 'c', locale: null, linguistic: true }]);
       if (q.includes('version()')) return rows([{ v: 'PostgreSQL 15.17 on x86_64' }]);
-      if (q.includes('public.migrations')) return rows([]);
+      if (q.includes('public.migrations')) return rows([{ filename: '001_a.sql' }]);
       // ── memoria ── (antes de los comodines: comparten tablas)
       if (q.includes('policy_decisions')) return rows(over.politicas ?? []);
       if (q.includes('e.is_active = false')) return rows(over.varados ?? []);
@@ -617,6 +617,7 @@ describe('doctor devuelve el hallazgo de precedentes en conflicto', () => {
   beforeEach(() => {
     mockQuery.mockReset();
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'memoria-doctor-'));
+    fs.writeFileSync(path.join(tmpDir, '001_a.sql'), '');
     delete process.env.MNEMOSINE_PROVIDER;
     process.env.ENCRYPTION_KEY = 'a'.repeat(64);
   });

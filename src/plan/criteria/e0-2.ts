@@ -30,12 +30,12 @@ const MIGRATE_CATCH_FINALLY_HARDENING =
   "    logOperatorError(error, 'Migration failed:');\n" +
   '    fallo = true;\n' +
   '  } finally {\n' +
-  '    if (!(await applyHardening(client, options.hardeningPath))) {\n' +
+  '    if (compatible && !(await applyHardening(client, options.hardeningPath))) {\n' +
   '      console.error(RUN_AGAIN);\n' +
   '      fallo = true;\n' +
   '    }\n';
 const MIGRATE_HARDENING_INSIDE_TRY =
-  '    if (!(await applyHardening(client, options.hardeningPath))) {\n' +
+  '    if (compatible && !(await applyHardening(client, options.hardeningPath))) {\n' +
   '      console.error(RUN_AGAIN);\n' +
   '      fallo = true;\n' +
   '    }\n' +

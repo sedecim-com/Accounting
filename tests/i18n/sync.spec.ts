@@ -119,6 +119,8 @@ const IDENTICAL_BY_DESIGN = new Set<TranslationKey>([
   'pending.define.done',
   // `pending explain` heading: the key and the scope, already translated, no words (MNE-001-325).
   'pending.explain.heading',
+  // A cause of a tie-out: its text, already translated, and its amount, no words (MNE-001-1437).
+  'filing.workpaper.iva.tie_out_cause',
   // A readiness answer that is only the name of a config key (MNE-001-444).
   'provider.credential.helper',
   // One line of the DIOT's blocking findings: a code and the finding, no words (MNE-001-830).

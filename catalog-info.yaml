@@ -96,6 +96,11 @@ provides:
     # `annual_salary` whose `sbc` is at the LSS art. 28 ceiling (25 UMA) on the termination date.
     # `basis.daily_wage_estimate` (boolean) is true when the daily wage was reconstructed from
     # the SBC. Additive field; a call that answered 0.00 now answers 422. Rollback: revert.
+    # CONTRACT (MNE-001-1437, compatible): POST /v1/payroll/finiquito returns `indemnity_note`, a
+    # text in the response's language or null: when `termination_reason` is a dismissal or a
+    # rescission by the worker, it says that `total` carries no indemnity (LFT arts. 48 to 52). Of a
+    # rescission it does not say that one is owed: neither the cause nor its term is checked.
+    # No amount changes. Rollback: revert the commit.
     # CONTRACT: the 422 of validateBody and validateQuery is written by catalog key
     # (MNE-001-152, #151). With no supported Accept-Language (none, `*`, or only
     # unsupported languages) it stays English, and under Accept-Language en, and in
@@ -240,6 +245,14 @@ provides:
     # stamped as not subject. A numeric 0 is now stored as a rate of 0. `tax_code: exento`
     # keeps working. An entity with no Mexican books answers as before. The lines returned
     # carry `tipo_factor` (tasa, exento, no_objeto, or null: it did not say).
+    # CONTRACT (MNE-001-1388, #1820, compatible): migration 430 loads the decree of DOF
+    # 28-12-2026, which extends the 8 % of both border regions to 31 December 2027. A line at
+    # 8 % of POST /v1/invoices, or a CFDI at 8 % on its way to the ledger, dated in 2027 is
+    # accepted where it answered 422 (`invoice.vat_border_rate`, BORDER_RATE_NOT_IN_FORCE); a
+    # sale still needs the entity's declared region. The DIOT of 2027 can then carry it. From
+    # 2028-01-01 it is refused by the same keys; 2026 does not change. An end of 2027-01-01 that a
+    # person imported stays, also one citing the same decree. Rollback: a migration that deletes
+    # only the ends of 2028-01-01 that 430 inserted, and inserts again those it says it replaced.
     # CONTRACT (MNE-001-1180, compatible): POST /v1/bills, POST /v1/customers and
     # POST /v1/vendors without `currency_code` (absent or blank) create the bill, the
     # customer or the vendor in the entity's functional currency; it used to be USD
@@ -300,6 +313,15 @@ provides:
     # `journal_entries:post` besides `journal_entries:create`, or answer 403. Every built-in
     # role that holds the second holds the first; a user with a list of permissions of their
     # own may need it added.
+    # CONTRACT (MNE-001-1432, breaking by refusal): POST /v1/ai/drafts/:id/approve of an issued
+    # CFDI answers 422 ISSUED_CFDI_TYPED_INVOICE, naming them, while live invoices with no UUID
+    # hold the same sale (customer by RFC, currency, amount with or without withholdings, and
+    # the CFDI's month or three days from it); it used to create a second invoice. The way to
+    # say it is another sale is `cfdi post <uuid> --another-sale "<why>"`.
+    # CONTRACT (MNE-001-1430, breaking by refusal): the same route answers 422 VALIDATION_ERROR
+    # for an issued CFDI with concepts billed on behalf of a third party (also when the node gives
+    # no RFC), which it used to post as the entity's revenue and VAT. Rollback of both: revert the
+    # commit; nothing is migrated.
     # CONTRACT: a request that repeats an `Idempotency-Key` gets the recorded answer only if
     # it passes the permission and entity checks of the route; otherwise it answers 403.
     # CONTRACT (MNE-001-1392): what a repeated request gets back is a summary. `data.xml` of
@@ -602,6 +624,12 @@ provides:
     # entries, `inputs.customer_advances` carries the key, its value and the amount added, the
     # warning ISR-WP-ADVANCES-ADDED names it, and ISR-WP-ADVANCES keeps only what was not added,
     # by key. Under warn_only the paper is as before. No migration; the ledger does not change.
+    # CONTRACT (MNE-001-1438): `cfdi show` and `cfdi list` print `receptor_rfc` of a payroll
+    # receipt as `employee show` prints that person, also as JSON and CSV; before, as recorded.
+    # `cfdi show --format xml` of one needs `--output <file>`, a file that does not exist yet:
+    # it is created for its owner only and gets the exact bytes. Without it, or over anything
+    # already there, it exits 2 and writes nothing. Any other CFDI and the REST API are
+    # unchanged. Rollback: revert the commit; nothing is stored differently.
     # CONTRACT: each entity has a language (MNE-001-467, #651): `entity create` and `entity
     # edit` take `--language <tag>` (es-MX, en-US, es, en; `auto` goes back to its
     # jurisdiction's), any other tag exits 2, and `entity show` (json and csv included) gains
@@ -768,6 +796,17 @@ external:
     # TipoContrato 09 and above writes no RegistroPatronal. SubTotal, ValorUnitario and
     # Importe are TotalPercepciones + TotalOtrosPagos; Total = SubTotal - Descuento.
     # The attribute is spelled Antigüedad, as the schema does.
+    # CONTRACT (MNE-001-638, #953, compatible): the employment subsidy of a paycheck paid from
+    # 1 January 2027 follows the decree of DOF 28-12-2026 (note 5809124): 17.82 % of the monthly
+    # UMA in January, 635.50 a month and 313.57 a fortnight (it was 15.02 %, 535.65 and 264.30),
+    # and 17.13 % from February, for a monthly income of at most 12,699.39 (it was 11,492.66).
+    # The SubsidioCausado of the payroll CFDI, and the ISR and net of POST
+    # /v1/payroll/pay-runs/:id/calculate, change with it; no field is added or renamed, and a
+    # paycheck paid up to 31 December 2026 does not change. A SubsidioCausado of 635.50 is over
+    # the 628.00 of revision E of the complement; it is stated whole. A base
+    # that already holds another figure or unit on any day of 2027 stops at migration 429, which
+    # names its key and day and loads nothing. Rollback: a migration that deletes only the rows of
+    # legal_parameters that 429 inserted; paychecks already calculated keep their figures.
     # CONTRACT: each payroll CFDI perception's TipoPercepcion comes from its earning type
     # (#1340, MNE-001-931; table PERCEPTION_KEY_BY_EARNING_TYPE): salary/hourly 001,
     # aguinaldo 002, ptu 003, overtime 019 (TipoHoras 01), overtime_triple 019 (02),
