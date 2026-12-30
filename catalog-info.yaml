@@ -446,6 +446,27 @@ provides:
     # each result adds group_id and reason; `unmatched` counts the lines of the call. Both
     # write the group, the seal of the book line and the audit row they used to leave out.
     # Rollback: revert the commit; nothing is migrated and stored matches do not change.
+    # CONTRACT (MNE-001-1299, breaking by refusal, #1530): the box `trial-balance` of
+    # GET /v1/fiscal-periods/:id/close-status, and of `closing preview`, `closing check`,
+    # `closing explain` and `close`, fails on any difference between the debits and credits of
+    # the period; it used to pass up to 0.01. POST /v1/fiscal-periods/:id/soft-close and
+    # /hard-close answer 422 CANNOT_CLOSE_PERIOD there. POST /v1/journal-entries/:id/post
+    # answers 422 VALIDATION_FAILED, and in the terminal `entry check` and `entry post`, which
+    # checks the entry before it asks or posts, exit 4 with both figures, for a stored line
+    # in another currency whose amount is neither foreign x rate rounded at the functional
+    # currency's minor unit nor that product at four decimals (a line written before
+    # MNE-001-862); up to 0.01 off used to pass. No field, code or key changes; `expected` in
+    # that refusal is now the rounded product. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-995, #1354): for an entity that keeps no Mexican books (its country is
+    # another one and its standard is not mx_nif), the checklist of
+    # GET /v1/fiscal-periods/:id/close-status, of the soft and hard close and of `closing
+    # preview`, `closing check` and `close` has no box fees-without-withholding, rep-parked,
+    # rep-missing, sat-agrupador-missing, withholding-accounts-layout or sat-census-missing;
+    # they used to be listed, and could warn or block. `closing explain <code>` and `closing
+    # check --check <code>` of one of them answer zero rows, exit 0, and say why on stderr (on
+    # stdout when a person reads `closing explain`). `ptu close` and `ptu accrue` refuse there
+    # with exit 4, key `error.VALIDATION_ERROR.ptu.not_mexican_books` {country}. The boxes of a
+    # Mexican entity do not change. Rollback: revert the commit; nothing is migrated.
   - cli: mnemosine               # superficie medida por `npm run catalogo:estado`
     # CONTRACT: mnemosine.config.json accepts an optional `models` map, profile name to
     # model id (MNE-001-441, #644); a name that is no built-in and no profile of the same
