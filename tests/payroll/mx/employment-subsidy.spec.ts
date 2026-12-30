@@ -67,6 +67,10 @@ const LAW: Array<{ key: string; from: string; value: string }> = [
   { key: 'employment_subsidy.uma_monthly_rate', from: '2026-01-01', value: '0.1559' },
   { key: 'employment_subsidy.uma_monthly_rate', from: '2026-02-01', value: '0.1502' },
   { key: 'employment_subsidy.monthly_income_cap', from: '2026-01-01', value: '11492.6600' },
+  // The rows of 2027, as migration 429 and the seed hold them (MNE-001-638).
+  ...LEGAL_PARAMETERS_SEED
+    .filter((p) => p.key.startsWith('employment_subsidy.') && p.effectiveFrom.startsWith('2027-'))
+    .map((p) => ({ key: p.key, from: p.effectiveFrom, value: String(p.value) })),
 ];
 
 beforeEach(() => {
@@ -188,6 +192,19 @@ describe('the calculator reads the law of the payment date, not the 009 table', 
   it('diario_al_centavo gives 264.60 for the January quincena', async () => {
     const q = await calc.calculate(input(3000, 'quincenal', '2026-01-15', 'diario_al_centavo'));
     expect(q.tax_amount).toBe(264.6);
+  });
+
+  // Decree of DOF 28-12-2026. 3,566.22 × 17.82 % = 635.5004 = 635.50; × 15 / 30.4 = 313.5691;
+  // × 7 / 30.4 = 146.3322; the daily amount to the cent, 20.90, × 15 = 313.50.
+  it('paid in JANUARY 2027 it is 17.82 % of the 2026 UMA, up to 12,699.39 a month; on 31 December 2026, still 15.02 %', async () => {
+    expect((await calc.calculate(input(6000, 'monthly', '2027-01-29'))).tax_amount).toBe(635.5);
+    expect((await calc.calculate(input(3000, 'quincenal', '2027-01-15'))).tax_amount).toBe(313.57);
+    expect((await calc.calculate(input(1500, 'weekly', '2027-01-08'))).tax_amount).toBe(146.33);
+    expect((await calc.calculate(input(3000, 'quincenal', '2027-01-15', 'diario_al_centavo'))).tax_amount).toBe(313.5);
+    expect((await calc.calculate(input(12699.39, 'monthly', '2027-01-29'))).tax_amount).toBe(635.5);
+    expect((await calc.calculate(input(12699.4, 'monthly', '2027-01-29'))).tax_amount).toBe(0);
+    expect((await calc.calculate(input(6000, 'monthly', '2026-12-31'))).tax_amount).toBe(535.65);
+    expect((await calc.calculate(input(12699.39, 'monthly', '2026-12-31'))).tax_amount).toBe(0);
   });
 
   it('the note says which law and which rounding produced the figure', async () => {
