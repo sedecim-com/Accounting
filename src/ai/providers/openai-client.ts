@@ -9,7 +9,7 @@ import type { ResolvedProfile } from './types.js';
 // and OPENAI_CUSTOM_HEADERS from the environment on its own and sends
 // them with every request, whatever host the client points at, and a
 // custom `Authorization` line replaces the profile's own key
-// (node_modules/openai/client.js:184, :254-264, :1405-1421 in 7.57.0).
+// (node_modules/openai/client.js:188, :258-268, :1588-1621 in 7.79.0).
 // Toward xAI, Google, NVIDIA, Ollama or any other host that would hand
 // an OpenAI organization id, project id or token to a third party, so
 // those headers are dropped unless the client's RESOLVED base URL is
@@ -23,9 +23,10 @@ import type { ResolvedProfile } from './types.js';
 // ============================================================
 
 /**
- * OpenAI's own API hosts: the data-residency table of `openai` 7.57.0
+ * OpenAI's own API hosts: the data-residency table of `openai` 7.79.0
  * (node_modules/openai/internal/data-residency.js:8-16). Mirrored, because the
- * SDK does not export it; tests/ai/providers/client-headers.spec.ts walks it.
+ * SDK does not export it; tests/ai/providers/client-headers.spec.ts compares
+ * the two, and holds every version stated here to the installed one.
  */
 export const OPENAI_API_HOSTS: ReadonlySet<string> = new Set([
   'api.openai.com',
