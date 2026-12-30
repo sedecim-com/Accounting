@@ -133,8 +133,9 @@ describe('two terminals on one session: the row names who answered its last turn
     let done = false;
     const second = recordTurn(id, await says('p', 'second')).then(() => { done = true; });
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(done).toBe(false);
+    const waited = !done;
     release();
+    expect(waited).toBe(true);
     expect(await first).toBe('the first one gives up');
     await second;
     await agrees(id, 'p');
