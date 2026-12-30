@@ -160,13 +160,13 @@ export async function createLlmSession(
     request.redirect = 'manual';
     if (carriesTurns && !announced) throw (changed = new RecipientChangedError(to.who));
   };
-  let session: LlmSession;
+  let runner: LlmSession;
   if (profile.type === 'anthropic') {
     // SECURITY: built in anthropic-client.ts, which `mnemosine status` probes
     // with too: the profile's key or the SDK's own sources, nothing else.
     const client = createAnthropicClient(profile);
     watchRequests(client, profile, onRequest);
-    session = new MnemosineAgent(client, ctx, systemBlocks, budgeted, profile.model, profile.name, {
+    runner = new MnemosineAgent(client, ctx, systemBlocks, budgeted, profile.model, profile.name, {
       compaction,
       cwd: opts.cwd,
       historial: opts.historial,
@@ -182,7 +182,7 @@ export async function createLlmSession(
     const client = createOpenAiClient(profile, { onCredential: opts.onCredential });
     watchRequests(client, profile, onRequest);
     const systemText = systemBlocks.map((b) => b.text).join('\n\n');
-    session = new OpenAiCompatSession(client, profile, ctx, systemText, budgeted, {
+    runner = new OpenAiCompatSession(client, profile, ctx, systemText, budgeted, {
       compaction,
       cwd: opts.cwd,
       historial: opts.historial,
@@ -200,18 +200,19 @@ export async function createLlmSession(
       throw changed ?? err;
     }
   };
-  return withBudgetGuard({
-    label: session.label,
+  const session: LlmSession = {
+    label: runner.label,
     get recipient() {
       return to.who;
     },
-    runTurn: (userInput, signal) => orChanged(() => session.runTurn(userInput, signal)),
+    runTurn: (userInput, signal) => orChanged(() => runner.runTurn(userInput, signal)),
     reset: () => {
       restarted = true;
-      session.reset();
+      runner.reset();
     },
-    compact: (signal) => orChanged(async () => (session.compact ? session.compact(signal) : null)),
-  }, guard);
+    compact: (signal) => orChanged(async () => (runner.compact ? runner.compact(signal) : null)),
+  };
+  return withBudgetGuard(session, guard);
 }
 
 /** Decorador: check() al ENTRAR a cada turno — un cruce a mitad de sesión corta sin volver a la base. */
