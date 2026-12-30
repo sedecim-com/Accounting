@@ -17,7 +17,7 @@ const amounts = { subtotal: '1000.0000', tax_amount: '160.0000', total_amount: '
 const received = {
   id: 'pre-1', cfdi_uuid: UUIDS.received, emisor_rfc: 'PRV190101AA1', emisor_nombre: 'Proveedor Uno', cfdi_fecha: '2026-12-16T02:00:00.000Z',
   document_date: '2026-12-15T00:00:00.000Z', document_type: 'bill', external_reference: 'B77', ...amounts, account_mapping_confidence: '0.80',
-  status: 'ready', approval_status: 'pending', default_account_id: 'acc-1',
+  status: 'ready', requires_approval: true, approval_status: 'pending', default_account_id: 'acc-1',
   lines: [{ clave_prod_serv: '81111500', clave_unidad: 'E48', descripcion: 'Soporte de diciembre', cantidad: '2.000000', valor_unitario: '500.000000', importe: '1000.0000' }],
 };
 const invoice = {
@@ -64,15 +64,15 @@ const UNREAD = /undefined|NaN|null|Invalid Date|T00:00:00/;
 /** The lists the API serves by pages, saying how many there are. */
 const PAGED = ['accounts', 'journal-entries', 'customers', 'vendors', 'invoices', 'bills', 'xml/pre-registrations'].map((list) => `/v1/${list}`);
 /** The lists that fail, and those of which there are more than the page brings. */
-type Answers = { fails?: string[]; total?: Record<string, number> };
+type Answers = { fails?: string[]; total?: Record<string, number>; period?: string };
 
 /** The console, live, with those rows on that page. The portfolio of the API names no RFC, regime nor currency. */
-const open = async (path: string, rows: Rows = FULL, { fails = [], total = {} }: Answers = {}) => {
+const open = async (path: string, rows: Rows = FULL, { fails = [], total = {}, period = 'open' }: Answers = {}) => {
   vi.stubGlobal('ResizeObserver', NoResize);
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const asked = new URL(url, 'http://localhost').pathname;
     const data = asked === '/v1/portfolio'
-      ? [{ entity_id: ENTITY, name: 'Entidad Uno', is_active: true, current_period: { id: PERIOD, name: 'Periodo 12/2026', status: 'open' }, ended_open_periods: 0, pending_drafts: 0, pending_questions: 0 }]
+      ? [{ entity_id: ENTITY, name: 'Entidad Uno', is_active: true, current_period: { id: PERIOD, name: 'Periodo 12/2026', status: period }, ended_open_periods: 0, pending_drafts: 0, pending_questions: 0 }]
       : asked.endsWith('/close-status') ? CLOSE : (rows[asked] ?? []);
     if (fails.some((list) => asked.endsWith(list))) return new Response('{}', { status: 500 });
     const pagination = PAGED.includes(asked) ? { page: 1, per_page: 100, total_count: total[asked] ?? (data as unknown[]).length } : undefined;
@@ -395,20 +395,28 @@ describe('how many there are', { timeout: 60_000 }, () => {
 });
 
 describe('the figure and the words of a document', () => {
-  const said = (total: number, moneda: string) => {
-    const model = fromCfdiPreReg({ ...preRegistrationFromApi(received), total, moneda }, 'Entidad Uno', 'EUN200101AB1', { mode: 'live' });
-    return { view: formatMoney(total, moneda), words: model.totalEnLetra, pdf: textOf(new TextDecoder('latin1').decode(generateCfdiPdfBytes(model))) };
+  const said = (total: number | string, currency_code: string) => {
+    const { total: read, moneda } = preRegistrationFromApi({ ...received, total_amount: total, currency_code });
+    const model = fromCfdiPreReg(preRegistrationFromApi({ ...received, total_amount: total, currency_code }), 'Entidad Uno', 'EUN200101AB1', { mode: 'live' });
+    return { view: formatMoney(read, moneda), words: model.totalEnLetra, pdf: textOf(new TextDecoder('latin1').decode(generateCfdiPdfBytes(model))) };
   };
   it.each([
     [1.005, 'USD', '1.01', 'UN DÓLAR 01/100 USD'], [0.25, 'USD', '0.25', 'CERO DÓLARES 25/100 USD'], [2, 'USD', '2.00', 'DOS DÓLARES 00/100 USD'],
     [0.995, 'MXN', '1.00', 'UN PESO 00/100 M.N.'], [1.015, 'MXN', '1.02', 'UN PESO 02/100 M.N.'], [0, 'MXN', '0.00', 'CERO PESOS 00/100 M.N.'],
     [1160, 'EUR', '1,160.00', 'MIL CIENTO SESENTA EUR 00/100'], [2_001_021.5, 'MXN', '2,001,021.50', 'DOS MILLONES MIL VEINTIUN PESOS 50/100 M.N.'],
     [1_500_000_000, 'MXN', '1,500,000,000.00', 'MIL QUINIENTOS MILLONES PESOS 00/100 M.N.'], [-1.005, 'USD', '-1.01', 'MENOS UN DÓLAR 01/100 USD'],
-  ])('%s %s: %s, %s', (total, currency, figure, words) => {
+    // An amount of the books, DECIMAL(19,4): up to 10^15, and with more digits than a number keeps.
+    ['999999999999.9900', 'MXN', '999,999,999,999.99', 'NOVECIENTOS NOVENTA Y NUEVE MIL NOVECIENTOS NOVENTA Y NUEVE MILLONES NOVECIENTOS NOVENTA Y NUEVE MIL NOVECIENTOS NOVENTA Y NUEVE PESOS 99/100 M.N.'],
+    ['1000000000000.0000', 'MXN', '1,000,000,000,000.00', 'UN BILLON PESOS 00/100 M.N.'],
+    ['2000001000000.0000', 'USD', '2,000,001,000,000.00', 'DOS BILLONES UN MILLON DÓLARES 00/100 USD'],
+    ['100000000000000.0050', 'MXN', '100,000,000,000,000.01', 'CIEN BILLONES PESOS 01/100 M.N.'],
+    ['999999999999999.9900', 'EUR', '999,999,999,999,999.99', 'NOVECIENTOS NOVENTA Y NUEVE BILLONES NOVECIENTOS NOVENTA Y NUEVE MIL NOVECIENTOS NOVENTA Y NUEVE MILLONES NOVECIENTOS NOVENTA Y NUEVE MIL NOVECIENTOS NOVENTA Y NUEVE EUR 99/100'],
+    ['1000000000000000000000000', 'MXN', '1,000,000,000,000,000,000,000,000.00', 'IMPORTE QUE NO SE PUEDE ESCRIBIR CON LETRA'],
+  ] as Array<[number | string, string, string, string]>)('%s %s: %s, %s', (total, currency, figure, words) => {
     const { view, words: written, pdf } = said(total, currency);
     expect(view.replace(/[^\d.,-]/g, '')).toBe(figure);
     expect(written).toBe(words);
-    expect(pdf).toContain(words);
+    expect(pdf.replace(/\n/g, ' ')).toContain(words);
     expect(pdf).toContain(`$${figure} ${currency}`);
   });
 });
@@ -426,5 +434,225 @@ describe('the number of a document', () => {
   it('an invoice whose status says it has no stamp is said to have none, without a UUID', () => {
     const model = fromCustomerInvoice({ ...common, id: 'i', invoice_number: 'F1', customer_name: 'C', cfdi_status: 'none' } as CustomerInvoice, 'E', '', { mode: 'live' });
     expect(model).toMatchObject({ uuid: '', serie: '', folio: 'F1', selloSat: 'SIN TIMBRE FISCAL (NO TIMBRADO)', fechaTimbrado: 'PENDIENTE' });
+  });
+});
+
+describe('a list the API cuts at its limit', { timeout: 60_000 }, () => {
+  const drafts = (many: number, pending = 0) => Array.from({ length: many }, (_, i) => ({
+    ...(FULL['/v1/ai/drafts'] as Rows[])[0], id: `draft-${i}`, status: i < pending ? 'pending_review' : 'approved',
+  }));
+  const approver = () => tab(/Borradores IA|cierre/i);
+  const PART = 'se leyeron sólo en parte';
+
+  it('is not said to hold no pending drafts, nor how many, and those that were read are shown', async () => {
+    await open('/perfil/autorizador', { ...FULL, '/v1/ai/drafts': drafts(100) });
+    approver();
+    expect(text()).toContain('pendientes de firma (—)');
+    expect(text()).toContain(PART);
+    expect(text()).toContain('Lectura incompleta: borradores de IA.');
+    expect(text()).not.toContain('Sin borradores IA pendientes');
+    cleanup();
+    await open('/perfil/autorizador', { ...FULL, '/v1/ai/drafts': drafts(100, 2) });
+    approver();
+    expect(text()).toContain('pendientes de firma (—)');
+    expect(screen.getAllByRole('button', { name: /Aprobar y contabilizar/i })).toHaveLength(2);
+  });
+
+  it('one row under it is whole, and then none pending is said', async () => {
+    await open('/perfil/autorizador', { ...FULL, '/v1/ai/drafts': drafts(99) });
+    approver();
+    expect(text()).toContain('pendientes de firma (0)');
+    expect(text()).toContain('Sin borradores IA pendientes de aprobación.');
+    expect(text()).not.toMatch(/Lectura incompleta|en parte/);
+  });
+
+  it('a read that failed is told from one that was cut', async () => {
+    await open('/perfil/autorizador', FULL, { fails: ['/v1/ai/drafts'] });
+    approver();
+    expect(text()).toContain('No se leyeron los borradores de IA');
+    expect(text()).not.toMatch(/en parte|Sin borradores IA pendientes/);
+  });
+
+  it('gives no number to the assistance page nor to its indicator', async () => {
+    await open('/asistencia-ia', { ...FULL, '/v1/ai/drafts': drafts(100, 3) });
+    expect(text()).toContain('Borradores IA (— pendientes)');
+    expect(screen.getByRole('navigation').textContent).not.toMatch(/IA\d/);
+  });
+
+  const report = async () => {
+    const blobs: Blob[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    URL.createObjectURL = (b) => (blobs.push(b as Blob), 'blob:x');
+    URL.revokeObjectURL = () => undefined;
+    fireEvent.click(screen.getByRole('button', { name: /Descargar Board Pack/ }));
+    return new TextDecoder().decode(Uint8Array.from(await read(blobs[0]), (char) => char.charCodeAt(0)));
+  };
+  it.each([
+    ['cut', drafts(100), {}, PART], ['cut, with some pending', drafts(100, 4), {}, PART], ['not read', [], { fails: ['/v1/ai/drafts'] }, 'No se leyeron los borradores de IA'],
+  ])('%s, the report to the board says so, on screen and in its file, and gives no number', async (_case, rows, answers, says) => {
+    await open('/perfil/consejo', { ...FULL, '/v1/ai/drafts': rows }, answers);
+    for (const said of [text(), await report()]) {
+      expect(said).toContain(says);
+      expect(said).not.toMatch(/\d+ decisión/);
+    }
+  });
+
+  it('a close nobody read is told to the board too', async () => {
+    await open('/perfil/consejo', FULL, { fails: ['/close-status'] });
+    for (const said of [text(), await report()]) expect(said).toContain('Diagnóstico de cierre sin leer');
+  });
+
+  it('the periods of the payroll are cut the same way', async () => {
+    const period = (FULL['/v1/payroll/pay-periods'] as Rows[])[0];
+    const periods = (many: number) => ({ ...FULL, '/v1/payroll/pay-periods': Array.from({ length: many }, (_, i) => ({ ...period, id: `pp-${i}` })) });
+    await open('/nomina', periods(100));
+    expect(text()).toContain('Lectura incompleta: periodos de nómina.');
+    cleanup();
+    await open('/nomina', periods(99));
+    expect(text()).not.toContain('Lectura incompleta');
+  });
+});
+
+describe('a state is shown from its own field', { timeout: 60_000 }, () => {
+  const document_ = (id: string, status: string, requires_approval: boolean, approval_status: string | null) => ({ ...received, id, status, requires_approval, approval_status });
+  const INBOX = [
+    document_('a', 'ready', true, 'pending'), document_('b', 'draft', true, 'pending'), document_('c', 'ready', true, 'approved'), document_('d', 'completed', true, 'approved'),
+    document_('e', 'rejected', true, 'pending'), document_('f', 'draft', false, 'not_required'), document_('g', 'draft', false, null), document_('h', 'ready', false, 'pending'),
+  ];
+
+  it('Fiscal counts what awaits approval as the API does, shows both states, and writes nothing', async () => {
+    await open('/fiscal', { ...FULL, '/v1/xml/pre-registrations': INBOX });
+    expect(text()).toContain('Aprobar lote (2)');
+    for (const state of ['Proceso: ready', 'Proceso: completed', 'Aprobación: pending', 'Aprobación: approved', 'Aprobación: not_required']) expect(text()).toContain(state);
+    expect(screen.getAllByRole('button', { name: /^Aprobar$/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /Procesar a póliza/ })).toHaveLength(1);
+    const before = text();
+    for (const name of [/Aprobar lote/, /^Aprobar$/, /^Rechazar$/, /Procesar a póliza/]) await act(async () => { fireEvent.click(screen.getAllByRole('button', { name })[0]); });
+    expect(text()).toContain(READ_ONLY_CONSOLE);
+    expect(text()).toContain(before.slice(before.indexOf('Aprobar lote'), before.indexOf('Aprobar lote') + 400));
+    for (const [, init] of vi.mocked(fetch).mock.calls) expect(init?.method ?? 'GET').toMatch(/^(GET|HEAD)$/);
+  });
+
+  it('and so does Audit', async () => {
+    await open('/perfil/ejecutivo', { ...FULL, '/v1/xml/pre-registrations': [INBOX[2]] });
+    tab(/CFDI y facturas/i);
+    for (const state of ['Proceso: ready', 'Aprobación: approved']) expect(text()).toContain(state);
+  });
+
+  const RULE = (FULL['/v1/xml/processing-rules'] as Rows[])[0];
+  const rules = { ...FULL, '/v1/xml/processing-rules': [RULE, { ...RULE, id: 'rule-2', rule_name: 'Regla apagada', is_active: false }] };
+  it('a rule that is off is neither counted nor called active', async () => {
+    await open('/perfil/configurador', rules);
+    expect(text()).toContain('Reglas activas1');
+    expect(text()).toContain('reglas activas (1)');
+    const row = screen.getByText('Regla apagada').closest('tr')!.textContent;
+    expect(row).toContain('Inactiva');
+    expect(row).toContain('No vigente');
+    cleanup();
+    await open('/perfil/ingesta-ocr', rules);
+    expect(text()).toMatch(/\(1 reglas\s+activas\)/);
+    cleanup();
+    await open('/fiscal', rules);
+    tab(/Reglas XML/);
+    expect(screen.getByText('Regla apagada').closest('tr')!.textContent).toContain('Inactiva');
+    expect(screen.getByText('Regla de soporte').closest('tr')!.textContent).toContain('Activa');
+  });
+
+  it.each([['open', 'Abierto'], ['soft_close', 'Cierre preliminar'], ['hard_close', 'Cerrado'], ['locked', 'Cerrado'], ['future', 'future']])('a period that is %s is shown as %s', async (period, shown) => {
+    await open('/', FULL, { period });
+    const row = screen.getAllByText('Periodo 12/2026').map((cell) => cell.closest('tr')).find(Boolean)!.textContent;
+    expect(row).toContain(shown);
+    if (shown !== 'Abierto') expect(row).not.toContain('Abierto');
+  });
+
+  it('an entry whose lines the list does not give is not said to have none', async () => {
+    await open('/perfil/capturista', { ...FULL, '/v1/journal-entries': [{ ...entry, status: 'draft' }] });
+    expect(text()).toContain('Partidas: No informado');
+    expect(text()).not.toContain('0 partidas');
+    for (const [path, name] of [['/contabilidad', /^Pólizas y mayor/], ['/perfil/ejecutivo', /^Asientos del mayor/]] as const) {
+      cleanup();
+      await open(path);
+      tab(name);
+      expect(text()).toContain('Partidas: No informado');
+    }
+  });
+});
+
+describe('an amount keeps every digit the API gives', { timeout: 60_000 }, () => {
+  const BIG = '100000000000000.0050';
+  const SHOWN = '100,000,000,000,000.01';
+  const big = { subtotal: BIG, tax_amount: BIG, total_amount: BIG };
+  const rows: Rows = {
+    ...FULL,
+    '/v1/accounts': [{ id: 'acc-1', code: '6015', name: 'Servicios', account_type: 'expense', is_active: true, balance: BIG }],
+    '/v1/xml/pre-registrations': [{ ...received, ...big }], '/v1/invoices': [{ ...invoice, ...big, amount_due: BIG }], '/v1/bills': [{ ...bill, ...big, amount_due: BIG }],
+    '/v1/journal-entries': [{ ...entry, status: 'draft', total_debits: BIG, total_credits: BIG }],
+    '/v1/payroll/employees': [{ ...(FULL['/v1/payroll/employees'] as Rows[])[0], annual_salary: BIG }],
+    '/v1/ai/drafts': [{ ...(FULL['/v1/ai/drafts'] as Rows[])[0], payload: { lines: [{ account_code: '6015', debit: BIG }, { account_code: '2010', credit: BIG }] } }],
+  };
+  it.each([
+    ['/fiscal', null, 1], ['/comercial', null, 2], ['/comercial', /Facturas proveedores/i, 2], ['/contabilidad', null, 1],
+    ['/nomina', /Colaboradores/, 1], ['/asistencia-ia', null, 2], ['/perfil/capturista', null, 1], ['/perfil/ejecutivo', null, 1], ['/perfil/ejecutivo', /CFDI y facturas/i, 2],
+  ] as Array<[string, RegExp | null, number]>)('%s %s', async (path, name, times) => {
+    await open(path, rows);
+    if (name) tab(name);
+    expect(text().split(SHOWN).length - 1).toBeGreaterThanOrEqual(times);
+    expect(text()).not.toContain('100,000,000,000,000.00');
+  });
+
+  it('a unit price keeps its six decimals, in the view and in the PDF', async () => {
+    await open('/fiscal', { ...FULL, '/v1/xml/pre-registrations': [{ ...received, lines: [{ ...received.lines[0], valor_unitario: '0.004500', cantidad: '200000.000000' }] }] });
+    const { view, pdf } = await documentOf(screen.getByRole('button', { name: /Ver CFDI/i }));
+    for (const said of [view, pdf]) for (const given of ['0.0045', '200000']) expect(said).toContain(given);
+  });
+});
+
+describe('the PDF leaves nothing out', () => {
+  const WORDS = Array.from({ length: 60 }, (_, i) => `palabra${i}`).join(' ');
+  const LONG = 'Comercializadora de Materiales Industriales y Servicios Especializados del Noroeste Sociedad Anónima de Capital Variable';
+  const STAMP = Array.from({ length: 344 }, (_, i) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[(i * 7) % 32]).join('');
+  const lines = (many: number) => Array.from({ length: many }, (_, i) => ({ ...received.lines[0], clave_prod_serv: String(81110000 + i), descripcion: `Concepto ${i} ${WORDS} fin${i}`, importe: '999999999999999.9900' }));
+  const print = (many: number) => {
+    const pre = { ...preRegistrationFromApi({ ...received, ...{ total_amount: '999999999999999.9900', emisor_nombre: LONG, lines: lines(many) } }), receptor_nombre: `${LONG} Dos`, receptor_rfc: 'CLI190202BB2', forma_pago: LONG, sello_cfdi: STAMP, sello_sat: `Z${STAMP}`, fecha_timbrado: '2026-12-15T12:00:00', no_certificado_sat: '1' };
+    const model = fromCfdiPreReg(pre, 'Entidad Uno', 'EUN200101AB1', { mode: 'live' });
+    const bytes = new TextDecoder('latin1').decode(generateCfdiPdfBytes(model));
+    return { model, bytes, said: textOf(bytes) };
+  };
+
+  it.each([1, 8, 9, 40])('of %s concepts, every one is there with all its text', (many) => {
+    const { said, bytes } = print(many);
+    const flowing = said.replace(/\s+/g, ' ');
+    for (let i = 0; i < many; i++) for (const given of [String(81110000 + i), `Concepto ${i} palabra0`, `fin${i}`]) expect(flowing).toContain(given);
+    expect(flowing.match(/palabra59/g)).toHaveLength(many);
+    expect(flowing.match(/\$999,999,999,999,999\.99(?! USD)/g)).toHaveLength(many);
+    const pages = Number(bytes.match(/\/Count (\d+)/)![1]);
+    expect(bytes.match(/\/Type \/Page /g)).toHaveLength(pages);
+    for (let page = 1; page <= pages; page++) expect(said).toContain(`Página ${page} de ${pages}`);
+    expect(said.match(/REPRESENTACION IMPRESA DE COMPROBANTE/g)).toHaveLength(pages);
+  });
+
+  it('the words, the names, the form of payment and the stamps are whole', () => {
+    const { said, model } = print(9);
+    const solid = said.replace(/\s+/g, '');
+    for (const given of [model.totalEnLetra, LONG, `${LONG} Dos`, `Forma de Pago: ${LONG}`, STAMP, `Z${STAMP}`, model.cadenaOriginal]) expect(solid).toContain(given.replace(/\s+/g, ''));
+  });
+
+  it('nothing is drawn out of the page nor over its footer', () => {
+    const drawn = Array.from(print(40).bytes.matchAll(/\/(F\d) ([\d.]+) Tf 1 0 0 1 ([\d.-]+) ([\d.-]+) Tm \(((?:\\[0-7]{3}|\\.|[^\\()])*)\)/g));
+    expect(drawn.length).toBeGreaterThan(400);
+    for (const [, font, size, x, y, string] of drawn) {
+      const letters = string.replace(/\\([0-7]{3}|.)/g, '#').length;
+      expect(Number(x)).toBeGreaterThanOrEqual(36);
+      if (font === 'F3') expect(Number(x) + letters * Number(size) * 0.6).toBeLessThanOrEqual(576.5);
+      expect(Number(y)).toBeGreaterThanOrEqual(42);
+      expect(Number(y)).toBeLessThanOrEqual(762);
+    }
+  });
+
+  it('the offsets of its table are those of its objects', () => {
+    const { bytes } = print(40);
+    const at = Number(bytes.match(/startxref\n(\d+)/)![1]);
+    expect(bytes.slice(at, at + 4)).toBe('xref');
+    Array.from(bytes.slice(at).matchAll(/^(\d{10}) 00000 n/gm)).forEach(([, offset], i) => expect(bytes.slice(Number(offset), Number(offset) + 12)).toMatch(new RegExp(`^${i + 1} 0 obj`)));
   });
 });

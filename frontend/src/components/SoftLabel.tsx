@@ -7,7 +7,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import { BookOpen } from 'lucide-react';
-import { toCents } from '@/utils/money';
+import { type Amount, figureOf } from '@/utils/money';
 
 export type LabelColor = 'default' | 'primary' | 'secondary' | 'info' | 'success' | 'warning' | 'error';
 
@@ -226,11 +226,6 @@ export const KnowledgeLinkButton: React.FC<{
 };
 
 /** An amount nobody stated is a dash, and one whose currency nobody stated carries none. */
-export function formatMoney(value: number, currency = 'MXN'): string {
-  if (!Number.isFinite(Number(value))) return '—';
-  return new Intl.NumberFormat('es-MX', {
-    ...(currency ? { style: 'currency' as const, currency } : {}),
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(toCents(Number(value)) / 100);
+export function formatMoney(value: Amount, currency = 'MXN', everyDecimal = false): string {
+  return figureOf(value, 'es-MX', currency, everyDecimal) ?? '—';
 }

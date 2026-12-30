@@ -24,6 +24,7 @@ import {
 import { BookOpen, Cpu, Lock, Play, Send, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { NOT_READ, useApp } from '@/context/AppContext';
 import { SoftLabel, StatWidgetCard } from '@/components/SoftLabel';
+import { activeOf } from '@/utils/states';
 
 export const ProfileAutoRulesPage: React.FC = () => {
   const navigate = useNavigate();
@@ -100,7 +101,7 @@ export const ProfileAutoRulesPage: React.FC = () => {
           <StatWidgetCard title="Cobertura bulk actual" value={counted(coveragePct, 'batches') === coveragePct ? `${coveragePct}%` : NOT_READ} subtitle={`${counted(processedBulk, 'batches')} de ${counted(totalBulk, 'batches')} registros clasificados`} color="primary" icon={<Cpu size={20} />} />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <StatWidgetCard title="Reglas activas" value={counted(xmlRules.length, 'rules')} subtitle={`${counted(aiPrecedents.length, 'precedents')} precedentes de la firma`} color="success" icon={<SlidersHorizontal size={20} />} />
+          <StatWidgetCard title="Reglas activas" value={counted(activeOf(xmlRules).length, 'rules')} subtitle={`${counted(aiPrecedents.length, 'precedents')} precedentes de la firma`} color="success" icon={<SlidersHorizontal size={20} />} />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
           <StatWidgetCard title="Propuestas en Perfil 4" value={counted(pendingProps, 'proposals')} subtitle="Esperando visto bueno del Autorizador" color="warning" icon={<Send size={20} />} />
@@ -138,7 +139,7 @@ export const ProfileAutoRulesPage: React.FC = () => {
                   placeholder="Ej. NAZ190510H41 | 81112101 | Nube"
                   helperText={
                     matchPattern.trim()
-                      ? `Simulación en bandeja actual: coincide con ${counted(simulatedMatches, 'preRegs')} CFDI pendiente(s).`
+                      ? `Simulación en bandeja actual: coincide con ${counted(simulatedMatches, 'preRegs')} CFDI de la bandeja.`
                       : 'Al escribir un patrón se simula en vivo contra los pre-registros descargados.'
                   }
                   fullWidth
@@ -223,7 +224,7 @@ export const ProfileAutoRulesPage: React.FC = () => {
 
       <Card>
         <CardHeader
-          title={`Propuestas enviadas al Autorizador (${counted(ruleProposals.length, 'proposals')}) y reglas activas (${counted(xmlRules.length, 'rules')})`}
+          title={`Propuestas enviadas al Autorizador (${counted(ruleProposals.length, 'proposals')}) y reglas activas (${counted(activeOf(xmlRules).length, 'rules')})`}
         />
         <TableContainer>
           <Table size="small">
@@ -258,8 +259,8 @@ export const ProfileAutoRulesPage: React.FC = () => {
                   <TableCell>{r.name}</TableCell>
                   <TableCell className="mono-num">{r.match_rfc || r.match_keyword || '—'}</TableCell>
                   <TableCell>{r.target_account}</TableCell>
-                  <TableCell><Chip label="Activa" size="small" /></TableCell>
-                  <TableCell><SoftLabel color="success">Vigente</SoftLabel></TableCell>
+                  <TableCell><Chip label={r.is_active ? 'Activa' : 'Inactiva'} size="small" /></TableCell>
+                  <TableCell><SoftLabel color={r.is_active ? 'success' : 'default'}>{r.is_active ? 'Vigente' : 'No vigente'}</SoftLabel></TableCell>
                 </TableRow>
               ))}
             </TableBody>

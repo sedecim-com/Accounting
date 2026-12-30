@@ -28,6 +28,7 @@ import {
 import { Check, KeyRound, Lock, Play, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { NOT_READ, useApp } from '@/context/AppContext';
 import { RiskBadge, SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
+import { draftsUnread } from '@/utils/list-reads';
 
 export const ProfileApproverPage: React.FC = () => {
   const navigate = useNavigate();
@@ -46,6 +47,7 @@ export const ProfileApproverPage: React.FC = () => {
     testIntegration,
     apiConfig,
     counted,
+    listReads,
   } = useApp();
 
   const [tab, setTab] = useState(0);
@@ -262,9 +264,10 @@ export const ProfileApproverPage: React.FC = () => {
           <CardContent>
             <Stack spacing={2.5}>
               <Typography variant="subtitle1">Borradores IA pendientes de firma ({pendingAiCount})</Typography>
-              {pendingAiCount === NOT_READ ? (
-                <Alert severity="info" variant="outlined">No se leyeron los borradores de IA.</Alert>
-              ) : pendingAi.length === 0 ? (
+              {pendingAiCount === NOT_READ && (
+                <Alert severity="info" variant="outlined">{draftsUnread(listReads.drafts)}</Alert>
+              )}
+              {pendingAiCount === 0 ? (
                 <Alert severity="success" variant="outlined">Sin borradores IA pendientes de aprobación.</Alert>
               ) : (
                 pendingAi.map((d) => (

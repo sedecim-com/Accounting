@@ -32,6 +32,8 @@ import {
   periodSlug,
   type PeriodFilterValue,
 } from '@/utils/period-filter';
+import { demoNumber } from '@/utils/money';
+import { draftsUnread } from '@/utils/list-reads';
 
 interface BoardFinding {
   id: string;
@@ -62,6 +64,7 @@ export const ProfileBoardPage: React.FC = () => {
     ocrDocuments,
     ruleProposals,
     counted,
+    listReads,
   } = useApp();
 
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
@@ -84,7 +87,7 @@ export const ProfileBoardPage: React.FC = () => {
     const netIncome = rev - exp;
     const ivaPpdAsset = trialBalance.find((r) => r.account_code === '1190-01')?.ending_balance ?? 0;
     const ivaPpdLiab = Math.abs(trialBalance.find((r) => r.account_code === '2090-01')?.ending_balance ?? 0);
-    const cxcOpen = invoices.filter((i) => matchesPeriodFilter(i.issue_date, periodFilter)).reduce((s, i) => s + i.balance_due, 0);
+    const cxcOpen = invoices.filter((i) => matchesPeriodFilter(i.issue_date, periodFilter)).reduce((s, i) => s + demoNumber(i.balance_due), 0);
     const marginPct = rev > 0 ? ((netIncome / rev) * 100).toFixed(1) : '0.0';
     const isBalanced = Math.abs(assets - (liab + equity + (revBase - expBase))) < 0.01;
     // With real data nothing gives these figures: they are not zero, they are not known.
@@ -111,6 +114,17 @@ export const ProfileBoardPage: React.FC = () => {
         title: `Periodo ${closeStatus.period_name} sin bloqueos de cierre`,
         impact: 'Conciliación, balanza y sub-auxiliares listos para dictamen.',
         recommendation: 'Mantener calendario de cierre mensual.',
+      });
+    }
+
+    if (counted(0, 'close') === NOT_READ) {
+      list.push({
+        id: 'f-close-unread',
+        severity: 'warning',
+        category: 'Cierre contable',
+        title: 'Diagnóstico de cierre sin leer',
+        impact: 'No se sabe si hay bloqueos que impidan el cierre.',
+        recommendation: 'Sincronizar otra vez antes de presentar este informe.',
       });
     }
 
@@ -143,7 +157,16 @@ export const ProfileBoardPage: React.FC = () => {
       ocrDocuments.filter((o) => o.status === 'pending_approval').length +
       ruleProposals.filter((r) => r.status === 'pending_approval').length;
     // Of these, only the drafts are read with real data.
-    if (counted(pendingGov, 'drafts') !== NOT_READ && pendingGov > 0) {
+    if (counted(pendingGov, 'drafts') === NOT_READ) {
+      list.push({
+        id: 'f-gov-unread',
+        severity: 'warning',
+        category: 'Gobierno y control 4 ojos',
+        title: listReads.drafts === 'partial' ? 'Lectura parcial de los borradores de IA' : 'Borradores de IA sin leer',
+        impact: draftsUnread(listReads.drafts),
+        recommendation: 'Revisarlos completos en la terminal: mnemosine drafts.',
+      });
+    } else if (pendingGov > 0) {
       list.push({
         id: 'f-gov',
         severity: 'warning',
@@ -163,20 +186,20 @@ export const ProfileBoardPage: React.FC = () => {
       recommendation: 'Continuar sellado criptográfico en cada cierre mensual.',
     });
     return list;
-  }, [live, counted, activeEntity.currency, aiDrafts, anchors, closeStatus, inventoryItems, ocrDocuments, ruleProposals, summary]);
+  }, [live, counted, listReads.drafts, activeEntity.currency, aiDrafts, anchors, closeStatus, inventoryItems, ocrDocuments, ruleProposals, summary]);
 
   const materialOps = useMemo(() => {
     // The console reads the latest entries, drafts among them: the largest of those are not the largest of the period.
     if (live) return [];
     const topEntries = [...journalEntries]
       .filter((e) => matchesPeriodFilter(e.entry_date, periodFilter))
-      .sort((a, b) => b.total_debit - a.total_debit)
+      .sort((a, b) => demoNumber(b.total_debit) - demoNumber(a.total_debit))
       .slice(0, 5)
       .map((e) => ({
         date: e.entry_date,
         type: `Póliza (${e.source})`,
         detail: `${e.entry_number} · ${e.description}`,
-        amount: e.total_debit,
+        amount: demoNumber(e.total_debit),
         status: e.status,
       }));
     const topPayroll = payrollRuns

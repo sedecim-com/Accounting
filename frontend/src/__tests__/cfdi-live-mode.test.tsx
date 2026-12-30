@@ -57,7 +57,9 @@ const samplePreReg: CfdiPreRegistration = {
   suggested_account: '6015-01 · Servicios',
   classification_reason: 'Live pre-reg sin XML adjunto',
   confidence: 0.95,
-  status: 'pending',
+  status: 'ready',
+  requires_approval: true,
+  approval_status: 'pending',
 };
 
 const sampleInvoice: CustomerInvoice = {

@@ -35,6 +35,7 @@ import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
 import { NOT_STATED, downloadCfdiPdf, fromCfdiPreReg, type CfdiVisualModel } from '@/utils/cfdi-pdf';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
+import { awaitsApproval, isToBeProcessed, statesOf } from '@/utils/states';
 
 const SAMPLE_CFDI_XML = `<cfdi:Comprobante Version="4.0" TipoDeComprobante="I" MetodoPago="PPD" Total="17400.00" Moneda="MXN">
   <cfdi:Emisor Rfc="NAZ190510H41" Nombre="Nube Azteca S.A. de C.V." />
@@ -76,7 +77,7 @@ export const FiscalCfdiPage: React.FC = () => {
     () => cfdiPreRegs.filter((p) => matchesPeriodFilter(p.fecha, periodFilter)),
     [cfdiPreRegs, periodFilter],
   );
-  const pendingCount = filteredCfdi.filter((p) => p.status === 'pending').length;
+  const pendingCount = filteredCfdi.filter(awaitsApproval).length;
 
   const handleUpload = async () => {
     if (!xmlInput.trim()) return;
@@ -152,7 +153,7 @@ export const FiscalCfdiPage: React.FC = () => {
                   <Typography variant="body2" color="text.secondary">
                     Cada XML se procesa como dato no confiable (nunca instrucción). Aprueba y luego procesa a contabilidad.
                   </Typography>
-                  <Button size="small" variant="outlined" startIcon={<CheckCheck size={14} />} disabled={pendingCount === 0} onClick={bulkApproveCfdiPreRegs}>
+                  <Button size="small" variant="outlined" startIcon={<CheckCheck size={14} />} disabled={pendingCount === 0} onClick={() => bulkApproveCfdiPreRegs(filteredCfdi)}>
                     Aprobar lote ({counted(pendingCount, 'preRegs')})
                   </Button>
                 </Stack>
@@ -165,9 +166,7 @@ export const FiscalCfdiPage: React.FC = () => {
                             <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
                               <Chip label={`Tipo ${item.tipo_comprobante || NOT_STATED.toLowerCase()}`} size="small" />
                               <SoftLabel color={item.metodo_pago === 'PUE' ? 'success' : 'warning'}>{item.metodo_pago || `Método: ${NOT_STATED.toLowerCase()}`}</SoftLabel>
-                              <SoftLabel color={item.status === 'approved' ? 'success' : item.status === 'rejected' ? 'error' : 'info'}>
-                                {item.status}
-                              </SoftLabel>
+                              {statesOf(item).map(({ text, color }) => <SoftLabel key={text} color={color}>{text}</SoftLabel>)}
                               <Typography variant="caption" color="text.secondary" className="mono-num">
                                 {item.fecha || NOT_STATED} · Confianza {Number.isFinite(item.confidence) ? `${Math.round(item.confidence * 100)}%` : NOT_STATED.toLowerCase()}
                               </Typography>
@@ -211,7 +210,7 @@ export const FiscalCfdiPage: React.FC = () => {
                               >
                                 PDF
                               </Button>
-                              {item.status === 'pending' && (
+                              {awaitsApproval(item) && (
                                 <>
                                   <Button size="small" variant="outlined" color="error" startIcon={<X size={14} />} onClick={() => resolveCfdiPreReg(item.id, 'rejected')}>
                                     Rechazar
@@ -221,7 +220,7 @@ export const FiscalCfdiPage: React.FC = () => {
                                   </Button>
                                 </>
                               )}
-                              {item.status === 'approved' && (
+                              {isToBeProcessed(item) && (
                                 <Button size="small" variant="contained" color="secondary" startIcon={<Send size={13} />} onClick={() => processCfdiPreReg(item.id)}>
                                   Procesar a póliza
                                 </Button>
@@ -253,6 +252,7 @@ export const FiscalCfdiPage: React.FC = () => {
                         <TableCell>Regla</TableCell>
                         <TableCell>Filtro RFC / Clave</TableCell>
                         <TableCell>Cuenta destino</TableCell>
+                        <TableCell>Estado</TableCell>
                         <TableCell align="right">Eliminar</TableCell>
                       </TableRow>
                     </TableHead>
@@ -262,6 +262,7 @@ export const FiscalCfdiPage: React.FC = () => {
                           <TableCell sx={{ fontWeight: 600 }}>{r.name}</TableCell>
                           <TableCell className="mono-num">{r.match_rfc || r.match_keyword || '—'}</TableCell>
                           <TableCell>{r.target_account}</TableCell>
+                          <TableCell><SoftLabel color={r.is_active ? 'success' : 'default'}>{r.is_active ? 'Activa' : 'Inactiva'}</SoftLabel></TableCell>
                           <TableCell align="right">
                             <IconButton size="small" color="error" onClick={() => deleteXmlRule(r.id)}>
                               <Trash2 size={14} />

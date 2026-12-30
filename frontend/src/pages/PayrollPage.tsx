@@ -29,6 +29,7 @@ import { ArrowRight, Banknote, FileDown, Plus, ShieldAlert, UserMinus, Users } f
 import { useApp } from '@/context/AppContext';
 import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLabel';
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
+import { typed } from '@/utils/money';
 
 export const PayrollPage: React.FC = () => {
   const {
@@ -74,7 +75,7 @@ export const PayrollPage: React.FC = () => {
       nss_or_state: empNss.trim(),
       hire_date: new Date().toISOString().slice(0, 10),
       salary_type: 'salary',
-      annual_salary: Number(empSalary) || 0,
+      annual_salary: typed(empSalary),
       currency: empCountry === 'MX' ? 'MXN' : 'USD',
       status: 'active',
     });

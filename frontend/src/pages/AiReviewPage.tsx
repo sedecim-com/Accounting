@@ -29,6 +29,7 @@ import { Check, HelpCircle, ShieldAlert, Sparkles, Terminal, X } from 'lucide-re
 import { useApp } from '@/context/AppContext';
 import { KnowledgeLinkButton, RiskBadge, SoftLabel, formatMoney } from '@/components/SoftLabel';
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
+import { toCents } from '@/utils/money';
 
 export const AiReviewPage: React.FC = () => {
   const navigate = useNavigate();
@@ -164,8 +165,8 @@ export const AiReviewPage: React.FC = () => {
                           <TableRow key={`${draft.id}-${idx}`}>
                             <TableCell><span className="mono-num">{ln.account_code}</span> · {ln.account_name}</TableCell>
                             <TableCell>{ln.memo || '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.debit ? formatMoney(ln.debit, activeEntity.currency) : '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.credit ? formatMoney(ln.credit, activeEntity.currency) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.debit) ? formatMoney(ln.debit, activeEntity.currency) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.credit) ? formatMoney(ln.credit, activeEntity.currency) : '—'}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>

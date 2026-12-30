@@ -36,6 +36,7 @@ import {
   periodSlug,
   type PeriodFilterValue,
 } from '@/utils/period-filter';
+import { type Amount, demoNumber } from '@/utils/money';
 
 /** The day the demo's documents are aged at. Real ones are aged by the terminal, at the day it is asked for. */
 const DEMO_CUTOFF = '2026-12-26';
@@ -147,13 +148,14 @@ export const ReportsPage: React.FC = () => {
     for (const je of posted) {
       for (const ln of je.lines) {
         if (ln.account_code === ledgerAccount) {
-          running = Number((running + ln.debit - ln.credit).toFixed(2));
+          const [debit, credit] = [demoNumber(ln.debit), demoNumber(ln.credit)];
+          running = Number((running + debit - credit).toFixed(2));
           moves.push({
             date: je.entry_date,
             entry: je.entry_number,
             desc: ln.memo ? `${je.description} — ${ln.memo}` : je.description,
-            debit: ln.debit,
-            credit: ln.credit,
+            debit,
+            credit,
             balance: running,
           });
         }
@@ -163,13 +165,14 @@ export const ReportsPage: React.FC = () => {
   }, [periodTrialBalance, journalEntries, ledgerAccount, periodFilter]);
 
   const aging = useMemo(() => {
-    const calc = (items: { due_date: string; balance_due: number }[]) => {
+    const calc = (items: { due_date: string; balance_due: Amount }[]) => {
       const b = { corriente: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90_plus: 0, total: 0 };
       for (const it of items) {
-        if (it.balance_due <= 0) continue;
+        const due = demoNumber(it.balance_due);
+        if (due <= 0) continue;
         const k = agingBucket(it.due_date);
-        b[k] += it.balance_due;
-        b.total += it.balance_due;
+        b[k] += due;
+        b.total += due;
       }
       return b;
     };

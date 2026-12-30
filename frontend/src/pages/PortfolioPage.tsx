@@ -41,7 +41,8 @@ const periodBadge = (status?: string) => {
   if (status === 'hard_closed' || status === 'locked') return <SoftLabel color="success">Cerrado</SoftLabel>;
   if (!status) return <SoftLabel>{NOT_READ}</SoftLabel>;
   if (status === 'soft_closed') return <SoftLabel color="warning">Cierre preliminar</SoftLabel>;
-  return <SoftLabel color="info">Abierto</SoftLabel>;
+  if (status === 'open') return <SoftLabel color="info">Abierto</SoftLabel>;
+  return <SoftLabel>{status}</SoftLabel>;
 };
 
 export const PortfolioPage: React.FC = () => {

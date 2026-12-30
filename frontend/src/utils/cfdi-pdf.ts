@@ -1,5 +1,5 @@
 import type { CfdiConcepto, CfdiPreRegistration, CustomerInvoice, VendorBill } from '@/types/mnemosine';
-import { amountToSpanishWords, toCents } from '@/utils/money';
+import { type Amount, amountToSpanishWords, centsText, demoNumber, figureOf, isAmount, isPositive, minus, quantityText } from '@/utils/money';
 
 export interface CfdiVisualModel {
   uuid: string;
@@ -20,9 +20,9 @@ export interface CfdiVisualModel {
   formaPago: string;
   metodoPago: CfdiPreRegistration['metodo_pago'];
   moneda: string;
-  subtotal: number;
-  iva: number;
-  total: number;
+  subtotal: Amount;
+  iva: Amount;
+  total: Amount;
   totalEnLetra: string;
   conceptos: CfdiConcepto[];
   noCertificadoEmisor: string;
@@ -94,21 +94,21 @@ function buildSynthesizedXml(m: Omit<CfdiVisualModel, 'xmlRaw'>): string {
   const conceptosXml = m.conceptos
     .map(
       (c) =>
-        `    <cfdi:Concepto ClaveProdServ="${c.clave_prod_serv}" Cantidad="${c.cantidad}" ClaveUnidad="${c.clave_unidad}" Descripcion="${c.descripcion.replace(/"/g, '&quot;')}" ValorUnitario="${c.valor_unitario.toFixed(2)}" Importe="${c.importe.toFixed(2)}" ObjetoImp="${c.iva_tasa === 0 ? '01' : '02'}" />`,
+        `    <cfdi:Concepto ClaveProdServ="${c.clave_prod_serv}" Cantidad="${c.cantidad}" ClaveUnidad="${c.clave_unidad}" Descripcion="${c.descripcion.replace(/"/g, '&quot;')}" ValorUnitario="${centsText(c.valor_unitario)}" Importe="${centsText(c.importe)}" ObjetoImp="${c.iva_tasa === 0 ? '01' : '02'}" />`,
     )
     .join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
   Version="${m.version}" Serie="${m.serie}" Folio="${m.folio}" Fecha="${m.fecha}T12:00:00"
-  FormaPago="${m.formaPago.slice(0, 2)}" SubTotal="${m.subtotal.toFixed(2)}" Moneda="${m.moneda}"
-  Total="${m.total.toFixed(2)}" TipoDeComprobante="${m.tipo}" MetodoPago="${m.metodoPago}"
+  FormaPago="${m.formaPago.slice(0, 2)}" SubTotal="${centsText(m.subtotal)}" Moneda="${m.moneda}"
+  Total="${centsText(m.total)}" TipoDeComprobante="${m.tipo}" MetodoPago="${m.metodoPago}"
   LugarExpedicion="${m.lugarExpedicion}" NoCertificado="${m.noCertificadoEmisor}">
   <cfdi:Emisor Rfc="${m.emisorRfc}" Nombre="${m.emisorNombre}" RegimenFiscal="${m.emisorRegimen.slice(0, 3)}" />
   <cfdi:Receptor Rfc="${m.receptorRfc}" Nombre="${m.receptorNombre}" UsoCFDI="${m.receptorUsoCfdi.slice(0, 3)}" />
   <cfdi:Conceptos>
 ${conceptosXml}
   </cfdi:Conceptos>
-  <cfdi:Impuestos TotalImpuestosTrasladados="${m.iva.toFixed(2)}" />
+  <cfdi:Impuestos TotalImpuestosTrasladados="${centsText(m.iva)}" />
   <cfdi:Complemento>
     <tfd:TimbreFiscalDigital Version="1.1" UUID="${m.uuid}" FechaTimbrado="${m.fechaTimbrado}"
       NoCertificadoSAT="${m.noCertificadoSat}" SelloCFD="${m.selloCfdi}" SelloSAT="${m.selloSat}" />
@@ -117,7 +117,7 @@ ${conceptosXml}
 }
 
 export function fromCfdiPreReg(
-  pre: CfdiPreRegistration,
+  pre: Omit<CfdiPreRegistration, 'status' | 'requires_approval' | 'approval_status'>,
   entityName = 'Grupo Industrial Nómada S.A. de C.V.',
   entityRfc = '',
   options?: { mode?: 'demo' | 'live'; notStamped?: boolean },
@@ -125,8 +125,8 @@ export function fromCfdiPreReg(
   const isLive = options?.mode === 'live';
   // With real data nothing is worked out or made up: what the row does not say is said to be missing.
   const orDemo = (stated: string | undefined, demo: string, missing = NOT_STATED) => stated || (isLive ? missing : demo);
-  const subtotal = pre.subtotal ?? (isLive ? NaN : pre.tipo_comprobante === 'P' ? 0 : Number((pre.total / 1.16).toFixed(2)));
-  const iva = pre.iva ?? (isLive ? NaN : pre.tipo_comprobante === 'P' ? 0 : Number((pre.total - subtotal).toFixed(2)));
+  const subtotal = pre.subtotal ?? (isLive ? NaN : pre.tipo_comprobante === 'P' ? 0 : Number((demoNumber(pre.total) / 1.16).toFixed(2)));
+  const iva = pre.iva ?? (isLive ? NaN : pre.tipo_comprobante === 'P' ? 0 : minus(pre.total, subtotal));
   const moneda = orDemo(pre.moneda, 'MXN', '');
   const conceptos: CfdiConcepto[] =
     pre.conceptos && pre.conceptos.length > 0
@@ -168,7 +168,7 @@ export function fromCfdiPreReg(
   const recRfc = pre.receptor_rfc || (isEntity ? entityRfc : '');
   const recNom = pre.receptor_nombre || (isEntity ? entityName : '');
   const satVerifyUrl = hasRealStamps
-    ? `https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=${pre.uuid}&re=${emisorRfc}&rr=${recRfc}&tt=${pre.total.toFixed(2)}&fe=${selloCfdi.slice(-8)}`
+    ? `https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=${pre.uuid}&re=${emisorRfc}&rr=${recRfc}&tt=${centsText(pre.total)}&fe=${selloCfdi.slice(-8)}`
     : `SIMULACION-NO-VALIDA-SAT:${pre.uuid}`;
   const cadenaOriginal = hasRealStamps
     ? `||1.1|${pre.uuid}|${fechaTimbrado}|SAT970701NN3|${selloCfdi}|${noCertSat}||`
@@ -197,7 +197,7 @@ export function fromCfdiPreReg(
     subtotal,
     iva,
     total: pre.total,
-    totalEnLetra: moneda && Number.isFinite(pre.total) ? amountToSpanishWords(pre.total, moneda) : NOT_STATED,
+    totalEnLetra: moneda && isAmount(pre.total) ? amountToSpanishWords(pre.total, moneda) : NOT_STATED,
     conceptos,
     noCertificadoEmisor: noCertEmisor,
     noCertificadoSat: noCertSat,
@@ -239,7 +239,7 @@ export function fromCustomerInvoice(
       iva: inv.tax,
       total: inv.total,
       moneda: inv.currency,
-      metodo_pago: isLive ? '' : inv.balance_due > 0 ? 'PPD' : 'PUE',
+      metodo_pago: isLive ? '' : isPositive(inv.balance_due) ? 'PPD' : 'PUE',
       conceptos: isLive ? [] : [
         {
           clave_prod_serv: '80101500',
@@ -255,7 +255,6 @@ export function fromCustomerInvoice(
       suggested_account: '4010-01 · Ventas y Servicios Gravados 16%',
       classification_reason: 'CFDI emitido desde módulo Clientes CxC.',
       confidence: 1,
-      status: 'approved',
     },
     inv.customer_name,
     inv.customer_rfc || '',
@@ -285,7 +284,7 @@ export function fromVendorBill(
       iva: bill.tax,
       total: bill.total,
       moneda: bill.currency,
-      metodo_pago: isLive ? '' : bill.balance_due > 0 ? 'PPD' : 'PUE',
+      metodo_pago: isLive ? '' : isPositive(bill.balance_due) ? 'PPD' : 'PUE',
       conceptos: isLive ? [] : [
         {
           clave_prod_serv: '81112101',
@@ -301,13 +300,18 @@ export function fromVendorBill(
       suggested_account: '2010-01 · Proveedores Nacionales',
       classification_reason: 'Factura de proveedor CxP.',
       confidence: 1,
-      status: 'approved',
     },
     entityName,
     entityRfc,
     options,
   );
 }
+
+/** The amount of an attribute, with the digits it is written with. */
+const stated = (node: Element | undefined, attribute: string): Amount | undefined => {
+  const given = node?.getAttribute(attribute);
+  return isAmount(given) ? given : undefined;
+};
 
 export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> {
   try {
@@ -324,17 +328,17 @@ export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> 
 
     const conceptos: CfdiConcepto[] = conceptoNodes.map((n) => ({
       clave_prod_serv: n.getAttribute('ClaveProdServ') || '01010101',
-      cantidad: parseFloat(n.getAttribute('Cantidad') || '1') || 1,
+      cantidad: stated(n, 'Cantidad') ?? 1,
       clave_unidad: n.getAttribute('ClaveUnidad') || 'E48',
       unidad: n.getAttribute('Unidad') || undefined,
       descripcion: n.getAttribute('Descripcion') || 'Concepto CFDI',
-      valor_unitario: parseFloat(n.getAttribute('ValorUnitario') || '0') || 0,
-      importe: parseFloat(n.getAttribute('Importe') || '0') || 0,
+      valor_unitario: stated(n, 'ValorUnitario') ?? NaN,
+      importe: stated(n, 'Importe') ?? NaN,
       iva_tasa: 0.16,
     }));
 
-    const total = parseFloat(comp?.getAttribute('Total') || '0') || undefined;
-    const subtotal = parseFloat(comp?.getAttribute('SubTotal') || '0') || undefined;
+    const total = stated(comp, 'Total');
+    const subtotal = stated(comp, 'SubTotal');
     const fechaRaw = comp?.getAttribute('Fecha') || '';
 
     return {
@@ -351,7 +355,7 @@ export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> 
       lugar_expedicion: comp?.getAttribute('LugarExpedicion') || undefined,
       fecha: fechaRaw ? fechaRaw.slice(0, 10) : undefined,
       subtotal,
-      iva: total !== undefined && subtotal !== undefined ? Number((total - subtotal).toFixed(2)) : undefined,
+      iva: total !== undefined && subtotal !== undefined ? minus(total, subtotal) : undefined,
       total,
       moneda: comp?.getAttribute('Moneda') || undefined,
       forma_pago: comp?.getAttribute('FormaPago') || undefined,
@@ -394,7 +398,7 @@ const pdfChar = (char: string): string => {
 const pdfText = (text: string): string => Array.from(text.normalize('NFC'), pdfChar).join('');
 
 function wrapText(text: string, maxChars: number): string[] {
-  const clean = text.replace(/\s+/g, ' ').trim();
+  const clean = text.normalize('NFC').replace(/\s+/g, ' ').trim();
   if (clean.length <= maxChars) return [clean || ''];
   const words = clean.split(' ');
   const out: string[] = [];
@@ -419,193 +423,247 @@ function wrapText(text: string, maxChars: number): string[] {
   return out.length ? out : [''];
 }
 
-function moneyTxt(v: number, cur: string): string {
-  if (!Number.isFinite(v)) return NOT_STATED;
-  return `$${(toCents(v) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
-}
+/** `$1,160.00 USD`, or that nobody stated it. A unit price keeps the decimals it has beyond the cent. */
+const moneyTxt = (amount: Amount, currency: string, everyDecimal = false): string => {
+  const figure = figureOf(amount, 'en-US', '', everyDecimal);
+  return figure === null ? NOT_STATED : `$${figure} ${currency}`.trim();
+};
 
+type Font = 'F1' | 'F2' | 'F3';
+const INK = '0.11 0.13 0.15';
+const GREY = '0.39 0.45 0.51';
+const GREEN = '0.00 0.47 0.40';
+const BORDER = '0.84 0.87 0.90';
+/** Where the page ends for what flows, above its footer. */
+const BOTTOM = 66;
+/** How many letters of the fixed-width font fit: each is 0.6 of its size, so what is given is wrapped by measure and never drawn over the edge. */
+const fits = (width: number, size: number): number => Math.floor(width / (size * 0.6));
+
+/** The columns of the concepts, `x` being the right edge of a figure. */
+const COLUMNS: Array<{ title: string; x: number; width: number; right?: boolean; of: (c: CfdiConcepto) => string }> = [
+  { title: 'ClaveSAT', x: 42, width: 46, of: (c) => c.clave_prod_serv },
+  { title: 'Cant.', x: 90, width: 60, of: (c) => quantityText(c.cantidad, '-') },
+  { title: 'Unidad', x: 152, width: 34, of: (c) => c.clave_unidad },
+  { title: 'Descripcion', x: 190, width: 164, of: (c) => c.descripcion },
+  { title: 'V. Unitario', x: 462, width: 104, right: true, of: (c) => moneyTxt(c.valor_unitario, '', true) },
+  { title: 'Importe', x: 570, width: 104, right: true, of: (c) => moneyTxt(c.importe, '') },
+];
+
+/**
+ * The document, on as many pages as it takes: every concept, and every text whole. A box is as tall as
+ * what it says, and what does not fit goes on on the next page, under the same title.
+ */
 export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
-  const cmds: string[] = [];
-  const text = (x: number, y: number, str: string, size = 9, font: 'F1' | 'F2' | 'F3' = 'F1', rgb = '0.11 0.13 0.15') => {
-    cmds.push(`BT ${rgb} rg /${font} ${size} Tf 1 0 0 1 ${x} ${y} Tm (${pdfText(str)}) Tj ET`);
+  const pages: string[][] = [[]];
+  let y = 762;
+  const draw = (command: string) => pages[pages.length - 1].push(command);
+  const text = (x: number, at: number, str: string, size = 9, font: Font = 'F1', rgb = INK) => {
+    draw(`BT ${rgb} rg /${font} ${size} Tf 1 0 0 1 ${x.toFixed(2)} ${at.toFixed(2)} Tm (${pdfText(str)}) Tj ET`);
   };
-  const rect = (x: number, y: number, w: number, h: number, fillRgb?: string, strokeRgb?: string) => {
-    if (fillRgb) cmds.push(`${fillRgb} rg ${x} ${y} ${w} ${h} re f`);
-    if (strokeRgb) cmds.push(`${strokeRgb} RG 0.6 w ${x} ${y} ${w} ${h} re S`);
+  /** Fixed-width text that ends at `edge`. */
+  const textTo = (edge: number, at: number, str: string, size: number, rgb = INK) => text(edge - str.length * size * 0.6, at, str, size, 'F3', rgb);
+  const rect = (x: number, at: number, w: number, h: number, fillRgb?: string, strokeRgb?: string) => {
+    if (fillRgb) draw(`${fillRgb} rg ${x} ${at.toFixed(2)} ${w} ${h.toFixed(2)} re f`);
+    if (strokeRgb) draw(`${strokeRgb} RG 0.6 w ${x} ${at.toFixed(2)} ${w} ${h.toFixed(2)} re S`);
   };
-  const line = (x1: number, y1: number, x2: number, y2: number, strokeRgb = '0.82 0.84 0.86') => {
-    cmds.push(`${strokeRgb} RG 0.6 w ${x1} ${y1} m ${x2} ${y2} l S`);
-  };
+  const line = (x1: number, x2: number, at: number, strokeRgb = '0.82 0.84 0.86') => draw(`${strokeRgb} RG 0.6 w ${x1} ${at.toFixed(2)} m ${x2} ${at.toFixed(2)} l S`);
 
   const cfdi = ['CFDI', model.version].filter(Boolean).join(' ');
+  const title = model.isSimulated
+    ? `SIMULACION / NO VALIDO FISCALMENTE — VISTA PREVIA ${cfdi}`
+    : `${cfdi} — REPRESENTACION IMPRESA DE COMPROBANTE FISCAL DIGITAL`;
+  /** The band every page opens with. */
+  const band = (lines: Array<[text: string, rgb: string]>) => {
+    const height = 30 + lines.length * 11;
+    rect(36, y - height, 540, height, '0.11 0.15 0.18');
+    rect(36, y - height, 540, 3.5, model.isSimulated ? '0.85 0.35 0.08' : '0.00 0.65 0.44');
+    text(48, y - 18, title, 11, 'F2', '1 1 1');
+    lines.forEach(([said, rgb], i) => text(48, y - 32 - i * 11, said, 8, 'F3', rgb));
+    y -= height + 8;
+  };
+  /** Room for that much, on another page if this one has none left. `again` repeats what heads it. */
+  const room = (height: number, again?: () => void) => {
+    if (y - height >= BOTTOM) return;
+    pages.push([]);
+    y = 762;
+    band(wrapText(`UUID: ${model.uuid || NOT_STATED} (continuacion)`, fits(516, 8)).map((said) => [said, '0.92 0.96 0.98']));
+    again?.();
+  };
+  /** Several data on a line, as many as fit, and each of them whole. */
+  const joined = (data: string[], width: number, size: number): string[] => {
+    const lines: string[] = [];
+    for (const datum of data) {
+      const last = lines.at(-1);
+      if (last !== undefined && `${last}   |   ${datum}`.length <= fits(width, size)) lines[lines.length - 1] = `${last}   |   ${datum}`;
+      else lines.push(...wrapText(datum, fits(width, size)));
+    }
+    return lines;
+  };
+  type Said = { lines: string[]; size?: number; font?: Font; rgb?: string };
+  const heightOf = (said: Said[]) => said.reduce((sum, s) => sum + s.lines.length * 12, 12);
+  const box = (x: number, width: number, height: number, said: Said[], fill = '1 1 1') => {
+    rect(x, y - height, width, height, fill, BORDER);
+    let at = y - 14;
+    for (const { lines, size = 8, font = 'F3', rgb } of said) for (const l of lines) { text(x + 8, at, l, size, font, rgb); at -= 12; }
+  };
 
-  // Top Header Band (Minimal Slate #1C252E + emerald accent bar #00A76F)
-  rect(36, 706, 540, 56, '0.11 0.15 0.18');
-  rect(36, 706, 540, 3.5, model.isSimulated ? '0.85 0.35 0.08' : '0.00 0.65 0.44');
-  text(
-    48,
-    742,
-    model.isSimulated
-      ? `SIMULACION / NO VALIDO FISCALMENTE — VISTA PREVIA ${cfdi}`
-      : `${cfdi} — REPRESENTACION IMPRESA DE COMPROBANTE FISCAL DIGITAL`,
-    11,
-    'F2',
-    '1 1 1',
-  );
-  text(48, 725, `${model.emisorNombre.slice(0, 62)}  |  RFC: ${model.emisorRfc || NOT_STATED}`, 9, 'F1', '0.92 0.96 0.98');
-  text(48, 713, `Serie/Folio: ${folioOf(model) || NOT_STATED}   |   Tipo: ${model.tipoLabel}   |   Expedicion CP: ${model.lugarExpedicion}`, 8, 'F1', '0.78 0.85 0.88');
+  band([
+    ...joined([model.emisorNombre, `RFC: ${model.emisorRfc || NOT_STATED}`].filter(Boolean), 516, 8).map((said): [string, string] => [said, '0.92 0.96 0.98']),
+    ...joined([`Serie/Folio: ${folioOf(model) || NOT_STATED}`, `Tipo: ${model.tipoLabel}`, `Expedicion CP: ${model.lugarExpedicion}`], 516, 8).map((said): [string, string] => [said, '0.78 0.85 0.88']),
+  ]);
 
-  // Folio Fiscal & Dates Box
-  rect(36, 650, 540, 48, '0.96 0.97 0.98', '0.84 0.87 0.90');
-  text(46, 684, 'FOLIO FISCAL (UUID):', 7.5, 'F2', '0.39 0.45 0.51');
-  text(142, 684, model.uuid || NOT_STATED, 8.5, 'F3', '0.11 0.15 0.18');
-  text(46, 670, `Fecha Emision: ${model.fecha || NOT_STATED}   |   Fecha Timbrado: ${model.fechaTimbrado}`, 8, 'F1');
-  text(46, 658, `No. Cert. Emisor: ${model.noCertificadoEmisor}   |   No. Cert. SAT: ${model.noCertificadoSat}`, 7.5, 'F3', '0.39 0.45 0.51');
+  // Fiscal folio, dates and certificates
+  const folio: Said[] = [
+    { lines: joined([`FOLIO FISCAL (UUID): ${model.uuid || NOT_STATED}`], 524, 8.5), size: 8.5 },
+    { lines: joined([`Fecha Emision: ${model.fecha || NOT_STATED}`, `Fecha Timbrado: ${model.fechaTimbrado}`], 524, 8) },
+    { lines: joined([`No. Cert. Emisor: ${model.noCertificadoEmisor}`, `No. Cert. SAT: ${model.noCertificadoSat}`], 524, 7.5), size: 7.5, rgb: GREY },
+  ];
+  box(36, 540, heightOf(folio), folio, '0.96 0.97 0.98');
+  y -= heightOf(folio) + 8;
 
-  // Emisor & Receptor columns
-  rect(36, 576, 264, 66, '1 1 1', '0.84 0.87 0.90');
-  text(44, 630, 'EMISOR', 8, 'F2', '0.00 0.47 0.40');
-  text(44, 617, model.emisorNombre.slice(0, 52), 8, 'F2');
-  text(44, 604, `RFC: ${model.emisorRfc || NOT_STATED}`, 8, 'F3');
-  text(44, 591, `Regimen: ${model.emisorRegimen.slice(0, 45)}`, 7.5, 'F1', '0.39 0.45 0.51');
+  // Issuer and receiver, side by side
+  const party = (kind: string, name: string, rfc: string, last: string): Said[] => [
+    { lines: [kind], font: 'F2', rgb: GREEN },
+    { lines: name ? wrapText(name, fits(248, 8)) : [] },
+    { lines: wrapText(`RFC: ${rfc || NOT_STATED}`, fits(248, 8)) },
+    { lines: wrapText(last, fits(248, 7.5)), size: 7.5, rgb: GREY },
+  ];
+  const parties = [
+    party('EMISOR', model.emisorNombre, model.emisorRfc, `Regimen: ${model.emisorRegimen}`),
+    party('RECEPTOR', model.receptorNombre, model.receptorRfc, `Uso CFDI: ${model.receptorUsoCfdi}`),
+  ];
+  const tallest = Math.max(...parties.map(heightOf));
+  room(tallest);
+  parties.forEach((said, i) => box(36 + i * 276, 264, tallest, said));
+  y -= tallest + 8;
 
-  rect(312, 576, 264, 66, '1 1 1', '0.84 0.87 0.90');
-  text(320, 630, 'RECEPTOR', 8, 'F2', '0.00 0.47 0.40');
-  text(320, 617, model.receptorNombre.slice(0, 52), 8, 'F2');
-  text(320, 604, `RFC: ${model.receptorRfc || NOT_STATED}`, 8, 'F3');
-  text(320, 591, `Uso CFDI: ${model.receptorUsoCfdi.slice(0, 44)}`, 7.5, 'F1', '0.39 0.45 0.51');
+  // Payment terms
+  const terms: Said[] = [{ lines: joined([`Metodo de Pago: ${model.metodoPago || NOT_STATED}`, `Forma de Pago: ${model.formaPago}`, `Moneda: ${model.moneda || NOT_STATED}`], 524, 7.5), size: 7.5 }];
+  room(heightOf(terms));
+  box(36, 540, heightOf(terms), terms, '0.96 0.97 0.98');
+  y -= heightOf(terms) + 8;
 
-  // Payment terms band
-  rect(36, 548, 540, 22, '0.96 0.97 0.98', '0.84 0.87 0.90');
-  text(44, 556, `Metodo de Pago: ${model.metodoPago || NOT_STATED}   |   Forma de Pago: ${model.formaPago.slice(0, 46)}   |   Moneda: ${model.moneda || NOT_STATED}`, 8, 'F2');
-
-  // Conceptos Table Header
-  let y = 524;
-  rect(36, y, 540, 18, '0.11 0.15 0.18');
-  text(42, y + 6, 'ClaveSAT', 7.5, 'F2', '1 1 1');
-  text(94, y + 6, 'Cant.', 7.5, 'F2', '1 1 1');
-  text(124, y + 6, 'Unidad', 7.5, 'F2', '1 1 1');
-  text(168, y + 6, 'Descripcion', 7.5, 'F2', '1 1 1');
-  text(430, y + 6, 'V. Unitario', 7.5, 'F2', '1 1 1');
-  text(508, y + 6, 'Importe', 7.5, 'F2', '1 1 1');
-  y -= 18;
-
+  // Concepts
+  const tableHeader = () => {
+    rect(36, y - 18, 540, 18, '0.11 0.15 0.18');
+    for (const { title: said, x, right } of COLUMNS) {
+      if (right) textTo(x, y - 12, said, 7, '1 1 1');
+      else text(x, y - 12, said, 7, 'F3', '1 1 1');
+    }
+    y -= 18;
+  };
+  room(50);
+  tableHeader();
   if (model.conceptos.length === 0) {
-    text(42, y + 5, `Conceptos: ${NOT_STATED}`, 7.8, 'F1');
+    text(42, y - 12, `Conceptos: ${NOT_STATED}`, 7.8, 'F1');
     y -= 18;
   }
-  for (const c of model.conceptos.slice(0, 8)) {
-    const descLines = wrapText(c.descripcion, 46).slice(0, 2);
-    const rowH = descLines.length > 1 ? 26 : 18;
-    rect(36, y - (rowH - 18), 540, rowH, '1 1 1', '0.86 0.88 0.90');
-    text(42, y + 5, c.clave_prod_serv, 7.5, 'F3');
-    text(94, y + 5, Number.isFinite(c.cantidad) ? String(c.cantidad) : '-', 7.5, 'F3');
-    text(124, y + 5, c.clave_unidad, 7.5, 'F3');
-    descLines.forEach((dl, idx) => text(168, y + 5 - idx * 10, dl, 7.8, 'F1'));
-    text(430, y + 5, moneyTxt(c.valor_unitario, ''), 7.5, 'F3');
-    text(505, y + 5, moneyTxt(c.importe, ''), 7.5, 'F3');
-    y -= rowH;
+  for (const concept of model.conceptos) {
+    const cells = COLUMNS.map((column) => wrapText(column.of(concept), fits(column.width, 7)));
+    const count = Math.max(...cells.map((cell) => cell.length));
+    // A row stays on one page, unless its text alone would take most of one.
+    room(Math.min(count * 9 + 7, 300), tableHeader);
+    y -= 3;
+    for (let i = 0; i < count; i++) {
+      room(13, tableHeader);
+      COLUMNS.forEach(({ x, right }, c) => {
+        const said = cells[c][i];
+        if (!said) return;
+        if (right) textTo(x, y - 8, said, 7);
+        else text(x, y - 8, said, 7, 'F3');
+      });
+      y -= 9;
+    }
+    y -= 4;
+    line(36, 576, y);
   }
+  y -= 10;
 
-  // Totals & Amount in words
-  y -= 14;
-  rect(36, y - 48, 336, 56, '0.97 0.97 0.95', '0.82 0.84 0.86');
-  text(44, y - 6, 'IMPORTE CON LETRA:', 7.5, 'F2', '0.30 0.35 0.40');
-  wrapText(model.totalEnLetra, 62).slice(0, 2).forEach((wl, i) => text(44, y - 19 - i * 11, wl, 7.8, 'F2'));
+  // Totals, and the total in words
   const vatNote = {
     PPD: 'IVA PPD: Acreditable/Trasladable contra REP (flujo de efectivo).',
     PUE: 'IVA PUE: Efecto en flujo de efectivo inmediato.',
     '': `Metodo de pago: ${NOT_STATED}`,
   }[model.metodoPago];
-  text(44, y - 42, vatNote, 7, 'F1', '0.35 0.40 0.45');
+  const words: Said[] = [
+    { lines: ['IMPORTE CON LETRA:'], size: 7.5, font: 'F2', rgb: '0.30 0.35 0.40' },
+    { lines: wrapText(model.totalEnLetra, fits(320, 7.8)), size: 7.8 },
+    { lines: [vatNote], size: 7, font: 'F1', rgb: '0.35 0.40 0.45' },
+  ];
+  const totalsHeight = Math.max(heightOf(words), 58);
+  room(totalsHeight);
+  box(36, 336, totalsHeight, words, '0.97 0.97 0.95');
+  rect(380, y - totalsHeight, 196, totalsHeight, '1 1 1', '0.82 0.84 0.86');
+  text(388, y - 16, 'Subtotal:', 8, 'F1');
+  textTo(570, y - 16, moneyTxt(model.subtotal, model.moneda), 8);
+  text(388, y - 30, 'Impuestos:', 8, 'F1');
+  textTo(570, y - 30, moneyTxt(model.iva, model.moneda), 8);
+  line(386, 570, y - 36, '0.60 0.65 0.70');
+  text(388, y - 50, 'TOTAL:', 9, 'F2', GREEN);
+  textTo(570, y - 50, moneyTxt(model.total, model.moneda), 8.5, GREEN);
+  y -= totalsHeight + 14;
 
-  rect(380, y - 48, 196, 56, '1 1 1', '0.82 0.84 0.86');
-  text(388, y - 8, 'Subtotal:', 8, 'F1');
-  text(482, y - 8, moneyTxt(model.subtotal, model.moneda), 8, 'F3');
-  text(388, y - 22, 'Impuestos:', 8, 'F1');
-  text(482, y - 22, moneyTxt(model.iva, model.moneda), 8, 'F3');
-  line(386, y - 29, 570, y - 29, '0.60 0.65 0.70');
-  text(388, y - 42, 'TOTAL:', 9.5, 'F2', '0.00 0.47 0.40');
-  text(474, y - 42, moneyTxt(model.total, model.moneda), 9, 'F2', '0.00 0.47 0.40');
-
-  // Vector QR Code + Digital Stamps section
-  const qrTop = Math.min(y - 72, 330);
+  // QR, and the stamps beside it
   const qrSize = 96;
+  room(qrSize + 16);
   const qrGrid = buildQrMatrix(model.satVerifyUrl);
   const cell = qrSize / qrGrid.length;
-  rect(36, qrTop - qrSize, qrSize, qrSize, '1 1 1', '0.82 0.84 0.86');
-  for (let r = 0; r < qrGrid.length; r++) {
-    for (let c = 0; c < qrGrid.length; c++) {
-      if (qrGrid[r][c]) {
-        const px = 36 + c * cell;
-        const py = qrTop - (r + 1) * cell;
-        cmds.push(`0 0 0 rg ${px.toFixed(2)} ${py.toFixed(2)} ${cell.toFixed(2)} ${cell.toFixed(2)} re f`);
-      }
+  rect(36, y - qrSize, qrSize, qrSize, '1 1 1', '0.82 0.84 0.86');
+  qrGrid.forEach((row, r) => row.forEach((on, c) => {
+    if (on) draw(`0 0 0 rg ${(36 + c * cell).toFixed(2)} ${(y - (r + 1) * cell).toFixed(2)} ${cell.toFixed(2)} ${cell.toFixed(2)} re f`);
+  }));
+  text(36, y - qrSize - 11, model.isSimulated ? 'QR Simulado (No valido SAT)' : 'Verificacion SAT (QR)', 7, 'F1', model.isSimulated ? '0.75 0.20 0.10' : '0.35 0.40 0.45');
+  y -= 8;
+  for (const [heading, stamp] of [
+    ['SELLO DIGITAL DEL CFDI:', model.selloCfdi],
+    ['SELLO DIGITAL DEL SAT:', model.selloSat],
+    ['CADENA ORIGINAL DEL COMPLEMENTO DE CERTIFICACION DIGITAL DEL SAT:', model.cadenaOriginal],
+  ]) {
+    room(20);
+    text(146, y, heading, 7.2, 'F2', GREEN);
+    y -= 10;
+    for (const said of wrapText(stamp, fits(430, 6.8))) {
+      room(8.5);
+      text(146, y, said, 6.8, 'F3', '0.25 0.28 0.32');
+      y -= 8.5;
     }
+    y -= 4;
   }
-  text(
-    36,
-    qrTop - qrSize - 11,
-    model.isSimulated ? 'QR Simulado (No valido SAT)' : 'Verificacion SAT (QR)',
-    7,
-    'F1',
-    model.isSimulated ? '0.75 0.20 0.10' : '0.35 0.40 0.45',
-  );
 
-  let sy = qrTop - 8;
-  text(146, sy, 'SELLO DIGITAL DEL CFDI:', 7.5, 'F2', '0.00 0.47 0.40');
-  sy -= 10;
-  wrapText(model.selloCfdi, 76).slice(0, 3).forEach((ln) => {
-    text(146, sy, ln, 6.8, 'F3', '0.25 0.28 0.32');
-    sy -= 8.5;
-  });
-  sy -= 4;
-  text(146, sy, 'SELLO DIGITAL DEL SAT:', 7.5, 'F2', '0.00 0.47 0.40');
-  sy -= 10;
-  wrapText(model.selloSat, 76).slice(0, 3).forEach((ln) => {
-    text(146, sy, ln, 6.8, 'F3', '0.25 0.28 0.32');
-    sy -= 8.5;
-  });
-  sy -= 4;
-  text(146, sy, 'CADENA ORIGINAL DEL COMPLEMENTO DE CERTIFICACION DIGITAL DEL SAT:', 7.2, 'F2', '0.00 0.47 0.40');
-  sy -= 10;
-  wrapText(model.cadenaOriginal, 76).slice(0, 3).forEach((ln) => {
-    text(146, sy, ln, 6.6, 'F3', '0.30 0.34 0.38');
-    sy -= 8.5;
-  });
-
-  // Footer
-  line(36, 56, 576, 56);
-  text(36, 42, `Este documento es una representacion impresa de un ${cfdi} generada desde Mnemosine (sedecim-com/Accounting).`, 7.5, 'F1', '0.40 0.45 0.50');
-
-  const streamContent = cmds.join('\n');
   const encoder = new TextEncoder();
-  const streamByteLen = encoder.encode(streamContent).length;
+  const contents = pages.map((commands, i) => {
+    const footer = `Este documento es una representacion impresa de un ${cfdi} generada desde Mnemosine (sedecim-com/Accounting).`;
+    return [
+      ...commands,
+      '0.82 0.84 0.86 RG 0.6 w 36 56 m 576 56 l S',
+      `BT 0.40 0.45 0.50 rg /F1 7.5 Tf 1 0 0 1 36 42 Tm (${pdfText(footer)}) Tj ET`,
+      `BT 0.40 0.45 0.50 rg /F3 7.5 Tf 1 0 0 1 505 42 Tm (${pdfText(`Página ${i + 1} de ${pages.length}`)}) Tj ET`,
+    ].join('\n');
+  });
 
-  const objects = [
-    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
-    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>\nendobj\n',
-    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n',
-    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n',
-    '6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n',
-    `7 0 obj\n<< /Length ${streamByteLen} >>\nstream\n${streamContent}\nendstream\nendobj\n`,
+  // Objects 1 to 5 are the catalogue, the tree and the fonts; then each page, and its contents after it.
+  const pageObject = (i: number) => 6 + i * 2;
+  const bodies = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${contents.map((_, i) => `${pageObject(i)} 0 R`).join(' ')}] /Count ${contents.length} >>`,
+    ...['Helvetica', 'Helvetica-Bold', 'Courier'].map((font) => `<< /Type /Font /Subtype /Type1 /BaseFont /${font} /Encoding /WinAnsiEncoding >>`),
+    ...contents.flatMap((stream, i) => [
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${pageObject(i) + 1} 0 R >>`,
+      `<< /Length ${encoder.encode(stream).length} >>\nstream\n${stream}\nendstream`,
+    ]),
   ];
 
-  const header = '%PDF-1.4\n';
-  let body = header;
-  const offsets: number[] = [0];
-  for (const obj of objects) {
-    offsets.push(encoder.encode(body).length);
-    body += obj;
-  }
-  const xrefPos = encoder.encode(body).length;
-  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (let i = 1; i <= objects.length; i++) {
-    body += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
-  }
-  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
-  return encoder.encode(body);
+  // Every byte of the file is ASCII, so its length is that of its text.
+  let body = '%PDF-1.4\n';
+  const offsets = bodies.map((object, i) => {
+    const at = body.length;
+    body += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return at;
+  });
+  const xref = offsets.map((at) => `${String(at).padStart(10, '0')} 00000 n \n`).join('');
+  return encoder.encode(
+    `${body}xref\n0 ${bodies.length + 1}\n0000000000 65535 f \n${xref}trailer\n<< /Size ${bodies.length + 1} /Root 1 0 R >>\nstartxref\n${body.length}\n%%EOF\n`,
+  );
 }
 
 /** Series and folio of a document, or only the one it states. */

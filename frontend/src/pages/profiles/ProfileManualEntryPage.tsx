@@ -23,6 +23,8 @@ import {
 import { Calculator, CheckCircle2, Lock, Plus, Scale, Send, Trash2, Zap } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { SoftLabel, formatMoney } from '@/components/SoftLabel';
+import { centsText, isPositive, minus, partOf, sumOf, toCents, typed } from '@/utils/money';
+import { NOT_STATED } from '@/utils/cfdi-pdf';
 
 interface LineRow {
   account_code: string;
@@ -81,10 +83,10 @@ export const ProfileManualEntryPage: React.FC = () => {
   const [lines, setLines] = useState<LineRow[]>(TEMPLATES[0].lines);
 
   const totals = useMemo(() => {
-    const deb = lines.reduce((s, l) => s + (Number(l.debit) || 0), 0);
-    const cred = lines.reduce((s, l) => s + (Number(l.credit) || 0), 0);
-    const diff = Number((deb - cred).toFixed(2));
-    return { deb, cred, diff, balanced: deb > 0 && Math.abs(diff) < 0.01 };
+    const deb = sumOf(lines.map((l) => typed(l.debit)));
+    const cred = sumOf(lines.map((l) => typed(l.credit)));
+    const diff = centsText(minus(deb, cred));
+    return { deb, cred, diff, balanced: isPositive(deb) && toCents(diff) === 0n };
   }, [lines]);
 
   const applyTemplate = (tpl: (typeof TEMPLATES)[number]) => {
@@ -93,15 +95,15 @@ export const ProfileManualEntryPage: React.FC = () => {
   };
 
   const autoBalanceLastLine = () => {
-    if (lines.length < 2 || Math.abs(totals.diff) < 0.01) return;
+    if (lines.length < 2 || toCents(totals.diff) === 0n) return;
     setLines((prev) => {
       const next = [...prev];
       const last = { ...next[next.length - 1] };
-      if (totals.diff > 0) {
-        last.credit = String(Number(((Number(last.credit) || 0) + totals.diff).toFixed(2)));
+      if (isPositive(totals.diff)) {
+        last.credit = centsText(sumOf([typed(last.credit), totals.diff]));
         last.debit = '';
       } else {
-        last.debit = String(Number(((Number(last.debit) || 0) + Math.abs(totals.diff)).toFixed(2)));
+        last.debit = centsText(minus(typed(last.debit), totals.diff));
         last.credit = '';
       }
       next[next.length - 1] = last;
@@ -110,9 +112,9 @@ export const ProfileManualEntryPage: React.FC = () => {
   };
 
   const addIva16Line = () => {
-    const firstDebit = Number(lines[0]?.debit) || 0;
-    if (firstDebit <= 0) return;
-    const iva = Number((firstDebit * 0.16).toFixed(2));
+    const firstDebit = typed(lines[0]?.debit ?? '');
+    if (!isPositive(firstDebit)) return;
+    const iva = partOf(firstDebit, 0.16);
     setLines((prev) => [
       ...prev,
       { account_code: '1180-01', debit: String(iva), credit: '', memo: 'IVA 16% calculado' },
@@ -127,12 +129,12 @@ export const ProfileManualEntryPage: React.FC = () => {
         return {
           account_code: l.account_code,
           account_name: acc?.name ?? l.account_code,
-          debit: Number(l.debit) || 0,
-          credit: Number(l.credit) || 0,
+          debit: typed(l.debit),
+          credit: typed(l.credit),
           memo: l.memo.trim() || undefined,
         };
       })
-      .filter((l) => l.debit > 0 || l.credit > 0);
+      .filter((l) => isPositive(l.debit) || isPositive(l.credit));
     if (mapped.length < 2) return;
     await addJournalEntry({
       entry_date: entryDate,
@@ -294,7 +296,7 @@ export const ProfileManualEntryPage: React.FC = () => {
                   </Button>
                   {!totals.balanced && (
                     <Button size="small" variant="outlined" color="warning" onClick={autoBalanceLastLine}>
-                      Cuadrar diferencia ({formatMoney(Math.abs(totals.diff), activeEntity.currency)})
+                      Cuadrar diferencia ({formatMoney(totals.diff.replace('-', ''), activeEntity.currency)})
                     </Button>
                   )}
                 </Stack>
@@ -341,7 +343,7 @@ export const ProfileManualEntryPage: React.FC = () => {
                         </Stack>
                         <Typography variant="body2" sx={{ my: 0.5 }}>{je.description}</Typography>
                         <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                          {je.entry_date} · {je.lines.length} partidas
+                          {je.entry_date} · {je.lines.length > 0 ? `${je.lines.length} partidas` : `Partidas: ${NOT_STATED}`}
                         </Typography>
                         <Stack direction="row" spacing={0.75}>
                           <Button size="small" variant="contained" startIcon={<Send size={12} />} onClick={() => postJournalEntry(je.id)}>
@@ -373,7 +375,7 @@ export const ProfileManualEntryPage: React.FC = () => {
                   <TableRow key={je.id}>
                     <TableCell>
                       <Typography variant="caption" className="mono-num" fontWeight={700} display="block">{je.entry_number}</Typography>
-                      <Typography variant="caption" color="text.secondary" noWrap>{je.description.slice(0, 36)}…</Typography>
+                      <Typography variant="caption" color="text.secondary">{je.description}</Typography>
                     </TableCell>
                     <TableCell align="right" className="mono-num">{formatMoney(je.total_debit, je.currency_code)}</TableCell>
                   </TableRow>

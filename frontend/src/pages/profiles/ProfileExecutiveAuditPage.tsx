@@ -28,6 +28,8 @@ import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
 import { NOT_STATED, downloadCfdiPdf, fromCfdiPreReg, fromCustomerInvoice, type CfdiVisualModel } from '@/utils/cfdi-pdf';
 import { DEFAULT_PERIOD_FILTER, describePeriodFilter, matchesPeriodFilter, periodSlug, type PeriodFilterValue } from '@/utils/period-filter';
+import { toCents } from '@/utils/money';
+import { statesOf } from '@/utils/states';
 
 export const ProfileExecutiveAuditPage: React.FC = () => {
   const navigate = useNavigate();
@@ -241,12 +243,13 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                         </TableRow>
                       </TableHead>
                       <TableBody>
+                        {je.lines.length === 0 && <TableRow><TableCell colSpan={4}>Partidas: {NOT_STATED}</TableCell></TableRow>}
                         {je.lines.map((ln, idx) => (
                           <TableRow key={idx}>
                             <TableCell><span className="mono-num">{ln.account_code}</span> · {ln.account_name}</TableCell>
                             <TableCell>{ln.memo || '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.debit ? formatMoney(ln.debit, je.currency_code) : '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.credit ? formatMoney(ln.credit, je.currency_code) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.debit) ? formatMoney(ln.debit, je.currency_code) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.credit) ? formatMoney(ln.credit, je.currency_code) : '—'}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -290,7 +293,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                         <Typography variant="caption" color="text.secondary">{c.classification_reason}</Typography>
                       </TableCell>
                       <TableCell align="right" className="mono-num">{formatMoney(c.total, c.moneda)}</TableCell>
-                      <TableCell><SoftLabel color={c.status === 'approved' ? 'success' : 'warning'}>{c.status}</SoftLabel></TableCell>
+                      <TableCell>{statesOf(c).map(({ text, color }) => <SoftLabel key={text} color={color}>{text}</SoftLabel>)}</TableCell>
                       <TableCell align="right">
                         <Stack direction="row" spacing={0.5} justifyContent="flex-end">
                           <Button

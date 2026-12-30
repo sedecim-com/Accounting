@@ -23,6 +23,7 @@ import { FileSearch, FileUp, Lock, ScanText, Send } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
 import type { OcrDocumentItem } from '@/types/mnemosine';
+import { activeOf } from '@/utils/states';
 
 const KIND_LABELS: Record<OcrDocumentItem['doc_kind'], string> = {
   estado_cuenta_pdf: 'Estado de cuenta PDF',
@@ -39,7 +40,7 @@ export const ProfileOcrIngestPage: React.FC = () => {
 
   const matchRule = (filename: string, vendor: string) => {
     const hay = `${filename} ${vendor}`.toLowerCase();
-    const hit = xmlRules.find((r) => {
+    const hit = activeOf(xmlRules).find((r) => {
       const k = (r.match_rfc || r.match_keyword || r.name).toLowerCase();
       return k.split(/[|\s]+/).some((tok) => tok.length >= 3 && hay.includes(tok));
     });
@@ -52,7 +53,7 @@ export const ProfileOcrIngestPage: React.FC = () => {
       };
     }
     return {
-      ruleName: xmlRules[0]?.name || 'Clasificación base Perfil 2',
+      ruleName: 'Clasificación base Perfil 2',
       code: '6015-01',
       name: 'Servicios Tecnológicos y Nube',
     };
@@ -118,7 +119,7 @@ export const ProfileOcrIngestPage: React.FC = () => {
 
       <Alert severity="info" variant="outlined">
         <strong>Seguridad de documentos OCR:</strong> Todo PDF o imagen se procesa como <strong>dato no confiable</strong>{' '}
-        (equivalente al flujo <code>mnemosine ingest</code> en staging). Las reglas vigentes del Perfil 2 ({counted(xmlRules.length, 'rules')} reglas
+        (equivalente al flujo <code>mnemosine ingest</code> en staging). Las reglas vigentes del Perfil 2 ({counted(activeOf(xmlRules).length, 'rules')} reglas
         activas) sugieren la cuenta y el <strong>Perfil 4</strong> autoriza el registro definitivo.
       </Alert>
 

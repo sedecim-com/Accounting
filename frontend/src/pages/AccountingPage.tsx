@@ -33,6 +33,8 @@ import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer'
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
 import type { AccountItem } from '@/types/mnemosine';
+import { centsText, isPositive, minus, sumOf, toCents, typed } from '@/utils/money';
+import { NOT_STATED } from '@/utils/cfdi-pdf';
 
 interface DraftLine {
   account_code: string;
@@ -94,10 +96,10 @@ export const AccountingPage: React.FC = () => {
   }, [accounts, accountQuery]);
 
   const totals = useMemo(() => {
-    const deb = draftLines.reduce((s, l) => s + (Number(l.debit) || 0), 0);
-    const cred = draftLines.reduce((s, l) => s + (Number(l.credit) || 0), 0);
-    const diff = Number((deb - cred).toFixed(2));
-    return { deb, cred, diff, balanced: deb > 0 && Math.abs(diff) < 0.01 };
+    const deb = sumOf(draftLines.map((l) => typed(l.debit)));
+    const cred = sumOf(draftLines.map((l) => typed(l.credit)));
+    const diff = centsText(minus(deb, cred));
+    return { deb, cred, diff, balanced: isPositive(deb) && toCents(diff) === 0n };
   }, [draftLines]);
 
   const handleSaveAccount = async () => {
@@ -134,12 +136,12 @@ export const AccountingPage: React.FC = () => {
         return {
           account_code: l.account_code,
           account_name: acc?.name ?? l.account_code,
-          debit: Number(l.debit) || 0,
-          credit: Number(l.credit) || 0,
+          debit: typed(l.debit),
+          credit: typed(l.credit),
           memo: l.memo.trim() || undefined,
         };
       })
-      .filter((l) => l.debit > 0 || l.credit > 0);
+      .filter((l) => isPositive(l.debit) || isPositive(l.credit));
     if (lines.length < 2) return;
     await addJournalEntry({
       entry_date: entryDate,
@@ -321,12 +323,13 @@ export const AccountingPage: React.FC = () => {
                         </TableRow>
                       </TableHead>
                       <TableBody>
+                        {je.lines.length === 0 && <TableRow><TableCell colSpan={4}>Partidas: {NOT_STATED}</TableCell></TableRow>}
                         {je.lines.map((ln, idx) => (
                           <TableRow key={`${je.id}-${idx}`}>
                             <TableCell><span className="mono-num">{ln.account_code}</span> · {ln.account_name}</TableCell>
                             <TableCell>{ln.memo || '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.debit ? formatMoney(ln.debit, je.currency_code) : '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.credit ? formatMoney(ln.credit, je.currency_code) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.debit) ? formatMoney(ln.debit, je.currency_code) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.credit) ? formatMoney(ln.credit, je.currency_code) : '—'}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>

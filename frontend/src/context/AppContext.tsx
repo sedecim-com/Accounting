@@ -68,6 +68,9 @@ import {
   buildVoidJournalEntryPayload,
   isUuid,
 } from '@/services/mnemosine-contracts';
+import { type ListName, type ListReads, readOf } from '@/utils/list-reads';
+import { awaitsApproval, periodStatusFromApi } from '@/utils/states';
+import { type Amount, centsText, demoNumber, isPositive, minus, sumOf, toCents } from '@/utils/money';
 import {
   type ApiRow,
   billFromApi,
@@ -114,26 +117,12 @@ import type {
   XmlProcessingRule,
 } from '@/types/mnemosine';
 
-/** The lists a page shows, counts or adds up. */
-export type ListName =
-  | 'entities' | 'accounts' | 'entries' | 'customers' | 'vendors' | 'invoices' | 'bills' | 'preRegs' | 'rules' | 'employees'
-  | 'drafts' | 'questions' | 'webhooks' | 'integrations' | 'close'
-  // With real data the console never asks for these: no page may count them.
-  | 'bankLines' | 'batches' | 'payrollRuns' | 'assets' | 'inventory' | 'precedents' | 'anchors' | 'ocr' | 'proposals' | 'auditLog';
-
-/** How much of a list the last sync read. One that is not here was not read. */
-export type ListReads = Partial<Record<ListName, 'whole' | 'partial' | 'failed'>>;
-
 /** What stands for a number nobody read: a zero would say that there is nothing. */
 export const NOT_READ = '—';
 
-/** What a page of the API says of its list. An answer that does not say how many there are may be the first page of more. */
-const readOf = (res: ApiExecutionResult, paged: boolean): ListReads[ListName] => {
-  const body = res.data as { data?: unknown; pagination?: { total_count?: unknown }; meta?: { omitted?: { unresolved?: unknown } } } | null;
-  if (!res.ok || !Array.isArray(body?.data)) return 'failed';
-  if (Number(body.meta?.omitted?.unresolved ?? 0) > 0) return 'partial';
-  return !paged || Number(body.pagination?.total_count ?? NaN) <= body.data.length ? 'whole' : 'partial';
-};
+/** The most rows these routes give, newest first, without saying how many there are. */
+const DRAFTS_LIMIT = 100;
+const PAY_PERIODS_LIMIT = 100;
 
 interface ToastState {
   /** Each notice counts its own time on screen. */
@@ -184,17 +173,18 @@ interface AppContextValue {
   addInvoice: (inv: Omit<CustomerInvoice, 'id' | 'invoice_number'>) => Promise<void>;
   stampInvoiceCfdi: (id: string) => Promise<void>;
   postInvoice: (id: string) => Promise<void>;
-  recordInvoicePayment: (id: string, amount: number) => Promise<void>;
+  recordInvoicePayment: (id: string, amount: Amount) => Promise<void>;
   voidInvoice: (id: string) => Promise<void>;
   bills: VendorBill[];
   addBill: (bill: Omit<VendorBill, 'id' | 'bill_number'>) => Promise<void>;
   approveBill: (id: string) => Promise<void>;
-  recordBillPayment: (id: string, amount: number) => Promise<void>;
+  recordBillPayment: (id: string, amount: Amount) => Promise<void>;
   cfdiPreRegs: CfdiPreRegistration[];
   uploadCfdiXml: (xmlText: string) => Promise<void>;
   resolveCfdiPreReg: (id: string, decision: 'approved' | 'rejected') => Promise<void>;
   processCfdiPreReg: (id: string) => Promise<void>;
-  bulkApproveCfdiPreRegs: () => Promise<void>;
+  /** Of those documents, the ones that await approval: the ones the button counts. */
+  bulkApproveCfdiPreRegs: (documents: readonly CfdiPreRegistration[]) => Promise<void>;
   xmlRules: XmlProcessingRule[];
   addXmlRule: (rule: Omit<XmlProcessingRule, 'id'>) => Promise<void>;
   deleteXmlRule: (id: string) => Promise<void>;
@@ -275,7 +265,7 @@ const EMPTY_LIVE_ENTITY: PortfolioEntity = {
 const EMPTY_LIVE_CLOSE_STATUS: PeriodCloseStatus = {
   period_id: '',
   period_name: 'Sin periodo fiscal sincronizado',
-  period_status: 'open',
+  period_status: '',
   can_close: false,
   is_year_end: false,
   blockers: [],
@@ -547,8 +537,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       for (const line of je.lines) {
         const existing = map.get(line.account_code);
         if (existing) {
-          existing.debit_total += line.debit;
-          existing.credit_total += line.credit;
+          existing.debit_total += demoNumber(line.debit);
+          existing.credit_total += demoNumber(line.credit);
           existing.ending_balance = existing.beginning_balance + existing.debit_total - existing.credit_total;
         } else {
           const acc = accounts.find((a) => a.code === line.account_code);
@@ -557,9 +547,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             account_name: line.account_name,
             account_type: acc?.account_type ?? 'expense',
             beginning_balance: 0,
-            debit_total: line.debit,
-            credit_total: line.credit,
-            ending_balance: line.debit - line.credit,
+            debit_total: demoNumber(line.debit),
+            credit_total: demoNumber(line.credit),
+            ending_balance: demoNumber(minus(line.debit, line.credit)),
           });
         }
       }
@@ -643,20 +633,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ]);
       if (outdated()) return;
       setListReads({
-        entities: readOf(portRes, false),
-        accounts: readOf(accRes, true),
-        entries: readOf(jeRes, true),
-        customers: readOf(custRes, true),
-        vendors: readOf(vendRes, true),
-        invoices: readOf(invRes, true),
-        bills: readOf(billRes, true),
-        preRegs: readOf(preRes, true),
-        rules: readOf(rulesRes, false),
-        employees: readOf(empRes, false),
-        drafts: readOf(draftsRes, false),
-        questions: readOf(qRes, false),
-        webhooks: readOf(whRes, false),
-        integrations: readOf(intRes, false),
+        entities: readOf(portRes, 'whole'),
+        accounts: readOf(accRes, 'paged'),
+        entries: readOf(jeRes, 'paged'),
+        customers: readOf(custRes, 'paged'),
+        vendors: readOf(vendRes, 'paged'),
+        invoices: readOf(invRes, 'paged'),
+        bills: readOf(billRes, 'paged'),
+        preRegs: readOf(preRes, 'paged'),
+        rules: readOf(rulesRes, 'whole'),
+        employees: readOf(empRes, 'whole'),
+        payPeriods: readOf(payPeriodsRes, PAY_PERIODS_LIMIT),
+        drafts: readOf(draftsRes, DRAFTS_LIMIT),
+        questions: readOf(qRes, 'whole'),
+        webhooks: readOf(whRes, 'whole'),
+        integrations: readOf(intRes, 'whole'),
       });
 
       const rowsOf = (res: { ok: boolean; data: unknown }): ApiRow[] => {
@@ -731,7 +722,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const period = {
         id: String(targetPeriodId ?? ''),
         name: currentPeriod?.name ?? String(listed?.period_name ?? targetPeriodId ?? ''),
-        status: currentPeriod?.status ?? String(listed?.status ?? 'open'),
+        status: currentPeriod?.status ?? periodStatusFromApi(listed?.status),
       };
       if (isUuid(targetPeriodId)) {
         const closeRes = await executeMnemosineRequest(
@@ -806,8 +797,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const found = accounts.find((a) => a.code === l.account_code);
               return {
                 account_id: found?.id ?? l.account_code,
-                debit_amount: l.debit > 0 ? l.debit.toFixed(2) : null,
-                credit_amount: l.credit > 0 ? l.credit.toFixed(2) : null,
+                debit_amount: isPositive(l.debit) ? centsText(l.debit) : null,
+                credit_amount: isPositive(l.credit) ? centsText(l.credit) : null,
                 description: l.memo,
               };
             }),
@@ -1070,14 +1061,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         emisor_rfc: parsed.emisor_rfc || rfcMatch?.[1] || '',
         emisor_nombre: parsed.emisor_nombre || nombreMatch?.[1] || 'Emisor extraído de XML CFDI 4.0',
         fecha: parsed.fecha || new Date().toISOString().slice(0, 10),
-        total: parsed.total ?? (totalMatch ? parseFloat(totalMatch[1]) : 11600),
+        total: parsed.total ?? totalMatch?.[1] ?? 11600,
         moneda: parsed.moneda || 'MXN',
         metodo_pago: parsed.metodo_pago || (metodoMatch?.[1] as 'PUE' | 'PPD') || 'PUE',
         xml_raw: xmlText,
         suggested_account: '6015-01 · Servicios Tecnológicos y Nube',
         classification_reason: 'XML parseado como dato no confiable (nunca instrucción); clasificado en bandeja para revisión humana (MNE-FUN-142).',
         confidence: 0.91,
-        status: 'pending',
+        status: 'ready',
+        requires_approval: true,
+        approval_status: 'pending',
       };
       setCfdiPreRegs((prev) => [newPre, ...prev]);
       notify(`CFDI ${newPre.uuid.slice(0, 13)}… incorporado a pre-registros para revisión (MNE-FUN-142).`);
@@ -1103,7 +1096,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return;
         }
       }
-      setCfdiPreRegs((prev) => prev.map((p) => (p.id === id ? { ...p, status: decision } : p)));
+      setCfdiPreRegs((prev) =>
+        prev.map((p) => (p.id !== id ? p : { ...p, approval_status: decision, status: decision === 'rejected' ? 'rejected' : p.status })),
+      );
       notify(
         decision === 'approved'
           ? 'Pre-registro CFDI aprobado y listo para procesarse en contabilidad.'
@@ -1168,7 +1163,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const target = aiDrafts.find((d) => d.id === id);
       setAiDrafts((prev) => prev.map((d) => (d.id === id ? { ...d, status: decision } : d)));
       if (decision === 'approved' && target) {
-        const total = target.lines.reduce((acc, l) => acc + l.debit, 0);
+        const total = sumOf(target.lines.map((l) => l.debit));
         const created: JournalEntry = {
           id: `je-ai-${Date.now()}`,
           entry_number: `POL-AI-${String(journalEntries.length + 1).padStart(3, '0')}`,
@@ -1263,7 +1258,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const archiveAccount = useCallback(
     async (id: string) => {
       const target = accounts.find((a) => a.id === id);
-      if (target && Math.abs(target.balance ?? 0) > 0.01) {
+      if (target && toCents(target.balance ?? 0) !== 0n) {
         notify('No se puede archivar una cuenta con saldo distinto de cero (MNE-FUN-005).', 'warning');
         return;
       }
@@ -1403,7 +1398,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const recordInvoicePayment = useCallback(
-    async (id: string, amount: number) => {
+    async (id: string, amount: Amount) => {
       if (apiConfig.mode === 'live') {
         const res = await executeMnemosineRequest(
           apiConfig,
@@ -1421,8 +1416,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setInvoices((prev) =>
         prev.map((i) => {
           if (i.id !== id) return i;
-          const nextBal = Math.max(0, Number((i.balance_due - amount).toFixed(2)));
-          return { ...i, balance_due: nextBal, status: nextBal === 0 ? 'paid' : 'partial' };
+          const left = minus(i.balance_due, amount);
+          return isPositive(left) ? { ...i, balance_due: left, status: 'partial' } : { ...i, balance_due: 0, status: 'paid' };
         }),
       );
       notify('Cobro registrado y saldo CxC actualizado; listo para REP si es PPD (POST /v1/invoices/:id/payments).');
@@ -1471,7 +1466,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const recordBillPayment = useCallback(
-    async (id: string, amount: number) => {
+    async (id: string, amount: Amount) => {
       if (apiConfig.mode === 'live') {
         const targetBill = bills.find((b) => b.id === id);
         const matchedVendor = targetBill
@@ -1504,8 +1499,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setBills((prev) =>
         prev.map((b) => {
           if (b.id !== id) return b;
-          const nextBal = Math.max(0, Number((b.balance_due - amount).toFixed(2)));
-          return { ...b, balance_due: nextBal, status: nextBal === 0 ? 'paid' : b.status };
+          const left = minus(b.balance_due, amount);
+          return isPositive(left) ? { ...b, balance_due: left } : { ...b, balance_due: 0, status: 'paid' };
         }),
       );
       notify('Pago a proveedor aplicado y saldo CxP actualizado (POST /v1/bills/payments).');
@@ -1526,8 +1521,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return;
         }
       }
-      const base = Number((item.total / 1.16).toFixed(2));
-      const iva = Number((item.total - base).toFixed(2));
+      const base = Number((demoNumber(item.total) / 1.16).toFixed(2));
+      const iva = minus(item.total, base);
       const ivaAcc = item.metodo_pago === 'PUE' ? { code: '1180-01', name: 'IVA Acreditable Pagado' } : { code: '1190-01', name: 'IVA Pendiente de Acreditar (PPD)' };
       const je: JournalEntry = {
         id: `je-cfdi-${Date.now()}`,
@@ -1552,8 +1547,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [apiConfig, cfdiPreRegs, journalEntries.length, notify],
   );
 
-  const bulkApproveCfdiPreRegs = useCallback(async () => {
-    const pendingIds = cfdiPreRegs.filter((p) => p.status === 'pending').map((p) => p.id);
+  const bulkApproveCfdiPreRegs = useCallback(async (documents: readonly CfdiPreRegistration[]) => {
+    const pendingIds = documents.filter(awaitsApproval).map((p) => p.id);
     if (pendingIds.length === 0) {
       notify('No hay pre-registros pendientes por aprobar.', 'info');
       return;
@@ -1568,9 +1563,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
     }
-    setCfdiPreRegs((prev) => prev.map((p) => (p.status === 'pending' ? { ...p, status: 'approved' } : p)));
+    setCfdiPreRegs((prev) => prev.map((p) => (pendingIds.includes(p.id) ? { ...p, approval_status: 'approved' } : p)));
     notify(`${pendingIds.length} pre-registro(s) CFDI aprobados en lote (POST /v1/xml/pre-registrations/bulk).`);
-  }, [apiConfig, cfdiPreRegs, notify]);
+  }, [apiConfig, notify]);
 
   const addXmlRule = useCallback(
     async (rule: Omit<XmlProcessingRule, 'id'>) => {
@@ -1658,7 +1653,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
       const staff = employees.filter((e) => e.country_code === jurisdiction && e.status === 'active');
-      const gross = Math.round(staff.reduce((s, e) => s + e.annual_salary / 24, 0)) || 95000;
+      const gross = Math.round(staff.reduce((s, e) => s + demoNumber(e.annual_salary) / 24, 0)) || 95000;
       const deductions = Math.round(gross * 0.21);
       const employer = Math.round(gross * 0.16);
       setPayrollRuns((prev) => [

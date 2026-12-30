@@ -381,7 +381,9 @@ export const DEMO_CFDI_PRE: CfdiPreRegistration[] = [
     suggested_account: '6015-01 · Servicios Tecnológicos y Nube',
     classification_reason: 'Regla determinística por RFC emisor + claveProdServ 81112101 (Servicios de conectividad empresarial) con historial consistente en 11 meses previos.',
     confidence: 0.96,
-    status: 'pending',
+    status: 'ready',
+    requires_approval: true,
+    approval_status: 'pending',
   },
   {
     id: 'pre-02',
@@ -409,7 +411,9 @@ export const DEMO_CFDI_PRE: CfdiPreRegistration[] = [
     suggested_account: '6010-12 · Arrendamiento de Bodega y Oficinas',
     classification_reason: 'CFDI tipo I en PPD: estaciona el IVA en 1190-01 (IVA pendiente de acreditar) hasta recibir Complemento de Pago (REP) conforme LIVA art. 5 fr. III.',
     confidence: 0.92,
-    status: 'pending',
+    status: 'ready',
+    requires_approval: true,
+    approval_status: 'pending',
   },
   {
     id: 'pre-04-nov',
@@ -437,7 +441,9 @@ export const DEMO_CFDI_PRE: CfdiPreRegistration[] = [
     suggested_account: '6015-01 · Servicios Tecnológicos y Nube',
     classification_reason: 'Clasificación automática por regla RFC NAZ170812K19 (Infraestructura Cloud).',
     confidence: 0.98,
-    status: 'approved',
+    status: 'ready',
+    requires_approval: true,
+    approval_status: 'approved',
   },
   {
     id: 'pre-05-q3',
@@ -465,7 +471,9 @@ export const DEMO_CFDI_PRE: CfdiPreRegistration[] = [
     suggested_account: '6010-01 · Honorarios y Servicios Profesionales',
     classification_reason: 'Honorarios profesionales con retención aplicable y soporte contractual Q3 2026.',
     confidence: 0.95,
-    status: 'approved',
+    status: 'ready',
+    requires_approval: true,
+    approval_status: 'approved',
   },
   {
     id: 'pre-03',
@@ -480,7 +488,9 @@ export const DEMO_CFDI_PRE: CfdiPreRegistration[] = [
     suggested_account: '1180-01 · Reclasificación IVA Acreditable (REP)',
     classification_reason: 'Complemento de Pago (REP) vinculado al UUID C1D45E88…; libera el IVA acreditable efectivo por $7,200.00.',
     confidence: 0.98,
-    status: 'pending',
+    status: 'ready',
+    requires_approval: true,
+    approval_status: 'pending',
   },
 ];
 

@@ -33,6 +33,7 @@ import {
   type CfdiVisualModel,
 } from '@/utils/cfdi-pdf';
 import { useApp } from '@/context/AppContext';
+import { quantityText } from '@/utils/money';
 
 interface CfdiViewerDialogProps {
   model: CfdiVisualModel | null;
@@ -154,10 +155,10 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                   {model.conceptos.map((c, idx) => (
                     <TableRow key={idx}>
                       <TableCell className="mono-num">{c.clave_prod_serv}</TableCell>
-                      <TableCell align="right" className="mono-num">{Number.isFinite(c.cantidad) ? c.cantidad : '—'}</TableCell>
+                      <TableCell align="right" className="mono-num">{quantityText(c.cantidad, '—')}</TableCell>
                       <TableCell className="mono-num">{c.clave_unidad}</TableCell>
                       <TableCell>{c.descripcion}</TableCell>
-                      <TableCell align="right" className="mono-num">{formatMoney(c.valor_unitario, model.moneda)}</TableCell>
+                      <TableCell align="right" className="mono-num">{formatMoney(c.valor_unitario, model.moneda, true)}</TableCell>
                       <TableCell align="right" className="mono-num" sx={{ fontWeight: 600 }}>{formatMoney(c.importe, model.moneda)}</TableCell>
                     </TableRow>
                   ))}

@@ -33,6 +33,7 @@ import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
 import { NOT_STATED, fromCustomerInvoice, fromVendorBill, type CfdiVisualModel } from '@/utils/cfdi-pdf';
 import { isRfc } from '@/services/live-rows';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
+import { isPositive, partOf, sumOf, typed } from '@/utils/money';
 
 /** The tax id of a party, called an RFC only when it is one. */
 const taxIdText = (party: { tax_id: string; tax_id_type?: string | null }): string =>
@@ -80,9 +81,9 @@ export const CommercialPage: React.FC = () => {
   );
 
   const handleSaveModal = async () => {
-    const sub = Number(subtotalStr) || 0;
-    const tax = Number((sub * 0.16).toFixed(2));
-    const total = Number((sub + tax).toFixed(2));
+    const sub = typed(subtotalStr);
+    const tax = partOf(sub, 0.16);
+    const total = sumOf([sub, tax]);
     const today = new Date().toISOString().slice(0, 10);
 
     if (modal === 'customer' && partyName.trim()) {
@@ -105,7 +106,7 @@ export const CommercialPage: React.FC = () => {
         balance_due: 0,
         is_active: true,
       });
-    } else if (modal === 'invoice' && sub > 0) {
+    } else if (modal === 'invoice' && isPositive(sub)) {
       const c = customers.find((x) => x.id === selectedParty) ?? customers[0];
       await addInvoice({
         customer_name: c?.company_name || 'Cliente General',
@@ -120,7 +121,7 @@ export const CommercialPage: React.FC = () => {
         status: 'draft',
         cfdi_status: 'none',
       });
-    } else if (modal === 'bill' && sub > 0) {
+    } else if (modal === 'bill' && isPositive(sub)) {
       const v = vendors.find((x) => x.id === selectedParty) ?? vendors[0];
       await addBill({
         vendor_name: v?.company_name || 'Proveedor General',
@@ -234,7 +235,7 @@ export const CommercialPage: React.FC = () => {
                               Timbrar
                             </Button>
                           )}
-                          {inv.balance_due > 0 && inv.status !== 'cancelled' && (
+                          {isPositive(inv.balance_due) && inv.status !== 'cancelled' && (
                             <Button size="small" variant="contained" startIcon={<CreditCard size={13} />} onClick={() => recordInvoicePayment(inv.id, inv.balance_due)}>
                               Cobrar
                             </Button>
@@ -308,7 +309,7 @@ export const CommercialPage: React.FC = () => {
                               {b.status === 'draft' ? 'Aprobar' : 'Contabilizar'}
                             </Button>
                           )}
-                          {b.balance_due > 0 && b.status !== 'draft' && (
+                          {isPositive(b.balance_due) && b.status !== 'draft' && (
                             <Button size="small" variant="contained" startIcon={<CreditCard size={13} />} onClick={() => recordBillPayment(b.id, b.balance_due)}>
                               Pagar
                             </Button>
@@ -434,7 +435,7 @@ export const CommercialPage: React.FC = () => {
                   type="number"
                   value={subtotalStr}
                   onChange={(e) => setSubtotalStr(e.target.value)}
-                  helperText={`IVA 16% automático: ${formatMoney((Number(subtotalStr) || 0) * 0.16, activeEntity.currency)}`}
+                  helperText={`IVA 16% automático: ${formatMoney(partOf(typed(subtotalStr), 0.16), activeEntity.currency)}`}
                   fullWidth
                 />
               </>

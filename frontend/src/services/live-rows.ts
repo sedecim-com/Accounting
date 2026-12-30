@@ -17,6 +17,8 @@ import type {
   WebhookSubscription,
   XmlProcessingRule,
 } from '@/types/mnemosine';
+import { type Amount, isAmount } from '@/utils/money';
+import { periodStatusFromApi } from '@/utils/states';
 
 /**
  * MNE-001-1440: the lists of the API are rows of its database. They name things
@@ -27,7 +29,10 @@ import type {
 export type ApiRow = Record<string, unknown>;
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
-const amount = (value: unknown): number => (value === null || value === undefined || value === '' ? NaN : Number(value));
+/** An amount as the API gives it: as text it keeps every digit, and a number has no room for all of them. */
+const amount = (value: unknown): Amount => ((typeof value === 'string' || typeof value === 'number') && isAmount(value) ? value : NaN);
+/** A share of one, not an amount of money. */
+const ratio = (value: unknown): number => Number(amount(value));
 const day = (value: unknown): string => text(value).slice(0, 10);
 const list = (value: unknown): ApiRow[] => (Array.isArray(value) ? (value as ApiRow[]) : []);
 
@@ -55,7 +60,14 @@ const CFDI_TYPE: Record<string, CfdiPreRegistration['tipo_comprobante']> = {
 };
 
 export function entityFromApi(row: ApiRow): PortfolioEntity {
-  return { ...row, jurisdiction: text(row.jurisdiction), gaap: text(row.gaap), currency: text(row.currency) } as unknown as PortfolioEntity;
+  const period = row.current_period as ApiRow | null | undefined;
+  return {
+    ...row,
+    jurisdiction: text(row.jurisdiction),
+    gaap: text(row.gaap),
+    currency: text(row.currency),
+    current_period: period ? { ...period, status: periodStatusFromApi(period.status) } : null,
+  } as unknown as PortfolioEntity;
 }
 
 export function preRegistrationFromApi(row: ApiRow, accounts: readonly AccountItem[] = []): CfdiPreRegistration {
@@ -86,8 +98,10 @@ export function preRegistrationFromApi(row: ApiRow, accounts: readonly AccountIt
     })),
     suggested_account: account ? `${account.code} · ${account.name}` : '',
     classification_reason: '',
-    confidence: amount(row.account_mapping_confidence ?? lines[0]?.suggested_account_confidence),
-    status: text(row.status) as CfdiPreRegistration['status'],
+    confidence: ratio(row.account_mapping_confidence ?? lines[0]?.suggested_account_confidence),
+    status: text(row.status),
+    requires_approval: row.requires_approval === true,
+    approval_status: text(row.approval_status),
   };
 }
 
@@ -156,15 +170,15 @@ export function draftFromApi(row: ApiRow): AiDraftItem {
     entry_date: day(payload.entry_date),
     description: text(payload.description),
     source_ref: text(origin.cfdi_uuid) || text(payload.reference),
-    confidence: amount(row.ai_confidence),
+    confidence: ratio(row.ai_confidence),
     status: text(row.status) as AiDraftItem['status'],
     reasoning: text(row.ai_reasoning),
     will_post_on_approve: true,
     lines: list(payload.lines).map((line) => ({
       account_code: text(line.account_code),
       account_name: '',
-      debit: Number(line.debit ?? 0),
-      credit: Number(line.credit ?? 0),
+      debit: amount(line.debit ?? 0),
+      credit: amount(line.credit ?? 0),
       memo: text(line.description),
     })),
   };
@@ -246,7 +260,7 @@ export function closeStatusFromApi(row: ApiRow, period: { id: string; name: stri
   return {
     period_id: period.id,
     period_name: period.name,
-    period_status: period.status as PeriodCloseStatus['period_status'],
+    period_status: periodStatusFromApi(period.status),
     can_close: row.can_close === true,
     is_year_end: false,
     blockers: sentences(row.blocking_issues, 'blocking', 'failed'),
