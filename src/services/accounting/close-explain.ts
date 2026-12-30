@@ -182,9 +182,9 @@ async function monthAskedAbout(entityId: string, periodId: string): Promise<{ mo
 }
 
 /** The schedules of a box, as it counts them: those the month owes, then those a later date settled, with its entry (MNE-001-1433). */
-function scheduleRows({ pendientes, settledLater }: RevisionDeCierre): RenglonOfensor[] {
-  const settled = new Set(settledLater.map((s) => s.id));
-  return [...pendientes.filter((p) => !settled.has(p.id)), ...settledLater].map((s) => ({ ...s }));
+function scheduleRows(review: RevisionDeCierre): RenglonOfensor[] {
+  const settled = new Set(review.settledLater.map((s) => s.id));
+  return [...review.pendientes.filter((p) => !settled.has(p.id)), ...review.settledLater].map((s) => ({ ...s }));
 }
 
 /**

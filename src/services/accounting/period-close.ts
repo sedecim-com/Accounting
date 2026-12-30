@@ -4,7 +4,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { createJournalEntry, attestEntryAsync, reverseWithinTransaction } from './posting.js';
 import { runLedgerChecks } from './ledger-checks.js';
-import { heldByEndSql, holdsMonthSql, monthIdSql, type SettledLater } from './periodo-de-corrida.js';
+import { holdsMonthSql, monthIdSql, type SettledLater } from './periodo-de-corrida.js';
 import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
 import { FIXED_ASSET_ACCOUNT_SQL } from '../xml-ingestion/expense-line-account.js';
 import { checkMappingCoverageDetallada } from './account-service.js';
