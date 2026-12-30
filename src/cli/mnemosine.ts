@@ -65,6 +65,7 @@ import {
   getSession,
   getSessionMessages,
   listSessions,
+  SESSION_LIST_MAX,
   recordTurn,
   updateSessionProvider,
   type SessionRow,
@@ -1851,6 +1852,10 @@ sessionsCommand
     try {
       const ctx = await entityOfOutput(opts, cmd);
       const sessions = await listSessions(ctx, opts.limit);
+      const shown = sessions.length;
+      const total = sessions[0]?.total ?? 0;
+      // This list has no --offset and no --all, and a ceiling: the note only says what can be done here.
+      const truncated = t(shown < SESSION_LIST_MAX ? 'root.sessions.truncated' : 'root.sessions.truncated_at_most', { shown, total, most: SESSION_LIST_MAX });
       if (!legible(opts)) {
         // Field by field: the stored row also carries the tenant and the terminal (or webhook document) it came from.
         const rows = sessions.map((s) => ({
@@ -1861,7 +1866,7 @@ sessionsCommand
           message_count: s.message_count,
           last_active_at: new Date(s.last_active_at).toISOString(),
         }));
-        render(rows, { ...opts, total: sessions[0]?.total ?? 0, idField: 'id' });
+        render(rows, { ...opts, total, truncated, idField: 'id' });
       } else if (sessions.length === 0) {
         console.log(t('root.sessions.none'));
       } else {
@@ -1877,7 +1882,7 @@ sessionsCommand
           console.log(c.dim(`  id: ${s.id}`));
         }
         // Asked for by name, the table says what it leaves out as every other format does; with no option, the text of before.
-        if (typedOutputOption(cmd)) noteTruncation(sessions.length, sessions[0].total);
+        if (typedOutputOption(cmd)) noteTruncation(shown, total, truncated);
       }
       await shutdown(0);
     } catch (err) {

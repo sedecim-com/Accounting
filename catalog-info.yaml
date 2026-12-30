@@ -728,13 +728,16 @@ provides:
     #   stdout.
     # `compact --session` with an empty id took the latest session, and with a malformed one
     # exited 1 with the error of the database; both are now exit 2, with any option or none.
-    # `sessions --format table` typed says on stderr that the list was cut.
+    # Any spelling of a uuid PostgreSQL reads is taken, as before.
+    # `sessions --format table` typed says on stderr that the list was cut, as its other formats
+    # but JSON do; it gives at most 100 sessions, whatever --limit asks for.
     # In EVERY command an empty destination (`-o ""`, `--output=`) is exit 2 before anything is
     # read or written. Before, the data went to stdout with exit 0, and a deliverable
     # (`closing pack generate`) was recorded and written nowhere.
     # With an output option and no -e, `sessions`, `drafts`, `prompt-size` and `compact` read
     # the entity `draft list` reads: MNEMOSINE_ENTITY, then the one pinned with `entity use`,
-    # then the only one; a pinned entity that is no longer active is exit 3. The --json of
+    # then the only one; a pinned entity that is no longer active is exit 3, and a failure of
+    # the database while it is looked up is the internal error it was (exit 1). The --json of
     # `prompt-size` and `compact` took only the last rule, so with several entities it exited 1.
     # `--format table` typed is an output option too. With one, `drafts` refuses an empty or
     # unknown --status with exit 2, as `draft list` does.

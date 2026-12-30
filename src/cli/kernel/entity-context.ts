@@ -7,6 +7,7 @@ import { normalizeLocale, type EntityLocale } from '../../i18n/locale.js';
 import { entityLocaleOf, entityRungOf } from '../../services/jurisdiction/jurisdiction.js';
 import { ExitCode } from './exit.js';
 import { CliError } from './cli-error.js';
+import { isInternal } from './error-envelope.js';
 
 // ============================================================
 // ACTIVE ENTITY CONTEXT
@@ -265,7 +266,7 @@ export async function resolveActiveEntity(
         // se queda AQUÍ y no entra al catálogo: es maquetación, y meterla en la
         // cadena traducida obligaría a traducir el margen. Ver `KeyedLine` en
         // `kernel/exit.ts`.
-        throw new CliError(
+        throw causedBy(err, new CliError(
           {
             key: 'cli.entity.database_unreachable',
             params: { entity: stored, detail: detalle },
@@ -275,11 +276,11 @@ export async function resolveActiveEntity(
             ],
           },
           ExitCode.FAILURE
-        );
+        ));
       }
       // The pin stays, but its language is not trusted past a failed resolution.
       if (decideAgain !== null) dropEntityLanguage(home);
-      throw new CliError(
+      throw causedBy(err, new CliError(
         {
           key: 'cli.entity.pinned_unresolved',
           params: { entity: stored, detail: detalle },
@@ -289,7 +290,7 @@ export async function resolveActiveEntity(
           ],
         },
         ExitCode.NOT_FOUND
-      );
+      ));
     }
   }
 
@@ -311,10 +312,23 @@ export async function resolveActiveEntity(
  * the single precedence rule, so that `drafts --json` and `draft list --all
  * --json` answer about the same company. With none the leaf keeps its text of
  * before, and the rule of before: `--entity`, or the only entity there is.
+ *
+ * A failure of the database while the pinned one is looked up is not a stale
+ * selection: it leaves as it does with no entity pinned, and as it left before
+ * these leaves read the pin, with no text of the driver in the JSON envelope.
  */
 export async function entityOfOutput(opts: { entity?: string }, cmd: Command): Promise<AgentContext> {
-  return typedOutputOption(cmd) ? (await resolveActiveEntity(opts)).ctx : resolveEntity(opts.entity);
+  if (!typedOutputOption(cmd)) return resolveEntity(opts.entity);
+  try {
+    return (await resolveActiveEntity(opts)).ctx;
+  } catch (err) {
+    const cause = err instanceof CliError ? err.cause : undefined;
+    throw cause !== undefined && (isInternal(cause) || esFalloDeConexion(cause)) ? cause : err;
+  }
 }
+
+/** The refusal that is told, with the error it was made from: a caller may have to tell the two apart. */
+const causedBy = (cause: unknown, refusal: CliError): CliError => Object.assign(refusal, { cause });
 
 const OUTPUT_OPTIONS = ['format', 'json', 'output', 'fields', 'quiet'];
 

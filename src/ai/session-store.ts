@@ -246,13 +246,16 @@ export async function getSessionMessages(sessionId: string): Promise<MessageRow[
   return r.rows;
 }
 
+/** The most sessions one list gives, whatever limit is asked for. */
+export const SESSION_LIST_MAX = 100;
+
 export async function listSessions(
   ctx: AgentContext,
   limit = 20
 ): Promise<SessionListRow[]> {
   // NaN/Infinity (e.g. `sessions -n abc` parsed with parseInt) would turn
   // into `LIMIT NaN`: fall back to the default before clamping.
-  const capped = Math.min(100, Math.max(1, Number.isFinite(limit) ? Math.trunc(limit) : 20));
+  const capped = Math.min(SESSION_LIST_MAX, Math.max(1, Number.isFinite(limit) ? Math.trunc(limit) : 20));
   const r = await query<SessionListRow>(
     `SELECT s.id, s.tenant_id, s.entity_id, s.title, s.provider, s.model,
             s.terminal_key, s.created_at, s.last_active_at,

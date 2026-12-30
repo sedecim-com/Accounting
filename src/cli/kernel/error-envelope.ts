@@ -99,7 +99,7 @@ function isServiceError(err: unknown): err is ServiceError {
 }
 
 /** A failure of the database driver or of the system, not of this code. */
-function isInternal(err: unknown): boolean {
+export function isInternal(err: unknown): boolean {
   if (typeof err !== 'object' || err === null) return false;
   const { code, severity, syscall } = err as { code?: unknown; severity?: unknown; syscall?: unknown };
   // pg's DatabaseError: a severity and a five-character SQLSTATE.

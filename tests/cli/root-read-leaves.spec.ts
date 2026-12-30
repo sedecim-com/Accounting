@@ -445,12 +445,18 @@ describe('sessions says what it leaves out', () => {
     world.sessions = three;
     expect(envelope(await cli(['sessions', '--limit', '2', '--json']))).toMatchObject({ count: 2, total: 3, truncated: true });
     const csv = await cli(['sessions', '--limit', '2', '--format', 'csv']);
-    expect(csv.err).toMatch(/\b2\b.*\b3\b/);
+    expect(csv.err).toBe('Showing 2 of 3 sessions, the most recent first. Raise --limit, up to 100.\n');
+    expect((await cli(['sessions', '--limit', '2', '--format', 'csv'], 'es')).err).toBe('Se muestran 2 sesiones de 3, de la más reciente a la más antigua. Sube --limit, hasta 100.\n');
+    expect((await cli(['sessions', '--limit', '1', '-q'], 'es')).err).toBe('Se muestra 1 sesión de 3, de la más reciente a la más antigua. Sube --limit, hasta 100.\n');
     expect((await cli(['sessions', '--limit', '2'])).err).toBe('');
   });
 
   it.each(LANGS)('--format table typed says it on stderr, and at the exact limit there is nothing to say (%s)', async (lang) => {
-    const note = { en: 'Showing 100 of 101 rows.', es: 'Se muestran 100 filas de 101.' }[lang];
+    // Nothing this command takes gives the session that is missing, so the note offers no option.
+    const note = {
+      en: 'Showing 100 of 101 sessions, the most recent first. This list never gives more than 100.\n',
+      es: 'Se muestran 100 sesiones de 101, de la más reciente a la más antigua. Esta lista nunca da más de 100.\n',
+    }[lang];
     const list = (total: number) => Array.from({ length: 100 }, (_, i) => ({ ...(world.sessions[0] as object), id: `s${i}`, total }));
     const whole = list(100);
     const cut = list(101);
@@ -460,10 +466,11 @@ describe('sessions says what it leaves out', () => {
     world.sessions = cut;
     expect(await cli(['sessions', '--limit', '500'], lang)).toEqual({ out: text, err: '', code: 0 });
     const table = await cli(['sessions', '--limit', '500', '--format', 'table'], lang);
-    expect(table).toMatchObject({ out: text, code: 0 });
-    expect(table.err).toContain(note);
-    // The same words as the formats that go through the kernel.
-    expect(table.err).toBe((await cli(['sessions', '--limit', '500', '-q'], lang)).err);
+    expect(table).toMatchObject({ out: text, err: note, code: 0 });
+    // The same words in the formats that go through the kernel.
+    for (const form of [['-q'], ['--format', 'csv'], ['--format', 'ndjson'], ['--fields', 'id']]) {
+      expect((await cli(['sessions', '--limit', '5000', ...form], lang)).err, form.join(' ')).toBe(note);
+    }
   });
 
   it('nothing else of the stored row leaves', async () => {
@@ -532,6 +539,62 @@ describe('compact', () => {
   });
 });
 
+describe('a failure of the database while the pinned entity is looked up', () => {
+  const LEAVES = [['drafts'], ['sessions'], ['compact'], ['prompt-size']];
+  const FAILURES: Array<[string, () => Error]> = [
+    ['permission', () => Object.assign(new Error('SENTINEL-DRIVER permission denied for table legal_entities'), { severity: 'ERROR', code: '42501' })],
+    ['connection', () => Object.assign(new Error('connect ECONNREFUSED SENTINEL-DRIVER:5432'), { code: 'ECONNREFUSED', syscall: 'connect' })],
+  ];
+  const lookup = (err: Error) => vi.mocked(resolveEntity).mockImplementation(async () => { throw err; });
+  let before: typeof resolveEntity;
+  beforeEach(() => { before = vi.mocked(resolveEntity).getMockImplementation() as typeof resolveEntity; });
+  afterEach(() => { vi.mocked(resolveEntity).mockImplementation(before); });
+
+  describe.each(FAILURES)('%s', (_name, failure) => {
+    it.each(LANGS)('is an internal error with no text of the driver, in each of the four and with JSON or NDJSON (%s)', async (lang) => {
+      lookup(failure());
+      for (const leaf of LEAVES) {
+        for (const form of [['--json'], ['--format', 'json'], ['--format', 'ndjson']]) {
+          const r = await cli([...leaf, ...form], lang);
+          const name = [...leaf, ...form].join(' ');
+          expect(r, name).toMatchObject({ out: '', code: 1 });
+          expect(r.err, name).not.toContain('SENTINEL');
+          expect(JSON.parse(lastLine(r.err)), name).toMatchObject({ schema: 'mnemosine.error/1', exit_code: 1, key: 'cli.error.internal', params: {} });
+        }
+      }
+    });
+
+    it('reads as with no option, and as with nothing pinned', async () => {
+      lookup(failure());
+      const state = path.join(world.home, '.mnemosine', 'state.json');
+      const pinned = fs.readFileSync(state, 'utf8');
+      const forms = [['--format', 'table'], ['--format', 'csv'], ['-q'], ['--json']];
+      for (const leaf of LEAVES) {
+        const plain = await cli(leaf);
+        expect(plain.code, leaf[0]).toBe(1);
+        const ran = [];
+        for (const form of forms) ran.push(await cli([...leaf, ...form]));
+        for (const r of ran.slice(0, 3)) expect(r, leaf[0]).toEqual(plain);
+        fs.rmSync(state);
+        try {
+          for (const [i, form] of forms.entries()) expect(await cli([...leaf, ...form]), [...leaf, ...form].join(' ')).toEqual(ran[i]);
+        } finally {
+          fs.writeFileSync(state, pinned);
+        }
+      }
+    });
+  });
+
+  it('a pinned entity that is no longer there is still a selection to correct, exit 3', async () => {
+    lookup(new Error(`No active entity matches "${E_MX}"`));
+    for (const leaf of LEAVES) {
+      const r = await cli([...leaf, '--json']);
+      expect(r, leaf[0]).toMatchObject({ out: '', code: 3 });
+      expect(JSON.parse(lastLine(r.err)), leaf[0]).toMatchObject({ exit_code: 3, key: 'cli.entity.pinned_unresolved', params: { entity: E_MX } });
+    }
+  });
+});
+
 describe('compact --session: only leaving it out means the latest', () => {
   beforeEach(() => { vi.mocked(getSession).mockClear(); vi.mocked(latestSession).mockClear(); });
 
@@ -549,8 +612,16 @@ describe('compact --session: only leaving it out means the latest', () => {
     expect(latestSession).not.toHaveBeenCalled();
   });
 
-  it('a well-formed one is asked for by its id, in either case of its letters, and the latest is not', async () => {
-    for (const id of [S1, E_MX.replaceAll('1', 'A')]) {
+  const HEX = '3333333333334333833333333333333a';
+  it.each([[`${HEX.slice(1)}`], [`${HEX}0`], [`{${HEX}`], [`${HEX}}`], [`{{${HEX}}}`], [`3-${HEX.slice(1)}`], [`${HEX}-`], [`3333--${HEX.slice(4)}`], [`g${HEX.slice(1)}`]])(
+    '%s is no spelling of a uuid either', async (id) => {
+      expect(await cli(['compact', `--session=${id}`])).toMatchObject({ out: '', code: 2 });
+      expect(getSession).not.toHaveBeenCalled();
+    });
+
+  it('every spelling PostgreSQL reads is asked for as typed, and the latest is not', async () => {
+    const grouped = HEX.match(/.{4}/g)!.join('-');
+    for (const id of [S1, S1.toUpperCase(), E_MX.replaceAll('1', 'A'), HEX, HEX.toUpperCase(), `{${S1}}`, `{${HEX}}`, grouped, `{${grouped}}`, `3333-${HEX.slice(4)}`]) {
       await cli(['compact', '--session', id, '--json']);
       expect(vi.mocked(getSession).mock.lastCall?.[1]).toBe(id);
     }

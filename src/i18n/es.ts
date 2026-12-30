@@ -9694,6 +9694,8 @@ QUÉ QUEDA REGISTRADO
     '  mnemosine usage · status · jobs   ← más herramientas fuera del chat',
   'root.chat.goodbye': 'Hasta luego.',
   'root.chat.resume_hint': 'Reanuda esta conversación:  mnemosine --continue',
+  'root.sessions.truncated': 'Se {shown, plural, one {muestra # sesión} other {muestran # sesiones}} de {total}, de la más reciente a la más antigua. Sube --limit, hasta {most}.',
+  'root.sessions.truncated_at_most': 'Se muestran {shown} sesiones de {total}, de la más reciente a la más antigua. Esta lista nunca da más de {most}.',
   'root.sessions.none': 'No hay sesiones registradas para esta entidad.',
   'root.sessions.untitled': '(sin título)',
   'root.sessions.meta': '({when} · {provider} · {model} · {count, plural, one {# mensaje} other {# mensajes}})',

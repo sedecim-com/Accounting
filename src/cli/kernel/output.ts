@@ -91,6 +91,8 @@ export interface RenderOptions {
   output?: string;
   /** Total rows available upstream, when more exist than were fetched. */
   total?: number;
+  /** What to say of a list that was cut, for a command that takes neither --offset nor --all. */
+  truncated?: string;
   /** Which column --quiet prints. Defaults to id, then code, then the first column. */
   idField?: string;
   /** Columns to right-align (numbers). Inferred when omitted. */
@@ -417,14 +419,14 @@ interface Note {
   text: string;
 }
 
-const truncationNote = (shown: number, total: number): Note => ({
+const truncationNote = (shown: number, total: number, text = t('cli.output.truncated', { shown, total })): Note => ({
   tone: 'yellow',
-  text: `${t('cli.output.truncated', { shown, total })}\n`,
+  text: `${text}\n`,
 });
 
 /** The note of a list that was cut, for a leaf that prints its own text and not through `render`. */
-export function noteTruncation(shown: number, total: number, err: NodeJS.WriteStream = process.stderr): void {
-  if (total > shown) err.write(palette(err).yellow(truncationNote(shown, total).text));
+export function noteTruncation(shown: number, total: number, text?: string, err: NodeJS.WriteStream = process.stderr): void {
+  if (total > shown) err.write(palette(err).yellow(truncationNote(shown, total, text).text));
 }
 
 /**
@@ -473,7 +475,7 @@ function compose(rows: Row[], opts: RenderOptions, p: Palette): Composed {
   }
 
   const truncated = typeof opts.total === 'number' && opts.total > rows.length;
-  const aviso: Note[] = truncated ? [truncationNote(rows.length, opts.total as number)] : [];
+  const aviso: Note[] = truncated ? [truncationNote(rows.length, opts.total as number, opts.truncated)] : [];
 
   if (opts.quiet) {
     const cols = fieldNames(rows);

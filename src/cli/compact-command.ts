@@ -94,7 +94,12 @@ export interface CompactDeps {
   reportError: (err: unknown) => void;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * A uuid in any of the spellings PostgreSQL reads: a hyphen after any group of
+ * four digits or none, braces around it or not, either case. Whoever typed one
+ * of them before this check still gets the session.
+ */
+const UUID = /^(?:(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}|\{(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}\})$/i;
 
 const fmt = (n: number): string => n.toLocaleString('en-US');
 

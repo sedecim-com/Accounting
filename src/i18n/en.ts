@@ -10827,6 +10827,9 @@ WHAT IS RECORDED
     '  mnemosine usage · status · jobs   ← more tools outside the chat',
   'root.chat.goodbye': 'Goodbye.',
   'root.chat.resume_hint': 'Resume this conversation:  mnemosine --continue',
+  /** `most` is the ceiling of the list, whatever --limit asks for: a literal, 100. */
+  'root.sessions.truncated': 'Showing {shown} of {total} sessions, the most recent first. Raise --limit, up to {most}.',
+  'root.sessions.truncated_at_most': 'Showing {shown} of {total} sessions, the most recent first. This list never gives more than {most}.',
   'root.sessions.none': 'No recorded sessions for this entity.',
   'root.sessions.untitled': '(untitled)',
   'root.sessions.meta': '({when} · {provider} · {model} · {count, plural, one {# message} other {# messages}})',
