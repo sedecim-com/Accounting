@@ -3,7 +3,7 @@ import { query } from '../../../database/connection.js';
 import { toCalendarDate } from '../../../utils/calendar-date.js';
 import { queryEntryMovementsOnAccount } from '../../reporting/report-service.js';
 import { getPolicy } from '../../policy/policy-service.js';
-import { RENGLON_VIGENTE } from '../../accruals/prepaid-service.js';
+import { BENEFIT_ROW_STANDS } from '../../accruals/prepaid-service.js';
 import {
   ACCRUED_BENEFITS,
   benefitFactsOfRuns,
@@ -264,7 +264,7 @@ export async function unconsumedVacationProvisions(
                   ) AS paid
              FROM benefit_provision_schedules s
             WHERE s.entity_id = $1 AND s.provision_date <= $3::date AND ${column} > 0
-              AND ${RENGLON_VIGENTE}
+              AND ${BENEFIT_ROW_STANDS}
             GROUP BY s.employee_id
          ) w`,
       [scope.entityId, scope.tenantId, cut, b.earningTypes]

@@ -90,6 +90,47 @@ describe('what blocks a close, by key', () => {
   });
 });
 
+describe('what an entry dated in another period changes of a box (MNE-001-852)', () => {
+  const schedule = { id: 'p1', description: 'Fleet insurance', remaining_amount: '100.0000' };
+  const review = (pending: object[], movedByReversal: object[] = []) =>
+    ({ periodo: 'Marzo 2026', reaccion: 'bloquear', pendientes: pending, movedByReversal }) as unknown as Parameters<typeof close.prepaidAmortizedCheck>[0];
+  const kinds = [
+    ['prepaid', close.prepaidAmortizedCheck, close.prepaidAmortizedParts],
+    ['deferred', (r: ReturnType<typeof review>) => close.deferredRevenueCheck(r, []), (r: ReturnType<typeof review>) => close.deferredRevenueParts(r, [])],
+  ] as const;
+
+  it.each(kinds)('%s: an earlier month taken back in the period, alone, warns whatever the panel says', (_kind, check, parts) => {
+    const alone = review([], [{ ...schedule, taken_back: true }]);
+    expect(check(alone)).toMatchObject({
+      is_complete: false, severity: 'warning',
+      details: '1 schedule(s) with an earlier month that a reversal dated in Marzo 2026 took out of the ledger (closing explain)',
+    });
+    expect(textIn(parts(alone)[0], 'es')).toBe('1 calendario con un mes anterior que una reversa fechada en Marzo 2026 sacó del mayor (closing explain)');
+  });
+
+  it.each(kinds)('%s: its own month taken out by a later date, alone, warns and says that the period still holds it', (_kind, check, parts) => {
+    const left = review([], [{ ...schedule, reversed_later: true }]);
+    expect(check(left)).toMatchObject({
+      is_complete: false, severity: 'warning',
+      details: '1 whose month a reversal dated after Marzo 2026 took out: Marzo 2026 still holds it, and run again it would hold it twice (closing explain)',
+    });
+    expect(textIn(parts(left)[0], 'es')).toBe('1 con su mes fuera del mayor por una reversa fechada después de Marzo 2026: Marzo 2026 todavía lo tiene, y al correrlo otra vez lo tendría dos veces (closing explain)');
+  });
+
+  it.each(kinds)('%s: a month owed blocks, and the box says which of them the run no longer posts', (_kind, check, parts) => {
+    const owed = review([schedule, { ...schedule, back_later: true }, { ...schedule, cancelled_later: true }]);
+    expect(check(owed)).toMatchObject({ is_complete: false, severity: 'blocking' });
+    expect(parts(owed).slice(1).map((p) => textIn(p, 'en'))).toEqual([
+      '1 of them recorded again only by a reversal dated after Marzo 2026: the run has nothing to post',
+      '1 of them cancelled by an entry dated after Marzo 2026: the run no longer posts their month',
+    ]);
+    expect(parts(owed).slice(1).map((p) => textIn(p, 'es'))).toEqual([
+      '1 de ellos volvió al mayor sólo por una reversa fechada después de Marzo 2026: la corrida no tiene nada que asentar',
+      '1 de ellos se canceló con un asiento fechado después de Marzo 2026: la corrida ya no asienta su mes',
+    ]);
+  });
+});
+
 describe('a box that opens with its title', () => {
   const review = { periodo: 'Marzo 2026', reaccion: 'bloquear', pendientes: [{}, {}] } as unknown as Parameters<typeof close.prepaidAmortizedCheck>[0];
   const backing = [{ accountId: '2150', ledger: '100', scheduled: '60' }] as unknown as Parameters<typeof close.deferredRevenueCheck>[1];

@@ -20,7 +20,7 @@ import {
   resolveBenefitTerms,
   type ResolvedBenefitTerms,
 } from '../payroll/mx/employee-benefit-terms.js';
-import { RENGLON_VIGENTE, entryStands, inquilinoDeLaEntidad } from './prepaid-service.js';
+import { BENEFIT_ROW_STANDS, entryStands, inquilinoDeLaEntidad } from './prepaid-service.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import {
   ACCRUED_BENEFITS,
@@ -960,7 +960,7 @@ export async function runMonthlyProvisions(
  * un mes lo dejaba bloqueado para siempre: la fila seguía ahí, el freno seguía
  * mordiendo, y el gasto que la reversa sacó del resultado no volvía nunca. Una
  * reversa es una corrección —la única que el mayor admite (041)—, no una
- * condena. `RENGLON_VIGENTE` se importa de `prepaid-service` en vez de
+ * condena. `BENEFIT_ROW_STANDS` se importa de `prepaid-service` en vez de
  * copiarse: es el MISMO invariante escrito sobre el alias `s`, y dos copias de
  * «vigente» pueden divergir el día que alguien añada un tercer estado.
  */
@@ -975,7 +975,7 @@ async function trabajadoresYaProvisionados(
     `SELECT s.employee_id, s.calculation_metadata->'paid_over_provision' AS over
        FROM benefit_provision_schedules s
       WHERE s.entity_id = $1 AND s.fiscal_period_id = $2
-        AND ${RENGLON_VIGENTE}`,
+        AND ${BENEFIT_ROW_STANDS}`,
     [entityId, fiscalPeriodId]
   );
   const takenOff = { aguinaldo: new Decimal(0), vacaciones: new Decimal(0), prima_vacacional: new Decimal(0) };

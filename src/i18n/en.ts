@@ -499,6 +499,16 @@ export const EN = {
   'accounting.close.box.year_attestations_signed': 'Going concern, subsequent events and inflationary environment attested',
   'accounting.close.part.prepaid_pending': '{count} prepaid schedule(s) not amortized in {period} (prepaid run)',
   'accounting.close.part.deferred_pending': '{count} deferred-revenue schedule(s) not recognized in {period} (deferred-revenue run)',
+  'accounting.close.part.back_later':
+    '{count} of them recorded again only by a reversal dated after {period}: the run has nothing to post',
+  'accounting.close.part.cancelled_later':
+    '{count} of them cancelled by an entry dated after {period}: the run no longer posts their month',
+  'accounting.close.part.reversed_later':
+    '{count} whose month a reversal dated after {period} took out: {period} still holds it, and run again it would hold it twice (closing explain)',
+  'accounting.close.part.schedules_taken_back':
+    '{count} schedule(s) with an earlier month that a reversal dated in {period} took out of the ledger (closing explain)',
+  'accounting.close.part.assets_taken_back':
+    '{count} asset(s) with an earlier month of depreciation that a reversal dated in {period} took out of the ledger (closing explain)',
   'accounting.close.part.deferred_apart': '{account}: {ledger} in the ledger, {scheduled} scheduled ({apart} apart)',
   'accounting.close.part.benefits_to_accrue': '{count} employee(s) still to accrue in {period}, {total} in all (payroll accrue)',
   'accounting.close.part.benefits_stopped': '{count} employee(s) whose record stops the accrual: {errors}',

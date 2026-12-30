@@ -3,6 +3,7 @@ import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { query, currentTenant, withTransaction } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { amortizationEntrySql, ledgerHoldsEntrySql } from '../accounting/periodo-de-corrida.js';
 import { canonicalCfdiUuid } from '../../utils/cfdi-uuid.js';
 import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import {
@@ -12,10 +13,14 @@ import {
   type AmortizationResult,
   type ConvencionAmortizacion,
 } from './amortization-math.js';
+import { SCHEDULE_CANCELLATION_PRODUCER, cancellationReference } from './schedule-cancellation-link.js';
 import {
+  atEndOfPeriodSql,
+  beforePeriodSql,
   queryAccountBalance,
   queryAccumulatedBalances,
   queryEntryMovementsOnAccount,
+  sharedDayOfAnotherPeriod,
 } from '../reporting/report-service.js';
 
 // ============================================================
@@ -135,22 +140,48 @@ export const entryStands = (entry: string): string => `${entry}.status = 'posted
  *
  * Se comprueba el espejo Y el estado: un asiento anulado por la vía de
  * `voidJournalEntryInTx` sin llegar a postear queda 'void', y tampoco respalda
- * nada. A mirror reversed in its turn gives the row back (`entryStands`).
+ * nada. A mirror reversed in its turn gives the row back, and so does the entry
+ * the row named before the month was run again (`amortizationEntrySql`).
  */
 export const RENGLON_VIGENTE = `s.is_posted = true AND EXISTS (
+        SELECT 1 FROM journal_entries je_v
+         WHERE je_v.id = ${amortizationEntrySql()}
+      )`;
+
+/** The same rule for a row of `benefit_provision_schedules`, which only the entry it names backs. */
+export const BENEFIT_ROW_STANDS = `s.is_posted = true AND EXISTS (
         SELECT 1 FROM journal_entries je_v
          WHERE je_v.id = s.journal_entry_id
            AND ${entryStands('je_v')}
       )`;
 
-/** Lo devengado de un anticipo SEGÚN EL MAYOR: la suma de sus renglones vigentes. */
-export const DEVENGADO_VIGENTE = `COALESCE((
-        SELECT SUM(s.amortization_amount)
+/**
+ * SQL over `pe`: what its months took, as the ledger holds them at a cut
+ * (`inCut`, over the alias `je`); without it, today. Each month with the amount
+ * of the entry that backs it.
+ */
+const recognizedSql = (inCut?: string): string => `COALESCE((
+        SELECT SUM(CASE WHEN backs.id = s.journal_entry_id THEN s.amortization_amount ELSE backs.total_debits END)
           FROM prepaid_amortization_schedules s
+          JOIN journal_entries backs ON backs.id = ${amortizationEntrySql(inCut)} AND backs.entity_id = s.entity_id
          WHERE s.prepaid_expense_id = pe.id
            AND s.entity_id = pe.entity_id
-           AND ${RENGLON_VIGENTE}
+           AND s.is_posted = true
       ), 0)`;
+
+/** Lo devengado de un anticipo SEGÚN EL MAYOR: la suma de sus renglones vigentes. */
+export const DEVENGADO_VIGENTE = recognizedSql();
+
+/** SQL over `pe`: the entry is not in the ledger of the cut, and it is no reversal of its own that keeps it out for good. */
+const notYetSql = (id: string, inCut: string): string => `(NOT ${ledgerHoldsEntrySql(id, 'pe.entity_id', inCut)} AND EXISTS (
+              SELECT 1 FROM journal_entries je WHERE je.id = ${id} AND je.entity_id = pe.entity_id
+                 AND (NOT (${inCut}) OR ${entryStands('je')})))`;
+
+/** SQL over `pe`: the schedule was alive at the cut, cancelled since or not. */
+const aliveAtSql = (inCut: string): string => `(pe.status <> 'cancelled' OR EXISTS (
+              SELECT 1 FROM ai_drafts d
+               WHERE d.entity_id = pe.entity_id AND d.status = 'approved' AND d.ai_model = '${SCHEDULE_CANCELLATION_PRODUCER}'
+                 AND d.payload->>'reference' = '${cancellationReference('')}' || pe.id::text AND ${notYetSql('d.journal_entry_id', inCut)}))`;
 
 /**
  * MEDIANOCHE LOCAL, NUNCA UTC.
@@ -716,6 +747,14 @@ export interface AnticipoSinCorrer {
   id: string;
   description: string;
   remaining_amount: string;
+  /** The month is in the ledger today, but only by a reversal dated after the period: the run has nothing to post (MNE-001-852). */
+  back_later?: true;
+  /** The schedule was cancelled by an entry dated after the period: the run no longer posts its month (MNE-001-852). */
+  cancelled_later?: true;
+  /** The period holds its month, and a reversal dated after it took it out: posted again, the period would hold it twice (MNE-001-852). */
+  reversed_later?: true;
+  /** What the period lacks is an EARLIER month, which a reversal dated in it took out (MNE-001-852). */
+  taken_back?: true;
 }
 
 export interface RevisionDeCierre {
@@ -724,6 +763,12 @@ export interface RevisionDeCierre {
   reaccion: string;
   reaccionDefinida: boolean;
   pendientes: AnticipoSinCorrer[];
+  /**
+   * Schedules that owe nothing of this period and a reversal moved: an earlier month
+   * of theirs left the ledger in it, or this month left it on a later date. The box
+   * names them and never blocks: at its end the period holds its own month.
+   */
+  movedByReversal?: AnticipoSinCorrer[];
   /** true = el cierre no debe continuar hasta correr la amortización. */
   bloquea: boolean;
   /** By key for the prepaid expenses: whoever shows it renders it in the reader's language (`textIn`). */
@@ -744,11 +789,17 @@ export interface RevisionDeCierre {
  * Devuelve el veredicto en vez de lanzarlo: quien cierra el periodo es otro
  * módulo y le toca a él decidir cómo lo presenta. Aquí sólo se responde qué
  * falta y qué dijo el panel.
+ *
+ * CONTRACT (MNE-001-852): the close reads the schedules at the end of the period,
+ * as it reads the ledger (`atEndOfPeriodSql`): a reversal or a cancellation dated
+ * in July does not change what June holds. `today` is the question of the run, which posts only
+ * what the ledger lacks now, whatever the date that took it out.
  */
 export async function revisionDeAmortizacionAlCierre(
   entityId: string,
   fiscalPeriodId: string,
-  kind: PrepaidKind = 'prepaid_expense'
+  kind: PrepaidKind = 'prepaid_expense',
+  asOf: 'period_end' | 'today' = 'period_end'
 ): Promise<RevisionDeCierre> {
   const tenantId = await inquilinoDeLaEntidad(entityId);
   const politica = await getPolicy({ tenantId, entityId }, 'amortizacion_faltante_al_cierre');
@@ -782,41 +833,58 @@ export async function revisionDeAmortizacionAlCierre(
   //   · el filtro no puede ser `status = 'active'`. Revertir el ÚLTIMO mes de
   //     un anticipo ya marcado `fully_amortized` lo dejaba fuera de la
   //     consulta, y ese es justo el caso en que hay un mes sin devengar.
-  const r = await query<AnticipoSinCorrer>(
-    `SELECT pe.id, pe.description,
-            (pe.total_amount - ${DEVENGADO_VIGENTE})::text AS remaining_amount
-       FROM prepaid_expenses pe
-      WHERE pe.entity_id = $1
-        AND pe.kind = $5
-        AND pe.status <> 'cancelled'
-        AND pe.coverage_start_date <= $3::date
-        AND pe.coverage_end_date   >= $2::date
-        AND pe.total_amount > ${DEVENGADO_VIGENTE}
-        AND NOT EXISTS (
+  const atEnd = asOf === 'today' ? undefined : atEndOfPeriodSql('$3');
+  const row = (which: string): string => `EXISTS (
               SELECT 1 FROM prepaid_amortization_schedules s
-               WHERE s.prepaid_expense_id = pe.id
-                 AND s.fiscal_period_id = $4
-                 AND s.entity_id = $1
-                 AND ${RENGLON_VIGENTE}
-            )
-      ORDER BY pe.coverage_start_date ASC`,
-    [entityId, p.start_date, p.end_date, fiscalPeriodId, kind]
-  );
+               WHERE s.prepaid_expense_id = pe.id AND s.entity_id = $1 AND s.is_posted = true AND ${which})`;
+  type Found = Pick<AnticipoSinCorrer, 'id' | 'description' | 'remaining_amount'> & { held: boolean; stands_today: boolean; cancelled: boolean; month_left: boolean; taken_back: boolean };
+  const sql =
+    `WITH x AS MATERIALIZED (
+       SELECT pe.id, pe.description, pe.coverage_start_date, pe.status = 'cancelled' AS cancelled,
+              (pe.total_amount - posted.taken)::text AS remaining_amount,
+              pe.coverage_start_date <= $4::date AND pe.coverage_end_date >= $2::date
+                AND pe.total_amount > posted.taken AS due,
+              ${row(`s.fiscal_period_id = $3 AND ${amortizationEntrySql(atEnd)} IS NOT NULL`)} AS held,
+              ${row(`s.fiscal_period_id = $3 AND ${amortizationEntrySql()} IS NOT NULL`)} AS stands_today,
+              ${atEnd ? row(`${amortizationEntrySql(beforePeriodSql('$3'))} IS NOT NULL AND ${amortizationEntrySql(atEnd)} IS NULL`) : 'false'} AS taken_back
+         FROM prepaid_expenses pe
+        CROSS JOIN LATERAL (SELECT ${recognizedSql(atEnd)} AS taken OFFSET 0) posted
+        WHERE pe.entity_id = $1
+          AND pe.kind = $5
+          AND ${atEnd ? aliveAtSql(atEnd) : "pe.status <> 'cancelled'"}
+     )
+     SELECT x.id, x.description, x.remaining_amount, x.held OR NOT x.due AS held, x.stands_today, x.cancelled,
+            x.held AND NOT x.stands_today AND NOT x.cancelled AS month_left, x.taken_back
+       FROM x
+      WHERE (x.due AND NOT x.held) OR x.taken_back OR (x.held AND NOT x.stands_today AND NOT x.cancelled)
+      ORDER BY x.coverage_start_date ASC`;
+  // Without the planner's compiler: with two hundred schedules it took seconds to
+  // compile what runs in a fraction of one. Local to this read.
+  const r = await withTransaction(async (client) => {
+    await client.query('SET LOCAL jit = off');
+    return client.query<Found>(sql, [entityId, p.start_date, fiscalPeriodId, p.end_date, kind]);
+  });
+  const named = (s: Found): AnticipoSinCorrer => ({ id: s.id, description: s.description, remaining_amount: s.remaining_amount });
+  const owing = r.rows.filter((s) => !s.held).map((s) => ({ ...named(s), ...(s.stands_today ? { back_later: true as const } : s.cancelled ? { cancelled_later: true as const } : {}) }));
+  const movedByReversal = r.rows.filter((s) => s.held).map((s) => ({
+    ...named(s), ...(s.month_left ? { reversed_later: true as const } : {}), ...(s.taken_back ? { taken_back: true as const } : {}),
+  }));
 
-  const bloquea = politica.value === 'bloquear' && r.rows.length > 0;
+  const bloquea = politica.value === 'bloquear' && owing.length > 0;
   const mensaje: RevisionDeCierre['mensaje'] =
-    r.rows.length === 0
+    owing.length === 0
       ? null
       : kind === 'deferred_revenue'
-        ? `${r.rows.length} deferred-revenue schedule(s) not recognized in ${p.period_name}: that month's ` +
+        ? `${owing.length} deferred-revenue schedule(s) not recognized in ${p.period_name}: that month's ` +
           'revenue is still in the liability. Run `deferred-revenue run` before closing.'
-        : { key: 'ap.prepaid.close.not_amortized', params: { count: r.rows.length, period: p.period_name } };
+        : { key: 'ap.prepaid.close.not_amortized', params: { count: owing.length, period: p.period_name } };
 
   return {
     periodo: p.period_name,
     reaccion: politica.value,
     reaccionDefinida: politica.defined,
-    pendientes: r.rows,
+    pendientes: owing,
+    movedByReversal,
     bloquea,
     mensaje,
   };
@@ -900,30 +968,43 @@ export interface DeferredRevenueBacking {
  * liability account (the role's and every schedule's), the ledger at the
  * period's end against what the schedules recognized up to that day leaves.
  * Two queries: the schedules' remainder, and one balance read over the set.
+ * Both leave out what a later period that shares the day holds: a December
+ * whose entry sits in period 13 is not in December's ledger (MNE-001-1433).
+ * The credit a schedule names as its origin is cut the same way: while the
+ * ledger does not hold it, the schedule has nothing to back, and nothing
+ * recognized before it is backed either. That recognition stays apart in the
+ * box: credited in period 13 and recognized in December, December's ledger
+ * holds a debit no schedule explains.
+ * A recognition or a credit that was reversed is read at the same cut
+ * (`ledgerHoldsEntrySql`), not as it stands today: recognized in December and
+ * reversed in period 13, December's ledger still holds the recognition, so its
+ * schedule left nothing there. A credit whose reversal stands is no excuse:
+ * what the schedule still has to recognize goes on being compared. And a
+ * schedule cancelled after the cut is alive in it: its liability is there.
  */
 export async function deferredRevenueBacking(
   entityId: string,
   period: { id: string; end: string }
 ): Promise<DeferredRevenueBacking[]> {
   const [balanceRole] = ROLES_OF_KIND.deferred_revenue;
+  const inCut = `je.entry_date <= $2::date AND NOT ${sharedDayOfAnotherPeriod('>')}`;
+  const alive = aliveAtSql(inCut);
   const r = await query<{ account_id: string; scheduled: string }>(
     `SELECT a.account_id, COALESCE(SUM(x.left_after), 0)::text AS scheduled
        FROM (SELECT ar.account_id FROM account_roles ar
-              WHERE ar.entity_id = $1 AND ar.role = $3 AND ar.qualifier IS NULL
+              WHERE ar.entity_id = $1 AND ar.role = $4 AND ar.qualifier IS NULL
              UNION
              SELECT pe.prepaid_account_id FROM prepaid_expenses pe
-              WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND pe.status <> 'cancelled') a
+              WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND ${alive}) a
        LEFT JOIN LATERAL (
-         SELECT pe.total_amount - COALESCE((
-                  SELECT SUM(s.amortization_amount) FROM prepaid_amortization_schedules s
-                   WHERE s.prepaid_expense_id = pe.id AND s.entity_id = pe.entity_id
-                     AND s.amortization_date <= $2::date AND ${RENGLON_VIGENTE}), 0) AS left_after
+         SELECT CASE WHEN ${notYetSql('pe.source_journal_entry_id', inCut)}
+                     THEN 0 ELSE pe.total_amount - ${recognizedSql(inCut)} END AS left_after
            FROM prepaid_expenses pe
-          WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND pe.status <> 'cancelled'
+          WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND ${alive}
             AND pe.prepaid_account_id = a.account_id
        ) x ON true
       GROUP BY a.account_id`,
-    [entityId, period.end, balanceRole]
+    [entityId, period.end, period.id, balanceRole]
   );
   if (r.rows.length === 0) return [];
   const balances = await queryAccumulatedBalances(
@@ -992,9 +1073,7 @@ export async function devengadoEnElMayor(
     ? <T extends pg.QueryResultRow>(sql: string, params: unknown[]) => client.query<T>(sql, params)
     : query;
   const r = await ejecutar<{ devengado: string }>(
-    `SELECT COALESCE(SUM(s.amortization_amount), 0)::text AS devengado
-       FROM prepaid_amortization_schedules s
-      WHERE s.prepaid_expense_id = $1 AND s.entity_id = $2 AND ${RENGLON_VIGENTE}`,
+    `SELECT (${DEVENGADO_VIGENTE})::text AS devengado FROM prepaid_expenses pe WHERE pe.id = $1 AND pe.entity_id = $2`,
     [prepaidId, entityId]
   );
   return r.rows[0]?.devengado ?? '0';

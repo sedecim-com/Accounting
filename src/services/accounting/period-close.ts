@@ -21,7 +21,8 @@ import {
   type RevisionDeCierre,
 } from '../accruals/prepaid-service.js';
 import {
-  LIVE_ROW, NAMED_IN_NOTE, assetsOutOfUseNote, metodoDeLaBase, unitsOfProductionNote, type BaseDepreciacion,
+  NAMED_IN_NOTE, assetsOutOfUseNote, heldAtCloseSql, metodoDeLaBase, reversedMonthsAtClose, unitsOfProductionNote,
+  type BaseDepreciacion,
 } from '../assets/depreciation.js';
 import { scheduleStartSql } from '../assets/tax-months.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
@@ -920,15 +921,31 @@ export function prepaidAmortizedCheck(review: RevisionDeCierre): PeriodCloseChec
   return {
     codigo: 'prepaid-amortized',
     item: CLOSE_CHECK_ITEMS['prepaid-amortized'],
-    is_complete: pending === 0,
-    severity: severityOfMissingAccrual(review.reaccion),
+    is_complete: pending === 0 && !review.movedByReversal?.length,
+    severity: pending === 0 && review.movedByReversal?.length ? 'warning' : severityOfMissingAccrual(review.reaccion),
     details: boxDetails(prepaidAmortizedParts(review)),
   };
 }
 
+/** What an entry dated in another period changes of a box: who to look for, since the run may have nothing to post (MNE-001-852). */
+function reversalParts(review: RevisionDeCierre): ClosePart[] {
+  const backLater = review.pendientes.filter((p) => p.back_later).length;
+  const cancelledLater = review.pendientes.filter((p) => p.cancelled_later).length;
+  const reversedLater = review.movedByReversal?.filter((p) => p.reversed_later).length ?? 0;
+  const takenBack = review.movedByReversal?.filter((p) => p.taken_back).length ?? 0;
+  return [
+    ...(backLater > 0 ? [{ key: 'accounting.close.part.back_later' as const, params: { count: backLater, period: review.periodo } }] : []),
+    ...(cancelledLater > 0 ? [{ key: 'accounting.close.part.cancelled_later' as const, params: { count: cancelledLater, period: review.periodo } }] : []),
+    ...(reversedLater > 0 ? [{ key: 'accounting.close.part.reversed_later' as const, params: { count: reversedLater, period: review.periodo } }] : []),
+    ...(takenBack > 0 ? [{ key: 'accounting.close.part.schedules_taken_back' as const, params: { count: takenBack, period: review.periodo } }] : []),
+  ];
+}
+
 export function prepaidAmortizedParts(review: RevisionDeCierre): ClosePart[] {
   const count = review.pendientes.length;
-  return count > 0 ? [{ key: 'accounting.close.part.prepaid_pending', params: { count, period: review.periodo } }] : [];
+  const pending: ClosePart[] =
+    count > 0 ? [{ key: 'accounting.close.part.prepaid_pending', params: { count, period: review.periodo } }] : [];
+  return [...pending, ...reversalParts(review)];
 }
 
 /**
@@ -953,8 +970,9 @@ export function deferredRevenueCheck(
     item: CLOSE_CHECK_ITEMS['deferred-revenue-recognized'],
     is_complete: parts.length === 0,
     // Like the prepaid box, green still says with what weight it watches; a
-    // balance apart from its schedules, alone, only warns.
-    severity: pending === 0 && apart.length > 0 ? 'warning' : severityOfMissingAccrual(review.reaccion),
+    // balance apart from its schedules, alone, only warns, and so does a
+    // month that a reversal moved.
+    severity: pending === 0 && (apart.length > 0 || review.movedByReversal?.length) ? 'warning' : severityOfMissingAccrual(review.reaccion),
     details: boxDetails(parts),
   };
 }
@@ -978,7 +996,7 @@ export function deferredRevenueParts(
         apart: new Decimal(b.ledger).minus(b.scheduled).toFixed(4),
       },
     }));
-  return [...pending, ...apart];
+  return [...pending, ...reversalParts(review), ...apart];
 }
 
 /**
@@ -1205,11 +1223,11 @@ export async function getPeriodCloseStatus(
   // por pertenencia, como toda la serie TEN. La misma consulta resuelve el
   // inquilino, que varias casillas leen del panel de políticas (línea de
   // banco sin explicar, REP) y todas comparten.
-  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean; jurisdiction: string }>(
+  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; period_name: string; closes_year: boolean; jurisdiction: string }>(
     // `closes_year`: the definition the seal uses to decide that it sweeps,
     // the highest period_number of the fiscal year (MNE-001-661).
     `SELECT le.tenant_id, ${sqlFiscalJurisdiction('le')} AS jurisdiction, to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
-            to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status, fp.period_type,
+            to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status, fp.period_type, fp.period_name,
             NOT EXISTS (SELECT 1 FROM fiscal_periods later
                          WHERE later.entity_id = fp.entity_id AND later.fiscal_year_id = fp.fiscal_year_id
                            AND later.period_number > fp.period_number) AS closes_year
@@ -1539,7 +1557,10 @@ export async function getPeriodCloseStatus(
   // conteo y con cero activos el item confiesa que no comprobó nada.
   //
   // MNE-001-646 · A month is depreciated while the ledger backs its row
-  // (`LIVE_ROW`): a reversed or voided entry leaves the asset owing it.
+  // (`heldAtCloseSql`): a reversed or voided entry leaves the asset owing it.
+  // CONTRACT (MNE-001-852): the ledger at the END of the period, like every balance
+  // of this checklist, so a reversal dated later does not leave this month owed:
+  // it is named here (`reversed_later`) and in the month it does change (`taken_back`), as a warning.
   //
   // MNE-001-887 · Land (401) is never in use for this box: it owes no month,
   // and a register of land alone has nothing to depreciate.
@@ -1547,11 +1568,16 @@ export async function getPeriodCloseStatus(
   // MNE-001-881 · The same read brings the owing assets that carry units of
   // production on either book, so the box can name them. `owes` is computed
   // once per asset; the order is written into the SQL (COLLATE "C").
+  const reversed = await reversedMonthsAtClose(entityId, periodId, client);
   const undepreciatedAssets = await q<{
     total: string;
     registered: string;
     sin_depreciar: string;
     before_tax_start: string;
+    back_later: string;
+    reversed_later: string;
+    taken_back: string;
+    moved: string;
     por_unidades: UnitsCandidate[];
     out_of_use: Array<{ asset_number: string; status: string }>;
   }>(
@@ -1559,6 +1585,10 @@ export async function getPeriodCloseStatus(
             COUNT(*) as registered,
             COUNT(*) FILTER (WHERE a.owes) as sin_depreciar,
             COUNT(*) FILTER (WHERE a.owes AND a.before_tax_start) as before_tax_start,
+            COUNT(*) FILTER (WHERE a.owes AND a.stands_today) as back_later,
+            COUNT(*) FILTER (WHERE a.active AND a.reversed_later) as reversed_later,
+            COUNT(*) FILTER (WHERE a.active AND NOT a.owes AND a.taken_back) as taken_back,
+            COUNT(*) FILTER (WHERE a.active AND NOT a.owes AND (a.taken_back OR a.reversed_later)) as moved,
             COALESCE(json_agg(json_build_object(
               'asset_number', a.asset_number, 'asset_name', a.asset_name,
               'depreciation_method', a.depreciation_method,
@@ -1573,15 +1603,15 @@ export async function getPeriodCloseStatus(
               fa.book_depreciation_method, fa.tax_depreciation_method,
               fa.status = 'active' AND NOT fa.non_depreciable AS active,
               fa.status,
-              fa.status = 'active' AND NOT fa.non_depreciable AND NOT EXISTS (
-                SELECT 1 FROM depreciation_schedules ds
-                WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ${LIVE_ROW}
-              ) AS owes,
+              fa.status = 'active' AND NOT fa.non_depreciable AND NOT ${heldAtCloseSql('$3')} AS owes,
+              fa.id = ANY($4::uuid[]) AS stands_today,
+              fa.id = ANY($5::uuid[]) AS taken_back,
+              fa.id = ANY($6::uuid[]) AS reversed_later,
               ${scheduleStartSql('fa', 'tax')} > (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1) AS before_tax_start
          FROM fixed_assets fa
         WHERE fa.entity_id = $1
      ) a`,
-    [entityId, periodId]
+    [entityId, periodId, reversed.held, reversed.standsToday, reversed.takenBack, reversed.reversedLater]
   );
   const totalActivos = parseInt(undepreciatedAssets.rows[0].total, 10);
   const registeredAssets = parseInt(undepreciatedAssets.rows[0].registered, 10);
@@ -1604,12 +1634,23 @@ export async function getPeriodCloseStatus(
   // assets out of use are named by state, from the same read. An EMPTY
   // register is another fact and stays as it was: open, could not check.
   const noneInUse = totalActivos === 0 && registeredAssets > 0;
+  const reversedParts: ClosePart[] = (
+    [
+      ['back_later', undepreciatedAssets.rows[0].back_later],
+      ['reversed_later', undepreciatedAssets.rows[0].reversed_later],
+      ['assets_taken_back', undepreciatedAssets.rows[0].taken_back],
+    ] as const
+  )
+    .filter(([, n]) => Number(n ?? 0) > 0)
+    .map(([part, n]) => ({ key: `accounting.close.part.${part}` as const, params: { count: Number(n), period: dueno.rows[0].period_name } }));
+  const movedAssets = Number(undepreciatedAssets.rows[0].moved ?? 0);
   const depreciationDetail = [
     undepCount > 0
       ? `${undepCount} assets without depreciation${unitsNote ? `; ${unitsNote}` : ''}`
       : noneInUse
         ? '0 fixed assets in use: nothing to depreciate'
         : null,
+    boxDetails(reversedParts) ?? null,
     assetsOutOfUseNote(undepreciatedAssets.rows[0].out_of_use),
   ].filter((part) => part !== null);
   // ACT-2 (#322): an empty register is only "nothing to check" when the
@@ -1627,14 +1668,14 @@ export async function getPeriodCloseStatus(
   // keeps warning, or 'bloquear' would freeze every entity without assets.
   const polDepreciation = await getPolicy(ctxPanel, 'depreciacion_faltante_al_cierre');
   const depreciationSeverity: CloseCheckSeverity =
-    totalActivos > 0 ? severityOfMissingAccrual(polDepreciation.value) : 'warning';
+    totalActivos > 0 && !(undepCount === 0 && movedAssets > 0) ? severityOfMissingAccrual(polDepreciation.value) : 'warning';
   checklist.push({
     codigo: 'depreciation-posted',
     item: CLOSE_CHECK_ITEMS['depreciation-posted'],
     // `totalActivos > 0` no es adorno: sin él, cero activos fijos firmaba
     // «completo» por vacuidad. Revisado-y-bien y nada-que-revisar no son
     // lo mismo, y en un checklist de cierre esa diferencia es el punto.
-    is_complete: (totalActivos > 0 && undepCount === 0) || noneInUse,
+    is_complete: (totalActivos > 0 && undepCount === 0 && movedAssets === 0) || noneInUse,
     severity: depreciationSeverity,
     details: unregistered
       ? `0 fixed assets registered, but the fixed-asset accounts carry ${unregistered} at ${finDelPeriodo}: ` +
@@ -1647,6 +1688,7 @@ export async function getPeriodCloseStatus(
     found(depreciationSeverity, { key: 'accounting.close.finding.assets_undepreciated', params: { count: undepCount } });
     if (byUnits.length > 0) found(depreciationSeverity, unitsOfProductionFinding(byUnits));
   }
+  for (const part of reversedParts) found('warning', part);
   if (unregistered) {
     warnings.push(
       `Fixed-asset accounts carry ${unregistered} and no fixed asset is registered: nothing was depreciated`

@@ -116,3 +116,92 @@ export async function periodoDeLaCorrida(
     estado: fila.status,
   };
 }
+
+/**
+ * MNE-001-1433 · SQL: whether the ledger, read at a cut, holds what the entry
+ * `id` posted. A posted entry is only ever undone by its mirror, and a mirror
+ * can be mirrored too, so the entries of the chain are counted with the sign
+ * each one has in the ledger, and only those inside the cut: recognized in
+ * December and reversed in period 13, December still holds it. The sign and
+ * not the number of mirrors, because a mirror can be dated before the one it
+ * undoes, and it must hold once at least: held twice at a cut, the second time
+ * is a charge no schedule explains, and the close is the one to say so.
+ *
+ * `inCut` is a condition over the alias `je`; without it, the whole ledger, where
+ * it says the same as `entryStands` (accruals/prepaid-service.ts). It is here and
+ * a function because modules of `assets/` build constants with it while they load,
+ * before that file has run when the cycle of imports starts there. `id` and
+ * `entity` are read outside the alias `je`.
+ *
+ * Each step of the chain has one entry, and `LIMIT 1` tells the planner so: it
+ * expects ten, and it priced a list of a few schedules so high that compiling
+ * the statement took seconds.
+ */
+export function ledgerHoldsEntrySql(id: string, entity: string, inCut = 'true'): string {
+  return `EXISTS (
+        SELECT 1 FROM journal_entries je
+         WHERE je.id = ${id} AND je.entity_id = ${entity} AND je.status = 'posted'
+           AND CASE WHEN je.reversed_by_entry_id IS NULL THEN ${inCut} ELSE (
+                 WITH RECURSIVE chain AS (
+                   SELECT je.id, 1 AS sign
+                   UNION ALL
+                   SELECT m.reversed_by_entry_id, -chain.sign
+                     FROM (SELECT * FROM chain LIMIT 1) chain JOIN journal_entries m ON m.id = chain.id AND m.entity_id = ${entity}
+                    WHERE m.reversed_by_entry_id IS NOT NULL
+                 ) SELECT COALESCE(SUM(chain.sign), 0) > 0
+                     FROM chain JOIN journal_entries je ON je.id = chain.id AND ${inCut}) END)`;
+}
+
+/** The table where a run keeps one row per schedule and period, and how its rows name their entries. */
+interface RunRows {
+  table: string;
+  /** The alias the row has in the caller's statement. */
+  alias: string;
+  /** The column of what the row belongs to, which the run writes as the entry's `source_id`. */
+  owner: string;
+  /** The column of the entry's date: the last day of the period run. */
+  day: string;
+  entity: string;
+  sources: readonly string[];
+}
+
+/**
+ * MNE-001-852 · SQL: the entry that backs the row's month in the ledger at a
+ * cut, or NULL. It is the one the row names, or one the run posted for the same
+ * month before it: a month reversed and run again keeps one row, which names the
+ * last entry, and reversing the first mirror puts the FIRST one back. Read by
+ * the row alone, that month was in the ledger and owed at once, and the run
+ * posted it again.
+ *
+ * One entry for each row, so two of them standing count once, and the ledger is
+ * apart from its schedules by the other. An entry no row names belongs to one row
+ * only, even where December and period 13, which end the same day, have one each.
+ */
+function monthEntrySql(r: RunRows, inCut?: string): string {
+  const s = r.alias;
+  return `(SELECT run.id FROM journal_entries run
+         WHERE run.entity_id = ${r.entity} AND (run.id = ${s}.journal_entry_id OR (
+                 run.source_id = ${s}.${r.owner} AND run.entry_date = ${s}.${r.day}
+                 AND run.source_type IN (${r.sources.map((x) => `'${x}'`).join(', ')})
+                 AND NOT EXISTS (SELECT 1 FROM ${r.table} named WHERE named.${r.owner} = run.source_id AND named.journal_entry_id = run.id)
+                 AND ${s}.id = (SELECT n.id FROM ${r.table} n
+                                 WHERE n.${r.owner} = run.source_id AND n.${r.day} = run.entry_date AND n.is_posted
+                                 ORDER BY (n.fiscal_period_id = run.fiscal_period_id) DESC, n.id LIMIT 1)))
+           AND ${ledgerHoldsEntrySql('run.id', r.entity, inCut)}
+         ORDER BY (run.id = ${s}.journal_entry_id) DESC, run.created_at DESC, run.id LIMIT 1)`;
+}
+
+/** The entry of a row `s` of `prepaid_amortization_schedules` (`monthEntrySql`). */
+export function amortizationEntrySql(inCut?: string): string {
+  return monthEntrySql({
+    table: 'prepaid_amortization_schedules', alias: 's', owner: 'prepaid_expense_id', day: 'amortization_date', entity: 's.entity_id',
+    sources: ['prepaid_amortization', 'deferred_revenue_recognition'],
+  }, inCut);
+}
+
+/** The entry of a row `ds` of `depreciation_schedules`, which has no entity of its own (`monthEntrySql`). */
+export function depreciationEntrySql(entity: string, inCut?: string): string {
+  return monthEntrySql({
+    table: 'depreciation_schedules', alias: 'ds', owner: 'asset_id', day: 'depreciation_date', entity, sources: ['depreciation'],
+  }, inCut);
+}

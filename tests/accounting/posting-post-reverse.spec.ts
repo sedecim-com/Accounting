@@ -279,9 +279,10 @@ describe('postJournalEntry · a draft written before the cent rule', () => {
 
 describe('reverseJournalEntry · NIF B-1', () => {
   /** El espejo lo crea createJournalEntry, que corre sobre el MISMO cliente. */
-  function reglasReversa(original: JournalEntry, lineas = LINEAS_BD) {
+  function reglasReversa(original: JournalEntry, lineas = LINEAS_BD, extra: ReglaConsulta[] = []) {
     return clienteFalso([
       AUDITORIA,
+      ...extra,
       { cuando: /SELECT \* FROM journal_entries WHERE id = \$1 FOR UPDATE/, responde: { rows: [original] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: lineas } },
       // R4: si el original trae líneas FX, el espejo pasa por la
@@ -443,6 +444,15 @@ describe('reverseJournalEntry · NIF B-1', () => {
     await reverseJournalEntry(ID.asiento, ID.usuario);
     expect(refreshAssetCard.mock.calls).toEqual([[cf.client, ID.entidad, ASSET]]);
     expect(followNoteReversal).not.toHaveBeenCalled();
+  });
+
+  it('MNE-001-1433 · the reversal of its mirror refreshes the same card: the mirror names no source, the entry it undid does', async () => {
+    const mirror = asientoFalso({ status: 'posted', is_reversal: true, reverses_entry_id: ID.cuentaA } as Partial<JournalEntry>);
+    const start = { cuando: /WITH RECURSIVE chain/, responde: { rows: [{ source_type: 'depreciation', source_id: ASSET }] } };
+    const cf = (arnes.actual = reglasReversa(mirror, undefined, [start]));
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+    expect(cf.coincidencias(/WITH RECURSIVE chain/)[0].params).toEqual([ID.asiento, ID.entidad]);
+    expect(refreshAssetCard.mock.calls).toEqual([[cf.client, ID.entidad, ASSET]]);
   });
 
   it('MNE-001-646 · a card that was not refreshed refuses the reversal', async () => {

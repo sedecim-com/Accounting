@@ -738,6 +738,16 @@ provides:
     # A month whose reversal was itself reversed is in the ledger again, so it counts again: here,
     # at the close, and in `prepaid run`, `deferred-revenue run` and `payroll accrue`, which posted
     # it a second time before. The idempotency key of `prepaid run` and `payroll accrue` replays it.
+    # So does the entry a prepaid, a deferred revenue or an asset posted before its month was run
+    # again: put back, no run posts the month, `depreciation run` included. The boxes `prepaid-amortized`,
+    # `deferred-revenue-recognized` and `depreciation-posted` read their rows at the END of the
+    # period, as its balances, and no longer as they stand today: a reversal dated in July does not
+    # leave June owed, nor does a schedule cancelled in July settle it. June and July name the
+    # reversal, as a warning whatever the panel says. The rows of `closing explain` for the three gain marks, present only when true:
+    # `back_later` (in the ledger only by a reversal dated after the period), `cancelled_later` (the
+    # schedule cancelled by an entry dated after it), `reversed_later` (the period holds the month
+    # and a reversal dated after it took it out) and `taken_back` (an earlier month that a
+    # reversal dated in the period took out).
     # Rollback: revert; nothing is migrated.
 
 consumes: []                     # ningún contrato de otro repo de Sedecim hoy. Lo externo va en `external`

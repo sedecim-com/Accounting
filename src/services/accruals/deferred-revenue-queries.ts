@@ -200,10 +200,9 @@ async function unscheduledEntries(client: pg.PoolClient, entityId: string, accou
                               SELECT SUM(l.debit_amount) FROM journal_entries x JOIN journal_entry_lines l ON l.journal_entry_id = x.id
                                WHERE x.entity_id = $1 AND x.status = 'posted' AND l.account_id = $2
                                  AND ${cancelsSchedule('x', 'pe')}), 0))::text AS left_by_schedule
-                FROM prepaid_amortization_schedules m
-                JOIN prepaid_expenses pe ON pe.id = m.prepaid_expense_id AND pe.entity_id = m.entity_id
-               WHERE NOT origin.restores AND m.entity_id = $1 AND m.journal_entry_id = root.id
-                 AND pe.status = 'cancelled' AND pe.kind = 'deferred_revenue' AND pe.prepaid_account_id = $2) ended ON true
+                FROM prepaid_expenses pe
+               WHERE NOT origin.restores AND pe.id = root.source_id AND pe.entity_id = $1
+                 AND root.source_type = 'deferred_revenue_recognition' AND pe.status = 'cancelled' AND pe.kind = 'deferred_revenue' AND pe.prepaid_account_id = $2) ended ON true
       ORDER BY je.created_at DESC, je.id`,
     [entityId, accountId, credits.map((c) => c.journal_entry_id)]
   );

@@ -1142,7 +1142,8 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
       // hoja es la que repara lo que esa casilla denuncia, negarse a correr
       // porque hay pendientes sería negarse a arreglarlos—.
       const corrida = await periodoDeLaCorrida(ctx.entityId, periodo.id);
-      const revision = await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id);
+      // `today`, not the close's cut: the run posts what the ledger lacks now (MNE-001-852).
+      const revision = await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id, 'prepaid_expense', 'today');
       const pendientes = new Set(revision.pendientes.map((p) => p.id));
       const vivos = await anticiposActivos(ctx.entityId);
       const candidatos = vivos.filter((a) => pendientes.has(a.id));
@@ -1207,7 +1208,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
         // nothing is pending (fixed and run by other means), the recorded
         // failure is history and is replayed as it was, errors included.
         if (recorded.errors.length > 0) {
-          const pending = (await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id)).pendientes;
+          const pending = (await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id, 'prepaid_expense', 'today')).pendientes;
           if (pending.length > 0) {
             throw usageError({
               key: 'prepaid.run.key_partial',

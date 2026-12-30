@@ -435,7 +435,7 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
       const ctx = await entityForWrite(opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const period = await resolvePeriod(ctx.entityId, exigirPeriodo(opts.period));
-      const review = await revisionDeAmortizacionAlCierre(ctx.entityId, period.id, 'deferred_revenue');
+      const review = await revisionDeAmortizacionAlCierre(ctx.entityId, period.id, 'deferred_revenue', 'today');
       const err = process.stderr;
       render(
         review.pendientes.map((p) => ({ id: p.id, description: p.description, liability_left: p.remaining_amount })),

@@ -431,6 +431,16 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count, plural, one {# calendario de gasto anticipado} other {# calendarios de gasto anticipado}} sin amortizar en {period} (prepaid run)',
   'accounting.close.part.deferred_pending':
     '{count, plural, one {# calendario de ingreso diferido} other {# calendarios de ingreso diferido}} sin reconocer en {period} (deferred-revenue run)',
+  'accounting.close.part.back_later':
+    '{count, plural, one {# de ellos volvió} other {# de ellos volvieron}} al mayor sólo por una reversa fechada después de {period}: la corrida no tiene nada que asentar',
+  'accounting.close.part.cancelled_later':
+    '{count, plural, one {# de ellos se canceló} other {# de ellos se cancelaron}} con un asiento fechado después de {period}: la corrida ya no asienta su mes',
+  'accounting.close.part.reversed_later':
+    '{count} con su mes fuera del mayor por una reversa fechada después de {period}: {period} todavía lo tiene, y al correrlo otra vez lo tendría dos veces (closing explain)',
+  'accounting.close.part.schedules_taken_back':
+    '{count, plural, one {# calendario} other {# calendarios}} con un mes anterior que una reversa fechada en {period} sacó del mayor (closing explain)',
+  'accounting.close.part.assets_taken_back':
+    '{count, plural, one {# activo} other {# activos}} con un mes anterior de depreciación que una reversa fechada en {period} sacó del mayor (closing explain)',
   'accounting.close.part.deferred_apart': '{account}: {ledger} en el mayor, {scheduled} en calendarios ({apart} de diferencia)',
   'accounting.close.part.benefits_to_accrue':
     '{count, plural, one {# empleado} other {# empleados}} por devengar en {period}, {total} en total (payroll accrue)',

@@ -20,6 +20,8 @@ vi.mock('../../../src/services/reporting/report-service.js', () => ({
   queryAccountBalance: vi.fn(() => Promise.resolve(new Decimal('5000'))),
   queryAccumulatedBalances: vi.fn(),
   queryEntryMovementsOnAccount: vi.fn(),
+  atEndOfPeriodSql: () => 'true',
+  beforePeriodSql: () => 'true',
 }));
 
 import { judgeLanguage } from '../../../scripts/language/extract.js';
@@ -155,8 +157,9 @@ const SITES: ReadonlyArray<readonly [name: string, act: () => Promise<Said>]> = 
   ['the close review with a schedule not run', async () => {
     database(
       TENANT_ROW,
-      ['FROM fiscal_periods', [{ period_name: 'July 2026', start_date: new Date(2026, 6, 1), end_date: new Date(2026, 6, 31) }]],
-      ['FROM prepaid_expenses', [{ id: 'pe-1' }, { id: 'pe-2' }]]
+      // First: this query names the periods too.
+      ['FROM prepaid_expenses', [{ id: 'pe-1' }, { id: 'pe-2' }]],
+      ['FROM fiscal_periods', [{ period_name: 'July 2026', start_date: new Date(2026, 6, 1), end_date: new Date(2026, 6, 31) }]]
     );
     return said((await revisionDeAmortizacionAlCierre(ENTITY, 'p-7')).mensaje!);
   }],
