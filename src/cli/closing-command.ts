@@ -16,9 +16,11 @@ import {
 import {
   CLOSE_CHECK_CODES,
   CLOSE_CHECK_ITEMS,
+  MEXICAN_CLOSE_CHECKS,
   type PeriodCloseChecklistItem,
 } from '../services/accounting/period-close.js';
 import { explainCloseCheck } from '../services/accounting/close-explain.js';
+import { keepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 import {
   conductClose,
   describeLiveRun,
@@ -653,6 +655,10 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
       const seleccion = pedidos
         ? readiness.checklist.filter((c) => pedidos.includes(c.codigo))
         : readiness.checklist;
+      // MNE-001-995: a box asked by name that these books do not have.
+      const foreign = keepsMexicanBooks(ctx.country, ctx.accountingStandard)
+        ? []
+        : (pedidos ?? []).filter((p) => MEXICAN_CLOSE_CHECKS.has(p));
 
       if (!legible(opts)) {
         // Las casillas SON las filas: un csv de verificaciones con su código,
@@ -663,9 +669,13 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
         const c = deps.palette;
         const out = process.stdout;
         out.write(`\n${cabeceraDePeriodo(readiness, c)}\n\n`);
-        for (const linea of renderCasillas(seleccion, c)) out.write(`${linea}\n`);
-        out.write('\n');
+        if (seleccion.length > 0 || foreign.length === 0) {
+          for (const linea of renderCasillas(seleccion, c)) out.write(`${linea}\n`);
+          out.write('\n');
+        }
       }
+      // On stderr in every format, like the notes below: the rows stay rows.
+      if (foreign.length > 0) process.stderr.write(deps.palette.dim(`${t('accounting.close.not_of_these_books', { checks: foreign.join(', ') })}\n`));
 
       // Los bloqueos de la capa IA no son casillas pero SÍ pesan en el
       // veredicto completo (abajo): se dicen por stderr —también en formato
@@ -735,6 +745,9 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
             rows.map((r) => ({ ...r, fix_with: remedy })),
             { ...opts, total: explicacion.total }
           );
+          if (explicacion.not_applicable_key) {
+            process.stderr.write(deps.palette.dim(`${t(explicacion.not_applicable_key, { checks: code })}\n`));
+          }
           if (explicacion.total > 0) {
             process.stderr.write(deps.palette.dim(`${t('closing.explain.fix_with')} ${remedy}\n`));
           }
@@ -746,6 +759,10 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
         out.write(
           `\n${c.bold(explicacion.item)}  ${c.dim(`(${explicacion.codigo} · ${periodo.period_name})`)}\n`
         );
+        if (explicacion.not_applicable_key) {
+          out.write(c.dim(`  ${t(explicacion.not_applicable_key, { checks: code })}`) + '\n\n');
+          return ExitCode.OK;
+        }
         if (explicacion.total === 0) {
           out.write(c.dim(`  ${t('closing.explain.clean')}`) + '\n\n');
           return ExitCode.OK;
