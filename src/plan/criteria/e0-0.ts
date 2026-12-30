@@ -13,6 +13,7 @@ import {
   forEachGatewayNode,
   fuentes,
   leer,
+  linksInTables,
   literalText,
   noEvaluable,
   ok,
@@ -2899,6 +2900,7 @@ export const E0_0: Criterio[] = [
         G1b: 'docs/auditorias/G1b.md',
         G0: 'docs/auditorias/G0.md',
         G4a: 'docs/auditorias/G4a.md',
+        G3: 'docs/auditorias/G3.md',
         G4b: 'docs/auditorias/G4b.md',
         A6: 'docs/auditorias/A6.md',
         // W0–W1, el tablero como gateway: su registro nace con el tramo.
@@ -2907,15 +2909,32 @@ export const E0_0: Criterio[] = [
 
       const IN_THE_TREE: Record<string, string> = {};
 
-      const index = crudoDe('docs/historical-documents.md');
+      // Only what a reader can follow counts: the links of the rows of a table, as
+      // GitHub renders them. The words of a link in a comment, in a block of code
+      // or in a row that lost its brackets are still in the file and lead nowhere.
+      // A page that the reader cannot be sure of is a failure, never a pass.
+      const { links, refused } = linksInTables(crudoDe('docs/historical-documents.md'));
+      if (refused !== null) {
+        return falla(`the index of the archived records cannot be read: docs/historical-documents.md, ${refused}`);
+      }
       const isIndexed = (record: string | undefined, kind: 'blob' | 'tree' = 'blob'): boolean =>
         record !== undefined &&
-        index.includes(`](https://github.com/sedecim-com/accounting/${kind}/${ARCHIVE_COMMIT}/${record})`);
+        links.has(`https://github.com/sedecim-com/accounting/${kind}/${ARCHIVE_COMMIT}/${record}`);
       const isFiled = (record: string | undefined): boolean => record !== undefined && existe(record);
 
       if (!isIndexed('docs/auditorias/2026-08-31-integral', 'tree')) {
         return falla(
           'el registro de auditorías desapareció: docs/historical-documents.md ya no lleva a docs/auditorias/2026-08-31-integral'
+        );
+      }
+
+      // The whole list, claimed by the catalogue or not: these records are read
+      // nowhere else, and a flow such as D1a or G4b is claimed with a code that
+      // the reading of the catalogue below does not know.
+      const unreadable = Object.keys(ARCHIVED).filter((flow) => !isIndexed(ARCHIVED[flow]));
+      if (unreadable.length > 0) {
+        return falla(
+          `docs/historical-documents.md ya no lleva al registro archivado de: ${unreadable.join(', ')}`
         );
       }
 
@@ -2956,6 +2975,54 @@ export const E0_0: Criterio[] = [
         de: 'e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/F04.md)',
         a: 'main/docs/auditorias/F04.md)',
         porque: 'the row points to a branch instead of the pinned commit: the record is not on `main`, so the link proves nothing',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '| 2026-09-01 | [F03](',
+        a: '| 2026-09-01 | <!-- [F03](',
+        porque: 'the row is still in the file and nobody can read it: a link inside a comment leads nowhere',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '| 2026-09-01 | [F03](',
+        a: '| 2026-09-01 | F03](',
+        porque: 'without its bracket the row shows the address as text: nobody can follow it',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '## Audits of one stage\n',
+        a: '## Audits of one stage\n\n```\n',
+        porque: 'a block of code that nobody closes swallows the table: its rows are read as text, not as links',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '```\n\nA comment in the code',
+        a: '``` <!-- end -->\n\nA comment in the code',
+        porque: 'a fence with a comment on its line closes nothing: the rest of the page is code, and no table is left',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '| 2026-09-01 | [F03](',
+        a: '| 2026-09-01 | [F03]<!-- note -->(',
+        porque: 'a comment between the text and the address leaves both on the page, and no link',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '/docs/auditorias/G3.md)',
+        a: '/docs/auditorias/)',
+        porque: 'the catalogue claims G3, and its reading below does not know the G series: the list has to be checked whole',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '/docs/auditorias/G4b.md)',
+        a: '/docs/auditorias/)',
+        porque: 'the catalogue claims G4b with a code that its reading does not know: the list of archived records has to be checked whole',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '/docs/auditorias/G0.md)',
+        a: '/docs/auditorias/)',
+        porque: 'no row of the catalogue claims G0, and its record is read nowhere else',
       },
       {
         archivo: 'docs/cli-command-catalog.md',

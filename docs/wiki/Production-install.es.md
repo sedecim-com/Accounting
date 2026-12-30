@@ -1,6 +1,6 @@
 # Instalar una versión en producción
 
-> Gemela en español de [[Production-install]] · source_sha: 727915b474066f4bbb8cae2d79410e61f8340553
+> Gemela en español de [[Production-install]] · source_sha: 292f0f734c32e2a8e5c506dbd4a0979236366ffe
 
 Esta página instala una versión etiquetada de mnemosyne en el equipo de un despacho, con `NODE_ENV=production`. Síguela de arriba abajo en **una sola terminal**: los pasos de adelante usan las variables que fijan los de atrás. Para un checkout de desarrollo, usa [[Puesta-en-marcha]].
 
@@ -178,9 +178,14 @@ printf '\nBACKUP_KEY_FILE=%s\n' "$HOME/mnemosyne-keys/backup.key" >> .env
 **Haz ahora dos copias de `~/mnemosyne-keys/backup.key`**, fuera de este equipo y aparte de los respaldos: quien tenga un respaldo y su llave lee los libros de todos tus clientes. La llave tiene una carpeta propia porque `backup create` rechaza la que está en la carpeta de los respaldos, o en una que la contiene, como tu carpeta personal. Copia otra vez también `.env`: tiene una línea nueva.
 
 ```bash
-install -d -m 700 ~/respaldos
-node dist/cli/mnemosyne.js backup create --target ~/respaldos
-node dist/cli/mnemosyne.js backup verify --restore ~/respaldos/*.dump
+install -d -m 700 "$HOME/respaldos" && (
+  set -eu
+  first=$(mktemp -d "$HOME/respaldos/first.XXXXXXXX")
+  node dist/cli/mnemosyne.js backup create --target "$first"
+  set -- "$first"/*.dump
+  [ "$#" -eq 1 ] && [ -f "$1" ] || exit 1
+  node dist/cli/mnemosyne.js backup verify --restore "$1"
+)
 ```
 
 El último comando restaura el respaldo en una base de usar y tirar y revisa ahí el mayor. El archivo trae los datos de todos tus clientes y **no** trae ninguna llave: para recuperarte necesitas el respaldo, su llave y las llaves de `.env`.
