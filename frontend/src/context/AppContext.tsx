@@ -70,7 +70,7 @@ import {
   buildVoidJournalEntryPayload,
   isUuid,
 } from '@/services/mnemosine-contracts';
-import { type ListName, type ListReads, NOTHING_READ, listOfRoute, nameOf, readOf, wasRead } from '@/utils/list-reads';
+import { type ListName, type ListReads, NOTHING_READ, listsOfRoute, nameOf, readOf, wasRead } from '@/utils/list-reads';
 import { awaitsApproval, periodStatusFromApi } from '@/utils/states';
 import { type Amount, centsText, demoNumber, isPositive, minus, sumOf, toCents } from '@/utils/money';
 import {
@@ -139,12 +139,18 @@ interface AppContextValue {
   updateApiConfig: (patch: Partial<ApiConfig>) => void;
   /** Changes when what is on screen stops being of the entity, the server, the person or the mode it was read for. */
   reading: number;
+  /**
+   * How many syncs have begun. After one the console holds only what that sync reads, so an answer that was asked
+   * apart before it, shown or on its way, is no longer shown (MNE-001-1440).
+   */
+  syncs: number;
   signOut: () => Promise<ApiExecutionResult>;
   /**
-   * What an answer says of the access: a session that ended, or a list that is refused, takes
-   * what was read with it off the screen. Gives the reading that answer may be shown in, or none if it came late.
+   * What an answer says of the access: a session that ended, or a refused route that goes with a list that was read
+   * (`permissions` are those the route needs), takes what was read with it off the screen. Gives the reading that
+   * answer may be shown in, or none if it came late.
    */
-  accessAfter: (asked: ApiConfig, askedIn: number, path: string, status: number) => number | null;
+  accessAfter: (asked: ApiConfig, askedIn: number, path: string, status: number, permissions?: readonly string[]) => number | null;
   liveSyncing: boolean;
   listReads: ListReads;
   /** The number, if it can be said: with real data, only when each of its lists was read whole (MNE-001-1440). */
@@ -319,6 +325,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   /** The configuration in force now, which a request reads instead of the one of the last render. */
   const configRef = useRef(apiConfig);
   const lastSync = useRef(0);
+  const [syncs, setSyncs] = useState(0);
   const isInitialLive = apiConfig.mode === 'live';
   const [liveSyncing, setLiveSyncing] = useState(false);
   const [listReads, setListReads] = useState<ListReads>({});
@@ -575,15 +582,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const accessAfter = useCallback(
-    (asked: ApiConfig, askedIn: number, path: string, status: number): number | null => {
+    (asked: ApiConfig, askedIn: number, path: string, status: number, permissions?: readonly string[]): number | null => {
       if (askedIn !== readingRef.current) return null;
       if (configRef.current.mode !== 'live' || !path.startsWith('/v1/')) return askedIn;
-      const list = listOfRoute(path);
+      const lost = status === 403 ? listsOfRoute(path, permissions).filter((list) => wasRead(readsRef.current[list])) : [];
       if (status === 401) sessionEnded(asked);
-      else if (status === 403 && list && wasRead(readsRef.current[list])) {
+      else if (lost.length > 0) {
         resetToLiveEmptyState();
         newReading();
-        notify(`La API ya no te permite leer: ${nameOf(list)}. Se retiró lo leído; sincroniza para ver lo que sí puedes consultar.`, 'warning');
+        notify(`La API ya no te permite leer: ${lost.map(nameOf).join(', ')}. Se retiró lo leído; sincroniza para ver lo que sí puedes consultar.`, 'warning');
       }
       return readingRef.current;
     },
@@ -673,6 +680,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     const sync = ++lastSync.current;
+    setSyncs(sync);
     setLiveSyncing(true);
     try {
       let mine = readingRef.current;
@@ -1120,10 +1128,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const newPre: CfdiPreRegistration = {
         ...parsed,
         id: `pre-${Date.now()}`,
-        uuid: parsed.uuid || generateIdempotencyKey().toUpperCase(),
+        // Without a fiscal stamp there is no UUID, and none is made up.
+        uuid: parsed.uuid || '',
+        version_cfdi: parsed.version_cfdi || '',
         tipo_comprobante: parsed.tipo_comprobante || 'I',
         emisor_rfc: parsed.emisor_rfc || '',
-        emisor_nombre: parsed.emisor_nombre || 'Emisor extraído de XML CFDI 4.0',
+        emisor_nombre: parsed.emisor_nombre || 'Emisor extraído de XML CFDI',
         fecha: parsed.fecha || new Date().toISOString().slice(0, 10),
         total: parsed.total ?? 11600,
         moneda: parsed.moneda || 'MXN',
@@ -1137,7 +1147,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         approval_status: 'pending',
       };
       setCfdiPreRegs((prev) => [newPre, ...prev]);
-      notify(`CFDI ${newPre.uuid.slice(0, 13)}… incorporado a pre-registros para revisión (MNE-FUN-142).`);
+      notify(`CFDI ${newPre.uuid ? `${newPre.uuid.slice(0, 13)}…` : 'sin UUID'} incorporado a pre-registros para revisión (MNE-FUN-142).`);
     },
     [apiConfig, notify],
   );
@@ -1592,7 +1602,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: `je-cfdi-${Date.now()}`,
         entry_number: `POL-CFDI-${String(journalEntries.length + 1).padStart(3, '0')}`,
         entry_date: item.fecha,
-        description: `CFDI ${item.uuid.slice(0, 8)} · ${item.emisor_nombre} (${item.metodo_pago})`,
+        description: `CFDI ${item.uuid.slice(0, 8) || 'sin UUID'} · ${item.emisor_nombre} (${item.metodo_pago})`,
         status: 'posted',
         source: 'cfdi',
         total_debit: item.total,
@@ -2190,6 +2200,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     apiConfig,
     updateApiConfig,
     reading,
+    syncs,
     signOut,
     accessAfter,
     liveSyncing,

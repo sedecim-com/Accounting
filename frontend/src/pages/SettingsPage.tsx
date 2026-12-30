@@ -24,14 +24,14 @@ import { SoftLabel } from '@/components/SoftLabel';
 
 export const SettingsPage: React.FC = () => {
   const { apiConfig, updateApiConfig, liveSyncing, syncFromLiveApi, entities, notify, signOut } = useApp();
-  const [probeResult, setProbeResult] = useState<{ path: string; ok: boolean; status: number; detail: string; ms: number } | null>(null);
+  const [probeResult, setProbeResult] = useState<{ server: string; path: string; ok: boolean; status: number; detail: string; ms: number } | null>(null);
   const [probing, setProbing] = useState(false);
 
   const testProbe = async (path: '/healthz' | '/health' | '/live' | '/ready') => {
     setProbing(true);
     try {
       const res = await pingMnemosineProbe(apiConfig.baseUrl, path);
-      setProbeResult({ path, ok: res.ok, status: res.status, detail: res.detail, ms: res.durationMs });
+      setProbeResult({ server: apiConfig.baseUrl, path, ok: res.ok, status: res.status, detail: res.detail, ms: res.durationMs });
       notify(res.ok ? `Sonda ${path} respondió HTTP ${res.status} (${res.durationMs} ms).` : `Sonda ${path} falló: ${res.detail}`, res.ok ? 'success' : 'error');
     } finally {
       setProbing(false);
@@ -164,7 +164,7 @@ export const SettingsPage: React.FC = () => {
                   <Button variant="outlined" size="small" disabled={probing} onClick={() => testProbe('/ready')}>Probar /ready</Button>
                 </Stack>
 
-                {probeResult && (
+                {probeResult?.server === apiConfig.baseUrl && (
                   <Alert severity={probeResult.ok ? 'success' : 'error'} variant="outlined">
                     <strong>{probeResult.path}</strong> · HTTP {probeResult.status} ({probeResult.ms} ms): {probeResult.detail}
                   </Alert>

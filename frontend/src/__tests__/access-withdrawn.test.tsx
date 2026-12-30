@@ -5,6 +5,8 @@ import { App } from '@/App';
 import { AppProvider, useApp } from '@/context/AppContext';
 import { CommercialPage } from '@/pages/CommercialPage';
 import { API_CONFIG_STORAGE_KEY, personOf } from '@/services/mnemosine-api';
+import { listsOfRoute } from '@/utils/list-reads';
+import CATALOG from '../../public/kb/openapi-catalog.json';
 
 // MNE-001-1440: when the access is withdrawn, what was read with it is no longer available: neither the rows nor
 // the counters, an open document, its PDF, a form or an answer that quotes them. Synthetic people and companies.
@@ -41,10 +43,17 @@ const entity = (entity_id: string) => {
     current_period: { id: PERIOD, name: `${s} periodo`, status: 'open' }, ended_open_periods: 0, pending_drafts: 1, pending_questions: 1,
   };
 };
-const operation = (id: string, path: string, parameters: unknown[] = []) => ({
-  id, key: `GET ${path}`, method: 'GET', path, summary: id, tag: 'x', dominioCode: '04', risk: 'lectura', writes: '', agentAllowed: true, parameters, permissions: [], linkedFichas: [],
+const operation = (id: string, path: string, parameters: unknown[] = [], permissions: string[] = []) => ({
+  id, key: `GET ${path}`, method: 'GET', path, summary: id, tag: 'x', dominioCode: '04', risk: 'lectura', writes: '', agentAllowed: true, parameters, permissions, linkedFichas: [],
 });
+const BY_ID = [{ name: 'id', in: 'path', required: true }];
+/** One row of each list that has a route of its own for it. */
+const DETAILS = ['/v1/accounts', '/v1/journal-entries', '/v1/customers', '/v1/vendors', '/v1/invoices', '/v1/bills', '/v1/xml/pre-registrations', '/v1/payroll/employees', '/v1/admin/integrations'];
 const OPERATIONS = [
+  ...DETAILS.map((list) => operation(`detail ${list}`, `${list}/{id}`, BY_ID)),
+  operation('op-documents', '/v1/xml/xml-documents', [], ['bills:read']),
+  operation('op-aged', '/v1/reports/aged-receivables', [], ['reports:read']),
+  operation('op-several', '/v1/other', [], ['invoices:read', 'reports:read']),
   operation('op-invoices', '/v1/invoices', [{ name: 'customer_id', in: 'query', required: false }]),
   operation('op-invoice', '/v1/invoices/{id}', [{ name: 'id', in: 'path', required: true }]),
   operation('op-config', '/v1/admin/config'),
@@ -60,6 +69,8 @@ let held: Array<() => void>;
 /** Lists the API answers empty: read, with nothing in them. */
 let empty: string[];
 let sent: RequestInit[];
+/** Whether the reason of a refusal quotes the address that was asked. */
+let quotes: boolean;
 
 const text = () => document.body.textContent ?? '';
 const html = () => document.documentElement.outerHTML;
@@ -95,6 +106,7 @@ beforeEach(() => {
   held = [];
   empty = [];
   sent = [];
+  quotes = false;
   remember();
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = new URL(url, 'http://localhost').pathname;
@@ -107,7 +119,7 @@ beforeEach(() => {
     if (holds(path)) await new Promise<void>((free) => held.push(free));
     if (path === '/auth/logout') return answer({});
     if (refusal === 'network') throw new TypeError('Failed to fetch');
-    if (refusal) return answer({ error: { message: `refused ${refusal}` } }, refusal);
+    if (refusal) return answer({ error: { message: `refused ${refusal}${quotes ? `: ${url}` : ''}` } }, refusal);
     if (path === '/v1/portfolio') return answer({ data: theirs.map(entity) });
     const id = headers.get('x-entity-id') || theirs[0];
     if (path.endsWith('/close-status')) return answer({ data: { can_close: false, blocking_issues: [`SECRETO-${id === A ? 'A' : 'B'} bloqueo`] } });
@@ -373,6 +385,134 @@ describe('the API explorer learns of the access', { timeout: 60_000 }, () => {
     fireEvent.mouseDown(screen.getAllByRole('combobox', { hidden: true }).find((c) => c.textContent?.includes('SECRETO-A entidad'))!);
     await act(async () => { fireEvent.click(screen.getByRole('option', { name: /SECRETO-B/ })); });
     expect((screen.getByLabelText(/customer_id/) as HTMLInputElement).value).toBe('');
+  });
+});
+
+describe('the API explorer keeps nothing of an earlier request', { timeout: 60_000 }, () => {
+  const ID = 'SECRETO-A id/9';
+  /** The page as a person or a tool may read it: what it draws, its attributes and what its fields hold. */
+  const page = () => [html(), document.title, window.location.href, ...Array.from(document.querySelectorAll('input, textarea'), (field) => (field as HTMLInputElement).value)].join('\n');
+  const quoted = () => page().match(/.{0,40}SECRETO-A(?: |%20|\+)id.{0,40}/g) ?? [];
+  const runButton = () => screen.getByRole('button', { name: /Ejecutar en API en Vivo/ }) as HTMLButtonElement;
+  const askFor = async (op: string, field: RegExp = /^id \(path\)/) => {
+    await go(`/herramientas/api?op=${encodeURIComponent(op)}`);
+    fireEvent.change(screen.getByLabelText(field), { target: { value: ID } });
+    await press(/Ejecutar en API en Vivo/);
+  };
+
+  // What the console knew of the list when its detail was read.
+  const BEFORE: Array<[string, (list: string) => Promise<void>]> = [
+    ['no sync before', async () => undefined],
+    ['a sync before that could not read the list', async (list) => { refuses = only(403, list); await sync(); refuses = () => undefined; }],
+    ['a sync before that read the list', sync],
+  ];
+  // Every list with no sync before, and the invoices in the three situations.
+  it.each(BEFORE.flatMap(([name, before], i) => (i === 0 ? DETAILS : ['/v1/invoices']).flatMap((list) => (['shown', 'on its way'] as const).map((when) => [name, list, when, before] as const))))(
+    '%s, 403 only on %s: its detail, %s, is not left',
+    async (_name, list, when, before) => {
+      await open('/herramientas/api');
+      await before(list);
+      const detail = `${list}/${encodeURIComponent(ID)}`;
+      if (when === 'on its way') holds = (path) => path === detail;
+      await askFor(`detail ${list}`);
+      expect(quoted()).not.toEqual([]);
+      refuses = only(403, list);
+      await sync();
+      expect(text()).toMatch(/No se pudo leer: /);
+      expect(quoted()).toEqual([]);
+      await letGo();
+      expect(quoted()).toEqual([]);
+      expect(text()).not.toMatch(/HTTP 200/);
+      expect(runButton().disabled).toBe(false);
+    },
+  );
+
+  it.each([['500 on its list', only(500, '/v1/invoices')], ['no network', everywhere('network')], ['everything read, perhaps by somebody else', () => undefined]] as Array<[string, typeof refuses]>)(
+    'no sync before, then one with %s: neither the answer nor its id is left',
+    async (_name, refusal) => {
+      await open('/herramientas/api');
+      await askFor('detail /v1/invoices');
+      expect(quoted()).not.toEqual([]);
+      refuses = refusal;
+      await sync();
+      expect(quoted()).toEqual([]);
+      expect(text()).not.toMatch(/HTTP 200/);
+    },
+  );
+
+  it('nothing is asked with it while a sync reads, and what was typed and not sent stays', async () => {
+    await open('/herramientas/api');
+    await go('/herramientas/api?op=op-invoice');
+    fireEvent.change(screen.getByLabelText(/^id \(path\)/), { target: { value: ID } });
+    holds = () => true;
+    await sync();
+    expect(runButton().disabled).toBe(true);
+    // The portfolio first, and then the rest.
+    await act(async () => { const waiting = held; held = []; waiting.forEach((answer) => answer()); });
+    expect(runButton().disabled).toBe(true);
+    await letGo();
+    await waitFor(() => expect(runButton().disabled).toBe(false));
+    expect((screen.getByLabelText(/^id \(path\)/) as HTMLInputElement).value).toBe(ID);
+  });
+
+  it.each([401, 403].flatMap((status) => ['with', 'without'].flatMap((synced) => ['op-invoice', 'op-invoices'].flatMap((op) => [false, true].map((quoting) => [status, op, synced, quoting] as const)))))(
+    '%i to %s, %s a sync before (the reason quotes the address: %s): the page says the status and the route, and no id',
+    async (status, op, synced, quoting) => {
+      await open('/herramientas/api');
+      if (synced === 'with') await sync();
+      quotes = quoting;
+      refuses = (path) => (path.startsWith('/v1/invoices') ? status : undefined);
+      await askFor(op, op === 'op-invoice' ? /^id \(path\)/ : /customer_id/);
+      expect(quoted()).toEqual([]);
+      expect(text()).toContain(`HTTP ${status}`);
+      expect(text()).toMatch(op === 'op-invoice' ? /ms · http:\/\/localhost:3000\/v1\/invoices\/\{id\}/ : /ms · http:\/\/localhost:3000\/v1\/invoices(?!\?)/);
+      if (!quoting) expect(text()).toContain(`refused ${status}`);
+      const copied = vi.fn();
+      vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator), { clipboard: { writeText: copied } }));
+      await press(/Copiar curl/);
+      expect(copied.mock.calls[0][0]).toContain('curl');
+      expect(decodeURIComponent(copied.mock.calls[0][0])).not.toContain(ID);
+    },
+  );
+
+  it.each([200, 403])('an answer of %i that comes with another operation chosen is not shown as of it, and what is typed there stays', async (status) => {
+    await open('/herramientas/api');
+    holds = (path) => path.startsWith('/v1/invoices/');
+    if (status === 403) refuses = (path) => (path.startsWith('/v1/invoices/') ? 403 : undefined);
+    await askFor('op-invoice');
+    await go('/herramientas/api?op=op-invoices');
+    fireEvent.change(screen.getByLabelText(/customer_id/), { target: { value: 'cus-7' } });
+    await letGo();
+    expect(text()).not.toMatch(/HTTP \d/);
+    expect(quoted()).toEqual([]);
+    expect((screen.getByLabelText(/customer_id/) as HTMLInputElement).value).toBe('cus-7');
+  });
+
+  it.each([['op-documents', false], ['op-aged', true], ['op-several', true]])('403 to %s, by the permission it needs: what was read under it stays: %s', async (op, stays) => {
+    await read('/comercial');
+    refuses = everywhere(403);
+    await go(`/herramientas/api?op=${op}`);
+    await press(/Ejecutar en API en Vivo/);
+    await go('/comercial');
+    expect(found('SECRETO-A-F1').length > 0).toBe(stays);
+  });
+
+  it('each list goes with the permission the catalog of routes says', () => {
+    const operations = CATALOG as Array<{ method: string; path: string; permissions?: string[] }>;
+    const routes = operations.filter(({ method, path }) => method === 'GET' && ['/v1/portfolio', '/v1/fiscal-periods/{id}/close-status', ...LISTS].includes(path));
+    expect(routes).toHaveLength(LISTS.length + 2);
+    for (const { path, permissions = [] } of routes) {
+      const [list] = listsOfRoute(path);
+      for (const permission of permissions) expect([path, listsOfRoute('', [permission])]).toEqual([path, expect.arrayContaining([list])]);
+    }
+  });
+
+  it('what a server said of its health is not shown beside the address of another', async () => {
+    await open('/ajustes');
+    await press(/\/healthz/);
+    expect(text()).toMatch(/\/healthz · HTTP 200/);
+    fireEvent.change(screen.getByDisplayValue('http://localhost:3000'), { target: { value: 'http://other.example' } });
+    expect(text()).not.toMatch(/\/healthz · HTTP/);
   });
 });
 

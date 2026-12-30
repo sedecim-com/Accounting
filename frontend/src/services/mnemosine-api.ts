@@ -33,6 +33,20 @@ export interface ApiExecutionResult {
   error?: string;
 }
 
+/**
+ * A 401 or a 403 as it is shown: its status, the route of the catalog and the reason of the server, without what the
+ * request carried. The console no longer holds what those ids name, so the address does not repeat them, and a reason
+ * that quotes one is not shown (MNE-001-1440).
+ */
+export const refusalOf = (result: ApiExecutionResult, address: string, sent: readonly string[]): ApiExecutionResult => {
+  const reason = String(result.error ?? '').toLowerCase();
+  const quoted = sent
+    .map((value) => value.trim().toLowerCase())
+    .flatMap((value) => [value, encodeURIComponent(value).toLowerCase(), encodeURIComponent(value).toLowerCase().replaceAll('%20', '+')])
+    .some((value) => value !== '' && reason.includes(value));
+  return { ...result, url: address, data: null, error: quoted || !reason ? `HTTP ${result.status}` : result.error };
+};
+
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
 /**

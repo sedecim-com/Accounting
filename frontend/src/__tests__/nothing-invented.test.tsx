@@ -211,6 +211,99 @@ describe('the issuer of an uploaded XML is the one of its receipt, or nobody', {
     }
   });
 
+  // A stamp as the SAT writes it, and the PDF that is drawn with it.
+  const [OWN, FOREIGN] = ['AAAAAAAA-1111-4111-8111-AAAAAAAAAAAA', 'BBBBBBBB-2222-4222-8222-BBBBBBBBBBBB'];
+  const [SAT, ELSEWHERE] = ['http://www.sat.gob.mx/TimbreFiscalDigital', 'urn:elsewhere'];
+  const stamp = (uuid: string, { namespace = SAT, prefix = 't', without = '' } = {}) => {
+    const data = { Version: '1.1', UUID: uuid, FechaTimbrado: '2026-12-01T10:05:00', RfcProvCertif: OTHER, SelloCFD: `CFD-${uuid}`, SelloSAT: `SAT-${uuid}`, NoCertificadoSAT: '00001000000500000001' };
+    const said = Object.entries(data).filter(([name]) => name !== without).map(([name, value]) => `${name}="${value}"`).join(' ');
+    return `<${prefix}:TimbreFiscalDigital xmlns:${prefix}="${namespace}" ${said}/>`;
+  };
+  const complement = (inside: string) => `<cfdi:Complemento>${inside}</cfdi:Complemento>`;
+  const PARTIES = `<cfdi:Emisor Rfc="${ISSUER}" Nombre="Vendedor"/><cfdi:Receptor Rfc="${RECEIVER}" Nombre="Cliente"/>`;
+  const SIMULATED = 'SIMULACION / NO VALIDO FISCALMENTE';
+
+  it.each([
+    ['alone', complement(stamp(OWN))],
+    ['with the usual prefix', complement(stamp(OWN, { prefix: 'tfd' }))],
+    ['after one of another namespace', complement(stamp(FOREIGN, { namespace: ELSEWHERE, prefix: 'tfd' }) + stamp(OWN))],
+    ['before one of another namespace', complement(stamp(OWN) + stamp(FOREIGN, { namespace: ELSEWHERE }))],
+    ['with another in the addenda', `${complement(stamp(OWN))}<cfdi:Addenda>${stamp(FOREIGN)}</cfdi:Addenda>`],
+    ['with another inside a second complement', complement(`<x:Otro xmlns:x="urn:x">${stamp(FOREIGN)}</x:Otro>`) + complement(stamp(OWN))],
+    ['with a whole receipt in the addenda', `${complement(stamp(OWN))}<cfdi:Addenda><cfdi:Comprobante Version="4.0" Total="9.00">${complement(stamp(FOREIGN))}</cfdi:Comprobante></cfdi:Addenda>`],
+  ])('the fiscal stamp of the receipt, %s, gives the UUID, and the PDF is no simulation', async (_name, inside) => {
+    const { read, model, pdf } = await upload(receipt(PARTIES + inside));
+    expect(read).toMatchObject({ uuid: OWN, emisor_rfc: ISSUER, total: '116.00' });
+    expect(pdf).toContain(`UUID\\): ${OWN}`);
+    expect(pdf).toContain('REPRESENTACION IMPRESA DE COMPROBANTE');
+    expect(pdf).not.toContain(SIMULATED);
+    expect([pdf, JSON.stringify({ ...model, xmlRaw: '' })].join()).not.toContain(FOREIGN);
+    expect(model.cadenaOriginal).toContain(`|${OTHER}|`);
+    expect(model.satVerifyUrl).toContain(`id=${OWN}`);
+  });
+
+  it.each([
+    ['none', ''],
+    ['one of another namespace', complement(stamp(FOREIGN, { namespace: ELSEWHERE, prefix: 'tfd' }))],
+    ['one of no namespace', complement(`<TimbreFiscalDigital UUID="${FOREIGN}" FechaTimbrado="2026-12-01T10:05:00" NoCertificadoSAT="1" SelloCFD="a" SelloSAT="b"/>`)],
+    ['one outside the complement', stamp(FOREIGN)],
+    ['one in the addenda', `<cfdi:Addenda>${stamp(FOREIGN)}</cfdi:Addenda>`],
+    ['one inside another complement', complement(`<x:Otro xmlns:x="urn:x">${stamp(FOREIGN)}</x:Otro>`)],
+    ['one in a complement of another namespace', `<x:Complemento xmlns:x="urn:x">${stamp(FOREIGN)}</x:Complemento>`],
+    ['one in the complement of a concept', `<cfdi:Conceptos><cfdi:Concepto Importe="100.00"><cfdi:ComplementoConcepto>${stamp(FOREIGN)}</cfdi:ComplementoConcepto></cfdi:Concepto></cfdi:Conceptos>`],
+    ['two, so neither is known to be its own', complement(stamp(FOREIGN) + stamp(FOREIGN.replace('B', 'C')))],
+    ['two, in two complements', complement(stamp(FOREIGN)) + complement(stamp(FOREIGN.replace('B', 'C')))],
+    ['one with a UUID that is none', complement(stamp('FOLIO-1'))],
+  ])('a receipt whose fiscal stamp is missing (%s) has no UUID, and its PDF is a simulation', async (_name, inside) => {
+    const { read, model, pdf } = await upload(receipt(PARTIES + inside));
+    expect([read.uuid, model.uuid]).toEqual(['', '']);
+    expect(pdf).toContain(`UUID\\): No informado`);
+    expect(pdf).toContain(SIMULATED);
+    expect(pdf).not.toContain('REPRESENTACION IMPRESA DE COMPROBANTE');
+    expect(pdf).not.toMatch(/BBBBBBBB|FOLIO-1/);
+    expect(document.body.textContent).toContain('CFDI sin UUID incorporado');
+  });
+
+  it.each(['UUID', 'FechaTimbrado', 'NoCertificadoSAT', 'SelloCFD', 'SelloSAT'])('a fiscal stamp without its %s does not take the mark of a simulation off', async (without) => {
+    const { model, pdf } = await upload(receipt(PARTIES + complement(stamp(OWN, { without }))));
+    expect(model.isSimulated).toBe(true);
+    expect(pdf).toContain(SIMULATED);
+    expect(pdf).toContain('QR Simulado');
+  });
+
+  it.each([['4.0', 'cfd/4', 'c:'], ['3.3', 'cfd/3', 'c:'], ['4.0', 'cfd/4', ''], ['3.3', 'cfd/3', '']])(
+    'a CFDI %s of the namespace %s with the prefix «%s» is read whole, and printed as of its version',
+    async (version, namespace, p) => {
+      const { read, pdf } = await upload(
+        `<${p}Comprobante xmlns${p && ':c'}="http://www.sat.gob.mx/${namespace}" Version="${version}" Fecha="2026-12-01T10:00:00" SubTotal="100.00" Total="116.00" TipoDeComprobante="I"><${p}Emisor Rfc="${ISSUER}" Nombre="Vendedor"/><${p}Conceptos><x:Concepto xmlns:x="urn:x" Descripcion="Ajeno"/><${p}Concepto Descripcion="Propio" Importe="100.00"/></${p}Conceptos><${p}Complemento>${stamp(OWN)}</${p}Complemento></${p}Comprobante>`,
+      );
+      expect(read).toMatchObject({ uuid: OWN, emisor_rfc: ISSUER, total: '116.00' });
+      expect(read.conceptos?.map((c) => c.descripcion)).toEqual(['Propio']);
+      expect(pdf).toContain(`CFDI ${version} `);
+      expect(pdf).not.toContain(version === '3.3' ? 'CFDI 4.0' : 'CFDI 3.3');
+      expect(pdf).not.toContain(SIMULATED);
+    },
+  );
+
+  const whole = receipt(PARTIES + complement(stamp(FOREIGN))).replace(/^<\?xml[^>]*\?>/, '');
+  it.each([
+    ['inside another document', `<x:Sobre xmlns:x="urn:x">${whole}</x:Sobre>`],
+    ['inside another document of the same namespace', `<cfdi:Sobre xmlns:cfdi="http://www.sat.gob.mx/cfd/4">${whole}</cfdi:Sobre>`],
+    ['of another namespace', whole.replaceAll('http://www.sat.gob.mx/cfd/4', 'urn:x')],
+    ['of a namespace that only begins like it', whole.replaceAll('http://www.sat.gob.mx/cfd/4', 'http://www.sat.gob.mx/cfd/40')],
+    ['of no namespace', whole.replaceAll('cfdi:', '')],
+    ['in lower case', whole.replaceAll('cfdi:Comprobante', 'cfdi:comprobante')],
+    ['cut before its end', whole.slice(0, -20)],
+    ['cut, as a browser that keeps the beginning gives it', whole.replace(/(<cfdi:Comprobante[^>]*>)/, '$1<parsererror xmlns="http://www.w3.org/1999/xhtml">error</parsererror>')],
+    ['that is only its stamp', stamp(FOREIGN)],
+  ])('a receipt %s adds no document', async (_name, xml) => {
+    render(<MemoryRouter><AppProvider><Probe /></AppProvider></MemoryRouter>);
+    const before = JSON.stringify(app.cfdiPreRegs);
+    await act(async () => app.uploadCfdiXml(xml));
+    expect(JSON.stringify(app.cfdiPreRegs)).toBe(before);
+    expect(document.body.textContent).toContain('No se pudo leer el archivo como un CFDI');
+  });
+
   it('the sample of the page is read whole, from its own elements', async () => {
     render(<MemoryRouter><AppProvider><Probe /><FiscalCfdiPage /></AppProvider></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: /Incorporar XML CFDI/ }));

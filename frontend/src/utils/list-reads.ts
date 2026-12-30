@@ -53,9 +53,34 @@ const ROUTES: Partial<Record<ListName, string>> = {
   close: '/v1/fiscal-periods',
 };
 
-/** The list a route reads, or one row of it, under the same permission. */
-export const listOfRoute = (path: string): ListName | undefined =>
-  (Object.keys(ROUTES) as ListName[]).find((list) => path === ROUTES[list] || path.startsWith(`${ROUTES[list]}/`));
+/** What the API asks of whoever reads each list, as its catalog of routes says. */
+const NEEDS: Partial<Record<ListName, string[]>> = {
+  entities: ['accounts:read', 'journal_entries:read'],
+  accounts: ['accounts:read'],
+  entries: ['journal_entries:read'],
+  customers: ['invoices:read'],
+  vendors: ['bills:read'],
+  invoices: ['invoices:read'],
+  bills: ['bills:read'],
+  preRegs: ['bills:read'],
+  rules: ['settings:manage'],
+  employees: ['payroll:read'],
+  payPeriods: ['payroll:read'],
+  drafts: ['journal_entries:read'],
+  questions: ['journal_entries:read'],
+  webhooks: ['settings:manage'],
+  integrations: ['settings:manage'],
+  close: ['accounts:read', 'periods:close'],
+};
+
+/**
+ * The lists that go with a route when it is refused: the one it reads, whole or one row of it, and those that need the
+ * permission it needs. Of a route that needs several, the refusal does not say which one is missing.
+ */
+export const listsOfRoute = (path: string, permissions: readonly string[] = []): ListName[] =>
+  (Object.keys(ROUTES) as ListName[]).filter(
+    (list) => path === ROUTES[list] || path.startsWith(`${ROUTES[list]}/`) || (permissions.length === 1 && NEEDS[list]?.includes(permissions[0])),
+  );
 
 /** What to call a list in a sentence. */
 export const nameOf = (list: ListName): string => NAMES[list] ?? list;

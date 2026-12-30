@@ -146,7 +146,8 @@ export function fromCfdiPreReg(
           },
         ];
 
-  const hasRealStamps = Boolean(pre.sello_cfdi && pre.sello_sat);
+  // Only a whole fiscal stamp takes the mark of a simulation off: its UUID, its day, its certificate and both seals.
+  const hasRealStamps = Boolean(pre.uuid && pre.fecha_timbrado && pre.no_certificado_sat && pre.sello_cfdi && pre.sello_sat);
   const isSimulated = !hasRealStamps;
   // SECURITY: Never fabricate fake SAT digital stamps in live mode.
   // Nor is a document said to be unstamped because its list gives no stamp: only its status says so.
@@ -171,12 +172,12 @@ export function fromCfdiPreReg(
     ? `https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=${pre.uuid}&re=${emisorRfc}&rr=${recRfc}&tt=${centsText(pre.total)}&fe=${selloCfdi.slice(-8)}`
     : `SIMULACION-NO-VALIDA-SAT:${pre.uuid}`;
   const cadenaOriginal = hasRealStamps
-    ? `||1.1|${pre.uuid}|${fechaTimbrado}|SAT970701NN3|${selloCfdi}|${noCertSat}||`
+    ? `||1.1|${pre.uuid}|${fechaTimbrado}|${pre.rfc_prov_certif || NOT_STATED}|${selloCfdi}|${noCertSat}||`
     : 'SIMULACION — SIN CADENA ORIGINAL DE TIMBRE FISCAL DIGITAL';
 
   const base: Omit<CfdiVisualModel, 'xmlRaw'> = {
     uuid: pre.uuid,
-    version: isLive ? '' : '4.0',
+    version: pre.version_cfdi ?? (isLive ? '' : '4.0'),
     // A number with no series in it is given one that is blank: the demo's stands only for one nobody gave.
     serie: pre.serie ?? (isLive ? '' : 'A'),
     folio: orDemo(pre.folio, pre.id.slice(-4).toUpperCase(), ''),
@@ -317,24 +318,43 @@ const stated = (node: Element | undefined, attribute: string): Amount | undefine
   return isAmount(given) ? given : undefined;
 };
 
+const CFDI_NAMESPACES = ['http://www.sat.gob.mx/cfd/4', 'http://www.sat.gob.mx/cfd/3'];
+const STAMP_NAMESPACE = 'http://www.sat.gob.mx/TimbreFiscalDigital';
+const UUID_SHAPE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The children of an element with that name in that namespace, whatever its prefix. */
+const childrenOf = (node: Element, namespace: string | null, name: string): Element[] =>
+  Array.from(node.children).filter((el) => el.namespaceURI === namespace && el.localName === name);
+
+/**
+ * The receipt of the file: its root, in a namespace of the SAT's CFDI. One inside another document is a part of
+ * that document, and a file the browser could not read to its end is none, though some keep what they had read.
+ */
+const receiptOf = (doc: Document): Element | null => {
+  const root = doc.documentElement;
+  if (root.localName !== 'Comprobante' || !CFDI_NAMESPACES.includes(root.namespaceURI ?? '')) return null;
+  return Array.from(root.children).some((el) => el.localName === 'parsererror') ? null : root;
+};
+
 /**
  * What the receipt says, each datum read only from its own element: an issuer named inside a complement, an
- * addenda, a comment or the name of the receiver is not the issuer of the receipt (MNE-001-1440).
+ * addenda, a comment or the name of the receiver is not the issuer of the receipt (MNE-001-1440). Its fiscal
+ * stamp is the one in its own complement and in the namespace of the SAT; of several, none is known to be its own.
+ * The seals are read, not verified.
  */
 export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> {
   try {
     const parser = new DOMParser();
     const doc = parser.parseFromString(xmlText, 'application/xml');
-    const named = (nodes: ArrayLike<Element>, name: string) =>
-      Array.from(nodes).filter((el) => el.localName.toLowerCase() === name.toLowerCase());
-
-    const comp: Element | undefined = named(doc.getElementsByTagName('*'), 'Comprobante')[0];
+    const comp = receiptOf(doc);
+    if (!comp) return { xml_raw: xmlText };
     /** The parts of the receipt itself, in its own namespace. */
-    const parts = (name: string) => named(comp?.children ?? [], name).filter((el) => el.namespaceURI === comp?.namespaceURI);
+    const parts = (name: string) => childrenOf(comp, comp.namespaceURI, name);
     const emisor = parts('Emisor')[0];
     const receptor = parts('Receptor')[0];
-    const tfd = parts('Complemento').flatMap((el) => named(el.children, 'TimbreFiscalDigital'))[0];
-    const conceptoNodes = parts('Conceptos').flatMap((el) => named(el.children, 'Concepto'));
+    const stamps = parts('Complemento').flatMap((el) => childrenOf(el, STAMP_NAMESPACE, 'TimbreFiscalDigital'));
+    const tfd = stamps.length === 1 && UUID_SHAPE.test(attr(stamps[0], 'UUID') ?? '') ? stamps[0] : undefined;
+    const conceptoNodes = parts('Conceptos').flatMap((el) => childrenOf(el, comp.namespaceURI, 'Concepto'));
 
     const conceptos: CfdiConcepto[] = conceptoNodes.map((n) => ({
       clave_prod_serv: attr(n, 'ClaveProdServ') || '01010101',
@@ -353,6 +373,7 @@ export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> 
 
     return {
       uuid: attr(tfd, 'UUID'),
+      version_cfdi: attr(comp, 'Version'),
       serie: attr(comp, 'Serie'),
       folio: attr(comp, 'Folio'),
       tipo_comprobante: attr(comp, 'TipoDeComprobante')?.[0].toUpperCase() as CfdiPreRegistration['tipo_comprobante'] | undefined,
@@ -375,6 +396,7 @@ export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> 
       sello_cfdi: attr(tfd, 'SelloCFD'),
       sello_sat: attr(tfd, 'SelloSAT'),
       fecha_timbrado: attr(tfd, 'FechaTimbrado'),
+      rfc_prov_certif: attr(tfd, 'RfcProvCertif'),
       conceptos: conceptos.length > 0 ? conceptos : undefined,
       xml_raw: xmlText,
     };

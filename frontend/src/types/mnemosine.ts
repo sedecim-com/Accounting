@@ -340,6 +340,7 @@ export interface CfdiConcepto {
 export interface CfdiPreRegistration {
   id: string;
   uuid: string;
+  version_cfdi?: string;
   serie?: string;
   folio?: string;
   /** Blank: the installation does not state it. So is a blank method, or an amount that is NaN. */
@@ -364,6 +365,8 @@ export interface CfdiPreRegistration {
   sello_sat?: string;
   no_certificado_emisor?: string;
   no_certificado_sat?: string;
+  /** The provider that certified it, as its stamp names it. */
+  rfc_prov_certif?: string;
   fecha_timbrado?: string;
   suggested_account: string;
   classification_reason: string;
