@@ -134,4 +134,26 @@ describe('withholdings on an individual\'s fees and lease', () => {
     });
     expect({ bills: await bills(), isr: await roleBalance('isr_retenido_por_pagar'), vat: await roleBalance('iva_retenido_por_pagar') }).toEqual(before);
   }, 120_000);
+
+  // LIVA art. 1o.-A fr. II a): equipment leased for 8,000.00 + 1,280.00 owes 853.33 of VAT and no ISR, also beside
+  // maintenance of 1,000.00 + 160.00, which owes nothing. It was posted with nothing withheld.
+  it('MNE-001-1397 · equipment leased beside maintenance is held for its VAT, wherever it stands, and posts when it is withheld', async () => {
+    const concept = (key: string, amount: number, vat: string | null) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="Concepto ${key}" Cantidad="1" ValorUnitario="${amount.toFixed(2)}" Importe="${amount.toFixed(2)}" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${amount.toFixed(2)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${(amount * 0.16).toFixed(2)}"/></cfdi:Traslados>${vat && key === '80131506' ? `<cfdi:Retenciones><cfdi:Retencion Base="${amount.toFixed(2)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.106666" Importe="${vat}"/></cfdi:Retenciones>` : ''}</cfdi:Impuestos></cfdi:Concepto>`;
+    const bill = (order: Array<[string, number]>, vat: string | null) => LEASE
+      .replace(/<cfdi:Conceptos>[\s\S]*<\/cfdi:Conceptos>\s*<cfdi:Impuestos [\s\S]*?<\/cfdi:Impuestos>/, `<cfdi:Conceptos>${order.map(([key, amount]) => concept(key, amount, vat)).join('')}</cfdi:Conceptos><cfdi:Impuestos ${vat ? `TotalImpuestosRetenidos="${vat}" ` : ''}TotalImpuestosTrasladados="1440.00">${vat ? `<cfdi:Retenciones><cfdi:Retencion Impuesto="002" Importe="${vat}"/></cfdi:Retenciones>` : ''}<cfdi:Traslados><cfdi:Traslado Base="9000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="1440.00"/></cfdi:Traslados></cfdi:Impuestos>`)
+      .replace('SubTotal="8000.00"', 'SubTotal="9000.00"').replace('Total="7626.67"', `Total="${(10440 - Number(vat ?? 0)).toFixed(2)}"`)
+      .replace('RegimenFiscal="606"', 'RegimenFiscal="612"');
+    const sold: Array<[string, number]> = [['80131506', 8000], ['80131801', 1000]];
+    for (const order of [sold, [...sold].reverse()]) {
+      const before = { isr: await roleBalance('isr_retenido_por_pagar'), vat: await roleBalance('iva_retenido_por_pagar') };
+      await expect(post(bill(order, null))).rejects.toMatchObject({
+        code: 'CFDI_REQUIERE_DECISION',
+        message: expect.stringMatching(/ISR 0\.00 and VAT 853\.33, but the CFDI declares ISR 0\.00 and VAT 0\.00/) as string,
+      });
+      expect({ isr: await roleBalance('isr_retenido_por_pagar'), vat: await roleBalance('iva_retenido_por_pagar') }).toEqual(before);
+      await post(bill(order, '853.33'));
+      expect(await roleBalance('isr_retenido_por_pagar')).toEqual(before.isr);
+      expect(Number((await roleBalance('iva_retenido_por_pagar')).balance) - Number(before.vat.balance)).toBeCloseTo(853.33, 2);
+    }
+  }, 120_000);
 });

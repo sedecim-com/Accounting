@@ -156,16 +156,59 @@ describe('what keeps nothing receives nothing', () => {
     }
   });
 
-  it('two courtesies whose leftovers come to a cent between them: the cent is of the lodging, and nothing is asked about it', async () => {
+  // 0.004 of each of two courtesies are 0.008 between them, and the header has the cent: it is theirs, and not of the
+  // lodging, whose 1,000.004 are 1,000.00. Their answer decides it, and the bar has its own (LISR art. 28 fr. XX).
+  it('two courtesies whose leftovers come to a cent between them: the cent is theirs, never of the lodging', async () => {
     const more: Concept = { ...CATERING, text: 'Bocadillos', amount: '300.004', less: '300.00' };
     const drinks = [1, 2].map((n): Concept => ({ ...BAR, text: `Bebida ${n}`, amount: '200.004', less: '200.00' }));
+    const seen = new Set<string>();
     for (const cs of permutations([room, gift, more])) {
-      for (const food of ['gasto', 'no_deducible', 'split_85']) expect(entryOf(await planOf(cs, '04', { food_service_kind: food })).filter((l) => /^(6|coded)/.test(l))).toEqual([`${coded(room)} 1000.01`]);
+      const refused = await planOf(cs, '04', { food_service_kind: 'no_deducible' });
+      expect(entryOf(refused).filter((l) => /^(6|coded)/.test(l))).toEqual(['6900 0.01', `${coded(room)} 1000.00`]);
+      const kept = await planOf(cs, '04', { food_service_kind: 'gasto' });
+      expect(on(kept, coded(room))).toBe('1000.00');
+      expect(on(kept, '6900')).toBe('0.00');
+      seen.add(entryOf(kept).join());
     }
+    expect(seen.size).toBe(1);
     for (const cs of permutations([room, ...drinks])) {
       const p = await planOf(cs, '04');
       expect(asked(p)).toEqual([]);
-      expect(entryOf(p).filter((l) => /^(6|coded)/.test(l))).toEqual([`${coded(room)} 1000.01`]);
+      expect(entryOf(p).filter((l) => /^(6|coded)/.test(l))).toEqual(['6900 0.01', `${coded(room)} 1000.00`]);
+    }
+  });
+
+  // An exempt service of 100.00 and eight things under a cent each, 0.032 and a VAT of 0.00512 between them: the header has
+  // 0.03 and 0.01. The service charges no VAT, so none is creditable (LIVA art. 5o.) and nothing waits on 1135.
+  const exempt: Concept = { ...SERVICE, amount: '100.00', exempt: true };
+  const LEFTOVERS: Array<[string, string, string | undefined]> = [['500.004 less 500.00', '500.004', '500.00'], ['0.400 less 0.396', '0.400', '0.396'], ['0.004', '0.004', undefined]];
+  it.each(LEFTOVERS)('eight drinks of %s beside an exempt service: 100.00 on it and 0.04 on 6900, wherever it stands', async (_each, amount, less) => {
+    for (const form of ['04', 'PPD'] as Form[]) for (const at of [0, 3, 8]) {
+      const drinks = Array.from({ length: 8 }, (_, n): Concept => ({ ...BAR, text: `Bebida ${n + 1}`, amount, ...(less ? { less } : {}) }));
+      const p = await planOf([...drinks.slice(0, at), exempt, ...drinks.slice(at)], form);
+      expect(posts(p, {}), p.clasificacion.reason).toBe(true);
+      expect(entryOf(p)).toEqual(['2110 -100.04', '6900 0.04', `${coded(exempt)} 100.00`]);
+    }
+  });
+
+  it.each(LEFTOVERS)('four drinks and four trays of %s, neither a cent of VAT by itself: the VAT credit is 0.00 when the food is refused', async (_each, amount, less) => {
+    for (const form of ['04', 'PPD'] as Form[]) for (const turned of [false, true]) {
+      const of = (kind: Pick<Concept, 'key' | 'text'>) => Array.from({ length: 4 }, (_, n): Concept => ({ ...kind, text: `${kind.text} ${n + 1}`, amount, ...(less ? { less } : {}) }));
+      const cs = [exempt, ...of(BAR), ...of(CATERING)];
+      const answers = { food_service_kind: 'no_deducible' };
+      const p = await planOf(turned ? cs.reverse() : cs, form, answers);
+      expect(posts(p, answers), p.clasificacion.reason).toBe(true);
+      expect(entryOf(p)).toEqual(['2110 -100.04', '6900 0.04', `${coded(exempt)} 100.00`]);
+    }
+  });
+
+  it('eight drinks discounted to the last fraction bill nothing: the service keeps its 100.00 and there is no other line', async () => {
+    for (const amount of ['500.004', '500.00', '0.004']) for (const at of [0, 8]) for (const form of ['04', 'PPD'] as Form[]) {
+      const drinks = Array.from({ length: 8 }, (_, n): Concept => ({ ...BAR, text: `Bebida ${n + 1}`, amount, less: amount }));
+      const p = await planOf([...drinks.slice(0, at), exempt, ...drinks.slice(at)], form);
+      expect(posts(p, {}), p.clasificacion.reason).toBe(true);
+      expect(entryOf(p)).toEqual(['2110 -100.00', `${coded(exempt)} 100.00`]);
+      expect(p.clasificacion.warnings.join()).not.toMatch(/Bar consumption/);
     }
   });
 
@@ -192,6 +235,38 @@ describe('what keeps nothing receives nothing', () => {
       seen.add(entryOf(p).join());
     }
     expect(seen.size).toBe(1);
+  });
+});
+
+// Two services of one key, one description and 100.004 each, one exempt: 200.008, so 200.01 between them. All the CFDI says
+// of them is alike; the firm posts them apart, and the cent followed the place each had in the file.
+describe('two concepts alike that the firm posts apart', () => {
+  const alike: Concept[] = [{ ...SERVICE, amount: '100.004', exempt: true }, { ...SERVICE, amount: '100.004' }];
+  type Place = { account: string; centre?: string };
+  /** The debit of each destination, `account centre amount`: `places[i]` is where the firm posts `alike[i]`. */
+  const byPlace = async (order: number[], places: Place[], form: Form) => {
+    const cs = order.map((i) => alike[i]);
+    const p = await planOf(cs, form, {}, {
+      renglones: cs.map((c, at) => ({
+        line_number: at + 1, descripcion: c.text, importe: Number(c.amount), vat: vatOf(c).toNumber(), account_id: places[order[at]].account,
+        ...(places[order[at]].centre ? { cost_center_id: places[order[at]].centre } : {}),
+      })),
+    });
+    expect(posts(p, {}), p.clasificacion.reason).toBe(true);
+    return p.lineas.filter((l) => l.expense).map((l) => `${l.account_id} ${l.cost_center_id ?? '-'} ${new Decimal(l.debit_amount ?? 0).toFixed(2)}`).sort();
+  };
+  it.each([
+    ['an account and a centre each', [{ account: 'A', centre: 'north' }, { account: 'B', centre: 'south' }]],
+    ['the other way round', [{ account: 'B', centre: 'south' }, { account: 'A', centre: 'north' }]],
+    ['one account, a centre each', [{ account: 'A', centre: 'south' }, { account: 'A', centre: 'north' }]],
+    ['one account, one of them with no centre', [{ account: 'A' }, { account: 'A', centre: 'north' }]],
+    ['an account each, one centre', [{ account: 'B', centre: 'north' }, { account: 'A', centre: 'north' }]],
+  ] as Array<[string, Place[]]>)('%s: each destination receives the same in both orders', async (_where, places) => {
+    for (const form of ['04', 'PPD'] as Form[]) {
+      const one = await byPlace([0, 1], places, form);
+      expect(one.map((l) => l.slice(l.lastIndexOf(' ') + 1)).sort()).toEqual(['100.00', '100.01']);
+      expect(await byPlace([1, 0], places, form)).toEqual(one);
+    }
   });
 });
 
@@ -245,14 +320,24 @@ describe('a courtesy does not alter a limit', () => {
 // The oracle, written apart from the program: what is asked, what waits and what each account may receive, by hand from the
 // concepts alone. It never reads a line role, a share or a reason.
 // ============================================================
-/** What a concept leaves the buyer owing, at the cent, by itself. */
-const keepsNothing = (c: Concept) => net(c).lessThan('0.005') && vatOf(c).lessThan('0.005');
+const underACent = (cs: readonly Concept[]) => sum(cs, net).lessThan('0.005') && sum(cs, vatOf).lessThan('0.005');
+/**
+ * Whether a concept leaves the buyer owing nothing at the cent: by itself, with the other leftovers of its key, and with
+ * those of the other keys that come to none either. Two of 0.004 are a cent, and the header has it.
+ */
+const keepsNothing = (c: Concept, cs: readonly Concept[]): boolean => {
+  if (net(c).isZero() && vatOf(c).isZero()) return true;
+  if (!underACent([c])) return false;
+  const left = cs.filter((o) => underACent([o]));
+  const ofKey = (key: string) => left.filter((o) => o.key === key);
+  return underACent(ofKey(c.key)) && underACent(left.filter((o) => underACent(ofKey(o.key))));
+};
 const isGas = (c: Concept) => c.key === STOVE.key;
 const isFood = (c: Concept, all: readonly Concept[]) => c.key === CATERING.key || (c.text === STOVE.text && all.every((o) => ![CATERING.key, MEAL.key].includes(o.key)));
 
 /** The questions of that CFDI, from what it bills. Food given away is asked too, and nothing else is. */
 function questions(cs: readonly Concept[], form: Form): string[] {
-  const billed = cs.filter((c) => !keepsNothing(c));
+  const billed = cs.filter((c) => !keepsNothing(c, cs));
   const has = (is: (c: Concept) => boolean) => billed.some(is);
   const food = form === 'PPD' ? cs.some((c) => c.key === CATERING.key) : billed.some((c) => isFood(c, billed)) || cs.some((c) => c.key === CATERING.key) || (!has((c) => c.key === MEAL.key) && cs.some((c) => isFood(c, cs)));
   return [
@@ -267,7 +352,7 @@ function shareOf(c: Concept, cs: readonly Concept[], form: Form, a: Answers): nu
   const SHARE: Record<string, number> = { no_deducible: 0, split_85: 0.085, gasto: 1 };
   if (c.key === MEAL.key) return SHARE[a.consumo_restaurante];
   const fuel = form === '01' && isGas(c) && a.combustible_efectivo !== 'not_vehicle_fuel' ? SHARE[a.combustible_efectivo] : undefined;
-  const food = isFood(c, cs.filter((o) => !keepsNothing(o))) && !(form === 'PPD' && isGas(c)) ? SHARE[a.food_service_kind] : undefined;
+  const food = isFood(c, cs.filter((o) => !keepsNothing(o, cs))) && !(form === 'PPD' && isGas(c)) ? SHARE[a.food_service_kind] : undefined;
   if (fuel !== undefined && food !== undefined && fuel !== food) return null;
   return food ?? fuel ?? 1;
 }
@@ -277,9 +362,9 @@ function shareOf(c: Concept, cs: readonly Concept[], form: Form, a: Answers): nu
  * `least`: a concept of half a cent bills one by itself, and the header of the bill may have none for it.
  */
 function waits(cs: readonly Concept[], form: Form, a: Answers, least = '0'): boolean {
-  const billed = cs.filter((c) => !keepsNothing(c) && net(c).greaterThanOrEqualTo(least));
+  const billed = cs.filter((c) => !keepsNothing(c, cs) && net(c).greaterThanOrEqualTo(least));
   if (billed.some((c) => shareOf(c, cs, form, a) === null)) return true;
-  const said = [a.efectivo_no_deducible, form === '01' && billed.some(isGas) ? a.combustible_efectivo : undefined, billed.some((c) => isFood(c, cs.filter((o) => !keepsNothing(o))) && !(form === 'PPD' && isGas(c))) ? a.food_service_kind : undefined];
+  const said = [a.efectivo_no_deducible, form === '01' && billed.some(isGas) ? a.combustible_efectivo : undefined, billed.some((c) => isFood(c, cs.filter((o) => !keepsNothing(o, cs))) && !(form === 'PPD' && isGas(c))) ? a.food_service_kind : undefined];
   return said.includes('no_deducible') && said.some((v) => v === 'gasto' || v === 'split_85');
 }
 
@@ -307,7 +392,7 @@ async function judge(cs: readonly Concept[], form: Form, all: Answers): Promise<
     const told = `${name} ${JSON.stringify(answers)}: ${p.clasificacion.reason}`;
     posted = posts(p, answers);
     // A bar alone is refused by the law, and an answer «it is an expense» has nothing to follow it there.
-    const nothingLeft = cs.every((c) => keepsNothing(c) || shareOf(c, cs, form, answers) === 0);
+    const nothingLeft = cs.every((c) => keepsNothing(c, cs) || shareOf(c, cs, form, answers) === 0);
     const expected = waits(cs, form, answers);
     if (!nothingLeft && expected === waits(cs, form, answers, '0.01')) expect(posted, told).toBe(!expected);
     seen.add(posted ? entryOf(p).join(' · ') : 'held');
@@ -321,12 +406,12 @@ async function judge(cs: readonly Concept[], form: Form, all: Answers): Promise<
     for (const c of cs) {
       const said = shareOf(c, cs, form, answers);
       // Two answers about it, and the bill posts: the header has no cent for it. Only half a cent can be there.
-      if (!keepsNothing(c) && said === null) expect(net(c).toNumber(), told).toBeLessThan(0.01);
-      const share = keepsNothing(c) ? 0 : said ?? 0;
+      if (!keepsNothing(c, cs) && said === null) expect(net(c).toNumber(), told).toBeLessThan(0.01);
+      const share = keepsNothing(c, cs) ? 0 : said ?? 0;
       if (share === 0) expect(on(p, coded(c)), `${told} · ${coded(c)}`).toBe('0.00');
       // Its own amount at its share, and the cents the header rounded, never more than two of them.
       expect(new Decimal(on(p, coded(c))).minus(net(c).times(share)).abs().toNumber(), `${told} · ${coded(c)}`).toBeLessThanOrEqual(0.02);
-      if (!keepsNothing(c)) refused = refused.plus(net(c).plus(vatOf(c)).times(1 - share));
+      if (!keepsNothing(c, cs)) refused = refused.plus(net(c).plus(vatOf(c)).times(1 - share));
       creditable = creditable.plus(vatOf(c).times(share));
     }
     if (refused.isZero()) expect(on(p, '6900'), told).toBe('0.00');
@@ -351,7 +436,7 @@ describe.each(FORMS)('every order of two and three concepts against the oracle, 
     let [posted, held] = [0, 0];
     for (let run = 0; run < runs; run++) {
       const cs = drawn(size);
-      if (cs.every(keepsNothing)) continue;
+      if (cs.every((c) => keepsNothing(c, cs))) continue;
       if (await judge(cs, form, ANSWERS[next(ANSWERS.length)])) posted += 1;
       else held += 1;
     }

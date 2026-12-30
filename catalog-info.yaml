@@ -348,8 +348,11 @@ provides:
     # (c_ClaveProdServ 80131500 to 80131503) and whose ISR and VAT withheld are not the law's
     # (LISR art. 116, LIVA art. 1o.-A). Beside another concept the rent alone sets a floor, and
     # withholding more is accepted. For the other keys of 801315, movable goods, only the VAT is
-    # asked. It used to do so only when the issuer's regime was 606, and to post the others as
-    # declared; 610 and 626 keep their own rule. Under withholding_accounts_layout = by_concept
+    # asked, alone or beside another concept: goods 10,000.00 with maintenance 1,000.00 and nothing
+    # withheld answer 422 for 1,066.67 of VAT and no ISR. It used to do so only when the issuer's
+    # regime was 606, and to post the others as declared. 610 keeps its own rule. 626 keeps its ISR,
+    # 1.25 % of the whole CFDI, and owes the VAT of what it leases beside anything else, where the
+    # right figure answered 422 and none at all was posted. Under withholding_accounts_layout = by_concept
     # the ISR of such a CFDI is credited by concept, the rent's to 2144 and the rest to 2145 (rent
     # 10,000.00 beside consulting 5,000.00: 1,000.00 and 500.00; it used to go whole to 2145, RESICO
     # included), and a CFDI that does not tell the two apart answers the same 422. Under
@@ -391,9 +394,13 @@ provides:
     # nor counted in the capitalization and prepaid thresholds, and its answer contradicts no other:
     # equipment answered activo_fijo beside catering given away and answered no_deducible is posted,
     # where it answered 422. So does one whose Descuento leaves less than a cent of it (500.004 less
-    # 500.00), and the thresholds are measured on the exact amounts of the other concepts, rounded once:
-    # a service of 19,999.99 beside a courtesy of 500.005 is no asset. The cents of the header go to the
-    # same concepts whatever place the file gives them, also those of a VAT that is cost. An answer about some concepts moves no other: merchandise 1,000.00 beside
+    # 500.00), unless the leftovers of several come to a cent between them, which is theirs: eight bar
+    # drinks of 500.004 less 500.00 beside an exempt service of 100.00 leave 0.03 and 0.01 of VAT on
+    # 6900, and nothing on 1135. No courtesy counts in the thresholds, which are measured on the
+    # exact amounts of the other concepts, rounded once: a service of 19,999.99 beside a courtesy of 500.005 is no asset. The cents of the header go to the
+    # same concepts whatever place the file gives them, also those of a VAT that is cost; two that say
+    # the same are told apart by the account and the cost centre the firm posts each to. An answer
+    # about some concepts moves no other: merchandise 1,000.00 beside
     # catering 500.00 stays on 5100, in the entry and in its bill line, with the three answers to
     # food_service_kind, where two of them took it to 6100. The same holds for fuel paid in cash and
     # for an asset beside merchandise. A bar (90101502) takes its own concepts to 6900, no longer the

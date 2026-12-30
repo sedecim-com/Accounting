@@ -258,9 +258,88 @@ describe('MNE-001-1397 · movable goods, and rent beside another concept', () =>
   });
 
   it('a resident abroad and a legal entity are not asked', async () => {
-    for (const xml of [billOf(MIXED, 0, 0, '610'), billOf(MIXED, 0, 0, '601').replace('RUAL750505KX2', 'INM900215RN4')]) {
-      expect((await run(xml)).verdict).toBe('ready');
+    for (const of of [MIXED, [['80131506', 10000], ['80131801', 1000]] as Line[]]) {
+      for (const xml of [billOf(of, 0, 0, '610'), billOf(of, 0, 0, '601').replace('RUAL750505KX2', 'INM900215RN4')]) {
+        expect((await run(xml)).verdict).toBe('ready');
+      }
     }
+  });
+
+  // LIVA art. 1o.-A fr. II a): two thirds of the VAT of the lease of goods, whatever is billed beside it. 10,000.00 at 16 % is
+  // 1,600.00, so 1,066.67; maintenance 1,000.00 beside it owes nothing by itself. LISR art. 116 is on real estate alone.
+  describe('MNE-001-1397 · one lease of movable goods among other concepts owes its VAT', () => {
+    const GOODS: Line[] = [['80131506', 10000], ['80131801', 1000]];
+    const orders = (of: Line[]) => [of, [...of].reverse()];
+    const onCredit = (xml: string) => xml.replace('FormaPago="03" MetodoPago="PUE"', 'FormaPago="99" MetodoPago="PPD"').replace(/FormaPago="\d\d"/, 'FormaPago="99"').replace('MetodoPago="PUE"', 'MetodoPago="PPD"');
+    const byCard = (xml: string) => xml.replace(/FormaPago="\d\d"/, 'FormaPago="04"').replace('MetodoPago="PPD"', 'MetodoPago="PUE"');
+    const paid: Array<[string, (xml: string) => string]> = [['PPD', onCredit], ['PUE by card', byCard]];
+    const of = (of: Line[], key: string) => of.map((l): Line => (l[0] === '80131506' ? [key, l[1], l[2]] : l));
+
+    it.each(paid)('nothing withheld, %s: held in both orders, for the VAT of the goods and no ISR; the rent of premises for both', async (_how, paidBy) => {
+      for (const key of ['80131504', '80131505', '80131506']) for (const sold of orders(of(GOODS, key))) for (const regime of ['612', '605', '621']) {
+        const c = await run(paidBy(billOf(sold, 0, 0, regime)));
+        expect(c.verdict, `${key} ${regime}`).toBe('needs_input');
+        expect(c.decisions.map((d) => d.id)).toEqual(['withholding_mismatch']);
+        expect(c.reason).toMatch(/^Withholding by law on a lease CFDI: ISR 0\.00 and VAT 1066\.67, but the CFDI declares ISR 0\.00 and VAT 0\.00/);
+        expect(c.reason).toMatch(/the VAT, on the 1600\.00 the leased concepts transfer of 1760\.00/);
+        expect(withheld(c)).toEqual([['2142', 1066.67]]);
+      }
+      for (const sold of orders(of(GOODS, '80131502'))) {
+        expect((await run(paidBy(billOf(sold)))).reason).toMatch(/ISR 1000\.00 and VAT 1066\.67, but the CFDI declares ISR 0\.00 and VAT 0\.00/);
+      }
+    });
+
+    it.each([
+      ['the VAT of the goods', 0, 1066.67], ['the VAT of the whole CFDI', 0, 1173.33], ['two cents under, one a concept', 0, 1066.65], ['an ISR it chose to declare', 500, 1066.67],
+    ])('withheld %s: it posts as declared, in both orders', async (_what, isr, vat) => {
+      for (const sold of orders(GOODS)) for (const [, paidBy] of paid) {
+        const c = await run(paidBy(billOf(sold, isr, vat)));
+        expect(c.verdict, c.reason).toBe('ready');
+        expect(withheld(c)).toEqual([...(isr ? [['2141', isr]] : []), ['2142', vat]]);
+      }
+    });
+
+    it('three cents under the VAT of the goods is held, and so is an ISR withheld with no VAT', async () => {
+      for (const sold of orders(GOODS)) for (const [isr, vat] of [[0, 1066.64], [500, 0]]) {
+        const c = await run(billOf(sold, isr, vat));
+        expect(c.verdict).toBe('needs_input');
+        expect(withheld(c)).toEqual([...(isr ? [['2141', isr]] : []), ['2142', 1066.67]]);
+      }
+    });
+
+    it('beside consulting under 612, the VAT of both and the ISR of the fees alone, on the account of the fees', async () => {
+      const fees: Line[] = [['80131506', 10000], ['80101500', 5000]];
+      for (const sold of orders(fees)) {
+        expect((await run(billOf(sold))).reason).toMatch(/ISR 500\.00 and VAT 1600\.00, but the CFDI declares ISR 0\.00 and VAT 0\.00/);
+        const c = await run(billOf(sold, 500, 1600));
+        expect(c.verdict, c.reason).toBe('ready');
+        expect(withheld(c)).toEqual([['2141', 500], ['2142', 1600]]);
+      }
+    });
+
+    it('in RESICO too, for the goods and for the premises: 137.50 of ISR on all of it, and the VAT of the lease is the least', async () => {
+      const law = readerOf({ ...LAW, [WITHHOLDING_KEYS.resicoIsr]: '0.0125' });
+      for (const key of ['80131506', '80131502']) for (const sold of orders(of(GOODS, key))) {
+        const none = await classify(billOf(sold, 137.5, 0, '626'), law);
+        expect(none.verdict).toBe('needs_input');
+        expect(none.reason).toMatch(/on a resico CFDI: ISR 137\.50 and VAT 1066\.67, but the CFDI declares ISR 137\.50 and VAT 0\.00/);
+        for (const vat of [1066.67, 1173.33]) {
+          const c = await classify(billOf(sold, 137.5, vat, '626'), law);
+          expect(c.verdict, c.reason).toBe('ready');
+          expect(withheld(c)).toEqual([['2141', 137.5], ['2142', vat]]);
+        }
+      }
+    });
+
+    it('goods given away owe nothing, and maintenance alone is asked nothing', async () => {
+      const gift = billOf([['80131801', 1000]]).replace('<cfdi:Conceptos>', '<cfdi:Conceptos><cfdi:Concepto ClaveProdServ="80131506" ClaveUnidad="E48" Descripcion="Equipo" Cantidad="1" ValorUnitario="10000.00" Importe="10000.00" Descuento="10000.00" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="0.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="0.00"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>')
+        .replace('SubTotal="1000.00"', 'SubTotal="11000.00" Descuento="10000.00"');
+      for (const xml of [gift, billOf([['80131801', 1000]])]) {
+        const c = await run(xml);
+        expect(c.verdict, c.reason).toBe('ready');
+        expect(withheld(c)).toEqual([]);
+      }
+    });
   });
 
   // The accounts of `withholding_accounts_layout = by_concept` (withholding-accounts.ts): ISR on leases 2144 (grouping
@@ -407,7 +486,7 @@ describe('MNE-001-1397 · movable goods, and rent beside another concept', () =>
 
     it('RESICO, rent beside maintenance at 1.25 %: 125.00 to 2144 and 12.50 to 2145; movable goods alone, 2145', async () => {
       const law = { ...LAW, [WITHHOLDING_KEYS.resicoIsr]: '0.0125' };
-      const mixed = await byConcept(billOf(MIXED, 137.5, 0, '626'), {}, law);
+      const mixed = await byConcept(billOf(MIXED, 137.5, 1066.67, '626'), {}, law);
       expect(mixed.verdict, mixed.reason).toBe('ready');
       expect(isr(mixed)).toEqual([['2144', 125], ['2145', 12.5]]);
       expect(isr(await byConcept(billOf([['80131506', 10000]], 125, 1066.67, '626'), {}, law))).toEqual([['2145', 125]]);

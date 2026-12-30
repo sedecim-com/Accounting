@@ -46,11 +46,11 @@ function invoice(uuid: string, rfc: string, sold: Sold[], method: 'PPD' | 'PUE' 
   const gross = Number(two(sold.reduce((s, c) => s.plus(c[2]), new Decimal(0)).toNumber()));
   const discount = Number(two(sold.reduce((s, c) => s.plus(c[3] ?? 0), new Decimal(0)).toNumber()));
   const base = gross - discount;
-  const vat = Number(sold.reduce((s, [, , amount, less = 0, exempt]) => s + (exempt ? 0 : (amount - less) * (1 + ieps) * 0.16), 0).toFixed(4));
+  const vat = Number(sold.reduce((s, [, , amount, less = 0, exempt]) => s + (exempt ? 0 : (amount - less) * (1 + ieps) * 0.16), 0).toFixed(6));
   const excise = Number((base * ieps).toFixed(2));
   return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante ${NAMESPACES} Serie="B" Folio="${uuid.slice(0, 8)}" Fecha="2026-08-10T09:00:00" ${method === 'PPD' ? 'FormaPago="99"' : `FormaPago="${cash ? '01' : '04'}"`} MetodoPago="${method}" TipoDeComprobante="I" Moneda="MXN" SubTotal="${two(gross)}" ${discount ? `Descuento="${two(discount)}" ` : ''}Total="${two(Number((base + excise + Number(two(vat))).toFixed(4)))}" LugarExpedicion="06600">
 <cfdi:Emisor Rfc="${rfc}" Nombre="Proveedor ${rfc}" RegimenFiscal="601"/><cfdi:Receptor Rfc="${taxId}" Nombre="Demo" UsoCFDI="G03" DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="601"/>
-<cfdi:Conceptos>${sold.map(([key, text, amount, less = 0, exempt]) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="${text}" Cantidad="1" ValorUnitario="${stated(amount)}" Importe="${stated(amount)}" ${less ? `Descuento="${stated(less)}" ` : ''}ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados>${ieps ? `<cfdi:Traslado Base="${stated(amount - less)}" Impuesto="003" TipoFactor="Tasa" TasaOCuota="${ieps.toFixed(6)}" Importe="${((amount - less) * ieps).toFixed(4)}"/>` : ''}<cfdi:Traslado Base="${stated((amount - less) * (1 + ieps))}" Impuesto="002" ${exempt ? 'TipoFactor="Exento"' : `TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${((amount - less) * (1 + ieps) * 0.16).toFixed(4)}"`}/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
+<cfdi:Conceptos>${sold.map(([key, text, amount, less = 0, exempt]) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="${text}" Cantidad="1" ValorUnitario="${stated(amount)}" Importe="${stated(amount)}" ${less ? `Descuento="${stated(less)}" ` : ''}ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados>${ieps ? `<cfdi:Traslado Base="${stated(amount - less)}" Impuesto="003" TipoFactor="Tasa" TasaOCuota="${ieps.toFixed(6)}" Importe="${((amount - less) * ieps).toFixed(4)}"/>` : ''}<cfdi:Traslado Base="${stated((amount - less) * (1 + ieps))}" Impuesto="002" ${exempt ? 'TipoFactor="Exento"' : `TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${((amount - less) * (1 + ieps) * 0.16).toFixed(6)}"`}/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
 <cfdi:Impuestos TotalImpuestosTrasladados="${two(Number(two(vat)) + excise)}"/><cfdi:Complemento>${stamp(uuid, '2026-08-10')}</cfdi:Complemento></cfdi:Comprobante>`;
 }
 
@@ -367,6 +367,32 @@ describe('MNE-001-1435 · a fraction of a cent decides no question and moves no 
       await answerHeldDecision(f.entityId, id, { decision: 'food_service_kind', answer: 'no_deducible' }, f.userId);
       expect((await run(id)).lines).toEqual(['1135 160.00/0.00', '2110 0.00/1160.01', '6120 1000.01/0.00']);
     }
+  }, 120_000);
+
+  // An exempt service of 100.00 and eight bar drinks that leave 0.032 between them, with 0.00512 of VAT: the header has 0.03
+  // and 0.01. They posted 100.03 on the service and a VAT credit of 0.01 that no service gave (LIVA art. 5o.).
+  it.each(['PPD', 'PUE'] as const)('%s: the leftovers of eight drinks are of the bar, never of the exempt service, and a full discount is of nobody', async (method) => {
+    const drinks = (less: number) => Array.from({ length: 8 }, (_, n): Sold => ['90101502', `Bebida ${n + 1}`, 500.004, less]);
+    for (const [less, lines] of [[500, ['2110 0.00/100.04', '6120 100.00/0.00', '6900 0.04/0.00']], [500.004, ['2110 0.00/100.00', '6120 100.00/0.00']]] as Array<[number, string[]]>) {
+      for (const sold of ORDERS<Sold>([['80141600', 'Servicio exento', 100, 0, 'exempt'], ...drinks(less)])) {
+        const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1', sold, method);
+        await codeLines(id, sold.map(([key]) => (key === '80141600' ? '6120' : '6200')));
+        expect((await run(id)).lines).toEqual(lines);
+      }
+    }
+  }, 120_000);
+
+  // Two services of 100.004 with one description, one exempt, on 6120 and on 6200: 200.01 between them.
+  it.each(['PPD', 'PUE'] as const)('%s: two services alike coded to two accounts post the same on each, in either order', async (method) => {
+    const seen: string[][] = [];
+    for (const sold of ORDERS<Sold>([['80141600', 'Servicio', 100.004, 0, 'exempt'], ['80141600', 'Servicio', 100.004]])) {
+      const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1', sold, method);
+      await codeLines(id, sold.map((c) => (c[4] ? '6120' : '6200')));
+      seen.push((await run(id)).lines);
+    }
+    expect(seen[0].slice(0, 2)).toEqual(['1135 16.00/0.00', '2110 0.00/216.01']);
+    expect(seen[0].slice(2).map((l) => l.split(' ')[1]).sort()).toEqual(['100.00/0.00', '100.01/0.00']);
+    expect(seen[1]).toEqual(seen[0]);
   }, 120_000);
 
   // A yearly service and a courtesy of 500.005 less 500.005: SubTotal 20,500.00, Descuento 500.01. It was held as 20,000.00.

@@ -322,11 +322,15 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   const iepsInCost = lineasGasto.reduce((s, l) => s.plus(l.iepsInCost ?? 0), new Decimal(0));
   const iepsShares = rideOn(iepsInCost, (r) => r.ieps ?? 0);
   const conceptAmounts = conceptBases.map((i, k) => i.plus(vatShares[k]).plus(iepsShares[k]));
+  // The caller resolves an eligible suggestion into `account_id` before it asks (MNE-001-552): the
+  // plan reads no accounts' eligibility, so a suggestion alone opens nothing here.
+  const cuentaDe = (r: RenglonDocumento) => pickLineAccount(r, opts.cuentaGastoPorDefecto, NO_ELIGIBLE_SUGGESTION);
   // A concept may state fractions of a cent and the ledger takes none: each cut and what is whole are each
   // rounded cumulatively, and the cent those roundings leave goes on the largest line of the same cut, or of what is
   // whole (the check below bounds it): a meal that keeps nothing never takes the cent of the concepts beside it, nor does
   // a concept given away. A cent too many comes out of the largest line that has it, so none is left below zero. They run
-  // in the order of what the concepts are, so the place an issuer gave a concept moves no cent (MNE-001-1435).
+  // in the order of what the concepts are and, of two that say the same, of where the firm posts each, its account and its
+  // cost centre: the place an issuer gave a concept moves no cent (MNE-001-1435). Two alike in all of it are one amount.
   const cutOf = opts.renglones.map((r) => shares.findIndex((s) => s.lines === null || s.lines.includes(r.line_number)));
   const exact = conceptAmounts.map((amount, k) => (cutOf[k] < 0 ? amount : amount.times(shares[cutOf[k]].share)));
   const lineOf = cutOf.map((cut) => (cut < 0 ? 0 : shares[cut].line));
@@ -335,7 +339,8 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   const inOrder = opts.renglones.map((_, k) => k).filter((k) => !given[k]).sort((a, b) => {
     const [one, other] = [opts.renglones[a], opts.renglones[b]];
     return byBytes(concepts[one.line_number - 1]?.key ?? '', concepts[other.line_number - 1]?.key ?? '')
-      || exact[a].comparedTo(exact[b]) || one.importe - other.importe || byBytes(one.descripcion, other.descripcion);
+      || exact[a].comparedTo(exact[b]) || one.importe - other.importe || byBytes(one.descripcion, other.descripcion)
+      || byBytes(cuentaDe(one) ?? '', cuentaDe(other) ?? '') || byBytes(one.cost_center_id ?? '', other.cost_center_id ?? '');
   });
   const running = new Map<number, Decimal>();
   const lineAmounts = exact.map(() => new Decimal(0));
@@ -357,10 +362,6 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   const linesOf = (cut: number) => inOrder.filter((k) => cutOf[k] === cut);
   shares.forEach((share, cut) => settle(new Decimal(share.amount), linesOf(cut)));
   settle(importeGasto.minus(shares.reduce((s, share) => s.plus(share.amount), new Decimal(0))), linesOf(-1));
-
-  // The caller resolves an eligible suggestion into `account_id` before it asks (MNE-001-552): the
-  // plan reads no accounts' eligibility, so a suggestion alone opens nothing here.
-  const cuentaDe = (r: RenglonDocumento) => pickLineAccount(r, opts.cuentaGastoPorDefecto, NO_ELIGIBLE_SUGGESTION);
 
   // An expense line that is not opened by line posts to the account of its role.
   let desglose: PlanDeAsiento['desglose'] =
