@@ -58,6 +58,7 @@ describe('a list the norm closed', () => {
     stored(KEY, 'payment_month');
     expect(await getPolicy(CTX, KEY)).toMatchObject({ value: 'after_remittance', defined: true, retiredAnswer: 'payment_month' });
     stored(KEY, 'after_remittance');
+    expect([null, undefined].map((nothing) => staleAnswer(getPolicySpec(KEY), nothing))).toEqual([null, null]);
     const answered = await getPolicy(CTX, KEY);
     expect([answered.defined, answered.retiredAnswer]).toEqual([true, undefined]);
   });

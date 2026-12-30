@@ -172,7 +172,7 @@
     "src/ai/question-service.ts": "b688cacd9d47d3cd3aac2c250fa796e41085c5b9",
     "src/ai/budget.ts": "501401dcfc093c50e86ab33976d41ba7805010b6",
     "src/ai/floor.ts": "f1a5ebed1e5d3e8f4bdea31b831c812d86e4c6b7",
-    "src/services/policy/policy-service.ts": "7b3d39c5bb0cf0708b95692822e85dfc98c99222",
+    "src/services/policy/policy-service.ts": "656f67c7f24631b41084290a96c90008fb6905cd",
     "src/ai/tools/policy-tools.ts": "9531e55c56401c36f5fb82635c7371ed072f630e",
     "src/ai/doctor-service.ts": "afc7d586d948a17021da6daea720a78480e11527",
     "src/ai/onboarding-service.ts": "144d2189992979208588e35dabc868b7182edb67",

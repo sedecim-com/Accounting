@@ -491,8 +491,9 @@ export function isAnswer(spec: PolicySpec | undefined, value: string): boolean {
 }
 
 /** What a row holds when it is no option of today, retired or never one (`isAnswer`); null when it is, or holds nothing. */
-export function staleAnswer(spec: PolicySpec | undefined, held: string | null): string | null {
-  return held !== null && (currentOption(spec, held) !== held || !isAnswer(spec, held)) ? held : null;
+export function staleAnswer(spec: PolicySpec | undefined, held: string | null | undefined): string | null {
+  if (held === null || held === undefined) return null;
+  return currentOption(spec, held) !== held || !isAnswer(spec, held) ? held : null;
 }
 
 /** The currency an amount key is read in for a jurisdiction; nothing for any other key (MNE-001-325). */
@@ -602,7 +603,7 @@ async function readPolicy(
     row ?? { key, question: key, impact: '', options: [], default_rationale: null, asked_jurisdiction: asked }
   );
   // The row may hold what is no answer: the option the norm took away, reopened (`reopenPolicy`), or a text that never was one.
-  const last = staleAnswer(spec, row?.resolved_value ?? null);
+  const last = staleAnswer(spec, row?.resolved_value);
   return { asked, effective: {
     key, value: fallback, defined: false,
     ...(last !== null ? { retiredAnswer: last } : {}),
