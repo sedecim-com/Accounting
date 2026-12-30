@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { backInForceCommand, databaseIdentity, putBackInForce, type BackInForce } from '../../src/database/back-in-force.js';
 import { MIGRATION_LOCK_NAME } from '../../src/database/migrate.js';
 import { groupingCodesStateIn, loadSatGroupingCodes, type Run } from '../../src/services/accounting/load-sat-grouping-codes.js';
+import { daysRunningAt } from '../../src/utils/calendar-date.js';
 
 // ============================================================
 // MNE-001-1378 (#1428) · The two writers of the grouping codes over dates a
@@ -15,7 +16,7 @@ import { groupingCodesStateIn, loadSatGroupingCodes, type Run } from '../../src/
 // it back in force, which writes only in the database it names.
 //
 // Two databases of their own, each with the two tables both read. The dates are
-// fixed: the day is a parameter, and where the whole command runs, with the day of
+// fixed: the days are a parameter, and where the whole command runs, with the day of
 // the machine, the ends are past and the next rows are of 2099.
 // ============================================================
 
@@ -24,6 +25,8 @@ const TAG = randomBytes(4).toString('hex');
 const [BOOKS, OTHER] = [`mnem_1378_books_${TAG}`, `mnem_1378_other_${TAG}`];
 const LIST = 'sat_codigos_agrupadores';
 const DAY = '2026-12-24';
+/** The days running at 18:00 UTC of that day: it, and the next one. */
+const NOW = daysRunningAt(new Date(`${DAY}T18:00:00Z`));
 const ROOT = path.resolve(__dirname, '../..');
 
 const at = (base: string): string => {
@@ -96,7 +99,8 @@ describe('the load over dates a person gave', () => {
     ['ended from the day of the list', [['2026-01-01', '2026-06-30']], { ...LEFT, state: '2026-06-30' }],
     ['ended from another day', [['2026-01-14', '2026-06-30']], { ...LEFT, state: '2026-06-30' }],
     ['ended the day before', [['2026-01-14', '2026-12-23']], { ...LEFT, state: '2026-12-23' }],
-    ['ending today', [['2026-01-14', '2026-12-24']], { ...LEFT, state: 'ok' }],
+    ['ending on the first of the days running now', [['2026-01-14', '2026-12-24']], { ...LEFT, state: '2026-12-24' }],
+    ['ending on the last of them', [['2026-01-14', '2026-12-25']], { ...LEFT, state: 'ok' }],
     ['open from another day', [['2026-01-14', null]], { ...LEFT, state: 'ok' }],
     ['ended, and corrected for a part of the year', [['2026-01-14', '2026-06-30'], ['2026-08-01', '2026-09-30']], { ...LEFT, state: '2026-09-30' }],
     ['of the list of 2025, ended with it', [['2025-01-01', '2025-12-31']],
@@ -114,14 +118,14 @@ describe('the load over dates a person gave', () => {
   ])('with a code %s', async (_what, rows, { added, after = rows, state }) => {
     await given(rows);
     // `doctor` says beforehand exactly what the command will do.
-    const before = await groupingCodesStateIn(run, DAY);
+    const before = await groupingCodesStateIn(run, NOW);
     expect(before.missing).toEqual(state === 'missing' ? ['102.01'] : []);
     expect(before.ended.map(({ code, until }) => ({ code, until }))).toEqual(state === 'missing' || state === 'ok' ? [] : [{ code: '102.01', until: state }]);
 
     expect(await loadSatGroupingCodes(run, '2026-01-01', DAY)).toEqual({ listed: 1080, added });
     expect(await rowsOf()).toEqual(after);
     expect(await overlaps()).toBe(0);
-    expect((await groupingCodesStateIn(run, DAY)).missing).toEqual([]);
+    expect((await groupingCodesStateIn(run, NOW)).missing).toEqual([]);
     expect((await loadSatGroupingCodes(run, '2026-01-01', DAY)).added).toBe(0);
   });
 
@@ -136,14 +140,14 @@ describe('a code somebody ended, back in force', () => {
   const here = async (): Promise<string> => (await databaseIdentity(run)).identity as string;
   /** The days `doctor` gives for the code, as the command writes them; undefined when it gives none. */
   const daysGiven = async (): Promise<string | undefined> => {
-    const back = (await groupingCodesStateIn(run, DAY)).ended.find((e) => e.code === '102.01')?.back;
+    const back = (await groupingCodesStateIn(run, NOW)).ended.find((e) => e.code === '102.01')?.back;
     return back ? /102\.01=(\S+)/.exec(backInForceCommand([{ code: '102.01', back }], 'x@1'))?.[1] : undefined;
   };
   const act = async (days: string, over: Partial<BackInForce> = {}): Promise<string> =>
     putBackInForce(
       db[BOOKS],
       { codes: new Map([['102.01', days]]), database: await here(), ...over },
-      { lockName: MIGRATION_LOCK_NAME, today: DAY }
+      { lockName: MIGRATION_LOCK_NAME, days: NOW }
     );
 
   it.each<[string, Row[], string, Row[]]>([
@@ -181,8 +185,8 @@ describe('a code somebody ended, back in force', () => {
     ['whose end is another one now', [['2026-01-14', '2026-07-31']], {}, /from 2026-08-01 with no end/],
     ['that has a row for later now', [['2026-01-14', '2026-06-30'], ['2027-01-01', '2027-03-31']], {}, /from 2026-07-01 to 2026-12-31/],
     ['that is missing', [], {}, /npm run migrate loads it/],
-    ['whose last row starts today and is voided', [['2026-01-14', '2026-06-30'], ['2026-12-24', '2026-06-30']], {}, /starts today and is voided/],
-    ['with no free day left', [['2026-01-14', '2026-06-30'], ['2026-12-24', '2026-06-30'], ['2026-12-25', null]], {}, /starts today and is voided/],
+    ['whose last row starts on one of the days and is voided', [['2026-01-14', '2026-06-30'], ['2026-12-24', '2026-06-30']], {}, /starts on 2026-12-24 and is voided/],
+    ['with no free day left', [['2026-01-14', '2026-06-30'], ['2026-12-24', '2026-06-30'], ['2026-12-25', null]], {}, /starts on 2026-12-24 and is voided/],
     ['foreign to the list, with one that is right', [['2026-01-14', '2026-06-30']],
       { codes: new Map([['102.01', '2026-07-01/..'], ['199.99', '2026-07-01/..']]) }, /1 of the codes is not on the list/],
     ['in another database', [['2026-01-14', '2026-06-30']], { database: `${OTHER}@1` }, new RegExp(`asked for another database, .* connects to ${BOOKS}@\\d+`)],
@@ -238,19 +242,34 @@ describe('a code somebody ended, back in force', () => {
     expect([await inForce(DAY), await overlaps()]).toEqual([1, 0]);
   });
 
-  it('a code whose last row starts today and is voided gets no days from `doctor` until tomorrow', async () => {
+  it('a code whose last row starts on one of the days running now and is voided gets no days from `doctor` until it is over everywhere', async () => {
     await given([['2026-12-24', '2026-12-23']]);
-    const next = async (day: string) => (await groupingCodesStateIn(run, day)).ended.map((e) => e.back);
-    expect(await next(DAY)).toEqual([null]);
-    expect(await next('2026-12-25')).toEqual([{ since: '2026-12-25', until: null }]);
+    const next = async (instant: string) => (await groupingCodesStateIn(run, daysRunningAt(new Date(instant)))).ended.map((e) => e.back);
+    expect(await next('2026-12-24T18:00:00Z')).toEqual([null]);
+    expect(await next('2026-12-25T11:59:59Z')).toEqual([null]);
+    expect(await next('2026-12-25T12:00:00Z')).toEqual([{ since: '2026-12-25', until: null }]);
+  });
+
+  it('with two gaps in the days running now it adds one row, says which day is still not covered, and `doctor` gives the next', async () => {
+    const days = daysRunningAt(new Date('2026-12-30T11:00:00Z'));
+    expect(days).toEqual({ first: '2026-12-29', last: '2026-12-31' });
+    await given([['2026-01-01', '2026-12-28'], ['2026-12-30', '2026-12-30']]);
+    const put = async (asked: string) =>
+      putBackInForce(db[BOOKS], { codes: new Map([['102.01', asked]]), database: await here() }, { lockName: MIGRATION_LOCK_NAME, days });
+    expect(await put('2026-12-29/2026-12-29')).toMatch(/102\.01: 2026-12-29 – 2026-12-29\n {2}102\.01: no row covers 2026-12-31 yet/);
+    expect((await groupingCodesStateIn(run, days)).ended).toEqual([
+      { code: '102.01', until: '2026-12-30', uncovered: '2026-12-31', back: { since: '2026-12-31', until: null } }]);
+    expect(await put('2026-12-31/..')).not.toContain('no row covers');
+    expect(await groupingCodesStateIn(run, days)).toMatchObject({ loaded: 1080, missing: [], ended: [] });
+    expect(await overlaps()).toBe(0);
   });
 
   it.each(['ISO, MDY', 'SQL, DMY', 'SQL, MDY', 'German', 'Postgres, DMY'])('gives and takes the same days with DateStyle %s', async (style) => {
     await given([['2026-01-14', '2026-06-30'], ['2027-01-01', null]]);
     await db[BOOKS].query(`SET datestyle = ${style}`);
     try {
-      const [ended] = (await groupingCodesStateIn(run, DAY)).ended;
-      expect(ended).toEqual({ code: '102.01', until: '2026-06-30', back: { since: '2026-07-01', until: '2026-12-31' } });
+      const [ended] = (await groupingCodesStateIn(run, NOW)).ended;
+      expect(ended).toEqual({ code: '102.01', until: '2026-06-30', uncovered: DAY, back: { since: '2026-07-01', until: '2026-12-31' } });
       expect(await act((await daysGiven()) as string)).toContain('102.01: 2026-07-01 – 2026-12-31');
     } finally {
       await db[BOOKS].query('RESET datestyle');
@@ -294,23 +313,27 @@ describe('the command `doctor` prints, whatever the shell has', () => {
   const ENDED: Row[] = [['2026-01-14', '2026-06-30']];
 
   /**
-   * Types the arguments of the command where `.env` of the person says `file` and the shell has
-   * `shell`. The other database is the one libpq, and so psql, would take by itself.
+   * Pastes the whole command, npm included, where `.env` of the person says `file` and the shell
+   * has `shell`. The folder is a program of its own, with the package.json and the sources of this
+   * one and no ./.env. The other database is the one libpq, and so psql, would take by itself.
    */
-  function typed(file: Record<string, string>, shell: Record<string, string>): { code: number | null; out: string } {
+  function typed(file: Record<string, string>, shell: Record<string, string>): { code: number | null; out: string; stdout: string; stderr: string } {
     fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
     fs.writeFileSync(path.join(home, '.mnemosine', '.env'), Object.entries(file).map(([k, v]) => `${k}=${v}\n`).join(''));
-    const { DATABASE_URL: _a, MIGRATION_DATABASE_URL: _b, ...env } = process.env;
+    // Nor what npm leaves to whoever it runs, when it is npm that runs the suite.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(DATABASE_URL|MIGRATION_DATABASE_URL|npm_.*)$/i.test(k)));
     const u = new URL(at(OTHER));
     const libpq = { PGHOST: u.hostname, PGPORT: u.port || '5432', PGUSER: decodeURIComponent(u.username), PGPASSWORD: decodeURIComponent(u.password), PGDATABASE: OTHER };
-    const r = spawnSync(path.join(ROOT, 'node_modules/.bin/tsx'), [path.join(ROOT, 'src/database/migrate.ts'), ...command.slice('npm run migrate -- '.length).split(' ')], {
-      cwd: home, encoding: 'utf-8', env: { ...env, ...libpq, HOME: home, ...shell },
+    const r = spawnSync('bash', ['-c', command], {
+      cwd: home, encoding: 'utf-8', env: { ...env, ...libpq, HOME: home, npm_config_update_notifier: 'false', ...shell },
     });
-    return { code: r.status, out: r.stdout + r.stderr };
+    return { code: r.status, out: r.stdout + r.stderr, stdout: r.stdout, stderr: r.stderr };
   }
 
   beforeEach(async () => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-1378-'));
+    fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(home, 'package.json'));
+    for (const folder of ['src', 'node_modules']) fs.symlinkSync(path.join(ROOT, folder), path.join(home, folder));
     // The same code ended on the same day in both: only the name of the database tells them apart.
     await given(ENDED);
     await given(ENDED, OTHER);
@@ -329,6 +352,10 @@ describe('the command `doctor` prints, whatever the shell has', () => {
     const r = typed(file(), shell());
     expect(r.out).toContain('102.01: 2026-07-01 – …');
     expect(r.code).toBe(0);
+    // All that is printed is what the program says: npm repeats neither the command nor its arguments.
+    const database = (await databaseIdentity(run)).identity as string;
+    expect(r.stdout).toBe(`1 grouping code is back in force in ${database} on the days each row says, first and last included:\n  102.01: 2026-07-01 – …\n`);
+    expect(r.out).not.toMatch(/--back-in-force|--database|102\.01=|migrate\.ts/);
     expect(await rowsOf(BOOKS)).toEqual([...ENDED, ['2026-07-01', null]]);
     expect(await whole(OTHER)).toEqual(other);
   }, 60_000);
@@ -349,7 +376,7 @@ describe('the command `doctor` prints, whatever the shell has', () => {
   }, 60_000);
 
   it('an argument the migrator does not know stops it before it migrates', async () => {
-    command = 'npm run migrate -- --back-in-forse 102.01=2026-07-01/..';
+    command = 'npm run --silent migrate -- --back-in-forse 102.01=2026-07-01/..';
     const r = typed(books(), {});
     expect(r).toMatchObject({ code: 1, out: expect.stringContaining('did nothing') as string });
     expect(r.out).not.toContain('Executing');
@@ -362,14 +389,15 @@ describe('the command `doctor` prints, whatever the shell has', () => {
   ])('repeats nothing of the database it refuses, in %s', async (MNEMOSINE_LOCALE, notOne, another) => {
     const right = command.slice(0, command.indexOf(' --database='));
     for (const [typedIn, says] of [
-      ['postgresql://ana:s3cret@host/books', notOne], ['host=h=password=s3cret', notOne], ['s3cret', notOne],
+      ['postgresql://ana:s3cret@host/books', notOne], ["'host=h user=ana password=s3cret'", notOne], ['s3cret', notOne],
       ['s3cret@7123', another], ['ana:s3cret@7123', another],
     ] as const) {
       command = `${right} --database=${typedIn}`;
       const r = typed(books(), { MNEMOSINE_LOCALE });
       expect(r.code).toBe(1);
-      expect(r.out).toMatch(says);
-      expect(r.out).not.toMatch(/s3cret|ana:/);
+      expect(r.stderr).toMatch(says);
+      expect(r.stdout).toBe('');
+      expect(r.stderr).not.toMatch(/s3cret|ana\b/);
     }
     expect(await rowsOf()).toEqual(ENDED);
   }, 120_000);

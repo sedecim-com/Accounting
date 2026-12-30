@@ -3,7 +3,7 @@ import type pg from 'pg';
 import { t } from '../i18n/index.js';
 import { addRowsAfterTheEnd, GROUPING_CODES_TABLE, groupingCodesStateIn, type Days, type Run } from '../services/accounting/load-sat-grouping-codes.js';
 import { C_CODAGRUP } from '../services/accounting/sat-agrupadores-catalogo.js';
-import { toCalendarDate } from '../utils/calendar-date.js';
+import { daysRunningAt, type DaysRunning } from '../utils/calendar-date.js';
 import { newerDatabaseText, newerMigrations, ownMigrations } from './newer-database.js';
 
 // ============================================================
@@ -12,11 +12,15 @@ import { newerDatabaseText, newerMigrations, ownMigrations } from './newer-datab
 // `npm run migrate` leaves such a code alone, so a person asks for it by name, with
 // the command `doctor` prints:
 //
-//   npm run migrate -- --back-in-force 102.01=2026-07-01/2026-12-31 --database=mnemosine@7123…
+//   npm run --silent migrate -- --back-in-force 102.01=2026-07-01/2026-12-31 --database=mnemosine@7123…
 //
 // It goes through the migrator because that reads the .env of the installation and
 // connects as the owner of the tables; a shell that runs psql does neither, and psql
 // without an address writes in whatever database it finds. It applies no migration.
+//
+// SECURITY: `--silent` belongs to the command. npm prints the line it is about to run,
+// arguments included, before this file can refuse them, and an argument typed by
+// mistake may be an address with its password.
 // ============================================================
 
 export interface BackInForce {
@@ -72,7 +76,7 @@ export const unprovenDatabase = ({ name, role }: DatabaseIdentity): string => t(
 /** The command, ready to paste. */
 export function backInForceCommand(codes: readonly { code: string; back: Days }[], database: string): string {
   const quoted = /^[\w.@-]+$/.test(database) ? database : `'${database.replaceAll("'", `'\\''`)}'`;
-  return `npm run migrate -- --back-in-force ${codes.map((c) => `${c.code}=${daysText(c.back)}`).join(',')} --database=${quoted}`;
+  return `npm run --silent migrate -- --back-in-force ${codes.map((c) => `${c.code}=${daysText(c.back)}`).join(',')} --database=${quoted}`;
 }
 
 /**
@@ -138,9 +142,9 @@ export async function holdingTheList<T>(client: pg.ClientBase, work: () => Promi
 export async function putBackInForce(
   client: pg.ClientBase,
   { codes, database }: BackInForce,
-  options: { lockName: string; today?: string }
+  options: { lockName: string; days?: DaysRunning }
 ): Promise<string> {
-  const { lockName, today = toCalendarDate(new Date()) } = options;
+  const { lockName, days = daysRunningAt(new Date()) } = options;
   const run: Run = (sql, params) => client.query(sql, params);
   const actual = await databaseIdentity(run);
   if (actual.identity === null) {
@@ -149,13 +153,13 @@ export async function putBackInForce(
   if (actual.identity !== database) {
     throw new NothingWritten(t('database.back_in_force.other_database', { actual: actual.identity }));
   }
-  const why = (code: string, reason: string, days?: Days) =>
-    t('database.back_in_force.reason', { code, reason, since: days?.since ?? '', until: days?.until ?? 'none' });
+  const why = (code: string, reason: string, { since = '', until = null, day = '' }: Partial<Days> & { day?: string } = {}) =>
+    t('database.back_in_force.reason', { code, reason, since, until: until ?? 'none', day });
 
-  const added = await holdingTheList(
+  const { added, uncovered } = await holdingTheList(
     client,
     async () => {
-      const state = await groupingCodesStateIn(run, today);
+      const state = await groupingCodesStateIn(run, days);
       const ended = new Map(state.ended.map((e) => [e.code, e]));
       const missing = new Set(state.missing);
       const reasons: string[] = [];
@@ -166,7 +170,7 @@ export async function putBackInForce(
         if (asked === undefined) continue;
         const now = ended.get(code);
         if (now === undefined) reasons.push(why(code, missing.has(code) ? 'missing' : 'in_force'));
-        else if (now.back === null) reasons.push(why(code, 'not_today'));
+        else if (now.back === null) reasons.push(why(code, 'voided', { day: now.uncovered }));
         else if (daysText(now.back) !== asked) reasons.push(why(code, 'changed', now.back));
         else rows.push({ code, ...now.back });
       }
@@ -175,9 +179,11 @@ export async function putBackInForce(
       if (reasons.length > 0) {
         throw new NothingWritten([t('database.back_in_force.refused', { database }), ...reasons].join('\n'));
       }
-      const count = await addRowsAfterTheEnd(run, rows, today);
+      const count = await addRowsAfterTheEnd(run, rows);
       if (count !== rows.length) throw new Error(`${count} rows added for ${rows.length} grouping codes`);
-      return rows;
+      // One row covers one gap: with another one in the days running now, the code is not whole yet.
+      const after = await groupingCodesStateIn(run, days);
+      return { added: rows, uncovered: after.ended.filter((e) => rows.some((row) => row.code === e.code)) };
     },
     async () => {
       // The lock of the migrations, and the question every run asks inside it (MNE-001-1391).
@@ -189,5 +195,6 @@ export async function putBackInForce(
   return [
     t('database.back_in_force.done', { count: added.length, database }),
     ...added.map((row) => `  ${row.code}: ${row.since} – ${row.until ?? '…'}`),
+    ...uncovered.map((e) => t('database.back_in_force.still_uncovered', { code: e.code, day: e.uncovered })),
   ].join('\n');
 }

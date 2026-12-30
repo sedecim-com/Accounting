@@ -9,7 +9,7 @@ import { REQUIRED_BUCKETS } from '../services/payroll/common/payroll-account-map
 import { sqlFiscalJurisdiction, sqlKeepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 import { LEGAL_PARAMETER_READERS } from '../services/jurisdiction/legal-parameter-readers.js';
 import { isLegalFigure } from '../services/jurisdiction/legal-parameters.js';
-import { toCalendarDate } from '../utils/calendar-date.js';
+import { daysRunningAt, toCalendarDate } from '../utils/calendar-date.js';
 import { LocalFileVault, SecretVaultError, getVault, vaultBackendName } from '../services/vault/index.js';
 import { VaultKeyError, readKeyFile } from '../services/vault/key-file.js';
 import { locateSecret, type SecretLocation } from '../services/vault/local-file.js';
@@ -181,7 +181,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     checks.push(await overThePanel(CHECK_IDENTITIES.vatWithoutDocument, () => checkVatWithoutDocument()));
     checks.push(...(await checkLookupTables()));
     checks.push(await checkLegalParametersInForce(toCalendarDate(deps.now ?? new Date())));
-    checks.push(await checkGroupingCodes(toCalendarDate(deps.now ?? new Date())));
+    checks.push(await checkGroupingCodes(deps.now ?? new Date()));
     checks.push(checkOrphanedCapability(deps));
     checks.push(checkConnectionTransport());
     checks.push(deps.cliConsistency ?? (await checkConsistenciaCli()));
@@ -827,20 +827,22 @@ export async function checkLegalParametersInForce(today: string): Promise<CheckR
  * Anexo 24 file. `npm run migrate` loads what is missing; a code somebody ended it
  * leaves alone, and only a person can say whether that end is right.
  */
-export async function checkGroupingCodes(today: string): Promise<CheckResult> {
-  const { listed, loaded, missing, ended, others } = await groupingCodesState(today);
+export async function checkGroupingCodes(now: Date): Promise<CheckResult> {
+  // One list for every entity, each with its own day: it is looked at on all the days running now.
+  const days = daysRunningAt(now);
+  const { listed, loaded, missing, ended, others, checked } = await groupingCodesState(days);
   const few = (codes: string[]) => ({ codes: codes.slice(0, 5).join(', '), more: Math.max(0, codes.length - 5) });
   const foreign = others.length > 0 ? [t('doctor.grouping_codes.others', { count: others.length, ...few(others) })] : [];
   if (loaded === listed) {
     return {
       ...CHECK_IDENTITIES.groupingCodes,
       level: 'ok',
-      detail: [t('doctor.grouping_codes.ok', { count: loaded }), ...foreign].join('; '),
+      detail: [t('doctor.grouping_codes.ok', { count: loaded, ...days }), ...foreign].join('; '),
     };
   }
   const detail = [
     // What is in force decides whether a code is checked at all, not how many of the list are there.
-    t('doctor.grouping_codes.in_force', { loaded, listed, checked: loaded + others.length > 0 ? 'yes' : 'no' }),
+    t('doctor.grouping_codes.in_force', { loaded, listed, checked, ...days }),
     ...(missing.length > 0 ? [t('doctor.grouping_codes.missing', { count: missing.length })] : []),
     ...(ended.length > 0
       ? [t('doctor.grouping_codes.ended', { count: ended.length, ...few(ended.map((e) => `${e.code} (${e.until})`)) })]
@@ -848,7 +850,7 @@ export async function checkGroupingCodes(today: string): Promise<CheckResult> {
     ...foreign,
   ].join('; ');
   const back = ended.flatMap((e) => (e.back === null ? [] : [{ code: e.code, back: e.back }]));
-  const notToday = ended.filter((e) => e.back === null).map((e) => e.code);
+  const voided = ended.filter((e) => e.back === null).map((e) => `${e.code} (${e.uncovered})`);
   const fixes = missing.length > 0 ? ['npm run migrate'] : [];
   if (back.length > 0) {
     // The command names the database it is for: where that cannot be told, there is none to give.
@@ -859,7 +861,7 @@ export async function checkGroupingCodes(today: string): Promise<CheckResult> {
         : t('doctor.grouping_codes.ended_fix', { command: backInForceCommand(back, here.identity) })
     );
   }
-  if (notToday.length > 0) fixes.push(t('doctor.grouping_codes.ended_not_today', { count: notToday.length, ...few(notToday) }));
+  if (voided.length > 0) fixes.push(t('doctor.grouping_codes.ended_voided', { count: voided.length, ...few(voided) }));
   const fix = fixes.join('; ');
   return { ...CHECK_IDENTITIES.groupingCodes, level: 'warn', detail, ...(fix && { fix }) };
 }

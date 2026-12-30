@@ -112,6 +112,29 @@ export function calendarDateIn(timeZone: string, now: Date = new Date()): string
   return formatParts(field('year'), field('month'), field('day'));
 }
 
+/** The first and the last calendar day of a stretch, both included. */
+export interface DaysRunning {
+  first: string;
+  last: string;
+}
+
+/**
+ * THE CALENDAR DAYS THAT ARE RUNNING SOMEWHERE AT AN INSTANT (MNE-001-1378).
+ *
+ * `first` is the day at UTC-12 and `last` the one at UTC+14, the two ends of the
+ * clocks of the world. There are always two of them, and three from 10:00 to 12:00 UTC.
+ * They are for a fact that belongs to no entity, in a table every entity reads with its
+ * own day (`todayFor`): the answer is the same whatever the zone of the process, and
+ * the day of any entity is one of them.
+ */
+export function daysRunningAt(instant: Date): DaysRunning {
+  const dayAt = (hours: number): string => {
+    const d = new Date(instant.getTime() + hours * 3_600_000);
+    return formatParts(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  };
+  return { first: dayAt(-12), last: dayAt(14) };
+}
+
 /**
  * AN INSTANT AS 'YYYY-MM-DD HH:mm' IN A TIME ZONE (MNE-001-290).
  *

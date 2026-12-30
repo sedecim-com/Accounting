@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { toCalendarDate } from '../../src/utils/calendar-date.js';
+import { afterEach, describe, it, expect } from 'vitest';
+import { toCalendarDate, calendarDateIn, daysRunningAt } from '../../src/utils/calendar-date.js';
 
 /**
  * The timezone is switched INSIDE each case and restored in `finally`, and the
@@ -60,5 +60,32 @@ describe('toCalendarDate', () => {
     expect(() => toCalendarDate('01/03/2026')).toThrow(/Unreadable date/);
     expect(() => toCalendarDate('2026-02-30')).toThrow(/does not exist/);
     expect(() => toCalendarDate(new Date('not a date'))).toThrow(/Invalid date/);
+  });
+});
+
+describe('daysRunningAt — the days running somewhere at an instant (MNE-001-1378)', () => {
+  const originalTz = process.env.TZ;
+  afterEach(() => {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  });
+
+  it.each([
+    ['2026-12-30T04:00:00Z', '2026-12-29', '2026-12-30'],
+    ['2026-12-30T09:59:59Z', '2026-12-29', '2026-12-30'],
+    ['2026-12-30T10:00:00Z', '2026-12-29', '2026-12-31'],
+    ['2026-12-30T11:59:59Z', '2026-12-29', '2026-12-31'],
+    ['2026-12-30T12:00:00Z', '2026-12-30', '2026-12-31'],
+    ['2028-02-29T12:00:00Z', '2028-02-29', '2028-03-01'],
+  ])('at %s they go from %s to %s, whatever the zone of the process, and hold the day of every zone', (instant, first, last) => {
+    const now = new Date(instant);
+    for (const tz of ['UTC', 'America/Mexico_City', 'Pacific/Kiritimati']) {
+      process.env.TZ = tz;
+      expect(daysRunningAt(now)).toEqual({ first, last });
+    }
+    for (const zone of Intl.supportedValuesOf('timeZone')) {
+      const day = calendarDateIn(zone, now);
+      expect(day >= first && day <= last, `${zone}: ${day}`).toBe(true);
+    }
   });
 });

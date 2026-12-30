@@ -9656,7 +9656,7 @@ QUÉ QUEDA REGISTRADO
   'database.newer.way_out':
     'Actualiza esta copia a la versión que migró la base, o restaura el respaldo hecho antes de esa actualización: docs/wiki/Production-upgrade.es.md, «Volver».',
   'database.back_in_force.usage':
-    'npm run migrate no conoce lo que se le pidió, y no hizo nada. Sin argumentos, migra. También acepta --show-row, y --back-in-force <código>=<primer día>/<último día>[,...] junto con --database=<nombre>@<identificador de su servidor>, como los imprime `doctor`.',
+    'npm run migrate no conoce lo que se le pidió, y no hizo nada. Sin argumentos, migra. También acepta --show-row, y lo que imprime `doctor` para reponer un código agrupador: npm run --silent migrate -- --back-in-force <código>=<primer día>/<último día>[,...] --database=<nombre>@<identificador de su servidor>.',
   'database.back_in_force.not_an_identity':
     'npm run migrate no hizo nada: lo que se le dio en --database no es la identidad de una base, que es su nombre, una @ y el identificador de su servidor. Copia completa la orden que imprime `doctor`.',
   'database.back_in_force.unproven':
@@ -9666,11 +9666,12 @@ QUÉ QUEDA REGISTRADO
     'No se escribió nada: esto se pidió para otra base, y npm run migrate se conecta a {actual}. Revisa DATABASE_URL y MIGRATION_DATABASE_URL, y vuelve a correr `doctor`.',
   'database.back_in_force.refused': 'No se escribió nada en {database}. Vuelve a correr `doctor` para ver cómo están ahora los códigos.',
   'database.back_in_force.reason':
-    '  {code}: {reason, select, changed {sus fechas cambiaron: ahora volvería a estar vigente desde el {since} {until, select, none {sin término} other {hasta el {until}}}} missing {nadie le puso término, y npm run migrate lo carga} not_today {su último renglón empieza hoy y está anulado, así que ningún renglón puede ponerlo vigente hoy} other {ya está vigente}}',
+    '  {code}: {reason, select, changed {sus fechas cambiaron: ahora volvería a estar vigente desde el {since} {until, select, none {sin término} other {hasta el {until}}}} missing {nadie le puso término, y npm run migrate lo carga} voided {su último renglón empieza el {day} y está anulado, así que ningún renglón puede ponerlo vigente ese día} other {ya está vigente}}',
   'database.back_in_force.not_listed':
     '  {count, plural, one {# de los códigos no está} other {# de los códigos no están}} en la lista del SAT que trae esta versión.',
   'database.back_in_force.done':
-    '{count, plural, one {# código agrupador vuelve a estar vigente} other {# códigos agrupadores vuelven a estar vigentes}} en {database}, cada uno con un renglón propio:',
+    '{count, plural, one {# código agrupador vuelve a estar vigente} other {# códigos agrupadores vuelven a estar vigentes}} en {database} en los días que dice cada renglón, el primero y el último incluidos:',
+  'database.back_in_force.still_uncovered': '  {code}: ningún renglón cubre todavía el {day}. Vuelve a correr `doctor`.',
   'error.MIGRATIONS_MISSING':
     'Esta copia de mnemosine no tiene migraciones que pueda leer en {dir}, así que no puede saber si una versión más nueva migró la base, y se detiene aquí. Instálala o compílala de nuevo (npm run build), y comprueba que esta cuenta puede leer esa carpeta.',
   'root.entities.renamed': '`mnemosine entities` ahora es `mnemosine entity list`; el nombre anterior sigue funcionando.',
@@ -15425,20 +15426,20 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'mnemosine legal-parameter import <archivo.json> --source <URL oficial>  (cada fila con su fecha de entrada; lo cargado se ve con mnemosine legal-parameter list)',
   // ---- end of MNE-001-328 ----
   'doctor.grouping_codes.ok':
-    '{count, plural, other {los # códigos del Anexo 24 están cargados: uno que no esté entre ellos se rechaza o se avisa}}',
+    '{count, plural, other {los # códigos del Anexo 24 están vigentes en todos los días que corren ahora en algún huso horario, del {first} al {last}: uno que no esté entre ellos se rechaza o se avisa}}',
   'doctor.grouping_codes.in_force':
-    '{loaded} de los {listed, plural, other {#}} códigos del Anexo 24 están vigentes: {checked, select, no {cualquier código se guarda sin comprobarse} other {uno válido puede rechazarse o avisarse}}',
+    '{loaded} de los {listed, plural, other {#}} códigos del Anexo 24 están vigentes en todos los días que corren ahora en algún huso horario, del {first} al {last}: {checked, select, none {cualquier código se guarda sin comprobarse} some {en uno de esos días cualquier código se guarda sin comprobarse, y en los demás uno válido puede rechazarse o avisarse} other {uno válido puede rechazarse o avisarse}}',
   'doctor.grouping_codes.missing': '{count, plural, one {# no está cargado} other {# no están cargados}}',
   'doctor.grouping_codes.ended':
-    '{count, plural, one {# está cargado y venció en una fecha ya pasada} other {# están cargados y vencieron en una fecha ya pasada}}: {codes}{more, plural, =0 {} other { y # más}}',
+    '{count, plural, one {# está cargado con un término que deja fuera alguno de esos días} other {# están cargados con un término que deja fuera alguno de esos días}}: {codes}{more, plural, =0 {} other { y # más}}',
   'doctor.grouping_codes.others':
     '{count, plural, one {también está vigente, y se acepta, # código que no es de la lista} other {también están vigentes, y se aceptan, # códigos que no son de la lista}}: {codes}{more, plural, =0 {} other { y # más}}',
   'doctor.grouping_codes.ended_fix':
     'alguien les puso esa fecha de término, y npm run migrate la respeta. Averigua por qué: el que el SAT retiró se queda como está. Para los que el SAT conserva, esto agrega un renglón con los días que dice y no cambia ninguno, en la base que nombra y sólo si nada cambió desde entonces (quita de la orden los demás): {command}',
   'doctor.grouping_codes.ended_unproven':
     'alguien les puso esa fecha de término, y npm run migrate la respeta. Averigua por qué: el que el SAT retiró se queda como está. Para reponer los que el SAT conserva falta una prueba de qué base es ésta: {why}',
-  'doctor.grouping_codes.ended_not_today':
-    '{count, plural, one {el último renglón de # código empieza hoy y está anulado, así que ningún renglón puede ponerlo vigente hoy} other {los últimos renglones de # códigos empiezan hoy y están anulados, así que ningún renglón puede ponerlos vigentes hoy}}: {codes}{more, plural, =0 {} other { y # más}}. Vuelve a correr `doctor` mañana',
+  'doctor.grouping_codes.ended_voided':
+    '{count, plural, one {el último renglón de # código empieza el día que se muestra y está anulado, así que ningún renglón puede ponerlo vigente ese día} other {los últimos renglones de # códigos empiezan el día que se muestra y están anulados, así que ningún renglón puede ponerlos vigentes ese día}}: {codes}{more, plural, =0 {} other { y # más}}. Vuelve a correr `doctor` cuando ese día haya terminado en todos los husos horarios, a las 12:00 UTC del siguiente',
   // ==== doctor and init by key, part 1 (MNE-001-813, issue #153); see en.ts ====
   'doctor.check.database_connection': 'Base de datos',
   'doctor.check.database_text_collation': 'Orden del texto',

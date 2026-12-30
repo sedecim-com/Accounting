@@ -21,8 +21,8 @@ describe('the arguments of the migrator', () => {
 
   it.each(['books@7123', "it's my books; $(date) @1", '-books@7123', 'a@b@7123'])('reads back the command doctor prints for %s, through a shell', (database) => {
     const command = backInForceCommand(ENDED, database);
-    expect(command).toMatch(/^npm run migrate -- --back-in-force /);
-    const typed = execFileSync('bash', ['-c', `printf '%s\\0' ${command.slice('npm run migrate -- '.length)}`], { encoding: 'utf-8' });
+    expect(command).toMatch(/^npm run --silent migrate -- --back-in-force /);
+    const typed = execFileSync('bash', ['-c', `printf '%s\\0' ${command.slice('npm run --silent migrate -- '.length)}`], { encoding: 'utf-8' });
     const asked = migratorArguments(typed.split('\0').slice(0, -1));
     expect(asked?.database).toBe(database);
     expect([...(asked?.codes ?? [])]).toEqual([['102.01', '2026-07-01/..'], ['103', '2026-10-01/2026-12-31']]);

@@ -180,12 +180,12 @@ describe('MNE-001-1378 · a code that ended, in an installation with its two rol
     const r = spawnSync('bash', ['-c', command], { encoding: 'utf-8', env: env() });
     return { code: r.status, out: r.stdout + r.stderr };
   }
-  const commandIn = (fix = '') => fix.slice(fix.indexOf('npm run migrate -- '));
+  const commandIn = (fix = '') => fix.slice(fix.indexOf('npm run --silent migrate -- '));
 
   it.each(['ISO, MDY', 'SQL, DMY'])('ACCEPTANCE: with DateStyle %s doctor gives the command as mnemosine_app, and the migrator does it as mnemosine_owner', async (style) => {
     await copy(`${ENDED}; ALTER DATABASE ${COPY} SET datestyle = ${style}`);
     const { fix } = doctor();
-    expect(fix).toMatch(new RegExp(`npm run migrate -- --back-in-force 102\\.01=2026-07-01/\\.\\. --database=${COPY}@\\d+$`));
+    expect(fix).toMatch(new RegExp(`npm run --silent migrate -- --back-in-force 102\\.01=2026-07-01/\\.\\. --database=${COPY}@\\d+$`));
     const r = paste(commandIn(fix));
     expect(r.out).toContain('102.01: 2026-07-01 – …');
     expect(r.code).toBe(0);
@@ -283,7 +283,7 @@ describe('MNE-001-1378 · upgrading a firm whose accounts already have codes', (
   });
 
   it('ACCEPTANCE: the command changes no account, and the Anexo 24 file is stopped for the same accounts as before', async () => {
-    expect(await checkGroupingCodes('2026-12-24')).toMatchObject({ level: 'warn', fix: 'npm run migrate' });
+    expect(await checkGroupingCodes(new Date('2026-12-24T18:00:00Z'))).toMatchObject({ level: 'warn', fix: 'npm run migrate' });
     // The defect: the panel is on refuse, and any code goes in.
     await setAccountMapping(f.cuentas['1120'], 'sat-agrupador', '999.99', f.userId, OPTS);
     await setAccountMapping(f.cuentas['1120'], 'sat-agrupador', '102.01', f.userId, OPTS);
@@ -292,7 +292,7 @@ describe('MNE-001-1378 · upgrading a firm whose accounts already have codes', (
 
     expect(migrate(process.env.MIGRATION_DATABASE_URL as string).code).toBe(0);
 
-    expect(await checkGroupingCodes('2026-12-24')).toMatchObject({ level: 'ok' });
+    expect(await checkGroupingCodes(new Date('2026-12-24T18:00:00Z'))).toMatchObject({ level: 'ok' });
     expect({ accounts: await accounts(), stopped: await stopped() }).toEqual(before);
     expect([await codeOf('1120'), await codeOf('1140'), await codeOf('4100')]).toEqual(['102.01', '199.99', null]);
   }, 120_000);
@@ -340,7 +340,7 @@ describe('MNE-001-1378 · upgrading a firm whose accounts already have codes', (
     }
     const back = await poolAsTheApp();
     try {
-      expect(await checkGroupingCodes('2026-12-24')).toMatchObject({ level: 'ok' });
+      expect(await checkGroupingCodes(new Date('2026-12-24T18:00:00Z'))).toMatchObject({ level: 'ok' });
     } finally {
       await back();
     }

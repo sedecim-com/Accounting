@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { query } from '../../database/connection.js';
+import type { DaysRunning } from '../../utils/calendar-date.js';
 import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import type { PolicyContext } from '../policy/policy-service.js';
@@ -61,7 +62,7 @@ export async function sembrarCatalogoAgrupadores(
 }
 
 /** What `doctor` says of the list, read with the application's connection (MNE-001-1378). */
-export const groupingCodesState = (today: string): Promise<GroupingCodesState> => groupingCodesStateIn(query, today);
+export const groupingCodesState = (days: DaysRunning): Promise<GroupingCodesState> => groupingCodesStateIn(query, days);
 
 /** ¿Hay catálogo cargado que cubra esta fecha? Distinto de «el código no está». */
 export async function hayCatalogoVigente(fecha: string): Promise<boolean> {

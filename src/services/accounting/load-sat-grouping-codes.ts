@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { toCalendarDate } from '../../utils/calendar-date.js';
+import { daysRunningAt, type DaysRunning } from '../../utils/calendar-date.js';
 import { C_CODAGRUP, VIGENCIA_C_CODAGRUP, rubroDe } from './sat-agrupadores-catalogo.js';
 
 // ============================================================
@@ -8,6 +8,12 @@ import { C_CODAGRUP, VIGENCIA_C_CODAGRUP, rubroDe } from './sat-agrupadores-cata
 // Apart from the module that reads them because `npm run migrate` calls it, and
 // the migrator must not load connection.ts (see the head of migrate.ts): that pool
 // is the application's. Whoever calls brings the connection.
+//
+// WHICH DAY IS TODAY HERE. The list is one for the whole installation, and `account map`
+// reads it with the day of each entity. So nothing here reads the clock of the process:
+// the load writes as of the FIRST day running anywhere (UTC-12), which no entity has
+// left behind, and what is said to be in force is so on EVERY day running anywhere, up
+// to UTC+14 (`daysRunningAt`). A zone of the process changes neither.
 // ============================================================
 
 export const GROUPING_CODES_TABLE = 'sat_codigos_agrupadores';
@@ -16,12 +22,12 @@ export type Run = (sql: string, params: unknown[]) => Promise<pg.QueryResult>;
 
 /**
  * THE RULE THE LOAD AND `doctor` SHARE, over the rows of one code. $1 is the day the
- * list is loaded from, $2 is today. A row that started by today and has no end, or
+ * list is loaded from, $2 is the first day running now. A row that started by today and has no end, or
  * reaches the day of the list, is somebody's answer about this list: the code is in
  * force, or a person ended it, whatever the day its row starts. The load leaves such a
  * code alone. GREATEST: a row voided with an end before its own start counts by its
  * start. A row that ended before the list says nothing of it, and one that starts
- * later says nothing of today.
+ * later, be it on a day that is running already in another zone, says nothing of $2.
  */
 const [STARTS, ENDS] = ['vigente_desde', 'vigente_hasta'];
 const ANSWERED =
@@ -41,7 +47,7 @@ const iso = (date: string): string => `to_json(${date}) #>> '{}'`;
 export async function loadSatGroupingCodes(
   run: Run,
   effectiveFrom: string = VIGENCIA_C_CODAGRUP,
-  today: string = toCalendarDate(new Date())
+  firstDay: string = daysRunningAt(new Date()).first
 ): Promise<{ listed: number; added: number }> {
   // One INSERT over UNNEST, not a thousand round trips. The nature stays NULL:
   // the SAT's table does not carry it, and the range of the heading does not
@@ -57,7 +63,7 @@ export async function loadSatGroupingCodes(
      ON CONFLICT (codigo, vigente_desde) DO NOTHING`,
     [
       effectiveFrom,
-      today,
+      firstDay,
       C_CODAGRUP.map((a) => a.codigo),
       C_CODAGRUP.map((a) => a.nombre),
       C_CODAGRUP.map((a) => a.nivel),
@@ -73,66 +79,89 @@ export interface Days {
   until: string | null;
 }
 
-/** The table on a day against the official list this version carries (MNE-001-1378). */
+/** A code of the list that somebody ended (MNE-001-1378). */
+export interface EndedCode {
+  code: string;
+  /** The last end it has, among the rows that start by `uncovered`. */
+  until: string;
+  /** The first of the days running now that no row of it covers. */
+  uncovered: string;
+  /**
+   * The row that covers that day: from the day after the last one, up to the day before the
+   * next one it has. Null when there is none: the last one is voided and starts on that day.
+   */
+  back: Days | null;
+}
+
+/** The table on the days running now against the official list this version carries (MNE-001-1378). */
 export interface GroupingCodesState {
-  /** Codes of the official list, and how many of them are in force. */
+  /** Codes of the official list, and how many of them are in force on every one of the days. */
   listed: number;
   loaded: number;
   /** Codes of the list `npm run migrate` puts in force. */
   missing: string[];
-  /**
-   * Codes of the list a person ended before the day, and the last end they have: the load
-   * leaves them. `back` is the row that puts the code in force again: from the day after its
-   * last one, up to the day before the next one it has. It is null when that row would not
-   * cover the day: the last one is voided and starts on it.
-   */
-  ended: { code: string; until: string; back: Days | null }[];
-  /** Codes in force that are not on the list: they are accepted, and any other is checked against them too. */
+  /** Codes of the list with an end that leaves some of the days out: the load leaves them alone. */
+  ended: EndedCode[];
+  /** Codes in force on one of the days that are not on the list: they are accepted, and any other is checked against them too. */
   others: string[];
+  /** On which of the days some code is in force: on the others nothing is checked. */
+  checked: 'all' | 'some' | 'none';
 }
 
-export async function groupingCodesStateIn(run: Run, today: string): Promise<GroupingCodesState> {
+export async function groupingCodesStateIn(run: Run, { first, last }: DaysRunning): Promise<GroupingCodesState> {
   const { rows } = (await run(
-    `SELECT codigo AS code,
-            coalesce(bool_or(vigente_hasta IS NULL OR vigente_hasta >= $2::date)
-              FILTER (WHERE vigente_desde <= $2::date), false) AS in_force,
-            bool_or(${ANSWERED}) AS answered,
-            ${iso(`max(${ENDS}) FILTER (WHERE ${STARTS} <= $2::date)`)} AS until,
-            ${iso(`max(GREATEST(${STARTS}, ${ENDS})) FILTER (WHERE ${STARTS} <= $2::date) + 1`)} AS back_since,
-            ${iso(`min(${STARTS}) FILTER (WHERE ${startsAfter('$2::date')}) - 1`)} AS back_until
-       FROM sat_codigos_agrupadores
-      GROUP BY codigo
-      ORDER BY codigo COLLATE "C"`,
-    [VIGENCIA_C_CODAGRUP, today]
-  )) as { rows: { code: string; in_force: boolean; answered: boolean; until: string | null; back_since: string; back_until: string | null }[] };
+    `SELECT c.code, c.answered, d.covered, d.gap IS NULL AS in_force,
+            ${iso('d.gap')} AS uncovered, ${iso('o.until')} AS until,
+            ${iso('o.since')} AS back_since, o.since <= d.gap AS fits, ${iso('n.start - 1')} AS back_until
+       FROM (SELECT codigo AS code, bool_or(${ANSWERED}) AS answered FROM sat_codigos_agrupadores GROUP BY codigo) c
+      CROSS JOIN LATERAL (
+        SELECT array_agg(covered ORDER BY day) AS covered, min(day) FILTER (WHERE NOT covered) AS gap
+          FROM (SELECT day, EXISTS (SELECT 1 FROM sat_codigos_agrupadores r
+                                     WHERE r.codigo = c.code AND ${STARTS} <= day AND (${ENDS} IS NULL OR ${ENDS} >= day)) AS covered
+                  FROM (SELECT $2::date + i AS day FROM generate_series(0, $3::date - $2::date) i) running) e) d
+      CROSS JOIN LATERAL (
+        SELECT max(${ENDS}) AS until, max(GREATEST(${STARTS}, ${ENDS})) + 1 AS since
+          FROM sat_codigos_agrupadores r WHERE r.codigo = c.code AND ${STARTS} <= d.gap) o
+      CROSS JOIN LATERAL (
+        SELECT min(${STARTS}) AS start FROM sat_codigos_agrupadores r WHERE r.codigo = c.code AND ${startsAfter('d.gap')}) n
+      ORDER BY c.code COLLATE "C"`,
+    [VIGENCIA_C_CODAGRUP, first, last]
+  )) as {
+    rows: {
+      code: string; answered: boolean; covered: boolean[]; in_force: boolean;
+      uncovered: string | null; until: string | null; back_since: string; fits: boolean; back_until: string | null;
+    }[];
+  };
   const listed = new Set(C_CODAGRUP.map((a) => a.codigo));
   const answered = new Set(rows.filter((row) => row.answered).map((row) => row.code));
   const inForce = new Set(rows.filter((row) => row.in_force).map((row) => row.code));
+  const daysChecked = rows.reduce<boolean[]>((days, row) => row.covered.map((covered, i) => covered || days[i] === true), []);
   return {
     listed: listed.size,
     loaded: [...listed].filter((code) => inForce.has(code)).length,
     missing: [...listed].filter((code) => !inForce.has(code) && !answered.has(code)),
     ended: rows.flatMap((row) =>
-      listed.has(row.code) && row.answered && !row.in_force && row.until !== null
-        ? [{ code: row.code, until: row.until, back: row.back_since <= today ? { since: row.back_since, until: row.back_until } : null }]
+      listed.has(row.code) && row.answered && row.uncovered !== null && row.until !== null
+        ? [{ code: row.code, until: row.until, uncovered: row.uncovered, back: row.fits ? { since: row.back_since, until: row.back_until } : null }]
         : []),
-    others: [...inForce].filter((code) => !listed.has(code)),
+    others: rows.filter((row) => !listed.has(row.code) && row.covered.includes(true)).map((row) => row.code),
+    checked: !daysChecked.includes(true) ? 'none' : daysChecked.includes(false) ? 'some' : 'all',
   };
 }
 
 /**
- * Adds the row `back` says for each code, with the name its last one has, and returns how
- * many it added. Whoever calls read `back` with the list held, and counts.
+ * Adds the row `back` says for each code, with the name its last one before it has, and
+ * returns how many it added. Whoever calls read `back` with the list held, and counts.
  */
-export async function addRowsAfterTheEnd(run: Run, rows: readonly (Days & { code: string })[], today: string): Promise<number> {
+export async function addRowsAfterTheEnd(run: Run, rows: readonly (Days & { code: string })[]): Promise<number> {
   const r = await run(
     `INSERT INTO sat_codigos_agrupadores
        (codigo, nombre, nivel, codigo_padre, naturaleza, vigente_desde, vigente_hasta)
      SELECT DISTINCT ON (c.codigo) c.codigo, c.nombre, c.nivel, c.codigo_padre, c.naturaleza, d.since, d.until
        FROM UNNEST($1::varchar[], $2::date[], $3::date[]) AS d(code, since, until)
-       JOIN sat_codigos_agrupadores c ON c.codigo = d.code AND c.vigente_desde <= $4::date
+       JOIN sat_codigos_agrupadores c ON c.codigo = d.code AND c.vigente_desde < d.since
       ORDER BY c.codigo, GREATEST(c.vigente_desde, c.vigente_hasta) DESC, c.vigente_desde DESC`,
-    [rows.map((row) => row.code), rows.map((row) => row.since), rows.map((row) => row.until), today]
+    [rows.map((row) => row.code), rows.map((row) => row.since), rows.map((row) => row.until)]
   );
   return r.rowCount ?? 0;
 }
