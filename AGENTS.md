@@ -155,3 +155,7 @@ que **sólo encoge**, tramo a tramo.
 ## Si el plan está mal
 
 Comenta la issue explicando qué encontraste y detente. No la reinterpretes en silencio. Ver `docs/PROCESS.md`, sección 5.
+
+## Quién cambia `.github/`
+
+Los agentes desarrolladores (Claude Code, `wright`) solo cambian código, pruebas y documentación. No crean, editan ni borran nada en `.github/`: lo piden y lo hace Hermes `default` con autorización de Victor.

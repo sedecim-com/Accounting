@@ -669,6 +669,21 @@ class VoidDryRunRollback extends Error {
 }
 
 /**
+ * What the CFDI fields of an invoice that is not voided hold, for the advice of
+ * the refusal. `real`: a stamp whose cancellation `cfdi status show --refresh`
+ * records (markInvoiceCfdiCancelled moves only a `stamped` row, by its UUID).
+ * `simulated`: the number a test adapter made up (the stamping store
+ * keeps it as `failed`); the SAT never saw it, so there is nothing to cancel or to
+ * ask about.
+ * `incomplete`: the UUID is missing or the status is not one that a stamp leaves,
+ * and a query would not mark the row.
+ */
+function cfdiOnRecord(uuid: string | null, status: string | null): 'real' | 'simulated' | 'incomplete' {
+  if (uuid && status === 'stamped') return 'real';
+  return uuid && status === 'failed' ? 'simulated' : 'incomplete';
+}
+
+/**
  * Voids an invoice and annuls its ledger entry, and that of its cost of
  * sales (MNE-001-1208), with a linked reversal (NIF B-1), in one transaction. A paid or already void invoice is not
  * found — the historical contract, preserved.
@@ -690,6 +705,8 @@ export async function voidInvoice(
   // (`cfdi status sync` or the census, through markInvoiceCfdiCancelled).
   // Cash applied is unapplied first; an allocation already unapplied is
   // history (`unapplied_at`), not cash on the invoice.
+  // The refusal is one; the way out it names depends on what the invoice
+  // carries (`cfdiOnRecord`, MNE-001-1458).
   //
   // The guard reads before the transaction opens, so a payment applied in the
   // same instant could still slip past it. That window is the same one the
@@ -710,7 +727,7 @@ export async function voidInvoice(
   if ((uuid || cfdiStatus === 'stamped') && cfdiStatus !== 'cancelled') {
     throw new ConflictError({
       key: 'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force',
-      params: { number, uuid: uuid ?? '-' },
+      params: { number, uuid: uuid ?? '-', state: cfdiOnRecord(uuid, cfdiStatus), status: cfdiStatus ?? '-' },
     });
   }
   if (new Decimal(applied).greaterThan(0)) {
