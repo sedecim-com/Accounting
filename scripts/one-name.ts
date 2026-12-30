@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-/** The name's first six letters and anything but its last three, or an accent on them, written as one character or as two. */
+/** The name's first six letters and anything but its last three, or an acute accent on its o, written as one character or as two. */
 const MISSPELLED = /mnem(?:os(?!yne)|(?:ó|o\u0301)s)[\p{L}\d_]*/giu;
 
 /** Each misspelling of a text, as it is written there. */

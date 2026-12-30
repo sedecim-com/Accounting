@@ -1401,7 +1401,7 @@ anchor	src/plan/criteria/e2-2.ts	de: ' const report = await getTrialBalance(enti
 anchor	src/plan/criteria/e2-2.ts	de: ' name: subsectionLabel(sub.key, language),',
 anchor	src/plan/criteria/e2-2.ts	de: ' const keyed = err.messageKey !== undefined;',
 anchor	src/plan/criteria/e3-1.ts	de: 'transmitted: false',
-anchor	src/plan/criteria/e3-2.ts	de: "export const CONSENT_VERSION = '2026-09-1';",
+anchor	src/plan/criteria/e3-2.ts	de: "export const CONSENT_VERSION = '2026-12-1';",
 anchor	src/plan/criteria/e3-2.ts	de: 'efirma_sellado_contabilidad_electronica = sellar_con_custodia',
 anchor	src/plan/criteria/e3-2.ts	de: 'vault_version = EXCLUDED.vault_version,',
 anchor	src/plan/criteria/e3-2.ts	de: 'resumen.invoices_cancelled += await markInvoiceCfdiCancelled(ctx.entityId, fila.cfdi_uuid);',
