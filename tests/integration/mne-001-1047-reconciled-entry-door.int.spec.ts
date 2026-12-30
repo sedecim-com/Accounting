@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Command } from 'commander';
 import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -10,7 +10,10 @@ import { createJournalEntry, drainAttestations, reverseJournalEntry, voidJournal
 import { requireUnreconciledLines } from '../../src/services/accounting/reconciled-entry-door.js';
 import { checkBatch, postBatch, reverseBatch } from '../../src/services/accounting/batch-service.js';
 import { crearGrupoDeCotejo, desaplicarCotejo } from '../../src/services/banking/match-service.js';
-import { abrirSesion, aprobarSesion, cerrarSesion } from '../../src/services/banking/reconciliation-service.js';
+import {
+  abrirSesion, aprobarSesion, cerrarSesion, clasificarPartidasDeSesion, contabilizarSesion, reopenSession,
+} from '../../src/services/banking/reconciliation-service.js';
+import { crearAjuste, type TipoDeAjuste } from '../../src/services/banking/reconciliation-adjustments.js';
 import { crearActivo } from '../../src/services/assets/asset-service.js';
 import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
 import { restoreDisposedAsset } from '../../src/services/assets/asset-restore.js';
@@ -37,6 +40,19 @@ import { levantar, pedir, sesionDe } from './helpers/servidor.js';
 // refund. Every party is synthetic.
 // ============================================================
 
+/** The audit row of an act that fails, counted from now: what was written before it in the same act has to go with it. */
+const audit = vi.hoisted(() => ({ failsAt: 0 }));
+vi.mock('../../src/services/audit/audit-log.js', async (original) => {
+  const real = await original<typeof import('../../src/services/audit/audit-log.js')>();
+  return {
+    ...real,
+    registrarAuditoria: async (...args: Parameters<typeof real.registrarAuditoria>) => {
+      if (audit.failsAt > 0 && (audit.failsAt -= 1) === 0) throw new Error('the audit row could not be written');
+      return real.registrarAuditoria(...args);
+    },
+  };
+});
+
 const DAY = '2026-07-15';
 const WHY = 'Captured on the wrong account';
 let f: Fixture;
@@ -47,7 +63,7 @@ const scope = () => entityScope(f.tenantId, f.entityId);
 const by = () => ({ userId: f.userId });
 interface Bank { id: string; gl: string; code: string; name: string }
 
-async function account(currency = 'MXN'): Promise<Bank> {
+async function account(currency = 'MXN', type = 'checking'): Promise<Bank> {
   serial += 1;
   const bank = { id: uuidv4(), gl: uuidv4(), code: `1112-47${serial}`, name: `Operativa 1047 ${serial}` };
   await query(
@@ -57,8 +73,8 @@ async function account(currency = 'MXN'): Promise<Bank> {
   );
   await query(
     `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
-     VALUES ($1,$2,$3,'Banco de prueba',$4,$5,'checking')`,
-    [bank.id, f.entityId, bank.name, bank.gl, currency]
+     VALUES ($1,$2,$3,'Banco de prueba',$4,$5,$6)`,
+    [bank.id, f.entityId, bank.name, bank.gl, currency, type]
   );
   return bank;
 }
@@ -100,9 +116,8 @@ async function matched(entryId: string, bank: Bank, session?: string, statement:
   return g.cotejos[0].matchId;
 }
 
-/** A fee of 58.00 reconciled in a session of July that a second person signed. */
-async function signedFee(): Promise<{ entry: JournalEntry; match: string; session: string }> {
-  const bank = await account();
+/** The statement of July, whose only movement is a charge of 58.00. */
+async function julyStatement(bank: Bank): Promise<string> {
   const statement = uuidv4();
   await query(
     `INSERT INTO bank_statements (id, entity_id, bank_account_id, period_start, period_end,
@@ -110,6 +125,13 @@ async function signedFee(): Promise<{ entry: JournalEntry; match: string; sessio
      VALUES ($1,$2,$3,'2026-07-01','2026-07-31',0,-58,'MXN','csv',$4,$5)`,
     [statement, f.entityId, bank.id, (uuidv4() + uuidv4()).replace(/-/g, ''), f.userId]
   );
+  return statement;
+}
+
+/** A fee of 58.00 reconciled in a session of July that a second person signed. */
+async function signedFee(): Promise<{ entry: JournalEntry; match: string; session: string }> {
+  const bank = await account();
+  const statement = await julyStatement(bank);
   const entry = await expense('58.00', bank);
   const session = (await abrirSesion(scope(), { cuenta: bank.id, periodo: '2026-07' }, by())).sesionId;
   const match = await matched(entry.id, bank, session, statement);
@@ -117,6 +139,68 @@ async function signedFee(): Promise<{ entry: JournalEntry; match: string; sessio
   await aprobarSesion(scope(), session, { motivo: 'July statement' }, { userId: secondUser });
   return { entry, match, session };
 }
+
+type Posted = Pick<JournalEntry, 'id' | 'entry_number'>;
+/**
+ * A July whose only movement, a charge of 58.00, is booked by the adjustment
+ * of its reconciliation. Two more adjustments of it, -20.00 and +20.00, cancel
+ * each other and no movement explains them. Posting it seals the three together.
+ */
+async function postedReconciliation(): Promise<{ bank: Bank; session: string; charge: string; fee: Posted; minus: Posted; plus: Posted }> {
+  const bank = await account();
+  const charge = await movement(bank, '-58.00', DAY, await julyStatement(bank));
+  const session = (await abrirSesion(scope(), { cuenta: bank.id, periodo: '2026-07' }, by())).sesionId;
+  await clasificarPartidasDeSesion(scope(), session, by());
+  const item = (await query<{ id: string }>(
+    `UPDATE reconciling_items SET fecha_esperada = '2026-08-15', responsable = 'treasury' WHERE reconciliation_session_id = $1 RETURNING id`,
+    [session]
+  )).rows[0].id;
+  const adjust = async (type: TipoDeAjuste, amount: string, reconcilingItemId?: string) =>
+    (await crearAjuste(f.entityId, session, { tipo: type, cuenta: '6100', importe: amount }, f.userId, { reconcilingItemId })).id;
+  const ids = [await adjust('comision', '-58.00', item), await adjust('error', '-20.00'), await adjust('error', '20.00')];
+  await cerrarSesion(scope(), session, {}, by());
+  await aprobarSesion(scope(), session, { motivo: 'July statement' }, { userId: secondUser });
+  const posted = await contabilizarSesion(scope(), session, {}, { userId: secondUser });
+  const [fee, minus, plus] = await Promise.all(ids.map(async (id) => (await query<Posted>(
+    'SELECT id, entry_number FROM journal_entries WHERE id = $1', [posted.asientos.find((a) => a.ajusteId === id)!.journalEntryId]
+  )).rows[0]));
+  return { bank, session, charge, fee, minus, plus };
+}
+
+interface Kept { entry: string; bank_account: string; amount: string; matched_amount: string; matches: string[]; group: { id: string; matches: string[]; movements: string[] } }
+/**
+ * The words of the refusal, written from what the act recorded: the audit row
+ * of the reversal and the rows its matches name. If the two are equal, the
+ * person was told what then stayed, movement by movement and amount by amount.
+ */
+async function wordsOf(kept: Kept, bank: Bank, frame: 1 | -1 = 1): Promise<string> {
+  const { rows } = await query<{ movement: string; day: string; amount: string; takes: string }>(
+    `SELECT bt.id AS movement, bt.transaction_date::text AS day, bt.amount::text AS amount, SUM(rm.matched_amount * sign(bt.amount))::text AS takes
+       FROM reconciliation_matches rm JOIN bank_transactions bt ON bt.id = rm.bank_transaction_id
+      WHERE rm.id = ANY($1::uuid[]) AND rm.unapplied_at IS NULL GROUP BY bt.id ORDER BY MIN(rm.id::text)`,
+    [kept.matches]
+  );
+  const total = (amounts: string[]) => amounts.reduce((s, a) => s.plus(a), new Decimal(0));
+  const takes = total(rows.map((m) => m.takes));
+  expect(takes.times(frame).toFixed(2)).toBe(kept.matched_amount);
+  const books = new Decimal(kept.amount).times(frame);
+  // A book item that two movements share has two matches: it is one item.
+  const items = await query<{ others: number }>(
+    'SELECT COUNT(DISTINCT matched_entity_id) FILTER (WHERE NOT id = ANY($2::uuid[]))::int AS others FROM reconciliation_matches WHERE id = ANY($1::uuid[])',
+    [kept.group.matches, kept.matches]
+  );
+  const { others } = items.rows[0];
+  return [
+    `${kept.entry}, in ${bank.name}, `,
+    takes.equals(total(rows.map((m) => m.amount))) ? '' : `${takes.toFixed(2)} ${CURRENCY} of `,
+    rows.length === 1 ? 'the movement ' : 'the movements ',
+    rows.map((m) => `${m.day} ${new Decimal(m.amount).toFixed(2)} ${CURRENCY}`).sort().join(', '),
+    takes.equals(books) ? '' : ` (in the books, ${books.toFixed(2)} ${CURRENCY})`,
+    others === 0 ? '' : `, in one group with ${others === 1 ? 'another book item' : `${others} other book items`}`,
+    ' (match ',
+  ].join('');
+}
+const CURRENCY = 'MXN';
 
 const count = async () => Number((await query<{ n: string }>(
   `SELECT (SELECT count(*) FROM journal_entries WHERE entity_id = $1) + (SELECT count(*) FROM audit_log WHERE legal_entity_id = $1) AS n`,
@@ -140,13 +224,42 @@ async function refused(act: () => Promise<unknown>, key: string): Promise<string
   return e.message;
 }
 
+/** Everything an undo may touch, of the whole entity. */
+const picture = async () => (await query(
+  `SELECT (SELECT jsonb_agg(to_jsonb(je) ORDER BY je.id) FROM journal_entries je WHERE je.entity_id = $1) AS entries,
+          (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id WHERE je.entity_id = $1) AS lines,
+          (SELECT jsonb_agg(to_jsonb(b) ORDER BY to_jsonb(b)::text) FROM account_balances b JOIN accounts a ON a.id = b.account_id WHERE a.entity_id = $1) AS balances,
+          (SELECT jsonb_agg(to_jsonb(rm) ORDER BY rm.id) FROM reconciliation_matches rm JOIN bank_transactions bt ON bt.id = rm.bank_transaction_id
+             JOIN bank_accounts ba ON ba.id = bt.bank_account_id WHERE ba.entity_id = $1) AS matches,
+          (SELECT jsonb_agg(to_jsonb(bt) ORDER BY bt.id) FROM bank_transactions bt JOIN bank_accounts ba ON ba.id = bt.bank_account_id WHERE ba.entity_id = $1) AS movements,
+          (SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM reconciliation_sessions s WHERE s.entity_id = $1) AS sessions,
+          (SELECT jsonb_agg(to_jsonb(fa) ORDER BY fa.id) FROM fixed_assets fa WHERE fa.entity_id = $1) AS assets,
+          (SELECT count(*) FROM audit_log WHERE legal_entity_id = $1) AS audit`,
+  [f.entityId]
+)).rows[0];
+
+/** The act fails at each audit row it writes, one after another, and nothing of it stays; asked again with none failing, it is done. */
+async function whole<T>(act: () => Promise<T>): Promise<{ done: T; failures: number }> {
+  const before = await picture();
+  for (let failures = 0; ; failures += 1) {
+    audit.failsAt = failures + 1;
+    const done = await act().then((value) => ({ value }), (e: Error) => e).finally(() => { audit.failsAt = 0; });
+    if (!(done instanceof Error)) return { done: done.value, failures };
+    expect(done.message).toBe('the audit row could not be written');
+    expect(await picture()).toEqual(before);
+  }
+}
+
+/** What the last typed command printed. */
+let printed = '';
 /** One typed `mnemosine entry …`, answered yes. */
 async function entryCli(...argv: string[]): Promise<{ exit?: number; code?: string; message: string }> {
   const program = new Command('mnemosine').exitOverride();
   const r: { exit?: number; code?: string; message: string } = { message: '' };
   const id = (s: string) => s;
   const write = [process.stdout.write.bind(process.stdout), process.stderr.write.bind(process.stderr)] as const;
-  process.stdout.write = (() => true) as typeof process.stdout.write;
+  printed = '';
+  process.stdout.write = ((text: string) => { printed += text; return true; }) as typeof process.stdout.write;
   process.stderr.write = (() => true) as typeof process.stderr.write;
   try {
     registerEntryCommand(program, {
@@ -212,7 +325,7 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     expect(await lineOf(mirror.id, bank)).toMatchObject({ sealed: false, seal: null, amount: '58.00' });
     expect(await keptIn(entry.id)).toEqual([
       [{
-        entry: entry.entry_number, bank_account: bank.name, amount: '-58.00', matches: [match],
+        entry: entry.entry_number, bank_account: bank.name, amount: '-58.00', matched_amount: '-58.00', matches: [match],
         group: { id: original.seal, matches: [match], movements: [expect.any(String)] },
       }],
     ]);
@@ -226,12 +339,12 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     const split = await crearGrupoDeCotejo(scope(), { cuentaId: bank.id, banco: [charge], libros: lines }, by());
     expect(split.cotejos).toHaveLength(2);
     const said = await refused(() => reverseJournalEntry(tax.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED');
-    expect(said).toContain(`${tax.entry_number}, in ${bank.name}, -8.00 MXN that one group matches, together with another book item, to the movement 2026-07-15 -58.00 MXN (`);
+    expect(said).toContain(`${tax.entry_number}, in ${bank.name}, -8.00 MXN of the movement 2026-07-15 -58.00 MXN, in one group with another book item (match `);
     expect(said.match(/-58\.00 MXN/g)).toHaveLength(1);
     await reverseJournalEntry(tax.id, f.userId, { reason: 'The bank gave it back', keepMatch: true });
     const own = await query<{ id: string }>('SELECT id FROM reconciliation_matches WHERE group_id = $1 AND matched_entity_id = $2', [split.groupId, lines[1].id]);
     expect(await keptIn(tax.id)).toEqual([[{
-      entry: tax.entry_number, bank_account: bank.name, amount: '-8.00', matches: [own.rows[0].id],
+      entry: tax.entry_number, bank_account: bank.name, amount: '-8.00', matched_amount: '-8.00', matches: [own.rows[0].id],
       group: { id: split.groupId, matches: expect.arrayContaining(split.cotejos.map((c) => c.matchId)), movements: [charge] },
     }]]);
 
@@ -266,7 +379,7 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     const deposit = await movement(bank, '3.01');
     await crearGrupoDeCotejo(scope(), { cuentaId: bank.id, banco: [deposit], libros: [...await linesOf(first.id), ...await linesOf(second.id)] }, by());
     expect(await refused(() => reverseJournalEntry(first.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED'))
-      .toMatch(/, 2\.01 USD that one group matches, .* to the movement 2026-07-15 3\.01 USD \(/);
+      .toMatch(/, 2\.01 USD of the movement 2026-07-15 3\.01 USD, in one group with another book item \(/);
     for (const e of [first, second]) await reverseJournalEntry(e.id, f.userId, { reason: 'The bank gave it back', keepMatch: true });
     const kept = await Promise.all([first, second].map(async (e) => ((await keptIn(e.id)) as Array<Array<{ amount: string }>>)[0][0].amount));
     expect(kept).toEqual(['2.01', '1.00']);
@@ -354,11 +467,19 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     }
   });
 
-  it('a signed session is named, and reopened before the match is undone', async () => {
+  it('a signed session is named, and reopened before the match is undone; done as it says, the entry is reversed', async () => {
     const { entry, match, session } = await signedFee();
     const said = await refused(() => reverseJournalEntry(entry.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED');
     expect(said).toContain(`(reconciliation ${session}, approved)`);
     expect(said).toMatch(new RegExp(`bank reconciliation reopen ${session} .*bank match unapply ${match}`));
+    expect(said).not.toContain('also reverses');
+    await contabilizarSesion(scope(), session, {}, { userId: secondUser });
+    expect(await refused(() => reverseJournalEntry(entry.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED'))
+      .toContain('which also reverses the entries it posted, and then undo the match');
+    await reopenSession(scope(), session, { reason: WHY }, by());
+    await desaplicarCotejo(scope(), match, { ...by(), motivo: 'cotejo-erroneo' });
+    await reverseJournalEntry(entry.id, f.userId, { reason: WHY });
+    expect(await keptIn(entry.id)).toEqual([null]);
   });
 
   it('an entry on two bank accounts names both', async () => {
@@ -375,7 +496,7 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     const line = await lineOf(entry.id, bank);
     let reversal!: Promise<unknown>;
     await withTransaction(async (client) => {
-      // The seal of a match, not committed yet, by the statement a match writes; it does not lock the entry.
+      // The seal of a match, not committed yet, by the statement a match writes: its trigger holds the entry's row.
       await client.query(
         `UPDATE journal_entry_lines SET is_reconciled = true, reconciled_at = NOW(), reconciliation_id = $2 WHERE id = $1`,
         [line.id, uuidv4()]
@@ -386,7 +507,7 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     expect(await reversal).toBe('error.ENTRY_LINE_RECONCILED');
     // Nothing forbids a seal with no group: the refusal gives no command that would fail.
     const said = await refused(() => reverseJournalEntry(entry.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED');
-    expect(said).toContain('sealed with no live match');
+    expect(said).toContain('sealed with no live match of its own');
     expect(said).not.toContain('unapply');
   });
 
@@ -415,6 +536,241 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     expect(await asked(uuidv4(), f.entityId)).toEqual([]);
     expect(await asked(f.tenantId, uuidv4())).toEqual([]);
     await expect(asked(f.tenantId, f.entityId)).rejects.toMatchObject({ code: 'ENTRY_LINE_RECONCILED' });
+  });
+});
+
+describe('what is matched to what, and what stays', () => {
+  it('two adjustments no movement explains, sealed beside a matched fee: neither borrows its match, and reopening undoes the three', async () => {
+    const { bank, session, charge, fee, minus, plus } = await postedReconciliation();
+    const feeMatch = (await query<{ id: string }>('SELECT id FROM reconciliation_matches WHERE bank_transaction_id = $1', [charge])).rows[0].id;
+    const seal = (await lineOf(minus.id, bank)).seal;
+    expect([(await lineOf(fee.id, bank)).seal, (await lineOf(plus.id, bank)).seal]).toEqual([seal, seal]);
+
+    const own = await refused(() => reverseJournalEntry(fee.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED');
+    expect(own).toContain(`${fee.entry_number}, in ${bank.name}, the movement 2026-07-15 -58.00 MXN (reconciliation ${session}, posted)`);
+    expect(own).toContain('reverses it together with its match, and with it every other entry');
+    for (const [entry, act, key] of [
+      [minus, () => reverseJournalEntry(minus.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED'],
+      [plus, () => voidJournalEntry(plus.id, f.userId, WHY), 'error.ENTRY_LINE_RECONCILED.void'],
+    ] as const) {
+      const said = await refused(act, key);
+      expect(said).toContain(`${entry.entry_number}, in ${bank.name}, sealed with no live match of its own (reconciliation ${session}, posted)`);
+      expect(said).toContain(`bank reconciliation reopen ${session} --reason "<why>" reverses it, and with it every other entry that reconciliation posted.`);
+      for (const text of [/58\.00/, new RegExp(feeMatch), /movement/, /its match/]) expect(said).not.toMatch(text);
+      const spoken = (await act().catch((e: AppError) => e.localized('es'))) as string;
+      expect(spoken).toContain(`${entry.entry_number}, en ${bank.name}, sellada sin un cotejo vivo propio (conciliación ${session}, posted)`);
+      for (const text of [/58\.00/, new RegExp(feeMatch), /movimiento/, /su cotejo/]) expect(spoken).not.toMatch(text);
+    }
+
+    await reverseJournalEntry(minus.id, f.userId, { reason: 'It was not owed', keepMatch: true });
+    expect(await keptIn(minus.id)).toEqual([[{
+      entry: minus.entry_number, bank_account: bank.name, amount: '-20.00', matched_amount: '0.00', matches: [],
+      group: { id: seal, matches: [feeMatch], movements: [charge] },
+    }]]);
+    expect(await lineOf(minus.id, bank)).toMatchObject({ sealed: true, seal });
+
+    // The way out it named does what it said: every entry of that reconciliation, the one already reversed not twice.
+    const { reversals } = await reopenSession(scope(), session, { reason: WHY }, by());
+    expect(reversals.map((x) => [x.entryNumber, x.reusedReversal]).sort()).toEqual(
+      [[fee.entry_number, false], [minus.entry_number, true], [plus.entry_number, false]].sort()
+    );
+    expect((await query('SELECT 1 FROM reconciliation_matches WHERE id = $1 AND unapplied_at IS NOT NULL', [feeMatch])).rowCount).toBe(1);
+  });
+
+  /** The bank movements, the lines of each entry, in the order the matcher takes them, and the adjustment declared. */
+  const GROUPS: Array<{ title: string; bank: string[]; books: Array<{ of: number; amount: string }>; adjust?: string; takes: string[]; card?: true }> = [
+    { title: 'a deposit of 98.00, two items of 50.00 and a fee of 2.00', bank: ['98.00'], books: [{ of: 0, amount: '50.00' }, { of: 1, amount: '50.00' }], adjust: '-2.00', takes: ['50.00', '48.00'] },
+    { title: 'the same in the other order', bank: ['98.00'], books: [{ of: 1, amount: '50.00' }, { of: 0, amount: '50.00' }], adjust: '-2.00', takes: ['48.00', '50.00'] },
+    { title: 'the same with no adjustment, the control', bank: ['100.00'], books: [{ of: 0, amount: '50.00' }, { of: 1, amount: '50.00' }], takes: ['50.00', '50.00'] },
+    { title: 'one entry alone, 100.00 against 98.00', bank: ['98.00'], books: [{ of: 0, amount: '100.00' }], adjust: '-2.00', takes: ['98.00'] },
+    {
+      title: 'two deposits, three entries, one of them with two lines, and a fee',
+      bank: ['70.00', '27.00'],
+      books: [{ of: 0, amount: '30.00' }, { of: 1, amount: '45.00' }, { of: 0, amount: '15.00' }, { of: 2, amount: '10.00' }], adjust: '-3.00',
+      takes: ['45.00', '45.00', '7.00'],
+    },
+    { title: 'purchases on a credit card, which its statement writes positive', bank: ['58.00'], books: [{ of: 0, amount: '-50.00' }, { of: 1, amount: '-10.00' }], adjust: '2.00', takes: ['-50.00', '-8.00'], card: true },
+  ];
+  it.each(GROUPS)('the refusal says what the reversal then keeps: $title', async ({ bank: moves, books, adjust, takes, card }) => {
+    const bank = await account('MXN', card ? 'credit-card' : 'checking');
+    const entries: JournalEntry[] = [];
+    for (const n of [...new Set(books.map((b) => b.of))].sort()) {
+      entries.push(await createJournalEntry(f.entityId, DAY, JournalEntryType.STANDARD, 'Sale', books.filter((b) => b.of === n).flatMap(({ amount }) => {
+        const [money, out] = [amount.replace('-', ''), amount.startsWith('-')];
+        return [
+          { account_id: bank.gl, debit_amount: out ? null : money, credit_amount: out ? money : null, description: amount },
+          { account_id: f.cuentas['4100'], debit_amount: out ? money : null, credit_amount: out ? null : money, description: 'Sale' },
+        ];
+      }), f.userId, { autoPost: true }));
+    }
+    const items: Array<{ id: string }> = [];
+    for (const b of books) {
+      items.push((await query<{ id: string }>(
+        'SELECT id FROM journal_entry_lines WHERE journal_entry_id = $1 AND account_id = $2 AND description = $3', [entries[b.of].id, bank.gl, b.amount]
+      )).rows[0]);
+    }
+    const moved: string[] = [];
+    for (const [i, amount] of moves.entries()) moved.push(await movement(bank, amount, `2026-07-${15 + i}`));
+    const g = await crearGrupoDeCotejo(scope(), {
+      cuentaId: bank.id, banco: moved, libros: items, ...(adjust ? { ajustes: [{ concepto: 'Bank fee', importe: adjust }] } : {}),
+    }, by());
+
+    const said: string[] = [];
+    for (const e of entries) said.push(await refused(() => reverseJournalEntry(e.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED'));
+    const matchesOf: string[] = [];
+    for (const [n, e] of entries.entries()) {
+      await reverseJournalEntry(e.id, f.userId, { reason: 'The bank gave it back', keepMatch: true });
+      const [[kept]] = (await keptIn(e.id)) as Kept[][];
+      const inBooks = books.filter((b) => b.of === n).reduce((s, b) => s.plus(b.amount), new Decimal(0)).toFixed(2);
+      expect(kept).toMatchObject({ amount: inBooks, matched_amount: takes[n], group: { id: g.groupId } });
+      const line = await wordsOf(kept, bank, card ? -1 : 1);
+      expect(said[n]).toContain(line);
+      expect(kept.matches).toContain(/\(match (\S+)\)/.exec(said[n])![1]);
+      expect([...kept.group.movements].sort()).toEqual([...moved].sort());
+      matchesOf.push(...kept.matches);
+    }
+    // Every match of the group is of one entry, and of one alone.
+    expect(matchesOf.sort()).toEqual(g.cotejos.map((c) => c.matchId).sort());
+  });
+
+  it('the one command named for a shared deposit frees every entry of its group, also one sealed there with no match', async () => {
+    const bank = await account();
+    const [one, two, loose] = [await expense('50.00', bank), await expense('50.00', bank), await expense('7.00', bank)];
+    const items = await Promise.all([one, two].map(async (e) => ({ id: (await lineOf(e.id, bank)).id })));
+    const g = await crearGrupoDeCotejo(scope(), {
+      cuentaId: bank.id, banco: [await movement(bank, '-98.00')], libros: items, ajustes: [{ concepto: 'Rounding', importe: '2.00' }],
+    }, by());
+    // Until a check refused it, a group could seal an item that got no part of its movements.
+    await query('UPDATE journal_entry_lines SET is_reconciled = true, reconciled_at = NOW(), reconciliation_id = $2 WHERE id = $1', [(await lineOf(loose.id, bank)).id, g.groupId]);
+    const said = await refused(() => reverseJournalEntry(loose.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED');
+    expect(said).toContain(`${loose.entry_number}, in ${bank.name}, sealed with no live match of its own.`);
+    const named = /undo the match of the group that seals it first: mnemosine bank match unapply (\S+) /.exec(said);
+    expect(g.cotejos.map((c) => c.matchId)).toContain(named?.[1]);
+    expect(said).not.toContain('98.00');
+
+    const own = await refused(() => reverseJournalEntry(two.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED');
+    expect(own).toContain('That undoes its whole group, the other book items of it included.');
+    const command = [...own.matchAll(/bank match unapply (\S+) /g)].map((m) => m[1]);
+    expect(command).toEqual([g.cotejos.find((c) => c.entidadId === items[1].id)?.matchId]);
+    await desaplicarCotejo(scope(), command[0], { ...by(), motivo: 'cotejo-erroneo' });
+    for (const e of [one, two, loose]) {
+      expect(await lineOf(e.id, bank)).toMatchObject({ sealed: false, seal: null });
+      await reverseJournalEntry(e.id, f.userId, { reason: WHY });
+      expect(await keptIn(e.id)).toEqual([null]);
+    }
+  });
+
+  it('the preview of a reversal that keeps its match is the entry it then posts, line by line; and the trail outlives the match', async () => {
+    const bank = await account();
+    const entry = await expense('58.00', bank);
+    const match = await matched(entry.id, bank);
+    const typed = ['reverse', entry.entry_number, '--reason', 'The transfer bounced', '--keep-match', '--date', '2026-07-20'];
+    const before = await count();
+    expect(await entryCli(...typed, '--dry-run')).toEqual({ exit: 0, message: '' });
+    expect(await count()).toBe(before);
+    const preview = printed;
+    expect(await entryCli(...typed, '--yes')).toEqual({ exit: 0, message: '' });
+    const { rows: lines } = await query<{ code: string; day: string; debit: string | null; credit: string | null }>(
+      `SELECT a.code, je.entry_date::text AS day, l.debit_amount::numeric(19,2)::text AS debit, l.credit_amount::numeric(19,2)::text AS credit
+         FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id JOIN accounts a ON a.id = l.account_id
+        WHERE je.id = $1 ORDER BY l.line_number`,
+      [await mirrorOf(entry.id)]
+    );
+    expect(lines).toHaveLength(2);
+    expect(preview).toContain('dated 2026-07-20');
+    const table = preview.split('\n');
+    const head = table.findIndex((l) => l.startsWith('account'));
+    const end = table[head].indexOf('debit') + 'debit'.length;
+    const shown = table.slice(head + 2, head + 2 + lines.length + 1).filter((l) => l !== '').map((l) => ({
+      code: l.split(' ')[0], day: '2026-07-20', debit: l.slice(end - 'debit'.length, end).trim() || null, credit: l.slice(end).trim() || null,
+    }));
+    expect(shown).toEqual(lines);
+
+    // The match undone later, as wrong: its row and that of the reversal still say what was, and who.
+    await desaplicarCotejo(scope(), match, { ...by(), motivo: 'cotejo-erroneo' });
+    expect(await keptIn(entry.id)).toMatchObject([[{ entry: entry.entry_number, matched_amount: '-58.00', matches: [match] }]]);
+    const { rows } = await query(
+      `SELECT rm.matched_amount::numeric(19,2)::text AS amount, rm.unapply_reason AS why, rm.unapplied_by AS who, m.reverses_entry_id AS mirror_of
+         FROM reconciliation_matches rm, journal_entries m WHERE rm.id = $1 AND m.id = $2`,
+      [match, await mirrorOf(entry.id)]
+    );
+    expect(rows).toEqual([{ amount: '58.00', why: 'cotejo-erroneo', who: f.userId, mirror_of: entry.id }]);
+  });
+});
+
+describe('an undo is whole or it is nothing, and it is done once', () => {
+  it('a failure in the middle leaves nothing: the reversal that keeps its match, the undoing of the match, and the reversal after it', async () => {
+    const bank = await account();
+    const kept = await expense('58.00', bank);
+    await matched(kept.id, bank);
+    expect((await whole(() => reverseJournalEntry(kept.id, f.userId, { reason: WHY, keepMatch: true }))).failures).toBeGreaterThan(0);
+    expect(await keptIn(kept.id)).toHaveLength(1);
+
+    const wrong = await expense('59.00', bank);
+    const match = await matched(wrong.id, bank);
+    expect((await whole(() => desaplicarCotejo(scope(), match, { ...by(), motivo: 'cotejo-erroneo' }))).failures).toBeGreaterThan(0);
+    expect((await whole(() => voidJournalEntry(wrong.id, f.userId, WHY))).failures).toBeGreaterThan(0);
+    expect(await mirrorOf(wrong.id)).not.toBeNull();
+  });
+
+  it('a failure in the middle of a reopening leaves the three entries, their match and the signature', async () => {
+    const { session } = await postedReconciliation();
+    const { done, failures } = await whole(() => reopenSession(scope(), session, { reason: WHY }, by()));
+    expect(done.reversals).toHaveLength(3);
+    // One per mirror at least, and that of the session.
+    expect(failures).toBeGreaterThan(3);
+  });
+
+  /** Two at once: one does it, the other is told so, and there is one mirror and one trail. */
+  async function once(entryId: string, one: () => Promise<unknown>, other: () => Promise<unknown>, refusals: string[]): Promise<void> {
+    const outcomes = await Promise.allSettled([one(), other()]);
+    const failed = outcomes.flatMap((o) => (o.status === 'rejected' ? [(o.reason as AppError).messageKey?.key] : []));
+    expect(failed).toHaveLength(1);
+    expect(refusals).toContain(failed[0]);
+    expect((await query('SELECT 1 FROM journal_entries WHERE entity_id = $1 AND reverses_entry_id = $2', [f.entityId, entryId])).rowCount).toBe(1);
+    expect(await keptIn(entryId)).toHaveLength(1);
+  }
+
+  it('two reversals at once post one mirror; a reversal and a void at once, too', async () => {
+    const bank = await account();
+    const twice = await expense('58.00', bank);
+    await matched(twice.id, bank);
+    const reverse = (e: JournalEntry, keepMatch: boolean) => () => reverseJournalEntry(e.id, f.userId, { reason: WHY, keepMatch });
+    await once(twice.id, reverse(twice, true), reverse(twice, true), ['error.ALREADY_REVERSED']);
+    const mixed = await expense('59.00', bank);
+    await matched(mixed.id, bank);
+    await once(mixed.id, reverse(mixed, true), () => voidJournalEntry(mixed.id, f.userId, WHY), ['error.ENTRY_LINE_RECONCILED.void', 'error.ALREADY_REVERSED']);
+  });
+
+  it('the same command typed twice at once, with one key, posts one mirror; typed a third time it answers the recorded one', async () => {
+    const bank = await account();
+    const entry = await expense('58.00', bank);
+    await matched(entry.id, bank);
+    const typed = ['reverse', entry.entry_number, '--reason', WHY, '--keep-match', '--idempotency-key', `T-${entry.id}`, '--yes'];
+    const streams = [process.stdout.write, process.stderr.write] as const;
+    const exits = await Promise.all([entryCli(...typed), entryCli(...typed)]).finally(() => { [process.stdout.write, process.stderr.write] = streams; });
+    expect(exits.map((e) => e.exit).sort()).toEqual([0, 5]);
+    expect(await entryCli(...typed)).toEqual({ exit: 0, message: '' });
+    expect(await keptIn(entry.id)).toHaveLength(1);
+  });
+
+  it('a match undone while its entry is reversed: the reversal is refused by the match or finds the line free, never half', async () => {
+    const bank = await account();
+    for (let i = 0; i < 15; i += 1) {
+      const entry = await expense('58.00', bank);
+      const match = await matched(entry.id, bank);
+      const [undone, reversal] = await Promise.allSettled([
+        desaplicarCotejo(scope(), match, { ...by(), motivo: 'cotejo-erroneo' }),
+        reverseJournalEntry(entry.id, f.userId, { reason: WHY }),
+      ]);
+      // Neither blocks the other for good: a deadlock would end one of them with an error of the database.
+      expect(undone.status).toBe('fulfilled');
+      expect((await lineOf(entry.id, bank)).sealed).toBe(false);
+      if (reversal.status === 'rejected') {
+        expect((reversal.reason as AppError).messageKey?.key).toBe('error.ENTRY_LINE_RECONCILED');
+        expect(await mirrorOf(entry.id)).toBeNull();
+      } else expect(await mirrorOf(entry.id)).not.toBeNull();
+    }
   });
 });
 
@@ -450,7 +806,13 @@ describe('the other doors', () => {
     for (const text of [posted[0].entry_number, posted[2].entry_number, ...matches]) expect(said).toContain(text);
     expect(said).not.toContain(posted[1].entry_number);
     for (const m of matches) await desaplicarCotejo(scope(), m, { ...by(), motivo: 'cotejo-erroneo' });
-    expect((await undo()).espejos).toHaveLength(3);
+    const { done, failures } = await whole(undo);
+    expect(done.espejos).toHaveLength(3);
+    expect(failures).toBeGreaterThanOrEqual(3);
+    // The same command again mirrors nothing twice.
+    const after = await count();
+    await expect(undo()).rejects.toThrow();
+    expect(await count()).toBe(after);
   });
 
   it('asset restore of a sale of 50,000.00 whose deposit is matched: refused, still disposed; with keepMatch it is back and -50,000.00 waits', async () => {
@@ -480,7 +842,10 @@ describe('the other doors', () => {
     // The sale's own entry keeps its own refusal, which names `asset restore`.
     await refused(() => reverseJournalEntry(sale, f.userId, { reason: WHY }), 'error.ASSET_DISPOSAL_NOT_REVERSIBLE');
 
-    await restore(true);
+    expect((await whole(() => restore(true))).failures).toBeGreaterThan(1);
+    const after = await count();
+    await expect(restore(true)).rejects.toThrow();
+    expect(await count()).toBe(after);
     expect(await status()).toBe('active');
     expect(await lineOf(sale, bank)).toMatchObject({ sealed: true });
     expect(await lineOf((await mirrorOf(sale))!, bank)).toMatchObject({ sealed: false, amount: '-50000.00' });

@@ -217,13 +217,14 @@ provides:
     # undoes it. With the key off (its default) or on `alertar` both answer as before.
     # CONTRACT (MNE-001-1047, breaking by refusal): POST /v1/journal-entries/:id/reverse and
     # /:id/void answer 422 ENTRY_LINE_RECONCILED, keys `error.ENTRY_LINE_RECONCILED` and
-    # `error.ENTRY_LINE_RECONCILED.void` {entry, seals, undo}, for a posted entry with a
+    # `error.ENTRY_LINE_RECONCILED.void` {entry, matched, seals, undo}, for a posted entry with a
     # reconciled bank line, and write nothing; before, both posted the mirror and left the
     # match in place in silence. `keep_match: true` (new, optional) in the body of /reverse
     # gives that back: the reversal posts, the match stays, and the audit row names it
-    # (`matches_kept`: the entry's own amount as the ledger keeps it, up to four decimals, and
-    # its matches, and apart, its group's matches and bank movements, each movement once
-    # however many matches split it).
+    # (`matches_kept`: the entry's own amount as the ledger keeps it, up to four decimals,
+    # its matches and what they take of the bank movements, `matched_amount`; and apart, its
+    # group's matches and bank movements, each movement once however many matches split it).
+    # An entry its reconciliation sealed with no match of its own keeps none: `matches` is empty.
     # /void has no such field. An entry with no reconciled line answers as before.
     # Rollback: revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-1047, breaking by refusal): both also answer 422

@@ -264,7 +264,7 @@ describe('contabilización, reversión y anulación', () => {
       AUDITORIA,
       { cuando: /SELECT \* FROM journal_entries WHERE id = \$1 FOR UPDATE/, responde: { rows: [original] } },
       // MNE-001-1047: the doors ask whether a bank line is reconciled; this one is not.
-      { cuando: /SELECT jel\.is_reconciled/, responde: { rows: [{ is_reconciled: false }] } },
+      { cuando: /AS posted_by_session/, responde: { rows: [] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
       { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
       { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '8' }] } },

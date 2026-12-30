@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
-import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
+import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
-import { crearGrupoDeCotejo, desaplicarCotejo } from '../../src/services/banking/match-service.js';
+import { crearGrupoDeCotejo } from '../../src/services/banking/match-service.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { crearActivo } from '../../src/services/assets/asset-service.js';
@@ -73,18 +73,18 @@ async function upload(xml: (uuid: string) => string): Promise<string> {
   return uuid;
 }
 
-async function register(name: string, category: string, months: number): Promise<Asset> {
+async function register(name: string, category: string, months: number, acquired = '2026-01-08'): Promise<Asset> {
   const c = await query<{ id: string }>(`SELECT id FROM asset_categories WHERE entity_id = $1 AND name = $2`, [f.entityId, category]);
   return crearActivo(
     f.entityId,
-    { asset_name: name, category_id: c.rows[0].id, acquisition_date: '2026-01-08', acquisition_cost: '300000.00', useful_life_months: months, contabilizacion: 'ya_contabilizado' },
+    { asset_name: name, category_id: c.rows[0].id, acquisition_date: acquired, acquisition_cost: '300000.00', useful_life_months: months, contabilizacion: 'ya_contabilizado' },
     f.userId
   );
 }
 
 /** Disposes of an asset with --proceeds on 2026-06-15 and approves it. */
-async function soldAndApproved(a: Asset, vatTreatment: string): Promise<void> {
-  const d = await disposeAsset(f.entityId, a.asset_number, '2026-06-15', SOLD, f.userId, { proceeds: '50000.00', proceedsAccount: '1111', vatTreatment });
+async function soldAndApproved(a: Asset, vatTreatment: string, proceedsAccount = '1111'): Promise<void> {
+  const d = await disposeAsset(f.entityId, a.asset_number, '2026-06-15', SOLD, f.userId, { proceeds: '50000.00', proceedsAccount, vatTreatment });
   await approveDraft(ctx, d.draft_id, reviewer);
 }
 
@@ -202,65 +202,6 @@ describe('asset sale apply: the CFDI of an approved sale is linked to it, and it
     expect(await ledger()).toEqual({ 1111: '58000.00', 2120: '-8000.00', 4100: '0.00', 6330: '100000.00' });
   }, 120_000);
 
-  // MNE-001-1047 · RCFF art. 33 A-IV: one deposit of 58,000.00 pays the 50,000.00 of the sale and the 8,000.00 of its VAT.
-  it('with its deposit of 58,000.00 matched, asset restore is refused naming both entries; keepMatch leaves 58,000.00 to give back', async () => {
-    const [bank, tx] = [uuidv4(), uuidv4()];
-    await query(
-      `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
-       VALUES ($1,$2,'Operativa 1061','Banco de prueba',$3,'MXN','checking')`,
-      [bank, f.entityId, f.cuentas['1111']]
-    );
-    await query(
-      `INSERT INTO bank_transactions (id, bank_account_id, transaction_date, amount, transaction_type, description, is_matched)
-       VALUES ($1,$2,'2026-06-16',58000,'credit','Deposit',false)`,
-      [tx, bank]
-    );
-    const lines = (await query<{ id: string; entry: string }>(
-      `SELECT l.id, je.entry_number AS entry FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id
-        WHERE je.entity_id = $1 AND l.account_id = $2 AND je.reversed_by_entry_id IS NULL`,
-      [f.entityId, f.cuentas['1111']]
-    )).rows;
-    expect(lines).toHaveLength(2);
-    const scope = entityScope(f.tenantId, f.entityId);
-    const g = await crearGrupoDeCotejo(scope, { cuentaId: bank, banco: [tx], libros: lines.map(({ id }) => ({ id })) }, { userId: f.userId });
-
-    const before = await entries();
-    const undo = (o: object) => restoreDisposedAsset(f.entityId, van.asset_number, 'The buyer backed out', f.userId, { date: '2026-07-10', ...o });
-    const refused = (await undo({}).catch((e: unknown) => e)) as AppError;
-    expect(refused.messageKey?.key).toBe('error.ENTRY_LINE_RECONCILED.restore');
-    for (const l of lines) expect(refused.message).toContain(l.entry);
-    // One deposit, two matches: each entry says its part of that ONE movement, and one command undoes both.
-    for (const own of ['50000.00', '8000.00']) {
-      expect(refused.message).toContain(`${own} MXN that one group matches, together with another book item, to the movement 2026-06-16 58000.00 MXN (`);
-    }
-    expect(refused.message.match(/2026-06-16 58000\.00 MXN/g)).toHaveLength(2);
-    expect(refused.message.match(/match unapply/g)).toHaveLength(1);
-    expect(await entries()).toBe(before);
-
-    const rehearsed = new Error('rolled back');
-    await expect(withTransaction(async (client) => {
-      await undo({ keepMatch: true, client });
-      const { rows } = await client.query(
-        `SELECT SUM(l.credit_amount)::numeric(19,2)::text AS back, bool_or(l.is_reconciled) AS sealed
-           FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id
-          WHERE je.entity_id = $1 AND l.account_id = $2 AND je.is_reversal`,
-        [f.entityId, f.cuentas['1111']]
-      );
-      expect(rows).toEqual([{ back: '58000.00', sealed: false }]);
-      const kept = (await client.query<{ kept: unknown }>(
-        `SELECT new_values->'matches_kept'->0 AS kept FROM audit_log
-          WHERE legal_entity_id = $1 AND new_values ? 'matches_kept' ORDER BY (new_values->'matches_kept'->0->>'amount')::numeric`,
-        [f.entityId]
-      )).rows.map((r) => r.kept);
-      const group = { id: g.groupId, matches: expect.arrayContaining(g.cotejos.map((c) => c.matchId)), movements: [tx] };
-      expect(kept).toEqual(['8000.00', '50000.00'].map((amount) => expect.objectContaining({ amount, matches: [expect.any(String)], group })));
-      throw rehearsed;
-    })).rejects.toBe(rehearsed);
-
-    // One match undoes its whole group, as the refusal says.
-    await desaplicarCotejo(scope, g.cotejos[0].matchId, { userId: f.userId, motivo: 'cotejo-erroneo' });
-  }, 120_000);
-
   it('asset restore reverses the VAT with the sale and opens the CFDI again', async () => {
     const r = await restoreDisposedAsset(f.entityId, van.asset_number, 'The buyer backed out', f.userId, { date: '2026-07-10' });
     expect(r).toMatchObject({ status: 'active', proceeds: '50000.00', cfdi: sale });
@@ -299,4 +240,75 @@ describe('the refusals of asset sale apply, by key, writing nothing', () => {
     expect(await entries()).toBe(before);
     expect(await refusal(postByHand(exempt))).toEqual({ key: 'error.ISSUED_CFDI_NOT_OPEN.asset_disposal', params: { uuid: exempt, asset: lot.asset_number } });
   }, 120_000);
+});
+
+// MNE-001-1047 · RCFF art. 33 A-IV: one deposit of 58,000.00 pays the 50,000.00 of the sale and the 8,000.00 of its VAT.
+describe('a sale whose one deposit pays its price and the VAT of its later CFDI', () => {
+  it('asset restore is refused naming both entries and the part of the deposit each has; keepMatch leaves 58,000.00 to give back', async () => {
+    const [bank, gl, tx] = [uuidv4(), uuidv4(), uuidv4()];
+    await query(
+      `INSERT INTO accounts (id, code, name, account_type, fs_category, entity_id, normal_balance, created_by)
+       VALUES ($1,'1111-61','Operativa 1061','asset','current_assets',$2,'debit',$3)`,
+      [gl, f.entityId, f.userId]
+    );
+    await query(
+      `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
+       VALUES ($1,$2,'Operativa 1061','Banco de prueba',$3,'MXN','checking')`,
+      [bank, f.entityId, gl]
+    );
+    await query(
+      `INSERT INTO bank_transactions (id, bank_account_id, transaction_date, amount, transaction_type, description, is_matched)
+       VALUES ($1,$2,'2026-06-16',58000,'credit','Deposit',false)`,
+      [tx, bank]
+    );
+    const truck = await register('Synthetic truck', 'Equipo de Transporte', 10, '2026-06-01');
+    await soldAndApproved(truck, 'cfdi_to_follow', '1111-61');
+    await apply(truck, await upload((uuid) => cfdiOfSale(uuid)));
+    const lines = (await query<{ id: string; entry: string; entry_id: string; amount: string }>(
+      `SELECT l.id, je.entry_number AS entry, je.id AS entry_id, l.debit_amount::numeric(19,2)::text AS amount
+         FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id
+        WHERE je.entity_id = $1 AND l.account_id = $2 ORDER BY l.debit_amount DESC`,
+      [f.entityId, gl]
+    )).rows;
+    expect(lines.map((l) => l.amount)).toEqual(['50000.00', '8000.00']);
+    const g = await crearGrupoDeCotejo(
+      entityScope(f.tenantId, f.entityId), { cuentaId: bank, banco: [tx], libros: lines.map(({ id }) => ({ id })) }, { userId: f.userId }
+    );
+    const matchOf = new Map(g.cotejos.map((c) => [c.entidadId, c.matchId]));
+
+    const before = await entries();
+    const undo = (keepMatch?: boolean) =>
+      restoreDisposedAsset(f.entityId, truck.asset_number, 'The buyer backed out', f.userId, { date: '2026-07-10', keepMatch });
+    const refused = (await undo().catch((e: unknown) => e)) as AppError;
+    expect(refused.messageKey?.key).toBe('error.ENTRY_LINE_RECONCILED.restore');
+    // One deposit, two matches: each entry says its part of that ONE movement, and one command undoes both.
+    for (const l of lines) {
+      expect(refused.message).toContain(
+        `${l.entry}, in Operativa 1061, ${l.amount} MXN of the movement 2026-06-16 58000.00 MXN, in one group with another book item (match ${matchOf.get(l.id)})`
+      );
+    }
+    expect(refused.message.match(/2026-06-16 58000\.00 MXN/g)).toHaveLength(2);
+    expect(refused.message.match(/match unapply/g)).toHaveLength(1);
+    expect(await entries()).toBe(before);
+
+    await undo(true);
+    const { rows } = await query(
+      `SELECT SUM(l.credit_amount)::numeric(19,2)::text AS back, bool_or(l.is_reconciled) AS sealed
+         FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id
+        WHERE je.entity_id = $1 AND l.account_id = $2 AND je.is_reversal`,
+      [f.entityId, gl]
+    );
+    expect(rows).toEqual([{ back: '58000.00', sealed: false }]);
+    // Each entry's audit row keeps its own part, and the group they share.
+    for (const l of lines) {
+      const kept = await query<{ kept: unknown }>(
+        `SELECT new_values->'matches_kept' AS kept FROM audit_log WHERE legal_entity_id = $1 AND entity_id = $2 AND new_values ? 'matches_kept'`,
+        [f.entityId, l.entry_id]
+      );
+      const group = { id: g.groupId, matches: expect.arrayContaining([...matchOf.values()]), movements: [tx] };
+      expect(kept.rows).toEqual([{
+        kept: [{ entry: l.entry, bank_account: 'Operativa 1061', amount: l.amount, matched_amount: l.amount, matches: [matchOf.get(l.id)], group }],
+      }]);
+    }
+  }, 180_000);
 });

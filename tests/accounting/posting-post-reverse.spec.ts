@@ -284,7 +284,7 @@ describe('reverseJournalEntry · NIF B-1', () => {
       AUDITORIA,
       ...extra,
       // MNE-001-1047: the doors ask whether a bank line is reconciled; this one is not.
-      { cuando: /SELECT jel\.is_reconciled/, responde: { rows: [{ is_reconciled: false }] } },
+      { cuando: /AS posted_by_session/, responde: { rows: [] } },
       { cuando: /SELECT \* FROM journal_entries WHERE id = \$1 FOR UPDATE/, responde: { rows: [original] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: lineas } },
       // R4: si el original trae líneas FX, el espejo pasa por la
@@ -559,10 +559,9 @@ describe('reverseJournalEntry · NIF B-1', () => {
 
   // MNE-001-1047 · RCFF art. 33 A-IV: the match of a reconciled bank line is undone first, or said to stand.
   const RECONCILED: ReglaConsulta[] = [
-    { cuando: /SELECT jel\.is_reconciled/, responde: { rows: [{ is_reconciled: true }, { is_reconciled: false }] } },
     { cuando: /AS posted_by_session/, responde: { rows: [{
-      entry: 'JE-2026-00007', account: 'Operativa', currency: 'MXN', seal: 'group-1', line: 'line-1', line_amount: '-58.00',
-      match: 'match-1', movement: 'movement-1', item: 'line-1', own: true, day: '2026-07-15',
+      entry: 'JE-2026-00007', account: 'Operativa', account_type: 'checking', currency: 'MXN', seal: 'group-1', line: 'line-1', line_amount: '-58.00',
+      match: 'match-1', match_amount: '58.0000', movement: 'movement-1', item: 'line-1', own: true, day: '2026-07-15',
       amount: '-58.00', session: null, session_status: null, posted_by_session: false,
     }] } },
   ];
@@ -574,9 +573,8 @@ describe('reverseJournalEntry · NIF B-1', () => {
     const cf = (arnes.actual = reglasReversa(asientoFalso({ status: 'posted' } as Partial<JournalEntry>), LINEAS_BD, RECONCILED));
     await expect(door()).rejects.toMatchObject({ code: 'ENTRY_LINE_RECONCILED', statusCode: 422, messageKey: { key } });
     expect(cf.coincidencias(/INSERT INTO|UPDATE journal_entries/)).toHaveLength(0);
-    const [lock] = cf.coincidencias(/SELECT jel\.is_reconciled/);
-    expect(lock.sql).toMatch(/FOR UPDATE OF jel$/);
-    expect(lock.params).toEqual([ID.entidad, 'tenant-1', [ID.asiento]]);
+    const [read] = cf.coincidencias(/AS posted_by_session/);
+    expect(read.params).toEqual([ID.entidad, 'tenant-1', [ID.asiento]]);
   });
 
   it('MNE-001-1047 · with keepMatch it posts, and the audit row of the original names the match that stays', async () => {
@@ -623,6 +621,7 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
     const cf = (arnes.actual = clienteFalso([
       AUDITORIA,
       { cuando: /FOR UPDATE/, responde: { rows: [posted] } },
+      { cuando: /AS posted_by_session/, responde: { rows: [] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
       { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
       { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '9' }] } },
