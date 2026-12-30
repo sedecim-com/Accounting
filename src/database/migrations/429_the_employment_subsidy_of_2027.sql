@@ -21,12 +21,15 @@
 -- the 2026 UMA.
 --
 -- WHAT IT DOES TO EXISTING DATA: inserts three rows. Nothing is updated or deleted.
--- A row the base already holds on one of the three dates stays when it states the
--- figure and the unit of the decree. IF IT STATES ANOTHER, THE FILE STOPS, names it and
--- loads nothing: half a decree would withhold a figure no text gives (the rate of 2026
--- with the cap of 2027). docs/RUNBOOK.md, «Corregir una cifra de ley», says how to
--- correct that row. Paychecks already calculated keep their figures; a run not approved
--- yet takes the new ones when it is calculated again.
+-- A row the base already holds on any day of 2027 stays when it states the figure the
+-- decree gives that day and its unit. IF IT STATES ANOTHER, THE FILE STOPS, names it and
+-- loads nothing. The day matters, not only the three dates below: the payroll reads the
+-- last row in force, so a rate of 2026 dated 15 January would rule from that day beside
+-- the cap of 2027, and withhold a figure no text gives. docs/RUNBOOK.md, «Corregir una
+-- cifra de ley», says how to correct that row. The message gives the key, the day and the
+-- reason, never what the row holds: its texts are whatever somebody typed. Paychecks
+-- already calculated keep their figures; a run not approved yet takes the new ones when
+-- it is calculated again.
 --
 -- CONTRACT: schema data, compatible. No DDL, no row-level-security change:
 -- legal_parameters is a global reference table (080). It changes the ISR withheld,
@@ -41,22 +44,24 @@ DECLARE
   named text;
 BEGIN
   SELECT string_agg(
-           concat_ws(' ', p.key, 'from', p.effective_from::text, 'holds', coalesce(p.value, 'no value'), p.unit)
-             || concat_ws(' ', ', and the decree says', d.value, d.unit) || ' (its source: ' || p.source_url || ')',
+           p.key || ' from ' || p.effective_from::text || ' states '
+             || CASE WHEN p.value IS NULL THEN 'no figure' WHEN p.unit <> d.unit THEN 'another unit' ELSE 'another figure' END
+             || ', and the decree says ' || d.value || ' ' || d.unit,
            '; ' ORDER BY p.key COLLATE "C", p.effective_from)
     INTO named
     FROM legal_parameters p
     JOIN (VALUES
-      ('employment_subsidy.uma_monthly_rate', DATE '2027-01-01', '0.1782', 'rate'),
-      ('employment_subsidy.uma_monthly_rate', DATE '2027-02-01', '0.1713', 'rate'),
-      ('employment_subsidy.monthly_income_cap', DATE '2027-01-01', '12699.3900', 'MXN')
-    ) AS d (key, effective_from, value, unit) ON d.key = p.key AND d.effective_from = p.effective_from
+      ('employment_subsidy.uma_monthly_rate', DATE '2027-01-01', DATE '2027-02-01', '0.1782', 'rate'),
+      ('employment_subsidy.uma_monthly_rate', DATE '2027-02-01', DATE '2028-01-01', '0.1713', 'rate'),
+      ('employment_subsidy.monthly_income_cap', DATE '2027-01-01', DATE '2028-01-01', '12699.3900', 'MXN')
+    ) AS d (key, since, until, value, unit)
+      ON d.key = p.key AND p.effective_from >= d.since AND p.effective_from < d.until
    WHERE p.jurisdiction = 'MX'
      AND (p.unit <> d.unit
           -- 0.17820 is the figure of the decree; a repeal and a text that is no number are not.
           OR CASE WHEN p.value ~ '^[0-9]+([.][0-9]+)?$' THEN p.value::numeric <> d.value::numeric ELSE true END);
   IF named IS NOT NULL THEN
-    RAISE EXCEPTION '429: legal_parameters already holds another figure for the employment subsidy of 2027: %. Nothing was changed. Correct it against the DOF of 28-12-2026 and run the migrations again: docs/RUNBOOK.md, «Corregir una cifra de ley».', named;
+    RAISE EXCEPTION '429: legal_parameters already holds rows for the employment subsidy of 2027 that are not the decree''s: %. Nothing was changed. Correct them against the DOF of 28-12-2026 and run the migrations again: docs/RUNBOOK.md, «Corregir una cifra de ley».', named;
   END IF;
 END
 $discrepancies$;

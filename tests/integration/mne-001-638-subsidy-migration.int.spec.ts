@@ -73,21 +73,38 @@ describe('the migration that loads the employment subsidy of 2027', () => {
   });
 
   it.each([
-    ['the rate of 2026 on 1 January', RATE, '2027-01-01', '0.1502', 'rate', 'holds 0.1502 rate, and the decree says 0.1782 rate'],
-    ['the rate of January kept in February', RATE, '2027-02-01', '0.1782', 'rate', 'holds 0.1782 rate, and the decree says 0.1713 rate'],
-    ['the cap of 2026', CAP, '2027-01-01', '11492.66', 'MXN', 'holds 11492.66 MXN, and the decree says 12699.3900 MXN'],
-    ['the right figure in another unit', RATE, '2027-01-01', '0.1782', 'percent', 'holds 0.1782 percent, and the decree says 0.1782 rate'],
-    ['a percentage', RATE, '2027-01-01', '17.82', 'percent', 'holds 17.82 percent, and the decree says 0.1782 rate'],
-    ['a repeal', RATE, '2027-01-01', null, 'rate', 'holds no value rate, and the decree says 0.1782 rate'],
-    ['a text that is no number', CAP, '2027-01-01', '12,699.39', 'MXN', 'holds 12,699.39 MXN, and the decree says 12699.3900 MXN'],
-  ])('%s: it stops, names the row and its source, and loads nothing', async (_what, key, from, value, unit, said) => {
+    ['the rate of 2026 on 1 January', RATE, '2027-01-01', '0.1502', 'rate', 'states another figure, and the decree says 0.1782 rate'],
+    ['the rate of January kept in February', RATE, '2027-02-01', '0.1782', 'rate', 'states another figure, and the decree says 0.1713 rate'],
+    ['the cap of 2026', CAP, '2027-01-01', '11492.66', 'MXN', 'states another figure, and the decree says 12699.3900 MXN'],
+    ['the right figure in another unit', RATE, '2027-01-01', '0.1782', 'percent', 'states another unit, and the decree says 0.1782 rate'],
+    ['a percentage', RATE, '2027-01-01', '17.82', 'percent', 'states another unit, and the decree says 0.1782 rate'],
+    ['the rate of 2026 in the middle of January', RATE, '2027-01-15', '0.1502', 'rate', 'states another figure, and the decree says 0.1782 rate'],
+    ['the cap of 2026 in the middle of January', CAP, '2027-01-15', '11492.66', 'MXN', 'states another figure, and the decree says 12699.3900 MXN'],
+    ['the rate of January past its month', RATE, '2027-02-15', '0.1782', 'rate', 'states another figure, and the decree says 0.1713 rate'],
+    ['the last day of the year', CAP, '2027-12-31', '11492.66', 'MXN', 'states another figure, and the decree says 12699.3900 MXN'],
+    ['a repeal', RATE, '2027-01-01', null, 'rate', 'states no figure, and the decree says 0.1782 rate'],
+    ['a text that is no number', CAP, '2027-01-01', '12,699.39', 'MXN', 'states another figure, and the decree says 12699.3900 MXN'],
+  ])('%s: it stops, names the row but nothing of what it holds, and loads nothing', async (_what, key, from, value, unit, said) => {
     await insert(key, from, value, unit);
     const before = await rows();
     const message = await stopsWith();
-    expect(message).toContain(`${key} from ${from} ${said} (its source: ${FIRM})`);
+    expect(message).toContain(`${key} from ${from} ${said}`);
+    for (const typed of [FIRM, 'example.invalid', 'test row', '11492.66', '0.1502', '17.82 ', 'percent']) expect(message).not.toContain(typed);
     expect(message).toContain('Nothing was changed.');
     expect(message).toContain('docs/RUNBOOK.md');
     expect(await rows()).toEqual(before);
+  });
+
+  it('a row in the middle of a month that states what the decree gives that day stays, and one of 2028 is not its matter', async () => {
+    await insert(RATE, '2027-01-15', '0.1782', 'rate');
+    await insert(RATE, '2027-02-15', '0.17130', 'rate');
+    await insert(CAP, '2027-01-15', '12699.39', 'MXN');
+    await insert(CAP, '2028-01-01', '13000.00', 'MXN');
+    await db.query(FILE());
+    expect(await rows()).toEqual([
+      DECREE[0], `${CAP} 2027-01-15 12699.39 MXN`, `${CAP} 2028-01-01 13000.00 MXN`,
+      DECREE[1], `${RATE} 2027-01-15 0.1782 rate`, DECREE[2], `${RATE} 2027-02-15 0.17130 rate`,
+    ]);
   });
 
   it('two wrong rows are both named, and corrected as docs/RUNBOOK.md says the file loads the rest', async () => {
