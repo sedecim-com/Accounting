@@ -90,6 +90,7 @@ import {
   withSelection,
   globalsOf,
   entityOfOutput,
+  typedOutputOption,
   legible,
   readState,
   render,
@@ -149,7 +150,7 @@ import { registerTenantCommand } from './tenant-command.js';
 import { registerUserCommand } from './user-command.js';
 import { noticeRlsBypassOnce } from './rls-bypass-notice.js';
 import { registerAccountCommand } from './account-command.js';
-import { draftCard, registerDraftCommand, summary as draftListRow } from './draft-command.js';
+import { draftCard, registerDraftCommand, statusNamed, summary as draftListRow } from './draft-command.js';
 import { registerEntryCommand } from './entry-command.js';
 import { registerPeriodCommand, registerYearCommand } from './period-command.js';
 import { registerVendorCommand } from './vendor-command.js';
@@ -1843,9 +1844,9 @@ optionByKey(sessionsCommand, '-n, --limit <n>', 'help.sessions.option.limit', {
 withOutput(sessionsCommand);
 sessionsCommand
   .addHelpText('after', EJEMPLOS.sessions)
-  .action(async (opts: RenderOptions & { entity?: string; limit?: number }) => {
+  .action(async (opts: RenderOptions & { entity?: string; limit?: number }, cmd: Command) => {
     try {
-      const ctx = await entityOfOutput(opts);
+      const ctx = await entityOfOutput(opts, cmd);
       const sessions = await listSessions(ctx, opts.limit);
       if (!legible(opts)) {
         // Field by field: the stored row also carries the tenant and the terminal (or webhook document) it came from.
@@ -1891,10 +1892,12 @@ optionByKey(draftsCommand, '-s, --status <status>', 'help.drafts.option.status')
 withOutput(draftsCommand);
 draftsCommand
   .addHelpText('after', EJEMPLOS.drafts)
-  .action(async (opts: RenderOptions & { entity?: string; status?: 'pending_review' | 'approved' | 'rejected' }) => {
+  .action(async (opts: RenderOptions & { entity?: string; status?: DraftRow['status'] }, cmd: Command) => {
     try {
-      const ctx = await entityOfOutput(opts);
-      const drafts = await listDrafts(ctx, opts.status);
+      // CONTRACT: with an output option an empty or unknown --status is refused, as in `draft list`; with none, the text of before.
+      const status = opts.status !== undefined && typedOutputOption(cmd) ? statusNamed(opts.status) : opts.status;
+      const ctx = await entityOfOutput(opts, cmd);
+      const drafts = await listDrafts(ctx, status);
       if (!legible(opts)) {
         render(drafts.map((d) => printable(draftListRow(d))), {
           ...opts, total: drafts.length, idField: 'id', numeric: ['lines', 'total', 'confidence'],

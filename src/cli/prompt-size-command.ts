@@ -189,10 +189,10 @@ export function registerPromptSizeCommand(program: Command, deps: PromptSizeDeps
   optionByKey(promptSize, '-t, --tenant <id>', 'help.prompt_size.option.tenant');
   withOutput(promptSize);
   promptSize
-    .action(async (opts: RenderOptions & { entity?: string; tenant?: string }) => {
+    .action(async (opts: RenderOptions & { entity?: string; tenant?: string }, cmd: Command) => {
       try {
         bootstrapTenant(opts.tenant);
-        const ctx = await entityOfOutput(opts);
+        const ctx = await entityOfOutput(opts, cmd);
         // Reads the DB (chart of accounts) but NEVER calls a model.
         const blocks = await buildSystemBlocks(ctx);
         const stable = splitStableBlock(blocks[0]?.text ?? '');

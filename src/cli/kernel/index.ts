@@ -66,6 +66,7 @@ export {
 export {
   resolveActiveEntity,
   entityOfOutput,
+  typedOutputOption,
   requireExplicitEntity,
   useEntity,
   readState,

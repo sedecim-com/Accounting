@@ -156,6 +156,15 @@ describe('with an output option and no -e, a leaf reads the entity `draft list` 
       expect(compact.rows.map((r) => r.session_id)).toEqual([session]);
       expect(prompt).toEqual(envelope(await inFirm(['prompt-size', '--json', '-e', ctx.entityId])));
     }
+    // `--format table` typed prints the text of the leaf about the same company.
+    for (const [ctx, env] of [[a, undefined], [b, { MNEMOSINE_ENTITY: b.entityId }]] as const) {
+      const { draft, session } = await idsOf(ctx);
+      for (const [argv, id] of [[['drafts'], draft], [['sessions'], session], [['compact'], session]] as const) {
+        expect(await inFirm([...argv, '--format', 'table'], env), argv[0]).toMatchObject({ code: 0, out: expect.stringContaining(id) as unknown });
+      }
+    }
+    // With two companies and no option there is none to guess, as before.
+    expect(await inFirm(['drafts'], { MNEMOSINE_ENTITY: b.entityId })).toMatchObject({ code: 1, out: '' });
     // The name of the entity is in the prompt, and theirs differ in length: the two measures cannot be the same.
     expect(named[4].out).not.toBe(pinned[4].out);
   }, 400_000);
@@ -166,6 +175,12 @@ describe('with an output option and no -e, a leaf reads the entity `draft list` 
     expect(JSON.parse(lastLine(ran[0].err))).toMatchObject({ exit_code: 3, key: 'cli.entity.pinned_unresolved' });
     for (const [i, r] of ran.entries()) {
       expect({ out: r.out, code: r.code, error: lastLine(r.err) }, PINNED[i].join(' ')).toEqual({ out: '', code: 3, error: lastLine(ran[0].err) });
+    }
+    for (const argv of PINNED.slice(1)) {
+      for (const asked of [['--format', 'table'], ['-o', path.join(home, 'never-written.txt')]]) {
+        const r = await inFirm([...argv, ...asked]);
+        expect({ out: r.out, code: r.code, pin: r.err.includes(a.entityId) }, [...argv, ...asked].join(' ')).toEqual({ out: '', code: 3, pin: true });
+      }
     }
     // With no option the text is the one of before, and so is the entity it is about.
     expect(await inFirm(['drafts'])).toMatchObject({ code: 0, out: expect.stringContaining((await idsOf(b)).draft) as unknown });

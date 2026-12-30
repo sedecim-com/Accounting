@@ -180,14 +180,17 @@ export function draftCard(stored: DraftRow, c: Palette): string {
   ].join('\n');
 }
 
+/** The status a person named, or a usage error that lists the ones there are. */
+export function statusNamed(value: string): DraftRow['status'] {
+  const status = STATUSES.find((s) => s === value.trim().toLowerCase());
+  if (!status) throw usageError({ key: 'root.outbox.unknown_status', params: { status: printable(value), statuses: STATUSES.join(', ') } });
+  return status;
+}
+
 /** Which statuses to list: those of --status, every one with --all, and the queue by default. */
 function parseStatuses(values: string[] | undefined, all: boolean | undefined): ReadonlyArray<DraftRow['status']> {
   if (!values?.length) return all ? STATUSES : ['pending_review'];
-  return values.map((value) => {
-    const status = STATUSES.find((s) => s === value.trim().toLowerCase());
-    if (!status) throw usageError({ key: 'root.outbox.unknown_status', params: { status: printable(value), statuses: STATUSES.join(', ') } });
-    return status;
-  });
+  return values.map(statusNamed);
 }
 
 /** The draft of this entity, or «not found»: the same for another entity's id as for one that never existed. */

@@ -155,10 +155,10 @@ export function registerCompactCommand(program: Command, deps: CompactDeps): voi
   withOutput(compact);
   compact
     .action(
-      async (opts: RenderOptions & { entity?: string; tenant?: string; session?: string; keep?: string }) => {
+      async (opts: RenderOptions & { entity?: string; tenant?: string; session?: string; keep?: string }, cmd: Command) => {
         try {
           bootstrapTenant(opts.tenant);
-          const ctx = await entityOfOutput(opts);
+          const ctx = await entityOfOutput(opts, cmd);
           const session = opts.session
             ? await getSession(ctx, opts.session)
             : await latestSession(ctx);

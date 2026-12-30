@@ -1,12 +1,12 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import type { Command } from 'commander';
 import { resolveEntity, listEntities, type AgentContext } from '../../ai/context.js';
 import { normalizeLocale, type EntityLocale } from '../../i18n/locale.js';
 import { entityLocaleOf, entityRungOf } from '../../services/jurisdiction/jurisdiction.js';
 import { ExitCode } from './exit.js';
 import { CliError } from './cli-error.js';
-import { legible, type RenderOptions } from './output.js';
 
 // ============================================================
 // ACTIVE ENTITY CONTEXT
@@ -312,8 +312,19 @@ export async function resolveActiveEntity(
  * --json` answer about the same company. With none the leaf keeps its text of
  * before, and the rule of before: `--entity`, or the only entity there is.
  */
-export async function entityOfOutput(opts: RenderOptions & { entity?: string }): Promise<AgentContext> {
-  return legible(opts) ? resolveEntity(opts.entity) : (await resolveActiveEntity(opts)).ctx;
+export async function entityOfOutput(opts: { entity?: string }, cmd: Command): Promise<AgentContext> {
+  return typedOutputOption(cmd) ? (await resolveActiveEntity(opts)).ctx : resolveEntity(opts.entity);
+}
+
+const OUTPUT_OPTIONS = ['format', 'json', 'output', 'fields', 'quiet'];
+
+/**
+ * Whether the person asked for a form of output. Not the opposite of
+ * `legible`: `--format table` typed prints the text, and says which company as
+ * much as `--json` does.
+ */
+export function typedOutputOption(cmd: Command): boolean {
+  return OUTPUT_OPTIONS.some((name) => !['default', undefined].includes(cmd.getOptionValueSource(name)));
 }
 
 /** `entity use <id|name>`: pin the entity for subsequent commands. */

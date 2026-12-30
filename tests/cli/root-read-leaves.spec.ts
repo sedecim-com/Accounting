@@ -54,6 +54,7 @@ import type { Command } from 'commander';
 import { program, reportError } from '../../src/cli/mnemosine.js';
 import { exitCodeFor } from '../../src/cli/kernel/index.js';
 import { olvidarInquilinoDeLaSesion } from '../../src/ai/context.js';
+import { listDrafts } from '../../src/ai/draft-service.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 
 type Lang = 'en' | 'es';
@@ -345,12 +346,26 @@ describe('an empty list is a result, not a sentence', () => {
       expect(await cli([leaf, '--format', 'ndjson'])).toMatchObject({ out: '', code: 0 });
     });
 
+  it.each(['', ' ', 'draft'])('drafts with an output option refuses --status "%s" as draft list does, and reads nothing', async (status) => {
+    vi.mocked(listDrafts).mockClear();
+    const [list, ...drafts] = [
+      await cli(['draft', 'list', '--status', status, '--json']),
+      await cli(['drafts', '--status', status, '--json']),
+      await cli(['drafts', '--json', '--status', status, '--format', 'csv']),
+    ];
+    for (const r of drafts) expect({ out: r.out, code: r.code, error: lastLine(r.err) }).toEqual({ out: '', code: 2, error: lastLine(list.err) });
+    expect(await cli(['drafts', '--status', status, '--format', 'table'])).toMatchObject({ out: '', code: 2 });
+    expect(listDrafts).not.toHaveBeenCalled();
+    expect(envelope(await cli(['drafts', '--json', '--status', 'approved'])).rows.map((r) => r.id)).toEqual(['d2']);
+  });
+
   it('with no option the sentence of before stays', async () => {
     Object.assign(world, { entities: [], sessions: [], drafts: [], token: null });
     expect((await cli(['entities'])).out).toBe('No entities visible. If the database enforces tenant isolation, specify one with --tenant <uuid> or MNEMOSINE_TENANT.\n');
     expect((await cli(['sessions'])).out).toBe('No recorded sessions for this entity.\n');
     expect((await cli(['drafts'])).out).toBe('No drafts.\n');
     expect((await cli(['drafts', '--status', 'approved'])).out).toBe('No drafts with status approved.\n');
+    expect(await cli(['drafts', '--status', ''])).toMatchObject({ out: 'No drafts.\n', code: 0 });
     expect((await cli(['whoami'])).out).toBe('No session. Use `mnemosine login`.\n');
   });
 });
