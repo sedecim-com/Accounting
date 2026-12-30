@@ -103,7 +103,7 @@ const NONE = { awaiting: '0.0000', credited: [], notCredited: [] };
 /** The tie-out speaks once, and its causes account for all of its gap, which is `gap`. */
 function gapNamed(tieOut: string[], gap: string, naming: string): void {
   expect(tieOut).toHaveLength(1);
-  const [, difference, explained] = /De la diferencia de (-?[\d.]+), estos documentos explican (-?[\d.]+)/.exec(tieOut[0]) ?? [];
+  const [, difference, explained] = /Of the difference of (-?[\d.]+), these documents explain (-?[\d.]+)/.exec(tieOut[0]) ?? [];
   expect([difference, explained], tieOut[0]).toEqual([gap, gap]);
   expect(tieOut[0]).toContain(naming);
 }

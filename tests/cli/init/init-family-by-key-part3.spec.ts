@@ -178,7 +178,7 @@ describe('under es-MX the first run names its gaps in Spanish, and each keeps it
     probeDb: async () => undefined, countActiveEntities: async () => 1, resolveProvider: () => ({ name: 'a' }),
   };
   const cases: Array<[string, DetectDeps, string]> = [
-    ['fresh', { ...healthy, fileExists: () => false, env: {} }, 'no hay archivo .env (nunca se configuró)'],
+    ['fresh', { ...healthy, fileExists: () => false, env: {} }, 'no hay archivo .env en esta carpeta ni en ~/.mnemosine; si el programa ya se configuró en otra carpeta, ábrelo desde ahí'],
     ['no url', { ...healthy, env: {} }, 'DATABASE_URL no está definida (agrégala a tu .env)'],
     ['db down', { ...healthy, probeDb: async () => { throw new Error('ECONNREFUSED'); } },
       'sin conexión con la base de datos: ECONNREFUSED'],

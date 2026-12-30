@@ -129,6 +129,7 @@ export function withholdMaintenance(
       key: 'error.VALIDATION_ERROR.payroll.maintenance_above_net',
       params: {
         employee: p.employee,
+        earned: gross.greaterThan(0) ? 'yes' : 'no',
         withheld: total.toFixed(2),
         available: new Decimal(p.available).toFixed(2),
         orders: perOrder.map((o) => (o.case_number ? `${o.order_id} (${o.case_number})` : o.order_id)).join(', '),

@@ -2725,6 +2725,7 @@
       ],
       "options": [
         {"name":"account","flags":"--account <code>","type":"string","required":false},
+        {"name":"anotherSale","flags":"--another-sale <reason>","type":"string","required":false},
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},

@@ -2,7 +2,7 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
 import { entityScope } from '../../database/scope.js';
-import { AccountingError, NotFoundError, textIn, ValidationError } from '../../utils/errors.js';
+import { AccountingError, NotFoundError, textIn, ValidationError, type KeyedText } from '../../utils/errors.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 import { queryEntryMovementsOnAccount, queryTrialBalanceRows } from '../reporting/report-service.js';
 import { CUSTOMER_CHECK_CASHING_SOURCE, documentRates, ORIGEN_COBRO_DE_CHEQUE } from '../banking/treasury-posting.js';
@@ -1403,7 +1403,7 @@ const ENTRY_KIND: Record<string, string> = {
 /** One receipt's (or a cancelled credit note's) share of the charged side's gap with the ledger, and why. */
 interface GapCause {
   amount: Decimal;
-  text: string;
+  text: string | KeyedText;
 }
 
 /**
@@ -2287,7 +2287,7 @@ async function chargedOfMonth(
     if (!iva.isZero()) {
       charged.noteCauses.push({
         amount: iva,
-        text: textIn({ key: 'filing.workpaper.iva.cause_note_remainder', params: { month: origin, way: iva.isNegative() ? 'taken' : 'left' } }, 'es'),
+        text: { key: 'filing.workpaper.iva.cause_note_remainder', params: { month: origin, way: iva.isNegative() ? 'taken' : 'left' } },
       });
     }
   }
@@ -2754,23 +2754,39 @@ function q4(d: Decimal.Value): string {
   return new Decimal(d).toFixed(4);
 }
 
+/** The side of the paper each tie-out compares; the message says it in the reader's language. */
+const TIE_OUT_CODE = {
+  charged: 'IVA-WP-CHARGED-VS-LEDGER', creditable: 'IVA-WP-CREDITABLE-VS-LEDGER', withheld: 'IVA-WP-WITHHELD-VS-LEDGER',
+} as const;
+
+/**
+ * MNE-001-1437 · It names what may explain the difference and takes neither
+ * amount for the right one. The withheld side compares only what the invoices
+ * issued in the month recorded, against every debit of the account: a
+ * withholding recorded with a collection is in the second and not in the first.
+ */
 function tieOut(
-  findings: Hallazgo[], code: string, what: string, role: string, facts: string, ledger: Decimal, causes: readonly GapCause[] = []
+  findings: Hallazgo[], side: keyof typeof TIE_OUT_CODE, role: string, facts: string, ledger: Decimal, causes: readonly GapCause[] = []
 ): void {
   const gap = new Decimal(facts).minus(ledger);
   if (gap.abs().lessThanOrEqualTo('0.01')) return;
   // MNE-001-518: a later event that moved the month is named there, with its amount (#666, rule 4).
   const named = causes.reduce((s, c) => s.plus(c.amount), new Decimal(0));
   findings.push({
-    codigo: code,
+    codigo: TIE_OUT_CODE[side],
     severidad: 'aviso',
-    mensaje:
-      `El ${what} suma ${q4(facts)} y el movimiento del mes de la cuenta de rol ${role} ` +
-      `es ${q4(ledger)}. Revisa las pólizas del mes antes de declarar: una nota de crédito, un ` +
-      `asiento manual o un documento sin renglones explican la diferencia.` +
-      (causes.length
-        ? ` De la diferencia de ${q4(gap)}, estos documentos explican ${q4(named)}: ${causes.map((c) => `${c.text} (${q4(c.amount)})`).join('; ')}.`
-        : ''),
+    mensaje: {
+      key: 'filing.workpaper.iva.finding_tie_out',
+      params: { side, role, facts: q4(facts), ledger: q4(ledger), gap: q4(gap), named: q4(named), causes: causes.length ? 'named' : 'none' },
+      lists: {
+        list: {
+          join: '; ',
+          items: causes.map((c) => ({
+            key: 'filing.workpaper.iva.tie_out_cause', params: { amount: q4(c.amount) }, lists: { cause: { join: '', items: [c.text] } },
+          })),
+        },
+      },
+    },
   });
 }
 
@@ -3014,12 +3030,12 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     findings.push(...(await undoesAfterNotes(client, entityId, range.desde.slice(0, 7))));
     findings.push(...(await checkFindings(client, entityId, range)));
     tieOut(
-      findings, 'IVA-WP-CHARGED-VS-LEDGER', 'IVA trasladado cobrado por tasa', 'iva_trasladado',
+      findings, 'charged', 'iva_trasladado',
       ivaDelDesglose(charged.breakdown), net('iva_trasladado').negated(),
       [...gapCauses(charged, receiptLedger, await reversedAfterCashing(client, ctx)), ...charged.noteCauses, ...charged.assetCauses]
     );
     tieOut(
-      findings, 'IVA-WP-CREDITABLE-VS-LEDGER', 'IVA acreditable pagado por tasa',
+      findings, 'creditable',
       withheldLedger.waiting.isZero() ? 'iva_acreditable' : `iva_acreditable + ${PARKED_WITHHELD_VAT_ROLE} ${q4(withheldLedger.waiting)}`,
       ivaDelDesglose(creditable), net('iva_acreditable').plus(withheldLedger.waiting),
       [...fees.causes, ...receivedNotes.causes, ...apartFromLedger.map((a) => ({ amount: new Decimal(a.iva), text: a.text })), ...withheldLedger.causes,
@@ -3027,7 +3043,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     );
     // Debits only: the month's settlement or offset entry credits the account,
     // and a net movement would read as zero once it is posted.
-    tieOut(findings, 'IVA-WP-WITHHELD-VS-LEDGER', 'IVA retenido que las ventas del mes registraron al emitirse', 'iva_retenido_a_favor (cargos)', charged.withheldPostedAtIssuance, ledger.iva_retenido_a_favor.debit);
+    tieOut(findings, 'withheld', 'iva_retenido_a_favor', charged.withheldPostedAtIssuance, ledger.iva_retenido_a_favor.debit);
 
     // MNE-001-910: what the entity withheld follows the payments, never the month's credits to the account.
     const toVendors = await withheldVatToRemit(client, entityScope(tenantId, entityId), range, facts, undoMonth.value);

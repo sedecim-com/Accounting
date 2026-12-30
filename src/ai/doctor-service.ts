@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkSoDViolations } from '../api/rest/middleware/auth.js';
 import { query, withTenant, withTransaction } from '../database/connection.js';
+import { newerAmong, ownMigrations } from '../database/newer-database.js';
 import {
   CI_COLLATION, CI_COLLATION_STAND_IN, COLLATION_COLUMNS, readCollation, type CollationRow,
 } from '../database/ci-collation.js';
@@ -158,10 +159,17 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
   const checks: CheckResult[] = [];
 
   checks.push(await checkDatabase());
-  // Without a database the remaining checks mean nothing.
-  if (checks[0].level !== 'fail') {
+  // Without a database the remaining checks mean nothing, and neither do they on
+  // one a newer version migrated, or on one this copy cannot compare itself with:
+  // what they read may have changed, or be closed to this role (MNE-001-1391).
+  let readable = checks[0].level !== 'fail';
+  if (readable) {
     checks.push(await checkTextOrder());
-    checks.push(await checkMigrations(deps));
+    const { unread, ...migrations } = await checkMigrations(deps);
+    checks.push(migrations);
+    readable = !unread;
+  }
+  if (readable) {
     checks.push(await checkEntities());
     checks.push(await checkAccountRoles());
     checks.push(await checkWithheldVatCreditMonth());
@@ -194,7 +202,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
   }
   checks.push(checkModelProvider(deps.cwd));
   checks.push(checkEncryptionKey());
-  checks.push(await checkVaultBackend(checks[0].level !== 'fail'));
+  checks.push(await checkVaultBackend(readable));
   checks.push(checkRetiredContalinkKey());
   checks.push(checkXsdValidator());
 
@@ -257,35 +265,55 @@ export async function checkTextOrder(): Promise<CheckResult> {
   };
 }
 
-export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult> {
+/** `unread` when nothing else may be read: a newer version migrated the database, nobody did, or this copy cannot tell. */
+export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult & { unread?: true }> {
   // Anchored to this module, not to process.cwd(): running the CLI from
   // another directory used to report "missing migrations" that were applied.
   // __dirname is src/ai in dev and dist/ai in a build; both resolve correctly.
   const dir = deps.migrationsDir ?? path.join(__dirname, '../database/migrations');
-  let onDisk: string[] = [];
+  let onDisk: string[];
   try {
-    onDisk = fs.readdirSync(dir).filter((f) => f.endsWith('.sql'));
+    onDisk = ownMigrations(dir);
   } catch {
-    return { ...CHECK_IDENTITIES.migrations, level: 'warn', detail: t('doctor.migrations.unreadable', { dir }) };
+    return {
+      ...CHECK_IDENTITIES.migrations, level: 'fail', detail: t('error.MIGRATIONS_MISSING', { dir }), fix: 'npm run build', unread: true,
+    };
   }
 
   // A database nobody has migrated has no table to ask: none is applied. Only
-  // that error means it (undefined_table); any other one is still thrown.
-  const applied = await query<{ filename: string }>('SELECT filename FROM public.migrations').catch((err: unknown) => {
-    if ((err as { code?: string }).code !== '42P01') throw err;
-    return { rows: [] as { filename: string }[] };
-  });
-  const appliedSet = new Set(applied.rows.map((r) => r.filename));
+  // that error means it (undefined_table), and a role that cannot read it is told
+  // so, because nothing else will; any other one is still thrown. In both cases
+  // the firm's tables are missing or closed too, and reading one would take the
+  // whole report away.
+  let applied: string[] = [];
+  let migrated = true;
+  try {
+    applied = (await query<{ filename: string }>('SELECT filename FROM public.migrations')).rows.map((r) => r.filename);
+  } catch (err) {
+    const { code } = err as { code?: string };
+    if (code === '42501') {
+      return { ...CHECK_IDENTITIES.migrations, level: 'fail', detail: t('doctor.migrations.no_permission'), fix: 'npm run migrate', unread: true };
+    }
+    if (code !== '42P01') throw err;
+    migrated = false;
+  }
+  const appliedSet = new Set(applied);
   const missing = onDisk.filter((f) => !appliedSet.has(f));
+  const newer = newerAmong(applied, onDisk);
 
-  if (missing.length > 0) {
+  if (missing.length > 0 || newer) {
+    const found = [
+      missing.length > 0 && t('doctor.migrations.unapplied', {
+        count: missing.length, list: missing.slice(0, 3).join(', '), truncated: missing.length > 3 ? 'yes' : 'no',
+      }),
+      newer && t('doctor.migrations.newer', { ...newer }),
+    ];
     return {
       ...CHECK_IDENTITIES.migrations,
       level: 'fail',
-      detail: t('doctor.migrations.unapplied', {
-        count: missing.length, list: missing.slice(0, 3).join(', '), truncated: missing.length > 3 ? 'yes' : 'no',
-      }),
-      fix: 'npm run migrate',
+      detail: found.filter(Boolean).join(' · '),
+      fix: newer ? t('database.newer.way_out') : 'npm run migrate',
+      ...((newer || !migrated) && { unread: true }),
     };
   }
   return { ...CHECK_IDENTITIES.migrations, level: 'ok', detail: t('doctor.migrations.ok', { count: appliedSet.size }) };
