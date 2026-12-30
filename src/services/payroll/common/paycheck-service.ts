@@ -38,7 +38,7 @@ import { checkOtherIncomeIsTaxed } from '../mx/other-income-key.js';
 import { checkOvertimeWeeks } from '../mx/overtime-week.js';
 import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
 import {
-  QUOTA_DAYS_DETAIL, lastDayWasCharged, monthsHold, otherQuotasOfPeriod, quotaDaysNotices, quotaDaysOf, quotaMonthsLeft, quotaMonthsNotices,
+  QUOTA_DAYS_DETAIL, countedPaychecks, lastDayWasCharged, monthsHold, otherQuotasOfPeriod, othersCounted, quotaDaysNotices, quotaDaysOf, quotaMonthsLeft, quotaMonthsNotices,
   type OtherQuotas, type QuotaDaysNotice,
 } from '../mx/quota-days.js';
 import {
@@ -1542,13 +1542,18 @@ export async function calculatePaycheck(
         tenantId: input.tenant_id, entityId: period.entity_id, payRunId: scope.run.id, payPeriodId: scope.run.pay_period_id,
       });
       // By the id as the database writes it: a caller may type a UUID in capitals.
-      const others = run.otherQuotas.get(emp.id) ?? [];
+      const ofPeriod = run.otherQuotas.get(emp.id) ?? [];
+      // A move that can still be undone holds up no month this paycheck charges.
+      const others = othersCounted(ofPeriod, own);
       const months = quotaMonthsLeft(due, others, own);
       // The run holds its period's lock, so nobody recalculates between the two reads; a month never loses an amount in silence.
       if (months && !monthsHold(months, own)) {
         throw new ConflictError({ key: 'payrun.calculate.changed_meanwhile', params: { id: input.pay_run_id } });
       }
-      if (months) quotaDays.months = months;
+      if (months) {
+        quotaDays.months = months;
+        quotaDays.counted = countedPaychecks(ofPeriod, others, months);
+      }
       notices.push(...quotaMonthsNotices(emp.employee_number, due, others, own, months));
     }
 

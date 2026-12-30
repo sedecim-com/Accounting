@@ -709,7 +709,12 @@ external:
     # the month's sum is what is owed. Nothing is taken from a run not approved nor from a month
     # with an IMSS or INFONAVIT liability no longer pending: quota_month_not_charged says it, and
     # approving a run that moves quotas out of a month settled since it was calculated is refused
-    # with payrun.approve.month_settled_meanwhile (409). calculation_details.imss_certified_leave
+    # with payrun.approve.month_settled_meanwhile (409). A run calculated without counting the
+    # move of another run of its period, or whose move did not count what another one charged, is
+    # refused with payrun.approve.months_charged_meanwhile (409) once that other one is approved;
+    # calculation_details.quota_days.counted, beside `months` when quotas are moved, holds the ids
+    # of the paychecks they count. Approvals of one entity wait for each other, and hold the
+    # liability rows of the month they take quotas from. calculation_details.imss_certified_leave
     # gains `dates`, every certified day of the period; the sheet counts each once.
     # The sheet counts a certified day only among the days charged and not moved, and `dates` of a month
     # quotas are taken from are the days taken off. The file of `pay-run calculate` takes `employee_id`

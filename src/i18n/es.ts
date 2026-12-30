@@ -15122,6 +15122,9 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.approve.repeated': 'La corrida {id} ya se aprobó con esta llave: se muestra el resultado grabado · {status}',
   'payrun.approve.month_settled_meanwhile':
     'La corrida {id} saca cuotas de {months}, cuyo pasivo dejó de estar pendiente después de calcularla. No se aprobó nada: vuelve a calcular la corrida.',
+  'payrun.approve.months_charged_meanwhile':
+    'La corrida {id} se calculó sin contar la corrida {runs}, del mismo periodo y aprobada después. Entre las dos, un mes cobraría dos veces ' +
+    'cuotas de IMSS e INFONAVIT de {employees}, o le faltarían. No se aprobó nada: vuelve a calcular la corrida.',
   'payrun.approve.dry_run': 'Ensayo: la corrida {id} se aprobó y se deshizo; sigue en {status}.',
   'payrun.mark_paid.not_approved': 'La corrida {id} está en {status}: sólo una corrida aprobada se marca pagada. No se escribió nada.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --

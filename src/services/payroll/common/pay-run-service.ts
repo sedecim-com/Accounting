@@ -6,6 +6,7 @@ import { calculatePaycheck, checkContributionBases, checkOvertimeLines, checkUsT
 import {
   acumularPasivoPatronal,
   hallazgosQueBloquean,
+  lockLiabilitiesOfRun,
   type ResultadoAcumulacion,
 } from './employer-liability-service.js';
 import { dispatchEvent } from '../../webhooks/webhook-service.js';
@@ -13,7 +14,7 @@ import { payRunStateTransitions } from '../../../api/rest/middleware/metrics.js'
 import type { Scope } from '../../../database/scope.js';
 import { alcanceDeCorrida, periodoEnEntidad } from './alcance-nomina.js';
 import { checkPtuAtApproval, ptuRunInputs, refuseTypedPtu, type PtuRunRequest } from '../mx/ptu-run.js';
-import { refuseMoveOutOfSettledMonth } from '../mx/quota-days.js';
+import { refuseMonthsChargedMeanwhile, refuseMoveOutOfSettledMonth } from '../mx/quota-days.js';
 import { staleAnnualParameters, type StaleAnnualParameter } from '../mx/annual-parameters.js';
 import type { CalculatedPaycheck } from './paycheck-service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
@@ -452,7 +453,12 @@ export async function approvePayRun(
       tenantId = res.rows[0].tenant_id;
       // A PTU run is sealed only while it still ties to its sheet (MNE-001-943).
       await checkPtuAtApproval(client, tenantId, payRunId);
-      // Nor one that moves quotas out of a month settled since it was calculated (MNE-001-1434).
+      // One approval of the entity at a time from here on: the checks below and the
+      // accrual read what other approvals wrote (MNE-001-1434).
+      await lockLiabilitiesOfRun(client, { tenantId, payRunId });
+      // Nor one whose months a run approved since charged or moved, nor one that moves
+      // quotas out of a month settled since it was calculated.
+      await refuseMonthsChargedMeanwhile(client, { tenantId, payRunId });
       await refuseMoveOutOfSettledMonth(client, { tenantId, payRunId });
       await client.query(
         `UPDATE pay_runs SET status = 'approved', approved_by = $1, approved_at = NOW() WHERE id = $2`,

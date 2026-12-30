@@ -16433,6 +16433,9 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payrun.approve.repeated': 'Run {id} was already approved under this key: the recorded result is shown · {status}',
   'payrun.approve.month_settled_meanwhile':
     'Run {id} moves quotas out of {months}, whose liability stopped being pending after the run was calculated. Nothing was approved: calculate the run again.',
+  'payrun.approve.months_charged_meanwhile':
+    'Run {id} was calculated without counting run {runs}, of the same pay period and approved since. Between the two, IMSS and INFONAVIT quotas of {employees} ' +
+    'would be charged twice in one month, or be missing from it. Nothing was approved: calculate the run again.',
   'payrun.approve.dry_run': 'Dry run: run {id} was approved and rolled back; it is still {status}.',
   'payrun.mark_paid.not_approved': 'Run {id} is {status}: only an approved run is marked paid. Nothing was written.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --

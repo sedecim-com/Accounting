@@ -1,21 +1,24 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
-import { query } from '../../src/database/connection.js';
+import { query, withTransaction } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { untilItWaits, whileUncommitted } from './helpers/interleave.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { approvePayRun, calculatePayRun, createPayRun, type PayRunInput } from '../../src/services/payroll/common/pay-run-service.js';
+import { acumularPasivoPatronal } from '../../src/services/payroll/common/employer-liability-service.js';
 import { generateSuaFile } from '../../src/services/payroll/mx/sua-generator.js';
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
 import { payRunWarningText } from '../../src/cli/pay-run-command.js';
 import { findingText } from '../../src/i18n/payroll-finding-text.js';
 
-// What another person does between two reads of one calculation: run once, before the detail of the other paychecks is read.
-const meanwhile = vi.hoisted((): { act: (() => Promise<void>) | null } => ({ act: null }));
+// What another person does meanwhile, run once: `act`, between two reads of one calculation, before the detail of the other
+// paychecks is read; `checked`, between the check of an approval that no month was settled and what it writes.
+const meanwhile = vi.hoisted((): { act: (() => Promise<void>) | null; checked: (() => Promise<void>) | null } => ({ act: null, checked: null }));
 vi.mock('../../src/services/payroll/mx/quota-days.js', async (original) => {
   const real = await original<typeof import('../../src/services/payroll/mx/quota-days.js')>();
   return {
@@ -25,6 +28,12 @@ vi.mock('../../src/services/payroll/mx/quota-days.js', async (original) => {
       meanwhile.act = null;
       if (act) await act();
       return real.otherQuotasOfPeriod(...args);
+    },
+    refuseMoveOutOfSettledMonth: async (...args: Parameters<typeof real.refuseMoveOutOfSettledMonth>) => {
+      await real.refuseMoveOutOfSettledMonth(...args);
+      const act = meanwhile.checked;
+      meanwhile.checked = null;
+      if (act) await act();
     },
   };
 });
@@ -925,6 +934,197 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       } finally {
         await reopen(r.b);
       }
+    });
+
+    describe('a move of a run nobody approved yet, and another run of the period calculated after it', () => {
+      const moveUndone = 'payrun.approve.months_charged_meanwhile';
+      const halves = [9, 10].map((month) => ({ month, liability: { imss: '295.03', housing: '75.00' }, sheet: half }));
+      const refused = (runId: string, by: string, number: string) => expect(approvePayRun(runId, f.userId, scope())).rejects.toMatchObject({
+        messageKey: { key: moveUndone, params: { id: runId, runs: by, employees: number } },
+      });
+      /** B charged October and is approved; A moves it to September and is not; the date goes to 3 October and C is calculated. */
+      const three = async () => {
+        const r = await putBack({ credit: '2000' });
+        expect(reasons(r.again)).toContain('quota_month_moved');
+        await left(r.id, '2026-10-03');
+        const c = await calculated(inputOf(r.period, r.id, [salary(1000)], 'off_cycle'));
+        const both = () => byMonth([r.a, r.b, c.runId], r.nss, [9, 10]);
+        return { ...r, c: c.runId, both, again: async (runId: string) => recalculated(runId, r.period, [r.id], [salary(1000)]) };
+      };
+
+      it('the later one approved first: it charges the month nobody was charged, and the move is refused until it is calculated again', async () => {
+        const r = await three();
+        expect((await byMonth([r.b], r.nss, [9, 10])).map((m) => m.sheet)).toEqual([zero, half]);
+        expect(await saidOf(r.c, r.number)).toEqual({});
+        expect(await r.both()).toEqual(halves);
+        await refused(r.a, r.c, r.number);
+        expect(await r.both()).toEqual(halves);
+        expect(reasons(await r.again(r.a))).toEqual(['employment_ended']);
+        expect(await saidOf(r.a, r.number)).toEqual({});
+        expect(await r.both()).toEqual(halves);
+      });
+
+      it('the move approved first: September has its days and October none, and the later one is refused until it is calculated again', async () => {
+        const r = await three();
+        // What C charges is of September too: until it is calculated again nobody charges October, and the approval says so of the two approved.
+        expect(await saidOf(r.a, r.number)).toEqual({ [LOST]: ['period', 'period'], imss_patronal_en_cero: [] });
+        const moved = [{ month: 9, liability: { imss: '295.03', housing: '75.00' }, sheet: half }, { month: 10, ...nothing }];
+        expect(await r.both()).toEqual(moved);
+        await refused(r.c, r.a, r.number);
+        expect(await r.both()).toEqual(moved);
+        await r.again(r.c);
+        expect(await saidOf(r.c, r.number)).toEqual({});
+        expect(await r.both()).toEqual(halves);
+      });
+
+      it('the two approved at once: one waits for the other and is refused, never both', async () => {
+        const r = await three();
+        let other: ReturnType<typeof untilItWaits> | null = null;
+        meanwhile.checked = async () => { other = untilItWaits(() => approvePayRun(r.a, f.userId, scope())); await other; };
+        await approvePayRun(r.c, f.userId, scope());
+        const { waited, ended } = await other!;
+        expect(await ended).toMatchObject({ status: 'rejected', reason: { messageKey: { key: moveUndone } } });
+        expect(waited).toBe(true);
+        expect(await r.both()).toEqual(halves);
+      });
+
+      it.each<[string, 'move' | 'bonus']>([['the move first', 'move'], ['the bonus first', 'bonus']])(
+        'control: a bonus of the same date charges and moves nothing, so both are approved in any order, %s', async (_name, first) => {
+          const r = await putBack({ credit: '2000' });
+          const bonus = await calculated(inputOf(r.period, r.id, [salary(500)], 'off_cycle'));
+          expect(reasons(bonus.notices)).toEqual(['employment_ended']);
+          for (const id of first === 'move' ? [r.a, bonus.runId] : [bonus.runId, r.a]) expect(await saidOf(id, r.number)).toEqual({});
+          expect(await byMonth([r.a, r.b, bonus.runId], r.nss, [9, 10])).toEqual(await byMonth([r.once], r.onceNss, [9, 10]));
+        }
+      );
+
+      it('a settlement of the week after reads what is charged with the move and without it: covered in both', async () => {
+        const r = await three();
+        const settlement = await settle(r.id);
+        expect(settlement.notices).toEqual([expect.objectContaining({ last_day: 'paid' })]);
+        expect(await saidOf(r.c, r.number)).toEqual({});
+        expect(await saidOf(settlement.runId, r.number)).toEqual({});
+      });
+    });
+
+    describe('the month quotas are taken from is remitted while the run that takes them is approved', () => {
+      /** Whoever remits October: locks its pending rows, reads them again and pays what they add up to, by tax. */
+      const remitOctober = (rowsOf: string, params: readonly unknown[]) => withTransaction(async (client) => {
+        const pending = `tenant_id = $1 AND ${rowsOf} AND tax_type IN ('imss_employer', 'infonavit_employer')
+                         AND to_char(period_end, 'YYYY-MM') = '2026-10' AND status = 'pending'`;
+        await client.query(`SELECT id FROM employer_tax_liabilities WHERE ${pending} ORDER BY id FOR UPDATE`, [f.tenantId, ...params]);
+        const { rows } = await client.query<{ tax_type: string; paid: string }>(
+          `SELECT tax_type, SUM(amount)::numeric(14,2)::text AS paid FROM employer_tax_liabilities WHERE ${pending} GROUP BY tax_type`, [f.tenantId, ...params]
+        );
+        await client.query(`UPDATE employer_tax_liabilities SET status = 'deposited', deposited_at = NOW() WHERE ${pending}`, [f.tenantId, ...params]);
+        return Object.fromEntries(rows.map((x) => [x.tax_type, x.paid]));
+      });
+      const ofRuns = (...runIds: string[]) => ['pay_run_id = ANY($2::uuid[])', [runIds]] as const;
+
+      it('the remittance first: the approval waits for it, is refused and moves nothing', async () => {
+        const r = await putBack();
+        try {
+          const { waited, outcome } = await whileUncommitted(
+            (client) => client.query(
+              `UPDATE employer_tax_liabilities SET status = 'deposited', deposited_at = NOW() WHERE tenant_id = $1 AND pay_run_id = $2 AND tax_type <> 'isn'`,
+              [f.tenantId, r.b]
+            ),
+            () => approvePayRun(r.a, f.userId, scope())
+          );
+          expect(outcome).toMatchObject({ status: 'rejected', reason: { messageKey: { key: 'payrun.approve.month_settled_meanwhile', params: { months: '2026-10' } } } });
+          expect(waited).toBe(true);
+          expect(await liability(r.a, 'infonavit_employer')).toEqual([]);
+          expect(await liability(r.b, 'infonavit_employer')).toEqual([{ period: '2026-10', amount: '75.00' }]);
+        } finally {
+          await reopen(r.b);
+        }
+      });
+
+      it('the approval first: the remittance waits for it, and pays what October has left', async () => {
+        const r = await putBack();
+        let remittance: ReturnType<typeof untilItWaits<Record<string, string>>> | null = null;
+        meanwhile.checked = async () => { remittance = untilItWaits(() => remitOctober(...ofRuns(r.a, r.b))); await remittance; };
+        try {
+          await approvePayRun(r.a, f.userId, scope());
+          const { waited, ended } = await remittance!;
+          expect(await ended).toEqual({ status: 'fulfilled', value: { imss_employer: '0.00', infonavit_employer: '0.00' } });
+          expect(waited).toBe(true);
+          expect(await byMonth([r.a, r.b], r.nss, [9, 10])).toEqual(await byMonth([r.once], r.onceNss, [9, 10]));
+        } finally {
+          await reopen(r.a);
+          await reopen(r.b);
+        }
+      });
+
+      describe('provisioned by month', () => {
+        const key = 'provision_cuotas_patronales';
+        const provisioned = (value: string) => query(
+          `UPDATE policy_decisions SET status = 'resolved', resolved_value = $4 WHERE tenant_id = $1 AND entity_id = $2 AND key = $3`,
+          [f.tenantId, f.entityId, key, value]
+        );
+        const october = async () => Object.fromEntries((await query<{ tax_type: string; amount: string }>(
+          `SELECT tax_type, amount::numeric(14,2)::text AS amount FROM employer_tax_liabilities
+            WHERE tenant_id = $1 AND pay_run_id IS NULL AND to_char(period_end, 'YYYY-MM') = '2026-10'`, [f.tenantId]
+        )).rows.map((x) => [x.tax_type, x.amount]));
+        const less = (of: Record<string, string>, imss: string, housing: string) => ({
+          imss_employer: new Decimal(of.imss_employer).minus(imss).toFixed(2), infonavit_employer: new Decimal(of.infonavit_employer).minus(housing).toFixed(2),
+        });
+        const accrued: string[] = [];
+        beforeAll(async () => { await provisioned('mensual_al_cierre'); });
+        // The other cases read the liability by run: these runs are accrued again that way.
+        afterAll(async () => {
+          await provisioned('por_corrida');
+          await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND pay_run_id IS NULL AND to_char(period_end, 'YYYY-MM') IN ('2026-09', '2026-10')`, [f.tenantId]);
+          for (const payRunId of accrued) await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId });
+        });
+
+        it('the row of the month: remitted first, the approval is refused; approved first, the remittance pays the row as it is left', async () => {
+          const r = await putBack();
+          accrued.push(r.once, r.b, r.a);
+          const before = await october();
+          const whole = ['pay_run_id IS NULL', []] as const;
+          const one = await whileUncommitted(
+            (client) => client.query(
+              `UPDATE employer_tax_liabilities SET status = 'deposited', deposited_at = NOW()
+                WHERE tenant_id = $1 AND pay_run_id IS NULL AND to_char(period_end, 'YYYY-MM') = '2026-10'`, [f.tenantId]
+            ),
+            () => approvePayRun(r.a, f.userId, scope())
+          );
+          await query(`UPDATE employer_tax_liabilities SET status = 'pending', deposited_at = NULL WHERE tenant_id = $1 AND pay_run_id IS NULL`, [f.tenantId]);
+          expect(one.outcome).toMatchObject({ status: 'rejected', reason: { messageKey: { key: 'payrun.approve.month_settled_meanwhile' } } });
+          expect(await october()).toEqual(before);
+          let remittance: ReturnType<typeof untilItWaits<Record<string, string>>> | null = null;
+          meanwhile.checked = async () => { remittance = untilItWaits(() => remitOctober(...whole)); await remittance; };
+          await approvePayRun(r.a, f.userId, scope());
+          const { waited, ended } = await remittance!;
+          expect(await ended).toEqual({ status: 'fulfilled', value: less(before, '295.03', '75.00') });
+          expect(waited).toBe(true);
+          await query(`UPDATE employer_tax_liabilities SET status = 'pending', deposited_at = NULL WHERE tenant_id = $1 AND pay_run_id IS NULL`, [f.tenantId]);
+        });
+
+        it('two runs accrued at once: the row of the month holds the quotas of both', async () => {
+          const before = await october();
+          const ready = async () => {
+            const { runId } = await calculated(inputOf(await newPeriod('2026-10-12', '2026-10-18', 'weekly'), await newEmployee('2025-01-06', { sbc: '500' }), [salary(5000)]));
+            await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1 AND tenant_id = $2`, [runId, f.tenantId]);
+            return { tenantId: f.tenantId, payRunId: runId };
+          };
+          const one = await ready();
+          await query(`UPDATE pay_runs SET status = 'calculated' WHERE id = $1`, [one.payRunId]);
+          const two = await ready();
+          accrued.push(one.payRunId, two.payRunId);
+          const { waited, outcome } = await whileUncommitted(
+            async (client) => {
+              await client.query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1`, [one.payRunId]);
+              await acumularPasivoPatronal(one, client);
+            },
+            () => acumularPasivoPatronal(two)
+          );
+          expect([waited, outcome.status]).toEqual([true, 'fulfilled']);
+          // Seven days each: 688.40 of the employer's IMSS and 175.00 of INFONAVIT.
+          expect(await october()).toEqual(less(before, '-1376.80', '-350.00'));
+        });
+      });
     });
 
     it('the finding of an approval names the month, the amounts and what to do, in both languages', async () => {

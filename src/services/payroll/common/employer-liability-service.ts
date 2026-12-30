@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { query, withTransaction } from '../../../database/connection.js';
 import type { TranslationKey } from '../../../i18n/index.js';
 import { ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
+import type { Queryable } from '../../../utils/sequence.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from '../mx/employment-subsidy.js';
@@ -470,6 +471,29 @@ export async function acumularPasivoPatronal(
   return withTransaction((c) => acumular(c, entrada));
 }
 
+/**
+ * ONE ACCRUAL OF AN ENTITY AT A TIME (MNE-001-1434). What a run owes is
+ * written after reading what the others wrote: the row of the month is
+ * recomputed from every approved paycheck, the due date of a US deposit from
+ * what the other pay dates accumulated, and an approval refuses a move of
+ * quotas that another one changed. Two at once would not see each other: the
+ * second would overwrite the row of the month without the first.
+ *
+ * Order of the locks, so that nobody waits in a circle: the run's row, the year
+ * of the PTU, this one, and then the rows of the liability. A deposit locks
+ * only rows of the liability. It is of the transaction, and may be taken twice in it.
+ */
+export async function lockLiabilitiesOfRun(client: Queryable, run: EntradaAcumulacion): Promise<void> {
+  await client.query(
+    `SELECT pg_advisory_xact_lock(hashtextextended('employer_liability:' || ps.entity_id::text, 0))
+       FROM pay_runs pr
+       JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+       JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
+      WHERE pr.id = $1 AND pr.tenant_id = $2`,
+    [run.payRunId, run.tenantId]
+  );
+}
+
 async function acumular(
   client: pg.PoolClient,
   entrada: EntradaAcumulacion
@@ -518,6 +542,7 @@ async function acumular(
     );
   }
   const entityId = c.entity_id;
+  await lockLiabilitiesOfRun(client, entrada);
   const ctxPolitica = { tenantId, entityId };
 
   const pProvision = await getPolicy(ctxPolitica, 'provision_cuotas_patronales', client);
@@ -959,6 +984,14 @@ async function liabilitySnapshot(client: pg.PoolClient, tenantId: string, entity
   return r.rows.map((x) => x.row);
 }
 
+/** SQL: whether a whole-period row of the run, the kind booked before the split, is no longer pending. */
+const WHOLE_ROW_SETTLED =
+  `EXISTS (SELECT 1 FROM employer_tax_liabilities l
+            WHERE l.tenant_id = pr.tenant_id AND l.pay_run_id = pr.id
+              AND l.tax_type IN ('imss_employer', 'infonavit_employer')
+              AND date_trunc('month', l.period_start) <> date_trunc('month', l.period_end)
+              AND l.status <> 'pending')`;
+
 export async function resplitStraddlingLiabilities(
   tenantId: string,
   options: { apply: boolean }
@@ -966,11 +999,7 @@ export async function resplitStraddlingLiabilities(
   const runs = await withTransaction((client) =>
     client.query<{ id: string; entity_id: string; period_start: string; period_end: string; settled: boolean }>(
       `SELECT pr.id, ps.entity_id, pp.period_start::text AS period_start, pp.period_end::text AS period_end,
-              EXISTS (SELECT 1 FROM employer_tax_liabilities l
-                       WHERE l.tenant_id = pr.tenant_id AND l.pay_run_id = pr.id
-                         AND l.tax_type IN ('imss_employer', 'infonavit_employer')
-                         AND date_trunc('month', l.period_start) <> date_trunc('month', l.period_end)
-                         AND l.status <> 'pending') AS settled
+              ${WHOLE_ROW_SETTLED} AS settled
          FROM pay_runs pr
          JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
          JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
@@ -996,6 +1025,16 @@ export async function resplitStraddlingLiabilities(
       await withTransaction(async (client) => {
         const before = await liabilitySnapshot(client, tenantId, run.entity_id);
         const accrual = await acumular(client, { tenantId, payRunId: run.id });
+        // Asked again: the row may have been deposited after the list was read. The accrual
+        // waited for that deposit, or holds the row until the end (MNE-001-1434).
+        const { rows: [now] } = await client.query<{ settled: boolean }>(
+          `SELECT ${WHOLE_ROW_SETTLED} AS settled FROM pay_runs pr WHERE pr.id = $1 AND pr.tenant_id = $2`,
+          [run.id, tenantId]
+        );
+        if (now.settled) {
+          found = { ...base, outcome: 'skipped_settled', removed: [], added: [], findings: [] };
+          throw new ResplitRehearsal();
+        }
         const after = await liabilitySnapshot(client, tenantId, run.entity_id);
         const removed = before.filter((x) => !after.includes(x));
         const added = after.filter((x) => !before.includes(x));

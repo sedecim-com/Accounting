@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { whileUncommitted } from './helpers/interleave.js';
 import { generateSuaFile } from '../../src/services/payroll/mx/sua-generator.js';
 import {
   acumularPasivoPatronal,
@@ -372,6 +373,25 @@ describe('the straddling week is split by the contribution days of each month', 
     try {
       const r = await resplitStraddlingLiabilities(f.tenantId, { apply: true });
       expect(r.map((x) => [x.payRunId, x.outcome])).toEqual([[straddlerRun, 'skipped_settled']]);
+      expect((await straddlerRows()).map((x) => x[3])).toEqual(['500.00', '250.00']);
+    } finally {
+      await seedLegacyWholeRows('pending');
+      await resplitStraddlingLiabilities(f.tenantId, { apply: true });
+    }
+  }, 180_000);
+
+  it('a whole-period row deposited while the backfill runs is left alone too, and no share is booked beside it', async () => {
+    await seedLegacyWholeRows('pending');
+    try {
+      const { waited, outcome } = await whileUncommitted(
+        (client) => client.query(
+          `UPDATE employer_tax_liabilities SET status = 'deposited' WHERE tenant_id = $1 AND pay_run_id = $2 AND tax_type <> 'isn'`,
+          [f.tenantId, straddlerRun]
+        ),
+        () => resplitStraddlingLiabilities(f.tenantId, { apply: true })
+      );
+      expect(waited).toBe(true);
+      expect(outcome).toMatchObject({ status: 'fulfilled', value: [{ payRunId: straddlerRun, outcome: 'skipped_settled' }] });
       expect((await straddlerRows()).map((x) => x[3])).toEqual(['500.00', '250.00']);
     } finally {
       await seedLegacyWholeRows('pending');
