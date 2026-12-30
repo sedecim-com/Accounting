@@ -15,8 +15,8 @@ export function toCents(amount: Decimal.Value): Decimal {
 }
 
 /**
- * CFF art. 20: amounts are adjusted to the nearest peso, 1–50 cents down and
- * 51–99 up. The cent comes first, so 10.5049 is 10.50 and goes DOWN to 10.
+ * CFF art. 20: amounts are adjusted to the nearest whole unit, 1 to 50 cents down and
+ * 51 to 99 up. The cent comes first, so 10.5049 is 10.50 and goes DOWN to 10.
  * A negative amount is adjusted on its magnitude.
  */
 export function roundToWhole(amount: Decimal.Value): Decimal {

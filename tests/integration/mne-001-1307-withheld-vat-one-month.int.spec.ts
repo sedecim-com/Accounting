@@ -1009,8 +1009,8 @@ describe('how a return splits an earlier balance says nothing of its result', ()
     await feesCreditedWhole('2026-07', billId, '1883.38');
     await remitted('2026-07', '201.00');
     const rates = async () => {
-      const { tasa16, tasa8 } = (await buildIvaWorkpaper({ ...scope(), year: 2026, month: 8 })).figures.creditable;
-      return [tasa16.iva, tasa8.iva];
+      const { creditable } = (await buildIvaWorkpaper({ ...scope(), year: 2026, month: 8 })).figures;
+      return [creditable.tasa16.iva, creditable.tasa8.iva];
     };
     await julyReturn('N0', '3000.00');
     await julyReturn('C1', '3199.00', 'N0');
