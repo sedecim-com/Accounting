@@ -25,6 +25,7 @@ import {
 } from '../services/payments/payment-service.js';
 import { InvoiceStatus } from '../types/index.js';
 import { t } from '../i18n/index.js';
+import { listDates } from './list-period.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -154,7 +155,7 @@ Examples:
   list: `
 Examples:
   # Collections from one customer during July 2026.
-  mnemosine receipt list --customer "Grupo Alameda" --since 2026-07-01 --until 2026-07-31
+  mnemosine receipt list --customer "Grupo Alameda" --period 2026-07
   # Cash still sitting on account, and completed collections with no REP linked.
   mnemosine receipt list --unapplied --needs-rep
 `,
@@ -710,8 +711,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
           : undefined;
         const { rows, total } = await listCustomerPayments(ctx.entityId, {
           customerId,
-          since: opts.since,
-          until: opts.until,
+          ...(await listDates(ctx.entityId, opts)),
           unapplied: opts.unapplied,
           needsRep: opts.needsRep,
           limit: opts.all ? 500 : (opts.limit ?? 50),

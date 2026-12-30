@@ -10,6 +10,7 @@ import {
 import { recordCustomerCheckCashing } from '../../src/services/banking/treasury-posting.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { textIn } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-518 (#666) · THE IVA WORKPAPER TREATS EACH UNDO OF A COLLECTION BY
@@ -247,12 +248,12 @@ describe('rule 2 · a cheque reversal counts in no month', () => {
     expect(inMay?.mensaje).toContain('1000.0000');
     expect(inMay?.mensaje).toContain('160.0000');
     expect(inMay?.mensaje).toContain('complementaria');
-    expect(finding(may, 'IVA-WP-CHARGED-VS-LEDGER')?.mensaje).toContain(receipt.paymentNumber);
+    expect(textIn(finding(may, 'IVA-WP-CHARGED-VS-LEDGER')!.mensaje, 'es')).toContain(receipt.paymentNumber);
 
     expect(at16(june)).toEqual({ base: '0.00', iva: '0.00' });
     expect(june.ledger.iva_trasladado).toBe('160.0000');
     expect(reversalOf(june, receipt.paymentId)?.mensaje).toContain(mirror);
-    expect(finding(june, 'IVA-WP-CHARGED-VS-LEDGER')?.mensaje).toContain(receipt.paymentNumber);
+    expect(textIn(finding(june, 'IVA-WP-CHARGED-VS-LEDGER')!.mensaje, 'es')).toContain(receipt.paymentNumber);
   }, 120_000);
 
   it('reversed in its own month, it counts in no month', async () => {

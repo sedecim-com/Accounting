@@ -106,6 +106,8 @@ const LOTE_LINEAS = 200;
 
 /** Tope de estados verificados en una corrida. `-a` sobre diez años no se lee. */
 const MAX_ESTADOS = 200;
+/** The most `bank statement list` gives at once, whatever `--limit` asks. */
+export const MAX_STATEMENTS_LISTED = 500;
 
 /**
  * Líneas que `check` carga por estado. Un extracto mensual no se acerca, pero
@@ -1388,7 +1390,7 @@ export async function listarEstadosDeCuenta(
     cond.push(`s.period_start <= $${i++}::date`);
     params.push(assertFecha(filtros.until, '--until'));
   }
-  const limite = Math.min(Math.max(filtros.limit ?? 50, 1), 500);
+  const limite = Math.min(Math.max(filtros.limit ?? 50, 1), MAX_STATEMENTS_LISTED);
   params.push(limite);
 
   const r = await query<FilaEstado>(

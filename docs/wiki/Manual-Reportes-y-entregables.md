@@ -246,9 +246,9 @@ mnemosine cfdi explain <uuid>               # por qué se registró así
 mnemosine cfdi status sync --live           # revalida el estatus ante el SAT
 ```
 
-**`cfdi list --period` no filtra nada, así que aquí va con fechas.** El comando declara la bandera —se la da el juego de banderas de tiempo— pero su acción nunca la lee (la llamada a `listCfdis` recibe `since` y `until`, jamás `period`). Un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`, y sale con 0: no avisa de que no filtró. `--since`/`--until` sí funcionan.
+**`--period 2026-08` pide lo mismo que esas dos fechas.** Acepta también un trimestre (`2026-Q3`), un año o el nombre de un periodo; no se combina con `--since` ni `--until`, y un periodo que no nombra nada se rechaza.
 
-El `--format xml` es el que entregas cuando alguien pide el comprobante original: son los bytes tal como llegaron, no una reconstrucción.
+El `--format xml` es el que entregas cuando alguien pide el comprobante original: son los bytes tal como llegaron, no una reconstrucción. El de un recibo de nómina lleva completos los datos del trabajador, así que sólo se escribe en un archivo nuevo, que nadie más puede leer: añade `--output recibo.xml`. Si ya existe algo con ese nombre, el comando se niega y no lo toca. Las demás salidas enseñan los tres últimos caracteres de su RFC.
 
 **Los complementos de pago:**
 

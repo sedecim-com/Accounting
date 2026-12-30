@@ -8,6 +8,7 @@ import { createCreditNote, issueCreditNote } from '../../src/services/ar/credit-
 import { recordCustomerPayment, unapplyCustomerPayment, reverseCustomerPayment } from '../../src/services/payments/payment-service.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { textIn } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-583 (#814) · A COLLECTION REVERSED AS NOT COLLECTED AFTER A CREDIT
@@ -106,7 +107,7 @@ const at16 = (wp: IvaWorkpaper) => ({
 });
 const reversedFinding = (wp: IvaWorkpaper, receipt: string) =>
   wp.findings.find((h) => h.codigo === 'IVA-WP-RECEIPT-REVERSED' && h.documentNumber === receipt);
-const gap = (wp: IvaWorkpaper) => wp.findings.find((h) => h.codigo === 'IVA-WP-CHARGED-VS-LEDGER');
+const gap = (wp: IvaWorkpaper) => wp.findings.filter((h) => h.codigo === 'IVA-WP-CHARGED-VS-LEDGER').map((h) => textIn(h.mensaje, 'es'))[0];
 
 afterAll(async () => {
   await drainAttestations(2000);
@@ -124,8 +125,8 @@ async function expectOctoberNamesNote(b: Book, receipt: string, n: string, amoun
   expect(named?.mensaje).toContain('Si la declaración de 2026-10 ya se presentó restándolo, se corrige con una complementaria (CFF art. 32)');
   // Ledger −amount (the note), paper 0: the tie-out names the note for the whole gap.
   const tie = gap(october);
-  expect(tie?.mensaje).toContain(`De la diferencia de ${amount}, estos documentos explican ${amount}`);
-  expect(tie?.mensaje).toContain(`la nota de crédito ${n} restituyó ${amount} de IVA que el cobro ${receipt}`);
+  expect(tie).toContain(`De la diferencia de ${amount}, estos documentos explican ${amount}`);
+  expect(tie).toContain(`la nota de crédito ${n} restituyó ${amount} de IVA que el cobro ${receipt}`);
 }
 
 describe('a collection reversed as not collected after a note: the note\'s month no longer subtracts what was never caused', () => {
@@ -194,7 +195,7 @@ describe('controls: a taken-back receipt caused its IVA, and with no note nothin
     const october = await paper(b, 10);
     expect(at16(october)).toEqual({ base: '0.00', iva: '0.00' });
     expect(reversedFinding(october, r.paymentNumber)).toBeUndefined();
-    expect(gap(october)?.mensaje).toContain(`explican 16.0000: la nota de crédito ${n}`);
+    expect(gap(october)).toContain(`explican 16.0000: la nota de crédito ${n}`);
     const november = await paper(b, 11);
     expect(at16(november)).toEqual({ base: '0.00', iva: '0.00' });
     expect(november.noteRemainders).toEqual([{ month: '2026-11', box: 'tasa16', base: '100.0000', iva: '16.0000' }]);

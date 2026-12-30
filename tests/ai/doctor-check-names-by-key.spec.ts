@@ -176,13 +176,15 @@ describe('MNE-001-813 · the details init prints in its infrastructure step', ()
     ]);
   });
 
-  it('migrations: unreadable folder, unapplied files, and the applied count with its plural', async () => {
+  it('migrations: a folder with none it can read, unapplied files, and the applied count with its plural', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-813-'));
     try {
       const missing = path.join(dir, 'missing');
       const unreadable = await both(() => checkMigrations({ migrationsDir: missing }));
-      expect(unreadable.en.detail).toBe(`could not read ${missing}`);
-      expect(unreadable.es.detail).toBe(`no se pudo leer ${missing}`);
+      // MNE-001-1391: a copy without migrations is a broken copy, never one with nothing to apply.
+      expect(unreadable.en).toMatchObject({ level: 'fail', detail: expect.stringContaining(`no migrations it can read in ${missing}`) as string });
+      expect(unreadable.es).toMatchObject({ level: 'fail', detail: expect.stringContaining(`migraciones que pueda leer en ${missing}`) as string });
+      expect((await both(() => checkMigrations({ migrationsDir: dir }))).en).toMatchObject({ level: 'fail', detail: expect.stringContaining(dir) as string });
 
       for (const f of ['001_a.sql', '002_b.sql', '003_c.sql', '004_d.sql']) fs.writeFileSync(path.join(dir, f), '');
       answer(['FROM public.migrations', []]);
@@ -195,8 +197,16 @@ describe('MNE-001-813 · the details init prints in its infrastructure step', ()
       answer(['FROM public.migrations', Object.assign(new Error('no such table'), { code: '42P01' })]);
       const never = await both(() => checkMigrations({ migrationsDir: dir }));
       expect(never.en).toMatchObject({ level: 'fail', detail: four.en.detail });
+      // MNE-001-1391: a role that cannot read it is told so. Any other error is still thrown.
       answer(['FROM public.migrations', Object.assign(new Error('no permission'), { code: '42501' })]);
-      await expect(checkMigrations({ migrationsDir: dir })).rejects.toThrow('no permission');
+      const blind = await both(() => checkMigrations({ migrationsDir: dir }));
+      expect(blind.en).toMatchObject({ level: 'fail', fix: 'npm run migrate' });
+      expect([blind.en.detail, blind.es.detail]).toEqual([
+        'this role cannot read public.migrations, so nothing says whether a newer version migrated the database',
+        'este rol no puede leer public.migrations, así que nada dice si una versión más nueva migró la base',
+      ]);
+      answer(['FROM public.migrations', Object.assign(new Error('the server went away'), { code: '57P01' })]);
+      await expect(checkMigrations({ migrationsDir: dir })).rejects.toThrow('the server went away');
 
       answer(['FROM public.migrations', ['001_a.sql', '002_b.sql', '003_c.sql'].map((filename) => ({ filename }))]);
       const one = await both(() => checkMigrations({ migrationsDir: dir }));
@@ -212,6 +222,17 @@ describe('MNE-001-813 · the details init prints in its infrastructure step', ()
       answer(['FROM public.migrations', ['001_a.sql', '000_z.sql'].map((filename) => ({ filename }))]);
       const two = await both(() => checkMigrations({ migrationsDir: dir }));
       expect([two.en.detail, two.es.detail]).toEqual(['2 applied', '2 aplicadas']);
+
+      // MNE-001-1391: only a number above the last one of this copy is a newer version. Not its own
+      // number under another name, nor a name without three digits.
+      answer(['FROM public.migrations', ['001_a.sql', '001_z.sql', '2_z.sql', 'z.sql'].map((filename) => ({ filename }))]);
+      expect((await both(() => checkMigrations({ migrationsDir: dir }))).en).toMatchObject({ level: 'ok', detail: '4 applied' });
+      answer(['FROM public.migrations', ['003_c.sql', '002_b.sql', 'z.sql'].map((filename) => ({ filename }))]);
+      const newer = await both(() => checkMigrations({ migrationsDir: dir }));
+      expect([newer.en.detail, newer.es.detail]).toEqual([
+        '1 unapplied: 001_a.sql · 2 of a newer version, the last 003_c.sql; the other checks of the database did not run',
+        '1 sin aplicar: 001_a.sql · 2 de una versión más nueva, la última 003_c.sql; las demás revisiones de la base no corrieron',
+      ]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

@@ -30,6 +30,9 @@ import { resolverCuentaBancaria } from './bank-statement-service.js';
 // medio centavo reaparece en la conciliación sin nadie que sepa de dónde salió.
 // ============================================================
 
+/** The most `bank transaction list` gives at once, whatever `--limit` asks. */
+export const MAX_TRANSACTIONS_LISTED = 1000;
+
 /** Los cinco que admite el CHECK de la 003. */
 export const TIPOS_DE_MOVIMIENTO = ['debit', 'credit', 'fee', 'interest', 'adjustment'] as const;
 export type TipoDeMovimiento = (typeof TIPOS_DE_MOVIMIENTO)[number];
@@ -238,7 +241,7 @@ export async function listarMovimientos(
     cond.push(`${lado} ${c.comparador} ${siguiente(c.valor)}::numeric`);
   }
 
-  const limite = Math.min(Math.max(filtros.limit ?? 50, 1), 1000);
+  const limite = Math.min(Math.max(filtros.limit ?? 50, 1), MAX_TRANSACTIONS_LISTED);
   const desplazamiento = Math.max(filtros.offset ?? 0, 0);
 
   const r = await query<FilaMovimiento>(
