@@ -529,3 +529,71 @@ describe('bills paid in two months leave no cent in 1130 once they are paid whol
     expect(await left(['2026-09', '2026-10', '2026-11'])).toBe('0.00');
   }));
 });
+
+// MNE-001-1431. The same bill of 14.58 paid in three parts, at a proportion of 0.9950: 1.01, 0.49 and 0.51 released, and
+// 1.00, 0.50 and 0.50 credited. The second month owes -0.01 and its expense is 0.0025: no expense turns into a credit, and
+// the cent goes to the third month, whose 0.01 is then already out. The expense takes 0.01 in all.
+describe('a bill paid in three months leaves no cent in 1130 when the month between has nothing to take its rounding', () => {
+  const PARTS = ['7.29', '3.61', '3.68'];
+  const reviewer = async () => [await resolveReviewer(f.tenantId, email), 'spec'] as const;
+  const post = async (draftId: string) => { await approveDraft(await resolveEntity(f.entityId), draftId, ...(await reviewer())); };
+  /** Pays the three parts and posts both entries of each month; a month with nothing to move is null. */
+  const threeMonths = async (year: number, first: number, beside: (month: string, i: number) => Promise<void> = async () => {}) => {
+    let bill = '';
+    const closes: Array<Record<string, string> | null> = [];
+    const months = PARTS.map((_, i) => `${year}-${String(first + i).padStart(2, '0')}`);
+    for (const [i, month] of months.entries()) {
+      await sale(`${month}-04`, '1990', '16');
+      await sale(`${month}-05`, '10', null);
+      if (i === 0) {
+        bill = (await partlyPaid(`${month}-10`, [{ account_id: f.cuentas['6110'], unit_price: '12.57', tax_amount: '2.01' }], 'PPD', PARTS[0])).bill;
+      } else {
+        await recordVendorPayment(
+          {
+            entityId: f.entityId, counterpartyId: vendorId, paymentAmount: PARTS[i], paymentDate: `${month}-10`, paymentMethod: 'spei',
+            applications: [{ documentId: bill, amountApplied: PARTS[i] }],
+          },
+          f.userId
+        );
+      }
+      await beside(month, i);
+      const plan = await planIvaProrationClose(scope(), month).catch((e: Refusal) => {
+        expect(e.messageKey?.key).toBe('fiscal.iva_proration_close.nothing_to_move');
+        return null;
+      });
+      if (plan) await post((await draftIvaProrationClose(scope(), { month, reason: `Cierre de ${month}` })).draftId);
+      await post((await draftIvaSettlement(scope(), month)).draftId);
+      closes.push(plan && Object.fromEntries(plan.accounts.map((a) => [a.accountCode, a.amount])));
+    }
+    const left = (await Promise.all(months.map((m) => movedIn(m, '1130')))).reduce((sum, m) => sum + Number(m), 0).toFixed(2);
+    return { closes, left };
+  };
+  const inCompany = (work: () => Promise<void>) => () => withTenant(f.tenantId, work);
+  const purchase = async (month: string, account: string, amount: string, iva: string, destination?: 'exempt_only') => {
+    const bill = await paidBill(`${month}-11`, account, amount, iva);
+    if (destination) await setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, bill, 1, destination, 'Uso del gasto');
+  };
+  beforeAll(() => newCompany('Decision review 1516 facturas en tres pagos'), 300_000);
+
+  it('alone: 0.01 in the first month and nothing in the other two', inCompany(async () => {
+    expect(await threeMonths(2026, 1)).toMatchObject({ closes: [{ 6110: '0.01' }, null, null], left: '0.00' });
+  }));
+
+  it('beside an exempt-only purchase of 32.00 on another account the second month: 32.00 whole, and the bill still takes 0.01', inCompany(async () => {
+    const { closes, left } = await threeMonths(2026, 4, async (month, i) => { if (i === 1) await purchase(month, '6120', '200', '32', 'exempt_only'); });
+    expect(closes).toEqual([{ 6110: '0.01' }, { 6120: '32.00' }, null]);
+    expect(left).toBe('0.00');
+  }));
+
+  it('beside it on the same account: its 32.00 are whole there too', inCompany(async () => {
+    const { closes, left } = await threeMonths(2026, 7, async (month, i) => { if (i === 1) await purchase(month, '6110', '200', '32', 'exempt_only'); });
+    expect(closes).toEqual([{ 6110: '0.01' }, { 6110: '32.00' }, null]);
+    expect(left).toBe('0.00');
+  }));
+
+  it('beside a mixed purchase the second month, whose 0.16 is whole: it stays 0.16 and the cent goes to the third', inCompany(async () => {
+    const { closes, left } = await threeMonths(2026, 10, async (month, i) => { if (i === 1) await purchase(month, '6120', '200', '32'); });
+    expect(closes).toEqual([{ 6110: '0.01' }, { 6120: '0.16' }, null]);
+    expect(left).toBe('0.00');
+  }));
+});

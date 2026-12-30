@@ -39,6 +39,10 @@ import { byBill, destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER, type Des
 // (`releasesAhead`), at the cent, and never as a share of the month: what a month
 // leaves in 1130 the next one takes, and bills paid whole leave nothing there.
 //
+// WHAT NO EXPENSE CAN TAKE IS NOT LOST: the month's rounding can owe a cent the other way
+// while every expense is positive, or have no draft to go in. It is carried to the next
+// month (`carriedBefore`) until an expense has room for it, and no expense changes its sign.
+//
 // THE DRAFT is ONE per entity and month for `mnemosine review`, as the
 // corrections of `split-meal-overcredit.ts`: the system never posts it and
 // reopens nothing; the month's period must be open. Once posted, the paper's
@@ -81,32 +85,39 @@ export interface IvaProrationClosePlan {
   total: string;
 }
 
+/** What one account owes for one destination, exact. `account` null: the fees and notes, which no expense takes. */
+interface Share { account: string | null; exact: Decimal }
+
 /**
- * `total`, at the cent, over the exact shares and `rest`, what no expense takes: each gets
- * its own share down to the cent, and the cents left go to the largest fractions, so a
- * share already whole is never touched. `rest` is exact too, or its rounding would take a cent
- * that an expense owes. Three roundings part `total` from the exact sum by a cent and a half at
- * most (the determination's, and the balance of the bills paid in part on two days), so once in
- * a while a cent is over or short of the fractions: the largest share that has one takes it.
- * With no fraction to take it, it stays in 1130.
- * Between equal fractions the larger share goes first, and `rest` last: it stays in 1130.
+ * `total`, at the cent, over the exact shares: each gets its own down to the cent, and the cents left go to the
+ * largest fractions, so a share already whole is never touched (between equal fractions the larger share goes first,
+ * and the one of fees and notes last: it stays in 1130). Four roundings part `total` from the exact sum (the
+ * determination's, the balance of the bills paid in part on two days, and what an earlier month left), so once in a
+ * while a cent is over or short of the fractions: the largest share that has one takes it.
+ * NO SHARE CHANGES ITS SIGN: a share goes down to zero and no further, and what nobody could take is `unapplied`,
+ * which the next month takes.
  */
-function shareToTheCent(shares: ReadonlyMap<string, Decimal>, rest: Decimal, total: Decimal): Map<string, Decimal> {
-  const parts = [...shares, [null, rest] as const].map(([account, exact]) => {
+function shareToTheCent(shares: readonly Share[], total: Decimal): { cents: Decimal[]; unapplied: Decimal } {
+  const parts = shares.map(({ account, exact }) => {
     // A weight is a quotient (one line of three): ten decimals drop its noise, not a share.
-    const cents = exact.times(100).toDecimalPlaces(8);
-    return { account, exact, whole: cents.floor(), fraction: cents.minus(cents.floor()) };
+    const inCents = exact.times(100).toDecimalPlaces(8);
+    return { account, exact, given: inCents.floor(), fraction: inCents.minus(inCents.floor()) };
   });
-  const left = total.times(100).minus(Decimal.sum(...parts.map((p) => p.whole))).round().toNumber();
-  const order = [...parts].sort((a, b) => b.fraction.comparedTo(a.fraction)
+  let left = total.times(100).minus(Decimal.sum(0, ...parts.map((p) => p.given))).round().toNumber();
+  const order = parts.filter((p) => !p.fraction.isZero()).sort((a, b) => b.fraction.comparedTo(a.fraction)
     || Number(a.account === null) - Number(b.account === null)
     || b.exact.comparedTo(a.exact) || ((a.account ?? '') < (b.account ?? '') ? -1 : 1));
-  const withFraction = order.filter((p) => !p.fraction.isZero());
-  const uncovered = left < 0 ? left : Math.max(0, left - withFraction.length);
-  const [largest] = withFraction.filter((p) => p.account !== null).sort((a, b) => b.exact.comparedTo(a.exact));
-  return new Map(order.flatMap((p, i) => (p.account === null ? [] : [[
-    p.account, p.whole.plus(i < left && !p.fraction.isZero() ? 1 : 0).plus(p === largest ? uncovered : 0).dividedBy(100),
-  ] as const])));
+  for (const p of order) {
+    if (left <= 0) break;
+    p.given = p.given.plus(1);
+    left -= 1;
+  }
+  for (const p of order.filter((x) => x.account !== null && x.exact.greaterThan(0)).sort((a, b) => b.exact.comparedTo(a.exact))) {
+    const taken = Math.max(left, -p.given.toNumber());
+    p.given = p.given.plus(taken);
+    left -= taken;
+  }
+  return { cents: parts.map((p) => p.given.dividedBy(100)), unapplied: new Decimal(left).dividedBy(100) };
 }
 
 /**
@@ -133,6 +144,94 @@ const refuse = (key: Refusal, params: Record<string, string | number> = {}): nev
   throw new ConflictError({ key: `fiscal.iva_proration_close.${key}`, params });
 };
 
+interface MonthShared {
+  paper: IvaWorkpaper;
+  released: Decimal;
+  notAllocated: Decimal;
+  byAccount: Map<string, { exemptOnly: Decimal; mixed: Decimal; amount: Decimal }>;
+  /** What stays in 1130 of the month's rounding, and the next month takes. */
+  carried: Decimal;
+}
+
+/** The month's paper shared among its expenses, with what the month before left in 1130 (`carried`). */
+async function shareMonth(c: pg.PoolClient, scope: Scope, month: string, carried: Decimal): Promise<MonthShared> {
+  const [year, mm] = month.split('-').map(Number);
+  const paper = await buildIvaWorkpaper({ ...scope, year, month: mm, client: c });
+  const { proration } = paper.figures;
+  const kept = new Decimal(1).minus(proration?.factor ?? 1);
+  const lines = byBill(paper.destinationLines);
+  const byAccount: MonthShared['byAccount'] = new Map();
+  const paidOfMonth = paper.contributions.creditable.reduce((sum, x) => sum.plus(ivaDelDesglose(x.breakdown)), new Decimal(0));
+  // Fees and notes go by the proportion. Taken from their own VAT, and not as what is left of the paper's figure:
+  // that one is already rounded, and its rounding would pass for a part of theirs.
+  let withoutLine = new Decimal(proration?.paid ?? paidOfMonth);
+  let released = withoutLine;
+  for (const bill of paper.contributions.creditable.filter((x) => x.documentKind === 'bill')) {
+    const paid = new Decimal(ivaDelDesglose(bill.breakdown));
+    const iva = new Decimal(bill.released ?? paid);
+    released = released.plus(iva).minus(paid);
+    const ofBill = lines.get(bill.documentId) ?? [];
+    if (ofBill.length > 0) withoutLine = withoutLine.minus(paid);
+    for (const line of proration ? ofBill : []) {
+      const share = (line.destination === 'mixed' ? paid : iva).times(line.weight);
+      const acc = byAccount.get(line.accountCode) ?? { exemptOnly: new Decimal(0), mixed: new Decimal(0), amount: new Decimal(0) };
+      if (line.destination === 'exempt_only') acc.exemptOnly = acc.exemptOnly.plus(share);
+      else if (line.destination === 'mixed') acc.mixed = acc.mixed.plus(share.times(kept));
+      byAccount.set(line.accountCode, acc);
+    }
+  }
+  const notAllocated = withoutLine.times(kept);
+  // An account's exempt-only part is apart from its mixed one: a cent of the proportion never comes out of it.
+  const shares: Share[] = [
+    ...[...byAccount].flatMap(([account, a]) => [{ account, exact: a.exemptOnly }, { account, exact: a.mixed }]),
+    { account: null, exact: notAllocated },
+  ];
+  // What the determination leaves in 1130, less what waits there for the next payments, and what the month before could not place.
+  const { cents, unapplied } = shareToTheCent(
+    shares, toCents(released).minus(toCents(proration?.creditable ?? paidOfMonth)).minus(await waitingInMonth(c, scope.entityId, paper)).plus(carried)
+  );
+  shares.forEach(({ account }, i) => {
+    const acc = account === null ? undefined : byAccount.get(account);
+    if (acc) acc.amount = acc.amount.plus(cents[i]);
+  });
+  return { paper, released, notAllocated, byAccount, carried: unapplied };
+}
+
+/**
+ * WHAT THE MONTHS BEFORE LEFT IN 1130 because no expense could take it. A bill paid in three parts can owe -0.01 in the
+ * second month, whose expense is 0.0025: there is no draft to say so, and the third month would take a cent already out.
+ * The last close posted says what it left (`rounding_carried`); from there each month is shared again, posted or not.
+ * With none, from the first payment of the last two calendar years. A close posted before that field left nothing to take:
+ * what it moved does not change.
+ */
+async function carriedBefore(c: pg.PoolClient, scope: Scope, month: string): Promise<Decimal> {
+  const { rows: [last] } = await c.query<{ from: string | null; carried: string | null }>(
+    `WITH close AS (
+       SELECT right(d.payload->>'reference', 7) AS month, d.payload->>'rounding_carried' AS carried
+         FROM ai_drafts d JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = d.entity_id
+        WHERE d.tenant_id = $1 AND d.entity_id = $2 AND d.ai_model = $3 AND d.status = 'approved'
+          AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
+          AND right(d.payload->>'reference', 7) < $4::text COLLATE "C"
+        ORDER BY d.payload->>'reference' COLLATE "C" DESC LIMIT 1),
+     first_payment AS (
+       SELECT to_char(GREATEST(MIN(payment_date), make_date(left($4::text, 4)::int - 1, 1, 1)), 'YYYY-MM') AS month
+         FROM vendor_payments WHERE entity_id = $2 AND payment_date >= make_date(left($4::text, 4)::int - 1, 1, 1))
+     SELECT COALESCE((SELECT to_char(to_date(month, 'YYYY-MM') + interval '1 month', 'YYYY-MM') FROM close),
+                     (SELECT month FROM first_payment)) AS from,
+            (SELECT carried FROM close) AS carried`,
+    [scope.tenantId, scope.entityId, IVA_PRORATION_CLOSE_PRODUCER, month]
+  );
+  let carried = new Decimal(last.carried ?? 0);
+  if (last.from === null) return carried;
+  const [toYear, toMonth] = month.split('-').map(Number);
+  const [year, mm] = last.from.split('-').map(Number);
+  for (let i = year * 12 + mm - 1; i < toYear * 12 + toMonth - 1; i++) {
+    const each = `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
+    carried = (await shareMonth(c, scope, each, carried)).carried;
+  }
+  return carried;
+}
+
 /** THE PLAN, and the dry run: reads, refuses what the draft would refuse, writes nothing. */
 export async function planIvaProrationClose(scope: Scope, month: string, client?: pg.PoolClient): Promise<IvaProrationClosePlan> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) refuse('month_unreadable', { value: month });
@@ -153,41 +252,13 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
     if (prior) refuse('already_posted', { entry: prior.entry ?? '—', month });
 
     const [year, mm] = month.split('-').map(Number);
-    const paper = await buildIvaWorkpaper({ ...scope, year, month: mm, client: c });
+    const { paper, released, notAllocated, byAccount, carried } = await shareMonth(c, scope, month, await carriedBefore(c, scope, month));
     const proration = paper.figures.proration;
     if (!proration) return refuse('nothing_to_move', { month });
-    const factor = new Decimal(proration.factor);
-
-    const lines = byBill(paper.destinationLines);
-    const byAccount = new Map<string, { exemptOnly: Decimal; mixed: Decimal }>();
-    // Fees and notes go by the proportion. Taken from their own VAT, and not as what is left of the paper's figure:
-    // that one is already rounded, and its rounding would pass for a part of theirs.
-    let withoutLine = new Decimal(proration.paid);
-    let released = new Decimal(proration.paid);
-    for (const bill of paper.contributions.creditable.filter((x) => x.documentKind === 'bill')) {
-      const paid = new Decimal(ivaDelDesglose(bill.breakdown));
-      const iva = new Decimal(bill.released ?? paid);
-      released = released.plus(iva).minus(paid);
-      const ofBill = lines.get(bill.documentId) ?? [];
-      if (ofBill.length > 0) withoutLine = withoutLine.minus(paid);
-      for (const line of ofBill) {
-        const share = (line.destination === 'mixed' ? paid : iva).times(line.weight);
-        const acc = byAccount.get(line.accountCode) ?? { exemptOnly: new Decimal(0), mixed: new Decimal(0) };
-        if (line.destination === 'exempt_only') acc.exemptOnly = acc.exemptOnly.plus(share);
-        else if (line.destination === 'mixed') acc.mixed = acc.mixed.plus(share.times(new Decimal(1).minus(factor)));
-        byAccount.set(line.accountCode, acc);
-      }
-    }
     const notCreditable = new Decimal(proration.paid).minus(proration.creditable);
-    const exact = new Map([...byAccount].map(([code, a]) => [code, a.exemptOnly.plus(a.mixed)] as const).filter(([, share]) => !share.isZero()));
-    const notAllocated = withoutLine.times(new Decimal(1).minus(factor));
-    // What the determination leaves in 1130, less what waits there for the next payments, shared with the part of fees and notes.
-    const waiting = await waitingInMonth(c, scope.entityId, paper);
-    const amounts = shareToTheCent(exact, notAllocated, toCents(released).minus(toCents(proration.creditable)).minus(waiting));
     const accounts = [...byAccount]
       .map(([accountCode, a]) => ({
-        accountCode, exemptOnly: a.exemptOnly.toFixed(4), mixed: a.mixed.toFixed(4),
-        amount: (amounts.get(accountCode) ?? new Decimal(0)).toFixed(2),
+        accountCode, exemptOnly: a.exemptOnly.toFixed(4), mixed: a.mixed.toFixed(4), amount: a.amount.toFixed(2),
       }))
       .filter((a) => !new Decimal(a.amount).isZero())
       .sort((a, b) => (a.accountCode < b.accountCode ? -1 : a.accountCode > b.accountCode ? 1 : 0));
@@ -222,6 +293,7 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
         entry_date: date,
         description: `Non-creditable VAT of ${month} to its expenses (LIVA art. 5o. fr. V inc. b and c)`,
         reference,
+        rounding_carried: carried.toFixed(2),
         lines: [
           ...accounts.map((a) => ({ account_code: a.accountCode, [a.amount.startsWith('-') ? 'credit' : 'debit']: Math.abs(Number(a.amount)), description: `Non-creditable VAT: ${lineOf(a)}` })),
           { account_code: role.rows[0].code, credit: sum.toNumber(), description: `Non-creditable VAT of ${month} out of iva_acreditable` },

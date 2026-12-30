@@ -88,6 +88,8 @@ export interface DraftPayload {
   count?: CountedUnits;
   /** The net realizable value a person captured; written only by `inventory nrv record` (MNE-001-1212). */
   nrv?: CapturedNrv;
+  /** The rounding the month leaves in 1130 for the next one, two decimals; written only by the close of the VAT proportion (MNE-001-1431). */
+  rounding_carried?: string;
 }
 
 export interface DraftRow {
