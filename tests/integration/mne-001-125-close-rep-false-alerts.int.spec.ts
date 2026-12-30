@@ -174,7 +174,7 @@ describe('which payments of the period await a REP (MNE-001-125)', () => {
     expect(status.warnings.find((x) => /sin método de pago conocido/.test(x))).toMatch(/^1 .*PUE/);
 
     const listed = await listPagosSinRep(w.f.entityId, { direction: 'issued' });
-    expect(listed.map((r) => [r.payment_number, r.metodo])).toEqual([[doubtful, 'desconocido']]);
+    expect(listed.rows.map((r) => [r.payment_number, r.metodo])).toEqual([[doubtful, 'desconocido']]);
   }, 120_000);
 
   it("with rep_faltante_recibido='no_vigilar' the supplier side leaves the box and explain alike", async () => {
@@ -186,7 +186,7 @@ describe('which payments of the period await a REP (MNE-001-125)', () => {
     const status = await getPeriodCloseStatus(w.f.periodos[8], w.f.entityId);
     expect(status.warnings.some((x) => /pago\(s\) a proveedor/.test(x))).toBe(false);
     // The list is not a close item: it still names the supplier payment.
-    expect(await listPagosSinRep(w.f.entityId, { direction: 'received' })).toHaveLength(1);
+    expect((await listPagosSinRep(w.f.entityId, { direction: 'received' })).total).toBe(1);
   }, 120_000);
 });
 

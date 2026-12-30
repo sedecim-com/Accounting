@@ -45,7 +45,7 @@ function print(plan: BenefitCorrectionPlan): void {
     }
   }
   if (plan.leftOut.length > 0) {
-    console.log(`\nLeft out, of a closed fiscal year (their correction goes against the results of prior years):`);
+    console.log(`\nLeft out, of a closed fiscal year, so not drafted here: their correction goes against the results of prior years:`);
     for (const x of plan.leftOut) {
       console.log(`  ${x.month}  ${x.entryNumber.padEnd(18)} ${x.benefit.padEnd(17)} ${x.expensedWhileHeld.padStart(12)}`);
     }

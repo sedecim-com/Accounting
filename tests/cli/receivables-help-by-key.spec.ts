@@ -156,6 +156,7 @@ describe('the receivables families, help by key, family by family (#314, MNE-001
     ['rep', 'help.rep.missing.description'],
     ['rep', 'help.rep.reconcile.description'],
     ['rep missing', 'help.rep.missing.list.description'],
+    ['rep missing list', 'help.rep.missing.list.option.all'],
     ['rep missing list', 'help.rep.missing.list.option.direction'],
     ['rep missing list', 'help.rep.missing.list.option.min_amount'],
     ['rep reconcile', 'help.rep.reconcile.option.limit'],
@@ -226,6 +227,8 @@ describe('the receivables families, help by key, family by family (#314, MNE-001
     // #1513: no default VAT; with --invoice it is the invoice's proportion, without it is stated.
     expect(option('credit-note create', '--tax')?.defaultValue).toBeUndefined();
     expect(option('rep missing list', '--direction')?.defaultValue).toBe('received');
+    expect(option('rep missing list', '--limit')?.defaultValue).toBe(50);
+    expect(option('rep missing list', '--status')).toBeUndefined();
     expect(option('rep reconcile', '--limit')?.defaultValue).toBe('50');
     expect(option('rep reconcile', '--limit')?.short).toBe('-n');
     expect(option('receipt apply', '--invoice')?.variadic).toBe(true);
