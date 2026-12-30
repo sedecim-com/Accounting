@@ -366,8 +366,10 @@ provides:
     # /ssa-bso/submit, and GET /v1/payroll/irs-efile/status/{submission_id}. The document
     # published them as working, with no 501. `x-escribe` of the first and the third says
     # «nothing». The text of the 501 of .../cfdi/cancel names `cfdi status show <uuid> --refresh` and `invoice
-    # void`; it named `entry reverse`, which refuses the entry of an invoice. Rollback: revert
-    # the commit; nothing is migrated.
+    # void`; it named `entry reverse`, which refuses the entry of an invoice. The 409 of
+    # .../invoices/{id}/void, whose text names the same query, tells a real stamp from a
+    # simulated folio and from an incomplete record; what it refuses does not change.
+    # Rollback: revert the commit; nothing is migrated.
   - cli: mnemosine               # superficie medida por `npm run catalogo:estado`
     # CONTRACT: mnemosine.config.json accepts an optional `models` map, profile name to
     # model id (MNE-001-441, #644); a name that is no built-in and no profile of the same

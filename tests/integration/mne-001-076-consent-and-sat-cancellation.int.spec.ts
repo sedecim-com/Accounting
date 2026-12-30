@@ -6,9 +6,10 @@ import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { voidInvoice } from '../../src/services/ar/invoice-service.js';
+import { findCfdiId } from '../../src/services/xml-ingestion/cfdi-query-service.js';
 import { SATValidationService } from '../../src/services/xml-ingestion/sat-validation.js';
 import { runArChecks } from '../../src/services/ar/ar-controls.js';
-import { revalidateEntityCfdis, type FetchImpl } from '../../src/services/sat/cfdi-status.js';
+import { markInvoiceCfdiCancelled, revalidateEntityCfdis, type FetchImpl } from '../../src/services/sat/cfdi-status.js';
 import { CONSENT_VERSION, storeCredential } from '../../src/services/fiscal-credentials/service.js';
 import { setVaultForTesting, type SecretVault } from '../../src/services/vault/index.js';
 
@@ -231,5 +232,38 @@ describe('the SAT cancellation reaches the invoice', () => {
       vi.unstubAllGlobals();
     }
     expect((await voidIt()).invoice.status).toBe('void');
+  }, 60_000);
+
+  // Stamped over REST and voided before its XML is imported: the query reads the mirror, so the XML comes first.
+  it('a real stamp whose XML is not in the mirror: the refusal asks for the XML, and that way ends in the void', async () => {
+    const cfdiUuid = uuidv4().toUpperCase();
+    const invoiceId = await stampedInvoice(f.entityId, cfdiUuid);
+    const voidIt = () => voidInvoice(invoiceId, f.userId, { entityId: f.entityId, reason: 'CFDI cancelled' });
+    expect(await findCfdiId(f.entityId, cfdiUuid), '`cfdi status show` has nothing to ask about').toBeUndefined();
+    await expect(voidIt()).rejects.toThrow(/`cfdi status show [0-9A-F-]{36} --refresh` \(if it is not in the mirror, bring its XML first with `ingest <file>`\)/);
+
+    await mirror(f.entityId, cfdiUuid);
+    vi.stubGlobal('fetch', satAnswers('Cancelado'));
+    try {
+      expect((await new SATValidationService().validateAndUpdate((await findCfdiId(f.entityId, cfdiUuid))!))?.status).toBe('cancelled');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect((await voidIt()).invoice.status).toBe('void');
+  }, 60_000);
+
+  it('the folio of a simulated stamp: the refusal does not send anybody to the SAT, whose answer would not move it', async () => {
+    const cfdiUuid = uuidv4().toUpperCase();
+    const invoiceId = await stampedInvoice(f.entityId, cfdiUuid);
+    await query("UPDATE invoices SET cfdi_status = 'failed' WHERE id = $1 AND entity_id = $2", [invoiceId, f.entityId]);
+    const refusal = async (): Promise<string> =>
+      ((await voidInvoice(invoiceId, f.userId, { entityId: f.entityId, reason: 'test' }).catch((e: unknown) => e)) as Error).message;
+    const before = await refusal();
+    expect(before).toContain('SIMULATED stamp');
+    expect(before).toContain('issue a credit note');
+    expect(before).not.toMatch(/cfdi status|ingest|Cancel the CFDI/);
+
+    expect(await markInvoiceCfdiCancelled(f.entityId, cfdiUuid)).toBe(0);
+    expect(await refusal()).toBe(before);
   }, 60_000);
 });

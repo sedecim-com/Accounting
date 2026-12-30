@@ -161,7 +161,7 @@
     "src/database/rls-policies.sql": "2d7e279f5e72429d2460fa6ae12969fc286052f2",
     "src/services/fiscal-credentials/service.ts": "cd973cce21e3721e79f9a3db50b5c8669161e2c8",
     "src/services/reporting/report-service.ts": "8dccea04c0d34fede05e370324702d6233667e95",
-    "src/services/ar/invoice-service.ts": "7b4842863f954726f81a5707f64910f85569c0c0",
+    "src/services/ar/invoice-service.ts": "4a745d8a916c2987073cbf2de9d25184d6ef7a2d",
     "src/services/ar/customer-service.ts": "823bafbe4df62b62dee1177cef4bbde166d18a22",
     "src/services/ar/credit-note-service.ts": "87fef0c3c1d8c84cd70d8a7dbe5ef082c40f3cf0",
     "src/services/ar/ar-controls.ts": "c41775d2e6fdd2fcff96682f6325fedeaee8acd7",

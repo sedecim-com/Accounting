@@ -253,7 +253,7 @@ mnemosine invoice void F-2026-0088 --reason "Cancelada a solicitud del cliente"
 
 `invoice void` anula el documento local y **reversa su asiento**. Se niega en dos casos, y el mensaje es explícito:
 
-- Si lleva un CFDI que no consta como cancelado: *«Cancela el CFDI ante el SAT, con la aceptación del receptor y su motivo […], registra la cancelación con `cfdi status show <uuid> --refresh` y después anula la factura»*.
+- Si lleva un CFDI que no consta como cancelado: *«Cancela el CFDI ante el SAT, con la aceptación del receptor y su motivo […], registra la cancelación con `cfdi status show <uuid> --refresh` […] y después anula la factura»*. Si la timbraste por la API y su XML no está en el espejo, tráelo antes con `ingest <archivo>`. Si el folio es de un timbrado **simulado**, el mensaje lo dice: el SAT nunca lo emitió, no hay nada que cancelar, y lo que procede es timbrarla con un PAC real o emitir una nota de crédito.
 - Si tiene cobros aplicados: *«Desaplica el cobro antes de anular la factura.»*
 
 ### Camino B — la factura ya se timbró, o ya tiene cobros
