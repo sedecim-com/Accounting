@@ -28,6 +28,7 @@ import { estadoParaPersistir } from '../../../services/integrations/mexico/pac/s
 import { cfdiIsFreeToStamp, FREE_TO_STAMP } from '../../../services/integrations/mexico/pac/stamp-once.js';
 import type { Invoice } from '../../../types/index.js';
 import { declararRiesgoRuta } from '../risk.js';
+import { declareNotAvailable } from '../not-available.js';
 import { arregloAcotado, MAX_RENGLONES_POR_DOCUMENTO } from '../topes.js';
 
 // ============================================================
@@ -475,7 +476,8 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
 }));
 
 // POST /v1/invoices/:id/cfdi/cancel (Mexico)
-router.post('/:id/cfdi/cancel', declararRiesgoRuta({ riesgo: 'externo', escribe: 'cancela el CFDI ante el PAC y el SAT' }), requirePermission('invoices:void'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+const CFDI_CANCELLATION_REFUSAL = { key: 'error.NOT_IMPLEMENTED.cfdi_cancellation' } as const;
+router.post('/:id/cfdi/cancel', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nothing: it answers 501. The act it names is cancelling the CFDI at the PAC and the SAT.' }), requirePermission('invoices:void'), requireEntityAccess, declareNotAvailable(CFDI_CANCELLATION_REFUSAL), asyncHandler(async (req: Request) => {
   const { cancellation_reason, replacement_uuid } = req.body;
 
   if (!cancellation_reason) {
@@ -525,20 +527,9 @@ router.post('/:id/cfdi/cancel', declararRiesgoRuta({ riesgo: 'externo', escribe:
   // guarda), esperar el acuse, archivarlo por bytes, y encadenar la reversa del
   // asiento contable. Media cancelación es peor que ninguna.
   throw new NotImplementedError(
-    { key: 'error.NOT_IMPLEMENTED.cfdi_cancellation' },
+    CFDI_CANCELLATION_REFUSAL,
     { invoice_id: req.params.id, cancellation_reason, replacement_uuid: replacement_uuid ?? null }
   );
-
-  res.json({
-    data: {
-      cfdi_uuid: invoiceResult.rows[0].cfdi_uuid,
-      cfdi_status: 'cancelled',
-      cancellation_reason,
-      replacement_uuid: replacement_uuid || null,
-      cancelled_at: new Date().toISOString(),
-    },
-    meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
-  });
 }));
 
 export default router;
