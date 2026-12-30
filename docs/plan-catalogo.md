@@ -3,7 +3,7 @@
 > Derivado de medir lo que este repositorio ha producido, no de estimar lo que podría producir.
 > Estado en vivo: `npm run catalogo:estado` · `npm run plan:status`
 > **Re-medido el 2026-09-01** contra siete fases entregadas (auditoría integral II, lente
-> [doce-cobertura](auditorias/2026-09-01-integral-ii/doce-cobertura.md)). La versión anterior de este
+> [doce-cobertura](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-09-01-integral-ii/doce-cobertura.md)). La versión anterior de este
 > documento midió una vez, en agosto; ésta la contrasta contra datos nuevos y dice qué sobrevivió.
 
 ## La aritmética, antes que nada

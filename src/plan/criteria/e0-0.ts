@@ -13,6 +13,7 @@ import {
   forEachGatewayNode,
   fuentes,
   leer,
+  linksInTables,
   literalText,
   noEvaluable,
   ok,
@@ -2856,7 +2857,15 @@ export const E0_0: Criterio[] = [
       // solo commit y dado verde por no mirar. El catálogo está en el árbol,
       // lo versiona el mismo commit que cierra el flujo, y el arnés de
       // mutación puede tocarlo.
-      const REGISTROS: Record<string, string> = {
+      // The records written before 2026-12-30 left the tree, so that
+      // they are not taken for living documents. What proves each one is
+      // its row in docs/historical-documents.md: a permalink to the file at ONE
+      // commit of develop, pinned here, where its text can no longer change or
+      // be emptied. This list is closed: a flow that closes from now on files
+      // its record in the tree and goes in `IN_THE_TREE`, where a row in the
+      // index is not accepted in its place.
+      const ARCHIVE_COMMIT = 'e19b150ee0d974e8c508afd616c356beff5a3e0d';
+      const ARCHIVED: Record<string, string> = {
         // Los tramos que la integral II verificó tarjeta por tarjeta.
         F01: 'docs/auditorias/2026-09-01-integral-ii/maestro-vs-codigo.md',
         F02: 'docs/auditorias/2026-09-01-integral-ii/maestro-vs-codigo.md',
@@ -2891,14 +2900,42 @@ export const E0_0: Criterio[] = [
         G1b: 'docs/auditorias/G1b.md',
         G0: 'docs/auditorias/G0.md',
         G4a: 'docs/auditorias/G4a.md',
+        G3: 'docs/auditorias/G3.md',
         G4b: 'docs/auditorias/G4b.md',
         A6: 'docs/auditorias/A6.md',
         // W0–W1, el tablero como gateway: su registro nace con el tramo.
         W0: 'docs/auditorias/W0.md',
       };
 
-      if (!existe('docs/auditorias/2026-08-31-integral/README.md')) {
-        return falla('el registro de auditorías desapareció: docs/auditorias/2026-08-31-integral');
+      const IN_THE_TREE: Record<string, string> = {};
+
+      // Only what a reader can follow counts: the links of the rows of a table, as
+      // GitHub renders them. The words of a link in a comment, in a block of code
+      // or in a row that lost its brackets are still in the file and lead nowhere.
+      // A page that the reader cannot be sure of is a failure, never a pass.
+      const { links, refused } = linksInTables(crudoDe('docs/historical-documents.md'));
+      if (refused !== null) {
+        return falla(`the index of the archived records cannot be read: docs/historical-documents.md, ${refused}`);
+      }
+      const isIndexed = (record: string | undefined, kind: 'blob' | 'tree' = 'blob'): boolean =>
+        record !== undefined &&
+        links.has(`https://github.com/sedecim-com/accounting/${kind}/${ARCHIVE_COMMIT}/${record}`);
+      const isFiled = (record: string | undefined): boolean => record !== undefined && existe(record);
+
+      if (!isIndexed('docs/auditorias/2026-08-31-integral', 'tree')) {
+        return falla(
+          'el registro de auditorías desapareció: docs/historical-documents.md ya no lleva a docs/auditorias/2026-08-31-integral'
+        );
+      }
+
+      // The whole list, claimed by the catalogue or not: these records are read
+      // nowhere else, and a flow such as D1a or G4b is claimed with a code that
+      // the reading of the catalogue below does not know.
+      const unreadable = Object.keys(ARCHIVED).filter((flow) => !isIndexed(ARCHIVED[flow]));
+      if (unreadable.length > 0) {
+        return falla(
+          `docs/historical-documents.md ya no lleva al registro archivado de: ${unreadable.join(', ')}`
+        );
       }
 
       const catalogo = crudoDe('docs/cli-command-catalog.md');
@@ -2915,11 +2952,11 @@ export const E0_0: Criterio[] = [
         );
       }
 
-      const sinRegistro = cerrados.filter((f) => !REGISTROS[f] || !existe(REGISTROS[f]));
+      const sinRegistro = cerrados.filter((f) => !isIndexed(ARCHIVED[f]) && !isFiled(IN_THE_TREE[f]));
       return sinRegistro.length === 0
         ? ok(
             `${cerrados.length} flujo(s) reclamados por el catálogo (${cerrados.join(', ')}), ` +
-              'cada uno con su registro de auditoría en el árbol'
+              'cada uno con su registro de auditoría, en el árbol o en el commit que nombra docs/historical-documents.md'
           )
         : falla(
             `flujo(s) que el catálogo declara hechos SIN registro de auditoría: ${sinRegistro.join(', ')}. ` +
@@ -2928,10 +2965,64 @@ export const E0_0: Criterio[] = [
     },
     mutantes: [
       {
-        archivo: 'docs/auditorias/F03.md',
-        de: '# Auditoría adversarial de F03',
-        a: null,
-        porque: 'el registro de un flujo cerrado desaparece: la compuerta debe acusarlo, que es lo único que vino a hacer',
+        archivo: 'docs/historical-documents.md',
+        de: '/docs/auditorias/F03.md)',
+        a: '/docs/auditorias/)',
+        porque: 'el registro de un flujo cerrado desaparece del índice: la compuerta debe acusarlo, que es lo único que vino a hacer',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: 'e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/F04.md)',
+        a: 'main/docs/auditorias/F04.md)',
+        porque: 'the row points to a branch instead of the pinned commit: the record is not on `main`, so the link proves nothing',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '| 2026-09-01 | [F03](',
+        a: '| 2026-09-01 | <!-- [F03](',
+        porque: 'the row is still in the file and nobody can read it: a link inside a comment leads nowhere',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '| 2026-09-01 | [F03](',
+        a: '| 2026-09-01 | F03](',
+        porque: 'without its bracket the row shows the address as text: nobody can follow it',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '## Audits of one stage\n',
+        a: '## Audits of one stage\n\n```\n',
+        porque: 'a block of code that nobody closes swallows the table: its rows are read as text, not as links',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '```\n\nA comment in the code',
+        a: '``` <!-- end -->\n\nA comment in the code',
+        porque: 'a fence with a comment on its line closes nothing: the rest of the page is code, and no table is left',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '| 2026-09-01 | [F03](',
+        a: '| 2026-09-01 | [F03]<!-- note -->(',
+        porque: 'a comment between the text and the address leaves both on the page, and no link',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '/docs/auditorias/G3.md)',
+        a: '/docs/auditorias/)',
+        porque: 'the catalogue claims G3, and its reading below does not know the G series: the list has to be checked whole',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '/docs/auditorias/G4b.md)',
+        a: '/docs/auditorias/)',
+        porque: 'the catalogue claims G4b with a code that its reading does not know: the list of archived records has to be checked whole',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '/docs/auditorias/G0.md)',
+        a: '/docs/auditorias/)',
+        porque: 'no row of the catalogue claims G0, and its record is read nowhere else',
       },
       {
         archivo: 'docs/cli-command-catalog.md',
