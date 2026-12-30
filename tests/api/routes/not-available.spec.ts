@@ -32,6 +32,10 @@ import { montarSuperficieCensable } from '../../../src/api/rest/montajes.js';
 import { caminoOpenAPI, construirOpenAPI } from '../../../src/api/rest/openapi.js';
 import { errorHandler } from '../../../src/api/rest/middleware/error-handler.js';
 import { negotiateLocale } from '../../../src/api/rest/middleware/locale.js';
+import { DOCUMENT_ENTRY_COMMANDS } from '../../../src/services/accounting/document-entry-door.js';
+import { EN } from '../../../src/i18n/en.js';
+import { ES } from '../../../src/i18n/es.js';
+import { problemWith } from '../../helpers/cli-invocations.js';
 import { parse, routesOf, writtenRoutes, type WrittenRoute } from './route-sources.js';
 
 type Operation = Record<string, unknown> & { responses: Record<string, unknown>; description?: string };
@@ -126,6 +130,14 @@ describe('every operation published as not available answers what it publishes',
     expect(op.responses['501']).toEqual({ $ref: '#/components/responses/NotAvailable' });
     // What it says it writes cannot promise the act either.
     if (op['x-escribe'] !== undefined) expect(op['x-escribe']).toMatch(/^(nothing|nada):/);
+  });
+
+  // The entry of an invoice is refused by `entry reverse`: its own command undoes it, once the SAT's cancellation is recorded.
+  it.each([['en', EN], ['es', ES]] as const)('the way out of a CFDI cancellation is the one an invoice has (%s)', (_lang, dictionary) => {
+    const advice = String(dictionary['error.NOT_IMPLEMENTED.cfdi_cancellation']);
+    const commands = [...advice.matchAll(/`(mnemosine [^`]+)`/g)].map((m) => m[1]);
+    expect(commands.map((c) => c.replace(/^mnemosine | (<|--).*$/g, ''))).toEqual(['cfdi status sync', DOCUMENT_ENTRY_COMMANDS.invoice]);
+    expect(commands.map(problemWith).filter(Boolean)).toEqual([]);
   });
 
   it('no other operation declares a 501', () => {

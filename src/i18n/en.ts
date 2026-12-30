@@ -1843,7 +1843,7 @@ export const EN = {
   // routes/invoices.ts
   'api.invoices.send_note': 'The invoice is recorded as sent; the system does not transmit email. Sending it is up to the user.',
   'error.NOT_IMPLEMENTED.cfdi_cancellation':
-    "mnemosine does not cancel CFDIs before the SAT yet. Cancel in your PAC's portal or in the SAT's, then reverse the entry with `mnemosine entry reverse <number> --reason \"CFDI cancelled, acknowledgment <folio>\"`. When it exists, cancellation will go through pac-router with the acknowledgment archived and a chained reversal.",
+    "mnemosine does not cancel CFDIs before the SAT yet. Cancel in your PAC's portal or in the SAT's, record the cancellation with `mnemosine cfdi status sync --live`, and then void the invoice with `mnemosine invoice void <number> --reason \"CFDI cancelled, acknowledgment <folio>\"`, which reverses its entry. When it exists, cancellation will go through pac-router with the acknowledgment archived and a chained reversal.",
   // routes/blockchain.ts
   'api.blockchain.simulated_attestations':
     '{simulated} of {total} attestations on this page are SIMULATED: their txHash, block number and explorer link are fabricated and match no transaction. They are no proof before a third party.',

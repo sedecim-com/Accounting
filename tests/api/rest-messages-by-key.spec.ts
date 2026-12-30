@@ -94,9 +94,9 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
   ['api.invoices.send_note', {},
     'La factura queda registrada como enviada; el sistema no transmite correo. El envío es del usuario.'],
   ['error.NOT_IMPLEMENTED.cfdi_cancellation', {},
-    'mnemosine todavía no cancela CFDI ante el SAT. Cancela en el portal de tu PAC o en el del SAT, y después ' +
-      'reversa el asiento con `mnemosine entry reverse <numero> --reason "CFDI cancelado, acuse <folio>"`. Cuando ' +
-      'exista, la cancelación irá por pac-router con acuse archivado y reversa encadenada.'],
+    'mnemosine todavía no cancela CFDI ante el SAT. Cancela en el portal de tu PAC o en el del SAT, registra ' +
+      'la cancelación con `mnemosine cfdi status sync --live` y después anula la factura con `mnemosine invoice void ' +
+      '<numero> --reason "CFDI cancelado, acuse <folio>"`, que reversa su asiento. Cuando exista, la cancelación irá por pac-router con acuse archivado y reversa encadenada.'],
   ['api.blockchain.simulated_attestations', { simulated: 1, total: 2 },
     '1 de 2 atestaciones de esta página son SIMULADAS: su txHash, su número de bloque y su enlace al explorador ' +
       'están fabricados y no corresponden a ninguna transacción. No sirven como prueba ante un tercero.'],
@@ -131,9 +131,9 @@ const ENGLISH: readonly Case[] = [
   ['api.invoices.send_note', {},
     'The invoice is recorded as sent; the system does not transmit email. Sending it is up to the user.'],
   ['error.NOT_IMPLEMENTED.cfdi_cancellation', {},
-    "mnemosine does not cancel CFDIs before the SAT yet. Cancel in your PAC's portal or in the SAT's, then reverse " +
-      'the entry with `mnemosine entry reverse <number> --reason "CFDI cancelled, acknowledgment <folio>"`. When it ' +
-      'exists, cancellation will go through pac-router with the acknowledgment archived and a chained reversal.'],
+    "mnemosine does not cancel CFDIs before the SAT yet. Cancel in your PAC's portal or in the SAT's, record the " +
+      'cancellation with `mnemosine cfdi status sync --live`, and then void the invoice with `mnemosine invoice void ' +
+      '<number> --reason "CFDI cancelled, acknowledgment <folio>"`, which reverses its entry. When it exists, cancellation will go through pac-router with the acknowledgment archived and a chained reversal.'],
   ['api.blockchain.simulated_attestations', { simulated: 1, total: 2 },
     '1 of 2 attestations on this page are SIMULATED: their txHash, block number and explorer link are fabricated ' +
       'and match no transaction. They are no proof before a third party.'],

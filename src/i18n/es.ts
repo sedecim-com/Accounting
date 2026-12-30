@@ -1629,7 +1629,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'El lote dejó de estar en curso antes de que esta corrida lo cerrara, así que su estado quedó como está. Se procesaron {successful} de {total} documentos, y siguen procesados.',
   'api.invoices.send_note': 'La factura queda registrada como enviada; el sistema no transmite correo. El envío es del usuario.',
   'error.NOT_IMPLEMENTED.cfdi_cancellation':
-    'mnemosine todavía no cancela CFDI ante el SAT. Cancela en el portal de tu PAC o en el del SAT, y después reversa el asiento con `mnemosine entry reverse <numero> --reason "CFDI cancelado, acuse <folio>"`. Cuando exista, la cancelación irá por pac-router con acuse archivado y reversa encadenada.',
+    'mnemosine todavía no cancela CFDI ante el SAT. Cancela en el portal de tu PAC o en el del SAT, registra la cancelación con `mnemosine cfdi status sync --live` y después anula la factura con `mnemosine invoice void <numero> --reason "CFDI cancelado, acuse <folio>"`, que reversa su asiento. Cuando exista, la cancelación irá por pac-router con acuse archivado y reversa encadenada.',
   'api.blockchain.simulated_attestations':
     '{simulated} de {total} atestaciones de esta página son SIMULADAS: su txHash, su número de bloque y su enlace al explorador están fabricados y no corresponden a ninguna transacción. No sirven como prueba ante un tercero.',
   'api.blockchain.simulated_anchors':

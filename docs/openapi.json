@@ -5079,7 +5079,7 @@
           "invoices"
         ],
         "summary": "Not available: it does nothing today and answers 501.",
-        "description": "NOT AVAILABLE. This operation does nothing today: a request that passes its checks answers 501 NOT_IMPLEMENTED, and the act does not take place. mnemosine does not cancel CFDIs before the SAT yet. Cancel in your PAC's portal or in the SAT's, then reverse the entry with `mnemosine entry reverse <number> --reason \"CFDI cancelled, acknowledgment <folio>\"`. When it exists, cancellation will go through pac-router with the acknowledgment archived and a chained reversal.",
+        "description": "NOT AVAILABLE. This operation does nothing today: a request that passes its checks answers 501 NOT_IMPLEMENTED, and the act does not take place. mnemosine does not cancel CFDIs before the SAT yet. Cancel in your PAC's portal or in the SAT's, record the cancellation with `mnemosine cfdi status sync --live`, and then void the invoice with `mnemosine invoice void <number> --reason \"CFDI cancelled, acknowledgment <folio>\"`, which reverses its entry. When it exists, cancellation will go through pac-router with the acknowledgment archived and a chained reversal.",
         "x-not-available": true,
         "x-riesgo": "externo",
         "x-agente-permitido": false,
