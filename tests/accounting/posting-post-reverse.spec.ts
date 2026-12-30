@@ -449,11 +449,27 @@ describe('reverseJournalEntry · NIF B-1', () => {
   it('MNE-001-1433 · the reversal of its mirror refreshes the same card: the mirror names no source, the entry it undid does', async () => {
     const mirror = asientoFalso({ status: 'posted', is_reversal: true, reverses_entry_id: ID.cuentaA } as Partial<JournalEntry>);
     const start = { cuando: /WITH RECURSIVE chain/, responde: { rows: [{ source_type: 'depreciation', source_id: ASSET }] } };
-    const cf = (arnes.actual = reglasReversa(mirror, undefined, [start]));
+    const place = { cuando: /AS whole/, responde: { rows: [{ whole: true, taken: false }] } };
+    const cf = (arnes.actual = reglasReversa(mirror, undefined, [start, { cuando: /FROM fixed_assets .* FOR UPDATE/, responde: { rows: [] } }, place]));
     await reverseJournalEntry(ID.asiento, ID.usuario);
     expect(cf.coincidencias(/WITH RECURSIVE chain/)[0].params).toEqual([ID.asiento, ID.entidad]);
     expect(refreshAssetCard.mock.calls).toEqual([[cf.client, ID.entidad, ASSET]]);
   });
+
+  it.each([['its row is gone', { whole: false, taken: false }], ['another entry holds the month', { whole: true, taken: true }]])(
+    'MNE-001-1433 · the mirror of a run\'s entry is not reversed when %s: refused by key, and nothing is written', async (_why, row) => {
+      const mirror = asientoFalso({ status: 'posted', is_reversal: true, reverses_entry_id: ID.cuentaA } as Partial<JournalEntry>);
+      const cf = (arnes.actual = reglasReversa(mirror, undefined, [
+        { cuando: /WITH RECURSIVE chain/, responde: { rows: [{ id: ID.cuentaA, entry_number: 'JE-2026-00001', source_type: 'depreciation', source_id: ASSET, mirrors: 1 }] } },
+        { cuando: /FROM fixed_assets .* FOR UPDATE/, responde: { rows: [] } },
+        { cuando: /AS whole/, responde: { rows: [row] } },
+      ]));
+      await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toMatchObject({
+        code: 'MONTH_NOT_PUT_BACK',
+        messageKey: { key: 'error.MONTH_NOT_PUT_BACK.posted_again', params: { entry: 'JE-2026-00007', original: 'JE-2026-00001' } },
+      });
+      expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries/)).toHaveLength(0);
+    });
 
   it('MNE-001-646 · a card that was not refreshed refuses the reversal', async () => {
     refreshAssetCard.mockResolvedValue(0);

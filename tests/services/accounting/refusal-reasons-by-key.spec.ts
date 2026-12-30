@@ -91,7 +91,7 @@ describe('what blocks a close, by key', () => {
 });
 
 describe('a box that opens with its title', () => {
-  const review = { periodo: 'Marzo 2026', reaccion: 'bloquear', pendientes: [{}, {}] } as unknown as Parameters<typeof close.prepaidAmortizedCheck>[0];
+  const review = { periodo: 'Marzo 2026', reaccion: 'bloquear', pendientes: [{}, {}], settledLater: [] } as unknown as Parameters<typeof close.prepaidAmortizedCheck>[0];
   const backing = [{ accountId: '2150', ledger: '100', scheduled: '60' }] as unknown as Parameters<typeof close.deferredRevenueCheck>[1];
   const balances = Array.from({ length: 6 }, (_, i) => ({
     accountCode: `1120-${i}`, currency: 'USD', foreignBalance: '100.00', bookBalance: '1700.00', rate: i === 0 ? null : '17.5',

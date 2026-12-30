@@ -112,7 +112,7 @@ const workerError = async (worker: Record<string, unknown>): Promise<Said> => {
   return said((await planMonthlyProvisions('ent-1', 'p-7')).errors);
 };
 const scheduleError = async (b: Books, kind: PrepaidKind = 'prepaid_expense'): Promise<Said> => {
-  books({ schedules: [SCHEDULE], ...b });
+  books({ schedules: [{ ...SCHEDULE, kind }], ...b });
   return said((await runMonthlyAmortization('ent-1', 'p-7', 'usr-1', kind)).errors);
 };
 

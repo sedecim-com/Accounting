@@ -120,8 +120,8 @@ describe('MNE-001-627 · the English source prints what each site printed before
     expect(t(key, params, 'es')).toBe(spanish);
   });
 
-  it('covers the 31 keys of the 40 sites, once each', () => {
-    expect(new Set(ENGLISH_AS_BEFORE_AND_SPANISH.map(([key]) => key)).size).toBe(31);
+  it('covers the 33 keys of the 42 sites, once each', () => {
+    expect(new Set(ENGLISH_AS_BEFORE_AND_SPANISH.map(([key]) => key)).size).toBe(33);
   });
 
   it('the IEPS event reads in Spanish for an unapply, and the caller\'s text otherwise', () => {
