@@ -7,6 +7,7 @@ import { JournalEntryType } from '../../types/index.js';
 import { AccountingError, NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
 import { YEAR_END_PERIOD_NUMBER } from '../accounting/fiscal-calendar-service.js';
 import { createJournalEntry } from '../accounting/posting.js';
+import { keepsMexicanBooks, type EntityWithJurisdiction } from '../jurisdiction/jurisdiction.js';
 import { LegalParameterUnavailableError, legalParameterAt, notInForce } from '../jurisdiction/legal-parameters.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { queryTrialBalanceRows } from '../reporting/report-service.js';
@@ -160,6 +161,17 @@ function refuse(key: TranslationKey, params?: Record<string, string | number>): 
   return new ValidationError({ key, params });
 }
 
+/**
+ * CONTRACT (MNE-001-995): both PTU proposals refuse an entity that keeps no
+ * Mexican books, before its period and its roles. The PTU is a duty of the
+ * Mexican Federal Labour Law (LFT arts. 1 and 117), and a missing role would
+ * send such an entity to map Mexican accounts.
+ */
+function assertMexicanBooks(entity: EntityWithJurisdiction): void {
+  if (keepsMexicanBooks(entity.incorporation_country, entity.accounting_standard)) return;
+  throw refuse('error.VALIDATION_ERROR.ptu.not_mexican_books', { country: String(entity.incorporation_country).trim().toUpperCase() });
+}
+
 /** The accounts of the two roles both PTU entries book against, or the refusal that names the one missing. */
 async function ptuRoles(client: pg.PoolClient, { tenantId, entityId }: EntityScope): Promise<{ expenseId: string; provisionId: string }> {
   const { rows } = await client.query<{ role: string; account_id: string }>(
@@ -205,8 +217,8 @@ export async function proposePtuAtClose(
   return withTransaction(async (client: pg.PoolClient) => {
     // Two runs of the same year wait for each other instead of both drafting.
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${PTU_SOURCE_TYPE}:${entityId}:${year}`]);
-    const { rows: [entity] } = await client.query<{ tax_regime: string | null; period_id: string | null; earlier: boolean }>(
-      `SELECT le.tax_regime,
+    const { rows: [entity] } = await client.query<EntityWithJurisdiction & { tax_regime: string | null; period_id: string | null; earlier: boolean }>(
+      `SELECT le.tax_regime, le.incorporation_country, le.accounting_standard,
               (SELECT fp.id FROM fiscal_periods fp
                 WHERE fp.entity_id = le.id AND fp.period_number = $3 AND fp.end_date = $4::date
                   AND fp.status NOT IN ('hard_close', 'locked')) AS period_id,
@@ -215,6 +227,7 @@ export async function proposePtuAtClose(
       [entityId, tenantId, YEAR_END_PERIOD_NUMBER, yearEnd, `${year}-01-01`]
     );
     if (!entity) throw new NotFoundError('Legal entity', entityId);
+    assertMexicanBooks(entity);
     if (entity.tax_regime !== null && entity.tax_regime !== GENERAL_REGIME) throw refuse('error.VALIDATION_ERROR.ptu.regime', { regime: entity.tax_regime });
     if (!entity.period_id) throw refuse('error.VALIDATION_ERROR.ptu.no_adjustment_period', { year });
     const periodId = entity.period_id;
@@ -361,8 +374,9 @@ export interface PtuMonthlyProposal {
 
 /**
  * Drafts the month's twelfth of the estimated PTU. Reads, all bounded by the
- * entity: a lock per entity and month, the panel key, the entity with the
- * month's period, the two roles and the live entry of the month. None per row.
+ * entity: a lock per entity and month, the entity with the month's period, the
+ * panel key (after the books: an entity that keeps none under Mexican law
+ * cannot answer it), the two roles and the live entry of the month. None per row.
  */
 export async function accruePtuMonth(
   scope: EntityScope,
@@ -377,10 +391,8 @@ export async function accruePtuMonth(
 
   return withTransaction(async (client: pg.PoolClient) => {
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${PTU_MONTHLY_SOURCE_TYPE}:${entityId}:${period}`]);
-    if ((await readPtuMonthly({ tenantId, entityId }, client)) !== 'si') throw refuse('error.VALIDATION_ERROR.ptu.monthly_off', { period });
-
-    const { rows: [entity] } = await client.query<{ tax_regime: string | null; period_id: string | null }>(
-      `SELECT le.tax_regime,
+    const { rows: [entity] } = await client.query<EntityWithJurisdiction & { tax_regime: string | null; period_id: string | null }>(
+      `SELECT le.tax_regime, le.incorporation_country, le.accounting_standard,
               (SELECT fp.id FROM fiscal_periods fp
                 WHERE fp.entity_id = le.id AND fp.period_type = 'regular'
                   AND fp.start_date <= $3::date AND fp.end_date >= $4::date
@@ -390,6 +402,8 @@ export async function accruePtuMonth(
       [entityId, tenantId, first, last]
     );
     if (!entity) throw new NotFoundError('Legal entity', entityId);
+    assertMexicanBooks(entity);
+    if ((await readPtuMonthly({ tenantId, entityId }, client)) !== 'si') throw refuse('error.VALIDATION_ERROR.ptu.monthly_off', { period });
     if (entity.tax_regime !== null && entity.tax_regime !== GENERAL_REGIME) throw refuse('error.VALIDATION_ERROR.ptu.regime', { regime: entity.tax_regime });
     if (!entity.period_id) throw refuse('error.VALIDATION_ERROR.ptu.no_month_period', { period });
     const periodId = entity.period_id;
