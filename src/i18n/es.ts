@@ -5270,7 +5270,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.employment_subsidy_rounding.question':
     '¿Cómo redondeas el subsidio para el empleo de un periodo de pago menor a un mes: una vez, sobre el importe del periodo, o primero sobre el importe diario?',
   'policy.employment_subsidy_rounding.impact':
-    'Mueve unos centavos el subsidio de una semana o una quincena, y con él el ISR retenido, el efectivo entregado al trabajador y el CFDI de nómina. En 2026 sólo cambia enero: la quincena es de 264.58 con un redondeo y de 264.60 redondeando primero el importe diario.',
+    'Mueve unos centavos el subsidio de una semana o una quincena, y con él el ISR retenido, el efectivo entregado al trabajador y el CFDI de nómina. En 2026 sólo cambia enero: la quincena es de 264.58 con un redondeo y de 264.60 redondeando primero el importe diario. En enero de 2027 es de 313.57 o de 313.50.',
   'policy.employment_subsidy_rounding.rationale':
     'Un solo redondeo, hacia arriba en el medio, sobre el resultado es la lectura que sigue el decreto al pie de la letra —un porcentaje de la UMA mensual, dividido entre 30.4 y multiplicado por los días— sin meter una cifra intermedia que el decreto nunca nombra. De febrero a diciembre de 2026 da 535.65 al mes, 264.30 a la quincena y 123.34 a la semana. El 536.22 del considerando del decreto no es una opción: ningún redondeo de la UMA vigente lo produce.',
   'policy.employment_subsidy_rounding.why':
@@ -5278,7 +5278,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.employment_subsidy_rounding.what':
     'Cada corrida de nómina mexicana calcula el subsidio mensual al centavo y deriva el del periodo de ese importe mensual redondeado, de la forma que elijas aquí. La nota del recibo nombra el redondeo usado.',
   'policy.employment_subsidy_rounding.if_skipped':
-    'Redondeo una vez, sobre el importe del periodo. De febrero a diciembre las dos opciones dan las mismas cifras.',
+    'Redondeo una vez, sobre el importe del periodo. De febrero a diciembre de 2026 las dos opciones dan las mismas cifras; en 2027 difieren por unos centavos.',
   'policy.employment_subsidy_rounding.option.producto_al_centavo':
     'Una vez: el importe mensual al centavo, luego mensual × días / 30.4 al centavo',
   'policy.employment_subsidy_rounding.option.diario_al_centavo':
