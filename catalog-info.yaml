@@ -721,6 +721,14 @@ external:
     # or hours, and keys whose node is not written yet (014, 022, 023, 025, 039, 044, 045 and
     # deduction 006). Compatible for a receipt whose lines carry their keys; no amount changes.
     # Rollback: revert the commit; the column stays, nullable and unread.
+    # CONTRACT (MNE-001-1457): NumDiasPagados of an ordinary payroll CFDI (run_type regular) is
+    # the days of the employment inside the period, less those of the leaves it discounts, or
+    # the `days` of its wage line when they are fewer; 1 at least. It was the calendar days of
+    # the period less those leaves, so a worker hired inside it got the whole period. A receipt
+    # of a whole period whose line states no days, and an extraordinary one, do not change; no
+    # amount, date or other attribute does. A stamped receipt keeps its number. No field of the
+    # API is added: `days` of a line is the one of MNE-001-931. Rollback: revert the commit;
+    # nothing is migrated.
     # CONTRACT: a Mexican maintenance order (pension_alimenticia, MNE-001-307, #1330) is a
     # Deduccion TipoDeduccion="007" Concepto="Pensión alimenticia" of the payroll CFDI, inside
     # TotalOtrasDeducciones. POST /v1/payroll/pay-runs/:id/calculate of a Mexican run withholds the

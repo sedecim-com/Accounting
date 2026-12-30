@@ -1,0 +1,192 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { v4 as uuidv4 } from 'uuid';
+import { query } from '../../src/database/connection.js';
+import { entityScope } from '../../src/database/scope.js';
+import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
+import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { calculatePayRun, createPayRun, type PayRunInput } from '../../src/services/payroll/common/pay-run-service.js';
+import { terminateEmployee } from '../../src/services/payroll/common/employee-service.js';
+import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
+import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
+import { validateAgainstPayrollComplementXsd } from '../../src/services/sat/cfdi40/official-xsd.js';
+import type { ConflictError, ValidationError } from '../../src/utils/errors.js';
+
+// ============================================================
+// MNE-001-1457 (#329), against Postgres: from the run to NumDiasPagados.
+//
+// A worker hired on the 10th and paid six days of the fortnight of 1 to 15
+// December 2026 got a receipt of 15 days. 550.00 a day. Every receipt below is
+// held against the vendored nomina12.xsd. Synthetic data; the PAC is a spy and
+// is never reached.
+// ============================================================
+
+type Line = Record<string, unknown>;
+interface Employment { hired?: string; left?: string }
+
+const wages = (days: number | undefined, amount: number): Line => ({ earning_type: 'salary', cfdi_clave_sat: '001', amount, ...(days === undefined ? {} : { days }) });
+const discount = (from: string, days: number): Line => ({
+  deduction_type: 'disability_leave', cfdi_clave_sat: '006', is_pre_tax: false, amount: days * 550,
+  days, disability_type: '02', disability_from: from, disability_imss_certified: true,
+});
+
+describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
+  let f: Fixture;
+  let hires = 0;
+  const pac = vi.spyOn(pacRouter, 'stamp');
+  const scope = () => entityScope(f.tenantId, f.entityId);
+
+  async function newPeriod(start: string, end: string): Promise<string> {
+    const [id, scheduleId] = [uuidv4(), uuidv4()];
+    await query(
+      `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)
+       VALUES ($1, $2, $3, $4, 'quincenal', 'MX', '2026-01-01', true)`,
+      [scheduleId, f.tenantId, f.entityId, `fortnight ${scheduleId}`]
+    );
+    await query(
+      `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year, status)
+       VALUES ($1, $2, $3, $4, $5, $5, 2026, 'draft')`,
+      [id, f.tenantId, scheduleId, start, end]
+    );
+    return id;
+  }
+
+  async function hire({ hired = '2025-01-06', left }: Employment = {}): Promise<string> {
+    const id = uuidv4();
+    hires += 1;
+    await query(
+      `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name, second_last_name,
+         hire_date, status, country_code, rfc, curp, nss, sbc, riesgo_puesto, tipo_contrato_sat, tipo_regimen_sat,
+         work_state, salary_type, currency_code, postal_code)
+       VALUES ($1, $2, $3, $4, 'INGRID', 'XODAR', 'JIMENEZ', $5, 'active', 'MX', 'XOJI740919U48', 'XOJI740919MQTDMN01',
+         $6, '330.0000', '01', '01', '02', 'QUE', 'salary', 'MXN', '76028')`,
+      [id, f.tenantId, f.entityId, `D-${hires}`, hired, String(hires).padStart(11, '5')]
+    );
+    if (left) await terminateEmployee(id, left, 'resignation', scope());
+    return id;
+  }
+
+  interface Paid extends Employment {
+    employee?: string;
+    earnings: Line[];
+    deductions?: Line[];
+    run?: 'regular' | 'bonus';
+    period?: [string, string];
+  }
+  async function calculated({ employee, earnings, deductions = [], run = 'regular', period = ['2026-12-01', '2026-12-15'], ...employment }: Paid) {
+    const input: PayRunInput = {
+      tenant_id: f.tenantId, pay_period_id: await newPeriod(...period), created_by: f.userId, run_type: run,
+      employee_inputs: [{ employee_id: employee ?? await hire(employment), earnings: earnings as never, deductions: deductions as never }],
+    };
+    const runId = await createPayRun(input, scope());
+    await calculatePayRun(runId, input, scope());
+    await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1 AND tenant_id = $2`, [runId, f.tenantId]);
+    return (await query<{ id: string }>('SELECT id FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2', [runId, f.tenantId])).rows[0].id;
+  }
+
+  const attribute = (xml: string, name: string): string | undefined => new RegExp(` ${name}="([^"]*)"`).exec(xml)?.[1];
+  /** The receipt of a paycheck, valid against the schema of the complement. */
+  async function stamped(paycheckId: string): Promise<string> {
+    const { xml } = await generateAndStampCfdiNomina(paycheckId, { tenantId: f.tenantId, userId: f.userId }, scope());
+    const complement = /<nomina12:Nomina [\s\S]*<\/nomina12:Nomina>/.exec(xml)![0]
+      .replace('<nomina12:Nomina ', '<nomina12:Nomina xmlns:nomina12="http://www.sat.gob.mx/nomina12" ');
+    expect(validateAgainstPayrollComplementXsd(complement).errors).toEqual([]);
+    return xml;
+  }
+  const daysOf = async (paid: Paid): Promise<string | undefined> => attribute(await stamped(await calculated(paid)), 'NumDiasPagados');
+
+  beforeAll(async () => {
+    f = await crearInquilino('MNE-001-1457 · paid days');
+    await query(
+      `UPDATE legal_entities SET tax_id = 'EKU9003173C9', tax_regime = '601', tax_postal_code = '42501',
+              imss_registro_patronal = 'B5510768100' WHERE id = $1 AND tenant_id = $2`,
+      [f.entityId, f.tenantId]
+    );
+    // After the registration: the premium is recorded for the registration in force.
+    await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+    await loadClassOneRiskPremium(f.tenantId, f.entityId);
+    pac.mockResolvedValue({
+      uuid: uuidv4(), xml_timbrado: '', cadena_original: '', fecha_timbrado: new Date(), no_certificado_sat: '0000', sello_sat: '',
+      provider_used: 'test', simulado: false,
+    } as never);
+  }, 180_000);
+  afterAll(() => pac.mockRestore());
+
+  it.each<[string, string, Paid]>([
+    ['a whole fortnight', '15', { earnings: [wages(15, 8250)] }],
+    ['a whole fortnight whose line states no days', '15', { earnings: [wages(undefined, 8250)] }],
+    ['hired on the 10th', '6', { hired: '2026-12-10', earnings: [wages(6, 3300)] }],
+    ['hired on the 10th, and the line states no days', '6', { hired: '2026-12-10', earnings: [wages(undefined, 3300)] }],
+    ['hired on the 10th, and the line was typed for the whole period', '6', { hired: '2026-12-10', earnings: [wages(15, 3300)] }],
+    ['left on the 4th', '4', { left: '2026-12-04', earnings: [wages(undefined, 2200)] }],
+    ['hired on the 3rd and left on the 9th', '7', { hired: '2026-12-03', left: '2026-12-09', earnings: [wages(undefined, 3850)] }],
+    ['three unpaid absences, stated on the line', '12', { earnings: [wages(12, 6600)] }],
+    ['a fortnight of 16 days agreed at 15', '15', { period: ['2026-12-16', '2026-12-31'], earnings: [wages(15, 8250)] }],
+    ['five days discounted', '10', { earnings: [wages(undefined, 8250)], deductions: [discount('2026-12-04', 5)] }],
+    ['five days discounted, already out of the line', '10', { earnings: [wages(10, 8250)], deductions: [discount('2026-12-04', 5)] }],
+    ['hired on the 10th, with two days discounted', '4', { hired: '2026-12-10', earnings: [wages(6, 3300)], deductions: [discount('2026-12-11', 2)] }],
+    ['a leave that starts before the hire date', '4', { hired: '2026-12-10', earnings: [wages(6, 3300)], deductions: [discount('2026-12-08', 4)] }],
+    ['a vacation premium and overtime over the same days', '6', {
+      hired: '2026-12-10',
+      earnings: [
+        wages(6, 3300), { earning_type: 'prima_vacacional', amount: 200, days: 6 },
+        { earning_type: 'overtime', amount: 300, hours: 2, days: 1, overtime_week: '2026-12-07' },
+      ],
+    }],
+  ])('%s: %s', async (_case, days, paid) => {
+    expect(await daysOf(paid)).toBe(days);
+  });
+
+  it('left on the 5th and hired again on the 10th: a record and a receipt of each employment, 5 and 6 days', async () => {
+    expect(await daysOf({ left: '2026-12-05', earnings: [wages(undefined, 2750)] })).toBe('5');
+    expect(await daysOf({ hired: '2026-12-10', earnings: [wages(undefined, 3300)] })).toBe('6');
+    // One record whose end is older than its hire date: the employment in force counts.
+    expect(await daysOf({ hired: '2026-12-10', left: '2026-12-05', earnings: [wages(undefined, 3300)] })).toBe('6');
+  });
+
+  it('only the days change: the dates of the payment are the period\'s, and every amount is the paycheck\'s', async () => {
+    const id = await calculated({ hired: '2026-12-10', earnings: [wages(6, 3300)] });
+    const { rows: [stored] } = await query<Record<'gross' | 'isr' | 'worker' | 'net', string>>(
+      `SELECT gross_earnings::numeric(14,2)::text AS gross, GREATEST(0, isr_withheld - subsidio_empleo)::numeric(14,2)::text AS isr,
+              imss_employee::numeric(14,2)::text AS worker, net_pay::numeric(14,2)::text AS net
+         FROM paychecks WHERE id = $1 AND tenant_id = $2`,
+      [id, f.tenantId]
+    );
+    const xml = await stamped(id);
+    expect(Object.fromEntries(['FechaInicialPago', 'FechaFinalPago', 'FechaInicioRelLaboral', 'Antigüedad'].map((a) => [a, attribute(xml, a)]))).toEqual({
+      FechaInicialPago: '2026-12-01', FechaFinalPago: '2026-12-15', FechaInicioRelLaboral: '2026-12-10', 'Antigüedad': 'P5D',
+    });
+    expect(stored.gross).toBe('3300.00');
+    expect(attribute(xml, 'TotalPercepciones')).toBe(stored.gross);
+    expect(attribute(xml, 'Total')).toBe(stored.net);
+    expect(attribute(xml, 'TotalImpuestosRetenidos') ?? '0.00').toBe(stored.isr);
+    expect(/TipoDeduccion="001"[^>]* Importe="([^"]*)"/.exec(xml)?.[1]).toBe(stored.worker);
+  });
+
+  // 844.26 of ISR and 117.56 of quotas: worked by hand in mne-001-1273-leave-readings.int.spec.ts.
+  it('a whole fortnight keeps its perceptions, ISR and quotas to the cent', async () => {
+    const xml = await stamped(await calculated({ earnings: [wages(15, 8250)] }));
+    expect(attribute(xml, 'TotalPercepciones')).toBe('8250.00');
+    expect(attribute(xml, 'TotalImpuestosRetenidos')).toBe('844.26');
+    expect(/TipoDeduccion="001"[^>]* Importe="([^"]*)"/.exec(xml)?.[1]).toBe('117.56');
+    expect(attribute(xml, 'Total')).toBe('7288.18');
+  });
+
+  it('an extraordinary receipt is as it was: the days of its period, and a fraction of a day is refused at the calculation', async () => {
+    const bonus = (days: number): Line => ({ earning_type: 'aguinaldo', cfdi_clave_sat: '002', amount: 3025, days });
+    expect(await daysOf({ run: 'bonus', hired: '2026-12-10', earnings: [bonus(5)] })).toBe('15');
+    const refusal = await calculated({ run: 'bonus', earnings: [bonus(5.5)] }).then(() => null, (e: unknown) => e as ValidationError);
+    expect(refusal?.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.earning_days_invalid');
+  });
+
+  it('a receipt already stamped is not touched, and nothing is sent again', async () => {
+    const id = await calculated({ hired: '2026-12-10', earnings: [wages(6, 3300)] });
+    await stamped(id);
+    const row = async () => (await query('SELECT * FROM paychecks WHERE id = $1 AND tenant_id = $2', [id, f.tenantId])).rows[0];
+    const [before, sent] = [await row(), pac.mock.calls.length];
+    const refusal = await stamped(id).then(() => null, (e: unknown) => e as ConflictError);
+    expect(refusal?.messageKey?.key).toBe('payrun.cfdi.already_stamped');
+    expect(await row()).toEqual(before);
+    expect(pac.mock.calls).toHaveLength(sent);
+  });
+});

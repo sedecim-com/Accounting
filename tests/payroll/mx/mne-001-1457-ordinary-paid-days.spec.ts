@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { ordinaryPaidDays } from '../../../src/services/payroll/mx/ordinary-paid-days.js';
+
+// ============================================================
+// MNE-001-1457 · the days an ordinary receipt pays, by hand. The period is the
+// fortnight of 1 to 15 December 2026, 15 days, unless a case says another.
+// ============================================================
+
+type Given = Parameters<typeof ordinaryPaidDays>[0];
+type Line = Given['earnings'][number];
+
+const line = (days: number | null, more: Partial<Line> = {}): Line => ({ earning_type: 'salary', cfdi_clave_sat: '001', amount: '3300.00', days, ...more });
+const paidLeave = (days: number): Line => line(days, { earning_type: 'social_welfare', cfdi_clave_sat: '014' });
+const paid = (given: Partial<Given> = {}): number =>
+  ordinaryPaidDays({
+    periodStart: '2026-12-01', periodEnd: '2026-12-15', hired: '2025-01-06', terminated: null,
+    earnings: [line(null)], discountedLeaves: [], ...given,
+  });
+
+describe('MNE-001-1457 · the employment inside the period', () => {
+  it.each([
+    ['the whole period', '2025-01-06', null, 15],
+    ['hired on its first day', '2026-12-01', null, 15],
+    ['hired on the 10th', '2026-12-10', null, 6],
+    ['hired on its last day', '2026-12-15', null, 1],
+    ['left on the 4th, which is worked', '2025-01-06', '2026-12-04', 4],
+    ['hired on the 3rd and left on the 9th', '2026-12-03', '2026-12-09', 7],
+    ['hired and left the same day', '2026-12-09', '2026-12-09', 1],
+    ['leaves in a later period', '2025-01-06', '2026-12-20', 15],
+    // The end recorded is of the employment before this one.
+    ['left on the 5th and hired again on the 10th', '2026-12-10', '2026-12-05', 6],
+  ])('%s', (_case, hired, terminated, days) => {
+    expect(paid({ hired, terminated })).toBe(days);
+  });
+
+  it('a payment made in a period after the person left: the days of its line, or 1', () => {
+    const left = { terminated: '2026-11-30' };
+    expect(paid(left)).toBe(1);
+    expect(paid({ ...left, earnings: [line(3)] })).toBe(3);
+  });
+
+  it('counts February and a month of 31 days by the calendar', () => {
+    expect(paid({ periodStart: '2028-02-01', periodEnd: '2028-02-29' })).toBe(29);
+    expect(paid({ periodEnd: '2026-12-31' })).toBe(31);
+  });
+});
+
+describe('MNE-001-1457 · the line and the employment', () => {
+  it('the line wins under the employment: an unpaid absence, and a fortnight of 16 days agreed at 15', () => {
+    expect(paid({ earnings: [line(12)] })).toBe(12);
+    expect(paid({ periodStart: '2026-12-16', periodEnd: '2026-12-31', earnings: [line(15)] })).toBe(15);
+    expect(paid({ periodStart: '2026-12-16', periodEnd: '2026-12-31' })).toBe(16);
+  });
+
+  it('the employment wins over a line that says more', () => {
+    expect(paid({ hired: '2026-12-10', earnings: [line(15)] })).toBe(6);
+    expect(paid({ hired: '2026-12-10', earnings: [line(6)] })).toBe(6);
+  });
+
+  it('days of several concepts are never added up', () => {
+    const premium = line(10, { earning_type: 'prima_vacacional', cfdi_clave_sat: '021' });
+    const overtime = line(3, { earning_type: 'overtime', cfdi_clave_sat: null });
+    expect(paid({ earnings: [line(10), premium, overtime] })).toBe(10);
+    // Two wage lines may share their days, or not: the employment's.
+    expect(paid({ earnings: [line(5), line(5)] })).toBe(15);
+    expect(paid({ earnings: [line(12), line(3, { earning_type: 'vacaciones' })] })).toBe(15);
+    expect(paid({ hired: '2026-12-10', earnings: [line(6), line(6, { earning_type: 'hourly', cfdi_clave_sat: null })] })).toBe(6);
+    // The days of the vacations alone are not the receipt's.
+    expect(paid({ earnings: [line(null), line(3, { earning_type: 'vacaciones' })] })).toBe(15);
+  });
+
+  it('a line that says nothing of the days paid is not read: another concept, overtime, or 0.00', () => {
+    const premium = line(3, { earning_type: 'prima_vacacional', cfdi_clave_sat: '021' });
+    expect(paid({ earnings: [line(null), premium] })).toBe(15);
+    expect(paid({ earnings: [line(3, { earning_type: 'overtime', cfdi_clave_sat: '019' })] })).toBe(15);
+    expect(paid({ earnings: [line(8), line(2, { amount: '0.00' })] })).toBe(8);
+    expect(paid({ earnings: [] })).toBe(15);
+  });
+
+  it('with no wages, its only line says it', () => {
+    expect(paid({ earnings: [line(4, { earning_type: 'commission', cfdi_clave_sat: null })] })).toBe(4);
+    expect(paid({ earnings: [line(9, { earning_type: 'asimilados', cfdi_clave_sat: '046' }), line(2, { earning_type: 'commission' , cfdi_clave_sat: '028' })] })).toBe(9);
+  });
+});
+
+describe('MNE-001-1457 · the leaves', () => {
+  const five = [{ from: '2026-12-04', days: 5 }];
+
+  it('a discounted leave comes out once, whether the line had it out or not', () => {
+    expect(paid({ discountedLeaves: five })).toBe(10);
+    expect(paid({ discountedLeaves: five, earnings: [line(15)] })).toBe(10);
+    expect(paid({ discountedLeaves: five, earnings: [line(10)] })).toBe(10);
+    expect(paid({ discountedLeaves: five, earnings: [line(8)] })).toBe(8);
+  });
+
+  it('only its days inside the employment come out', () => {
+    expect(paid({ hired: '2026-12-10', discountedLeaves: [{ from: '2026-12-11', days: 2 }] })).toBe(4);
+    // 8 to 12: the 8th and the 9th are out already.
+    expect(paid({ hired: '2026-12-10', discountedLeaves: [{ from: '2026-12-08', days: 5 }] })).toBe(3);
+    // The certificate goes on after the last day.
+    expect(paid({ terminated: '2026-12-10', discountedLeaves: [{ from: '2026-12-08', days: 5 }] })).toBe(7);
+    expect(paid({ hired: '2026-12-10', discountedLeaves: [{ from: '2026-12-02', days: 3 }] })).toBe(6);
+  });
+
+  it('two leaves come out, a row with no date whole, and a whole period on leave is 1', () => {
+    expect(paid({ discountedLeaves: [...five, { from: null, days: 2 }] })).toBe(8);
+    expect(paid({ discountedLeaves: [{ from: '2026-12-01', days: 15 }] })).toBe(1);
+  });
+
+  it('the days of a paid leave are paid: added to the wages, never over the employment', () => {
+    expect(paid({ earnings: [line(null), paidLeave(5)] })).toBe(15);
+    expect(paid({ earnings: [line(10), paidLeave(5)] })).toBe(15);
+    expect(paid({ earnings: [line(15), paidLeave(5)] })).toBe(15);
+    expect(paid({ earnings: [line(6), paidLeave(5)] })).toBe(11);
+    expect(paid({ earnings: [paidLeave(5)] })).toBe(5);
+    expect(paid({ hired: '2026-12-10', earnings: [line(4), paidLeave(2)] })).toBe(6);
+  });
+});

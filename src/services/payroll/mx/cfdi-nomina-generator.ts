@@ -15,6 +15,7 @@ import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import { OTHER_INCOME_KEY } from './other-income-key.js';
 import { DISABILITY_TYPE_KEYS, LEAVE_DEDUCTION_KEY, LEAVE_PERCEPTION_KEY } from './disability-leave.js';
 import { storedIsrParts, type StoredIsrEarning } from './isr-exemption.js';
+import { ordinaryPaidDays } from './ordinary-paid-days.js';
 import { closingContributionBase } from './contribution-base.js';
 import { EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL } from './employment-subsidy-month.js';
 import { cfdiTimestampAt, placeOfIssueZone } from '../../sat/cfdi40/place-of-issue-clock.js';
@@ -194,6 +195,7 @@ async function stampHoldingThePaycheck(
     riesgo_puesto: string | null;
     puesto: string | null;
     hire_date: Date;
+    termination_date: Date | null;
     emp_postal_code: string | null;
     emp_work_state: string | null;
     entity_tax_id: string;
@@ -219,7 +221,7 @@ async function stampHoldingThePaycheck(
             e.rfc AS emp_rfc, e.curp AS emp_curp, e.nss AS emp_nss, e.sbc AS emp_sbc,
             e.employee_number AS emp_number,
             e.tipo_regimen_sat, e.tipo_contrato_sat, e.tipo_jornada_sat,
-            e.riesgo_puesto, e.puesto, e.hire_date, e.postal_code AS emp_postal_code,
+            e.riesgo_puesto, e.puesto, e.hire_date, e.termination_date, e.postal_code AS emp_postal_code,
             ent.tax_id AS entity_tax_id, ent.name AS entity_name,
             ent.tax_regime AS entity_tax_regime, ent.tax_postal_code AS entity_postal_code,
             ent.imss_registro_patronal AS entity_imss_registration, ent.curp AS entity_curp,
@@ -313,7 +315,7 @@ async function stampHoldingThePaycheck(
     childScope
   );
   const deductions = await tx.query<StoredDeduction>(
-    `SELECT cfdi_clave_sat, amount, description, deduction_type, days, disability_type
+    `SELECT cfdi_clave_sat, amount, description, deduction_type, days, disability_type, disability_from
        FROM paycheck_deductions
       WHERE paycheck_id = $1 AND NOT is_employer_contribution AND ${paycheckChildInScope('paycheck_deductions')}`,
     childScope
@@ -348,16 +350,25 @@ async function stampHoldingThePaycheck(
   // Before anything is sent, and together with the deductions whose key asks for a node not written yet.
   const perceptionsNode = payrollPerceptionsNode(paycheckId, earnings.rows, deductions.rows);
   const leavesNode = payrollLeavesNode(earnings.rows, deductions.rows);
-  // #243 · Calendar days of the period, inclusive, less those of a leave it discounts (MNE-001-1273).
+  const payrollType = payrollTypeForRunType(r.run_type);
+  // An ordinary receipt pays days of the employment (MNE-001-1457); an extraordinary one still states
+  // #243 · the calendar days of the period, inclusive, less those of a leave it discounts (MNE-001-1273).
   const days = payrollPaidDays({
     paycheckId,
     employee: r.emp_number,
     periodDays: daysBetween(periodStart, periodEnd) + 1,
+    ordinaryDays: payrollType === 'O'
+      ? ordinaryPaidDays({
+        periodStart, periodEnd, hired: hireDate,
+        terminated: r.termination_date ? toCalendarDate(r.termination_date) : null,
+        earnings: earnings.rows,
+        discountedLeaves: discountedLeavesOf(deductions.rows),
+      })
+      : undefined,
     received: new Decimal(r.gross_earnings).plus(r.subsidio_entregado_efectivo ?? 0),
     deductions: deductions.rows,
   });
 
-  const payrollType = payrollTypeForRunType(r.run_type);
   const paymentPeriodicity = paymentPeriodicityFor(payrollType, r.pay_frequency);
   const seniority = seniorityWeeks(hireDate, periodEnd);
 
@@ -683,6 +694,8 @@ export interface StoredDeduction {
   /** The days and the type of the leave a 006 line discounts (migration 419). */
   days?: number | null;
   disability_type?: string | null;
+  /** The first day of that leave: a DATE, which the driver hands over as a `Date`. */
+  disability_from?: Date | string | null;
 }
 
 /**
@@ -868,10 +881,16 @@ export function payrollLeavesNode(earnings: readonly StoredPerception[], deducti
  *
  * The SAT's filling guide (last change 16 Jan 2026, read 2026-12-23, quoted in
  * src/ai/docs/payroll.md) asks for the days paid to the worker, above zero, so
- * the days of a leave the receipt discounts (006) come out of the calendar
- * days of the period. Those of a leave the employer pays (014) stay: they are
- * paid. Where the days a payment covers cannot be detailed the guide has 1
- * registered: a whole period on leave whose receipt still pays something.
+ * the days of a leave the receipt discounts (006) come out. Those of a leave
+ * the employer pays (014) stay: they are paid. Where the days a payment covers
+ * cannot be detailed the guide has 1 registered: a whole period on leave whose
+ * receipt still pays something.
+ *
+ * CONTRACT: an ordinary receipt states the days of the employment it pays, and
+ * not the calendar days of the period (#329, MNE-001-1457): see
+ * `ordinaryPaidDays`, whose figure has the leaves out already. The dates of
+ * the payment stay those of the period: the guide defines them as «la fecha
+ * inicial del periodo de pago» and its end, whoever was hired inside it.
  *
  * When the discount takes all the receipt pays, nothing was paid, and the
  * guide's question 3 says no payroll CFDI is issued: the stamp is refused by
@@ -886,12 +905,14 @@ export function payrollPaidDays(p: {
   paycheckId: string;
   employee: string;
   periodDays: number;
+  /** Of an ordinary receipt: the days it pays, its discounted leaves already out. */
+  ordinaryDays?: number;
   /** The perceptions plus the subsidy handed over in cash. */
   received: Decimal;
   deductions: readonly StoredDeduction[];
 }): number {
   const discounted = p.deductions.filter((d) => leaveKeyOf(d) === LEAVE_DEDUCTION_KEY);
-  if (discounted.length === 0) return p.periodDays;
+  if (discounted.length === 0) return p.ordinaryDays ?? p.periodDays;
   const amount = centsOf(discounted.map((d) => d.amount));
   if (p.received.lessThanOrEqualTo(amount)) {
     throw new ValidationError(
@@ -903,8 +924,14 @@ export function payrollPaidDays(p: {
       { employee: p.employee, received: p.received.toFixed(2), discounted: amount.toFixed(2) }
     );
   }
-  return Math.max(1, p.periodDays - discounted.reduce((days, d) => days + Number(d.days ?? 0), 0));
+  return p.ordinaryDays ?? Math.max(1, p.periodDays - discounted.reduce((days, d) => days + Number(d.days ?? 0), 0));
 }
+
+/** The leaves the receipt discounts, by their dates. */
+const discountedLeavesOf = (deductions: readonly StoredDeduction[]): { from: string | null; days: number }[] =>
+  deductions
+    .filter((d) => leaveKeyOf(d) === LEAVE_DEDUCTION_KEY)
+    .map((d) => ({ from: d.disability_from ? toCalendarDate(d.disability_from) : null, days: Number(d.days ?? 0) }));
 
 /**
  * One element of the complement on a line of its own: its attributes in the

@@ -138,7 +138,10 @@ import type { TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine
 export interface EarningLine extends DisabilityLeaveData {
   earning_type: string;
   hours?: number;
-  /** The days on which an overtime line's hours were worked, which the payroll CFDI's overtime node declares (MNE-001-931). */
+  /**
+   * The days on which an overtime line's hours were worked, which the payroll CFDI's overtime node declares
+   * (MNE-001-931); on a wage line, the days it pays, which NumDiasPagados reads (MNE-001-1457).
+   */
   days?: number;
   /** 'YYYY-MM-DD', the first day of the week in which an overtime line's hours were worked: the LFT limit is the week's (MNE-001-1318). */
   overtime_week?: string;
