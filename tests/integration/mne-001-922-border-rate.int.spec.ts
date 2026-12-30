@@ -3,7 +3,6 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { findLegalParameterAt } from '../../src/services/jurisdiction/legal-parameters.js';
@@ -14,19 +13,17 @@ import type { AppError } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-922 (#1465) · The 8 % of the border decrees against Postgres: the rows of
-// migration 376, the entity's declared region read by the door, and the refusals.
+// the migrations, the entity's declared region read by the door, and the refusals.
 //
 // Hand figures: 10,000.00 × 0.08 = 800.00; total 10,800.00. The decree of DOF
-// 31-12-2025 ends both regions on 2026-12-31, so the repeal row is 2027-01-01.
-// The extension of the last test is SYNTHETIC: no 2027 extension is published.
+// 28-12-2026 (MNE-001-1388) ends both regions on 2027-12-31, a year after the one
+// before it, so the repeal row is 2028-01-01.
 // ============================================================
-
-apartarCatalogos('legal_parameters');
 
 const OWN = 'XAXX010101000';
 const VENDOR = 'LIM040404LM8';
 const CUSTOMER = 'SIN060101AB1';
-const DOF_2025 = 'https://dof.gob.mx/nota_detalle.php?codigo=5777697&fecha=31/12/2025';
+const DOF_2026 = 'https://dof.gob.mx/nota_detalle.php?codigo=5809123&fecha=28/12/2026';
 const svc = new PreRegistrationService();
 let f: Fixture;
 
@@ -78,15 +75,17 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-describe('migration 376 loads the two decrees, and the end the DOF gives them', () => {
-  it('northern 0.0800 to 2026-12-31 and repealed from 2027-01-01; southern only from 2021-01-01', async () => {
+describe('the migrations load the two decrees, and the end the DOF gives them', () => {
+  it('0.0800 in both regions to 2027-12-31 and repealed from 2028-01-01; southern only from 2021-01-01', async () => {
     const at = async (key: string, day: string) => {
       const r = await findLegalParameterAt('MX', key, day);
       return r && `${r.effectiveFrom} ${r.value}`;
     };
     expect(await at('vat.border_rate.northern', '2026-12-31')).toBe('2019-01-01 0.0800');
-    expect(await at('vat.border_rate.northern', '2027-01-01')).toBe('2027-01-01 null');
-    expect((await findLegalParameterAt('MX', 'vat.border_rate.southern', '2027-06-30'))?.sourceUrl).toBe(DOF_2025);
+    expect(await at('vat.border_rate.northern', '2027-12-31')).toBe('2019-01-01 0.0800');
+    expect(await at('vat.border_rate.northern', '2028-01-01')).toBe('2028-01-01 null');
+    expect(await at('vat.border_rate.southern', '2027-12-31')).toBe('2021-01-01 0.0800');
+    expect((await findLegalParameterAt('MX', 'vat.border_rate.southern', '2028-06-30'))?.sourceUrl).toBe(DOF_2026);
     expect(await at('vat.border_rate.southern', '2020-12-31')).toBeNull();
     expect(await at('vat.border_rate.southern', '2021-01-01')).toBe('2021-01-01 0.0800');
   });
@@ -105,15 +104,22 @@ describe('a received CFDI at 8 % at the door', () => {
     expect(lines.rows.map((r) => Number(r.debit).toFixed(2))).toEqual(['800.00', '10000.00']);
   });
 
-  it('of 2027-01-15 is refused by key, naming the end of the decree, and the inbox records why', async () => {
-    const { id, run } = await postReceived('2027-01-15');
+  it('of 2027-01-15, inside the extension, is classified with its 800.00 of VAT', async () => {
+    const c = await classifyXml(xml(uuidv4().toUpperCase(), '2027-01-15'), {
+      entityId: f.entityId, entityRfc: OWN, satStatus: 'vigente', vendorExists: true, periodOpen: true,
+    });
+    expect(c.facts.ivaTrasladado8).toBe(800);
+  });
+
+  it('of 2028-01-01 is refused by key, naming the end of the decree, and the inbox records why', async () => {
+    const { id, run } = await postReceived('2028-01-01');
     const e = await refusal(run);
     expect(e.code).toBe('BORDER_RATE_NOT_IN_FORCE');
-    expect(e.messageKey?.params).toMatchObject({ date: '2027-01-15', gap: 'ended', ended: '2026-12-31', source: DOF_2025 });
+    expect(e.messageKey?.params).toMatchObject({ date: '2028-01-01', gap: 'ended', ended: '2027-12-31', source: DOF_2026 });
     const after = await query<{ error_message: string; journal_entry_id: string | null }>(
       `SELECT error_message, journal_entry_id FROM pre_registrations WHERE id = $1 AND entity_id = $2`, [id, f.entityId]
     );
-    expect(after.rows[0].error_message).toContain('2026-12-31');
+    expect(after.rows[0].error_message).toContain('2027-12-31');
     expect(after.rows[0].journal_entry_id).toBeNull();
   });
 });
@@ -148,19 +154,5 @@ describe('an issued CFDI at 8 % is a sale of the entity in its declared region',
     await expect(
       query(`UPDATE legal_entities SET border_region = 'southern', border_region_from = NULL WHERE id = $1 AND tenant_id = $2`, [f.entityId, f.tenantId])
     ).rejects.toThrow(/legal_entities_border_region_declared_check/);
-  });
-});
-
-describe('an extension loaded from the DOF', () => {
-  it('lets the received CFDI of 2027-01-15 be classified (synthetic extension to 2027-12-31)', async () => {
-    await query(`DELETE FROM legal_parameters WHERE jurisdiction = 'MX' AND key = 'vat.border_rate.northern' AND effective_from = '2027-01-01' AND value IS NULL`);
-    await query(
-      `INSERT INTO legal_parameters (jurisdiction, key, effective_from, value, unit, source_url, source_note)
-       VALUES ('MX', 'vat.border_rate.northern', '2028-01-01', NULL, 'rate', 'https://example.invalid/mne-001-922-synthetic', 'MNE-001-922 test: a synthetic extension, not law.')`
-    );
-    const c = await classifyXml(xml(uuidv4().toUpperCase(), '2027-01-15'), {
-      entityId: f.entityId, entityRfc: OWN, satStatus: 'vigente', vendorExists: true, periodOpen: true,
-    });
-    expect(c.facts.ivaTrasladado8).toBe(800);
   });
 });

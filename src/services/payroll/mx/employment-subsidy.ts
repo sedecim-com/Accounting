@@ -15,15 +15,17 @@ import {
 import type { MINIMUM_WAGE_ISR_DETAIL, MinimumWageIsr } from './minimum-wage-worker.js';
 
 // ============================================================
-// MX · THE 2026 EMPLOYMENT SUBSIDY: A SHARE OF THE UMA, ROUNDED BY POLICY
+// MX · THE EMPLOYMENT SUBSIDY: A SHARE OF THE UMA, ROUNDED BY POLICY
 //
 // Since the decree of 1 May 2024 the subsidy is no longer a bracket table: it
 // is ONE monthly amount, a percentage of the monthly UMA, for whoever earns
 // no more than a monthly cap. Migration 009 seeded the repealed table and the
 // calculator kept reading it (#298). For 2026 (DOF 31-12-2025) the amount is
 // 15.59 % of the 2025 UMA in January — the 2026 UMA only takes effect on
-// February 1st — and 15.02 % of the 2026 UMA from then on. A pay period
-// shorter than a month receives the monthly amount / 30.4 × its days.
+// February 1st — and 15.02 % of the 2026 UMA from then on. For 2027 (DOF
+// 28-12-2026) it is 17.82 % of the 2026 UMA in January and 17.13 % of the UMA
+// in force from February 1st, with a cap of 12,699.39. A pay period shorter
+// than a month receives the monthly amount / 30.4 × its days.
 //
 // The law is read from `legal_parameters` by the calculator; this module holds
 // the arithmetic and the one thing the decree leaves open, which is how to
@@ -33,10 +35,11 @@ import type { MINIMUM_WAGE_ISR_DETAIL, MinimumWageIsr } from './minimum-wage-wor
 //   · producto_al_centavo (default): one rounding to the cent, half up, of
 //     the monthly product; the period is the ROUNDED monthly × days / 30.4,
 //     rounded again to the cent. 535.65 / 264.30 / 123.34 from February,
-//     536.21 / 264.58 / 123.47 in January.
+//     536.21 / 264.58 / 123.47 in January; 635.50 / 313.57 / 146.33 in
+//     January 2027.
 //   · diario_al_centavo: the daily amount (rounded monthly / 30.4) is rounded
-//     to the cent before multiplying by the days. Only January changes: the
-//     quincena is 264.60.
+//     to the cent before multiplying by the days. In 2026 only January changes:
+//     the quincena is 264.60. In January 2027 it is 313.50.
 //
 // Both derive the period from the ALREADY-ROUNDED monthly amount, so the
 // figure a worker sees for the month and the one the quincena is cut from
@@ -433,9 +436,9 @@ export function subsidyWithinMonthlyCeiling(args: {
 // THE MONTHLY INCOME OF A PERIOD SHORTER THAN A MONTH (#1076, MNE-001-942)
 //
 // The decree grants the subsidy to whoever's monthly income, the ISR base of
-// the calendar month, does not exceed the cap (11,492.66 in 2026). It says
-// how to prorate the AMOUNT of a shorter period (÷ 30.4 × its days), not
-// how a weekly or fortnightly wage becomes a monthly income before the month
+// the calendar month, does not exceed the cap (11,492.66 in 2026, 12,699.39
+// in 2027). It says how to prorate the AMOUNT of a shorter period (÷ 30.4 ×
+// its days), not how a weekly or fortnightly wage becomes a monthly income before the month
 // ends, and no official text read on 2026-12-09 settles it. So it is the
 // policy `employment_subsidy_eligibility_base` (AGENTS.md invariant 6, the
 // owner's rule of 17 Nov 2026):
