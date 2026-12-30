@@ -108,6 +108,19 @@ describe('an entity whose fiscal year starts in July', () => {
   });
 });
 
+describe('the first year there is', () => {
+  it.each([...FIVE, ['trial balance', ['report', 'trial-balance', 'show']] as const])(
+    '%s: 0001 is refused when it would start in the year 0000, which PostgreSQL has not, and the first real one is read', async (_name, argv) => {
+      for (const expr of ['FY0001', '0001..2027']) {
+        const { out, err } = await cli(july.entityId, ...argv, '--period', expr);
+        expect(err, expr).toContain(`No period matches "${expr.split('..')[0]}"`);
+        expect(out + err, expr).not.toContain('0000-07-01');
+      }
+      expect((await cli(july.entityId, ...argv, '--period', '0002')).err).toContain('0001-07-01 → 0002-06-30');
+      expect((await cli(january.entityId, ...argv, '--period', '0001')).err).toContain('0001-01-01 → 0001-12-31');
+    });
+});
+
 describe('an entity whose fiscal year starts in January', () => {
   it('answers what it answered', async () => {
     expect(await resolvePeriodRange(january.entityId, '2026')).toStrictEqual({

@@ -2242,6 +2242,27 @@ describe('resolvePeriodRange — the entity owns the definition of a period', ()
     await expect(resolvePeriodRange(ENTITY, '2026..0026')).rejects.toThrow('before it starts');
   });
 
+  it('the year whose first day would be in the year 0000 is refused as 0000 is, in every form and month (MNE-001-1034)', async () => {
+    const start = async (expr: string) => (await resolvePeriodRange(ENTITY, expr)).start_date;
+    for (const month of [2, 7, 12]) {
+      calendarOf(month);
+      for (const expr of ['0001', 'FY0001', 'fy0001', '0001..2027', 'FY0001..FY0001', '0001..0002']) {
+        await expect(resolvePeriodRange(ENTITY, expr), `${month} ${expr}`).rejects.toThrow(`No period matches "${expr.split('..')[0]}"`);
+      }
+      expect(await start('0002')).toBe(`0001-${String(month).padStart(2, '0')}-01`);
+      expect(await start('0002..2027')).toBe(`0001-${String(month).padStart(2, '0')}-01`);
+      // A month and a quarter are of the calendar, and those of the year 1 are dates.
+      expect(await start('0001-01')).toBe('0001-01-01');
+      expect(await start('0001-Q1')).toBe('0001-01-01');
+    }
+    calendarOf(1);
+    expect(await start('0001')).toBe('0001-01-01');
+    expect(await start('FY0001..2027')).toBe('0001-01-01');
+    // The dates of a stored year win over the computed ones here too.
+    calendarOf(7, { 1: ['0001-01-15', '0001-06-30'] });
+    expect(await start('0001')).toBe('0001-01-15');
+  });
+
   it('only a month may find a period that starts after its first day (MNE-001-348)', async () => {
     mockQuery.mockResolvedValue({ rows: [] });
     await resolvePeriodRange(ENTITY, '2026-05');

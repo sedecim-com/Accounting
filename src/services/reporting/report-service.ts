@@ -238,8 +238,10 @@ async function resolveSinglePeriod(entityId: string, expr: string): Promise<Peri
   const fiscal = yearExpr ? await fiscalYearRange(entityId, parseInt(yearExpr[1], 10)) : null;
   // Such a year is its range and never one period: that of a company
   // incorporated in December has the bounds of its only month, without period 13.
-  if (fiscal) return { ...fiscal, period_name: trimmed, matched_fiscal_period: false, fiscal_year: true };
-  const calendar = calendarRange(trimmed);
+  // The one named 0001 that starts in the year before starts in 0000, which is no date: it is refused as 0000 written is.
+  const beforeYearOne = fiscal?.start_date.startsWith('0000-') ?? false;
+  if (fiscal && !beforeYearOne) return { ...fiscal, period_name: trimmed, matched_fiscal_period: false, fiscal_year: true };
+  const calendar = beforeYearOne ? null : calendarRange(trimmed);
   if (calendar) {
     // If a fiscal period happens to have exactly those bounds, prefer it —
     // then the answer carries a period id and is not merely a date range.
