@@ -426,7 +426,9 @@ provides:
     # and the project file `mnemosyne.config.json`. In the database, the five roles are
     # `mnemosyne_app`, `_owner`, `_auditor`, `_refresher` and `_verifier`, and the setup user is
     # `system@mnemosyne.local`. The sealed files, the vault, the backups and the closing packs
-    # carry the name in their marks. Paths, bodies, codes and amounts do not change. There is no
+    # carry the name in their marks. Paths, bodies, codes and amounts do not change. The text a
+    # person approves for unattended use of the e.firma names the product, so its version goes
+    # from `2026-11-1` to `2026-12-1` and an approval given under the earlier one lapses. There is no
     # alias and no reader of the earlier marks: only test installations existed. A database, a
     # key or a backup made before is opened by the version that made it. Rollback: revert the
     # commit, and use the database and the keys from before.

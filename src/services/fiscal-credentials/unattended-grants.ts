@@ -28,7 +28,7 @@ export type UnattendedMode = 'once' | 'always';
  * the `always` approvals given under an earlier version stop being live
  * (owner's answer 6 on #441).
  */
-export const UNATTENDED_CONSENT_VERSION = '2026-11-1';
+export const UNATTENDED_CONSENT_VERSION = '2026-12-1';
 
 /** The roles that may approve (owner's answer 3 on #441). */
 const APPROVER_ROLES = ['owner', 'admin'];

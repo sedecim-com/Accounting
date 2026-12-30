@@ -389,10 +389,11 @@ describe('books under US GAAP while no ASC corpus is loaded (MNE-001-993)', () =
   });
 
   // Hashes of the rules section (the chart, docs and skills indexes do not
-  // depend on the books), taken on develop 839a928b before this change.
+  // depend on the books), taken on develop 839a928b before this change,
+  // with the name the product has.
   const BEFORE = {
-    es: '64f1a63b0abe1c65f36ab4e0722a25afe0276850d664442f47462cb3bccf12fe',
-    en: '7caa465b8658753641210f7c26985dce8d1755e2ac5c1fd6850efc3b0532b738',
+    es: '7e0f2161b3db1be93f10c6ed4dafda81fccd48397b2093b518e6e50e99940c30',
+    en: '359033ed00cf4dc8fc164081797cf4854723b29408e29d801ed64aa2055e4897',
   };
 
   it.each([
