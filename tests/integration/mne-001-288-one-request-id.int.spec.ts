@@ -169,7 +169,7 @@ async function pipelined(requests: Array<{ path: string; body: Record<string, un
         return `PATCH /v1/customers${path} HTTP/1.1\r\n${Object.entries(all).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n${text}`;
       }).join(''));
     });
-    socket.on('data', (chunk) => chunks.push(chunk));
+    socket.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
     socket.on('error', fail);
     socket.on('close', () => ok(Buffer.concat(chunks).toString('latin1')));
   });
@@ -188,7 +188,7 @@ async function pipelined(requests: Array<{ path: string; body: Record<string, un
 describe('two requests in flight on one connection', () => {
   const [A, B] = ['77777777-7777-4777-8777-777777777777', '88888888-8888-4888-8888-888888888888'];
 
-  it.each([
+  it.each<[string, Array<Record<string, string>>]>([
     ['the second has its answer first, and it waits for the first', [{ 'x-test-after': B }, {}]],
     ['the first has its answer first', [{}, { 'x-test-after': A }]],
   ])('%s: each one is named by its own id in the four places', async (what, [holdA, holdB]) => {
