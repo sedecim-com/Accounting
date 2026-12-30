@@ -13,8 +13,7 @@ import type {
   FiscalPeriod,
 } from '../../types/index.js';
 import { isEngineEntry } from './engine-origin.js';
-
-const BALANCE_TOLERANCE = new Decimal('0.01');
+import { convertirImporte, isConversionOf } from '../fx/conversion.js';
 
 /** Why a rule refuses: a key, or the prose of a refusal that has none. */
 type Reason = string | KeyedText;
@@ -329,11 +328,21 @@ const accountPermissionRule: ValidationRule = {
   },
 };
 
-// Rule 6: Currency validation
+// Rule 6: Currency validation. CONTRACT: the booked amount IS the product at the
+// functional currency's minor unit, or at the four decimals a line had before
+// MNE-001-862; no cent is forgiven (MNE-001-1299). The second figure is always taken
+// here because what arrives is stored already or has passed `verificarOrigenFx`;
+// a draft with a fraction of a cent has its own refusal in `postJournalEntry`.
 const currencyRule: ValidationRule = {
   name: 'currency',
-  async validate(_entry, lines): Promise<RuleOutcome> {
+  async validate(entry, lines): Promise<RuleOutcome> {
     const errors: Reason[] = [];
+    // Asked only when a line carries a currency: most entries have none.
+    const functional = lines.some((l) => l.currency_code)
+      ? (await query<{ functional_currency: string }>(
+          'SELECT functional_currency FROM legal_entities WHERE id = $1', [entry.entity_id]
+        )).rows[0]?.functional_currency
+      : undefined;
 
     for (const line of lines) {
       if (line.currency_code) {
@@ -352,15 +361,17 @@ const currencyRule: ValidationRule = {
 
         // Validate conversion accuracy
         if (line.exchange_rate && hasForeignAmount) {
-          const foreignAmount = new Decimal(line.foreign_debit || line.foreign_credit || '0');
-          const expectedAmount = foreignAmount.times(new Decimal(line.exchange_rate));
-          const actualAmount = new Decimal(line.debit_amount || line.credit_amount || '0');
-          const conversionDiff = expectedAmount.minus(actualAmount).abs();
+          const foreign = line.foreign_debit || line.foreign_credit || '0';
+          const actual = line.debit_amount || line.credit_amount || '0';
 
-          if (conversionDiff.greaterThan(BALANCE_TOLERANCE)) {
+          if (!isConversionOf(actual, foreign, line.exchange_rate, functional)) {
             errors.push({
               key: 'accounting.entry.invalid.conversion_mismatch',
-              params: { line: line.line_number, expected: expectedAmount.toFixed(4), actual: actualAmount.toFixed(4) },
+              params: {
+                line: line.line_number,
+                expected: convertirImporte(foreign, line.exchange_rate, functional),
+                actual: new Decimal(actual).toFixed(4),
+              },
             });
           }
         }
