@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { Command } from 'commander';
 import { closeDatabase, enterTenant, query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { createJournalEntry, drainAttestations, postJournalEntry, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { registerEntryCommand } from '../../src/cli/entry-command.js';
 import { checkExistingEntry } from '../../src/services/accounting/journal-entry-service.js';
 import { getPeriodCloseStatus } from '../../src/services/accounting/period-close.js';
 import { explainCloseCheck } from '../../src/services/accounting/close-explain.js';
@@ -36,6 +38,27 @@ const check = (e: JournalEntry) => checkExistingEntry(f.entityId, e.entry_number
 const refusal = (e: JournalEntry): Promise<AccountingError | null> =>
   postJournalEntry(e.id, f.userId).then(() => null, (x: unknown) => x as AccountingError);
 
+/** One typed `mnemosine entry …`: its exit, what it printed and what it said of the error. */
+async function typed(...argv: string[]): Promise<{ exit?: number; out: string; message?: string }> {
+  const r: { exit?: number; out: string; message?: string } = { out: '' };
+  const id = (s: string) => s;
+  const program = new Command('mnemosine').exitOverride();
+  registerEntryCommand(program, {
+    palette: { dim: id, bold: id, cyan: id, red: id, green: id, yellow: id } as never,
+    shutdown: (code: number) => { r.exit = code; },
+    reportError: (e: unknown) => { r.message = (e as Error).message; },
+    home: '/nonexistent',
+  } as Parameters<typeof registerEntryCommand>[1]);
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((s: string) => { r.out += s; return true; }) as typeof process.stdout.write;
+  try {
+    await program.parseAsync(['node', 'mnemosine', 'entry', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+  } finally {
+    process.stdout.write = write;
+  }
+  return r;
+}
+
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-1299 no cent forgiven');
   enterTenant(f.tenantId);
@@ -54,6 +77,18 @@ describe('a stored line in another currency', () => {
     const e = await refusal(draft);
     expect(e?.code).toBe('VALIDATION_FAILED');
     expect(e?.message).toMatch(said);
+
+    // Typed, both refuse with exit 4 and both figures; the entry is still a draft, with no balance moved.
+    for (const argv of [['check', '--entry', draft.entry_number], ['post', draft.entry_number, '--yes'], ['post', draft.entry_number, '--dry-run']]) {
+      const seen = await typed(...argv);
+      expect([argv, seen.exit]).toEqual([argv, 4]);
+      expect(seen.out).toMatch(/18\.5000[^]*18\.5100/);
+    }
+    const { rows } = await query<{ status: string; moved: string }>(
+      `SELECT je.status, (SELECT count(*) FROM account_balances b WHERE b.entity_id = je.entity_id)::text AS moved FROM journal_entries je WHERE je.id = $1`,
+      [draft.id]
+    );
+    expect(rows).toEqual([{ status: draft.status, moved: '0' }]);
   });
 
   it('100.00 at 18.12345 stored at 1,812.35 posts; at 1,812.34 it does not', async () => {
