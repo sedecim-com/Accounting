@@ -2856,7 +2856,15 @@ export const E0_0: Criterio[] = [
       // solo commit y dado verde por no mirar. El catálogo está en el árbol,
       // lo versiona el mismo commit que cierra el flujo, y el arnés de
       // mutación puede tocarlo.
-      const REGISTROS: Record<string, string> = {
+      // The records written before 2026-12-30 left the tree (dated records are
+      // not edited, and the tree stopped carrying them). What proves each one is
+      // its row in docs/historical-documents.md: a permalink to the file at ONE
+      // commit of develop, pinned here, where its text can no longer change or
+      // be emptied. This list is closed: a flow that closes from now on files
+      // its record in the tree and goes in `IN_THE_TREE`, where a row in the
+      // index is not accepted in its place.
+      const ARCHIVE_COMMIT = 'e19b150ee0d974e8c508afd616c356beff5a3e0d';
+      const ARCHIVED: Record<string, string> = {
         // Los tramos que la integral II verificó tarjeta por tarjeta.
         F01: 'docs/auditorias/2026-09-01-integral-ii/maestro-vs-codigo.md',
         F02: 'docs/auditorias/2026-09-01-integral-ii/maestro-vs-codigo.md',
@@ -2897,8 +2905,18 @@ export const E0_0: Criterio[] = [
         W0: 'docs/auditorias/W0.md',
       };
 
-      if (!existe('docs/auditorias/2026-08-31-integral/README.md')) {
-        return falla('el registro de auditorías desapareció: docs/auditorias/2026-08-31-integral');
+      const IN_THE_TREE: Record<string, string> = {};
+
+      const index = crudoDe('docs/historical-documents.md');
+      const isIndexed = (record: string | undefined, kind: 'blob' | 'tree' = 'blob'): boolean =>
+        record !== undefined &&
+        index.includes(`](https://github.com/sedecim-com/accounting/${kind}/${ARCHIVE_COMMIT}/${record})`);
+      const isFiled = (record: string | undefined): boolean => record !== undefined && existe(record);
+
+      if (!isIndexed('docs/auditorias/2026-08-31-integral', 'tree')) {
+        return falla(
+          'el registro de auditorías desapareció: docs/historical-documents.md ya no lleva a docs/auditorias/2026-08-31-integral'
+        );
       }
 
       const catalogo = crudoDe('docs/cli-command-catalog.md');
@@ -2915,11 +2933,11 @@ export const E0_0: Criterio[] = [
         );
       }
 
-      const sinRegistro = cerrados.filter((f) => !REGISTROS[f] || !existe(REGISTROS[f]));
+      const sinRegistro = cerrados.filter((f) => !isIndexed(ARCHIVED[f]) && !isFiled(IN_THE_TREE[f]));
       return sinRegistro.length === 0
         ? ok(
             `${cerrados.length} flujo(s) reclamados por el catálogo (${cerrados.join(', ')}), ` +
-              'cada uno con su registro de auditoría en el árbol'
+              'cada uno con su registro de auditoría, en el árbol o en el commit que nombra docs/historical-documents.md'
           )
         : falla(
             `flujo(s) que el catálogo declara hechos SIN registro de auditoría: ${sinRegistro.join(', ')}. ` +
@@ -2928,10 +2946,16 @@ export const E0_0: Criterio[] = [
     },
     mutantes: [
       {
-        archivo: 'docs/auditorias/F03.md',
-        de: '# Auditoría adversarial de F03',
-        a: null,
-        porque: 'el registro de un flujo cerrado desaparece: la compuerta debe acusarlo, que es lo único que vino a hacer',
+        archivo: 'docs/historical-documents.md',
+        de: '/docs/auditorias/F03.md)',
+        a: '/docs/auditorias/)',
+        porque: 'el registro de un flujo cerrado desaparece del índice: la compuerta debe acusarlo, que es lo único que vino a hacer',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: 'e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/F04.md)',
+        a: 'main/docs/auditorias/F04.md)',
+        porque: 'the row points to a branch instead of the pinned commit: the record is not on `main`, so the link proves nothing',
       },
       {
         archivo: 'docs/cli-command-catalog.md',

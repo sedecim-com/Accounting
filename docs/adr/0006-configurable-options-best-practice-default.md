@@ -45,7 +45,7 @@ On 2026-09-29, while reviewing the withholdings PR (#478, MNE-001-056), the owne
 
 ## Amendment — 15 Dec 2026: the entity's administrator answers
 
-The owner, on reading the questions the decision review of 15 Dec 2026 had addressed to him (#1485, [`docs/auditorias/2026-12-15-decisiones/`](../auditorias/2026-12-15-decisiones/README.md)):
+The owner, on reading the questions the decision review of 15 Dec 2026 had addressed to him (#1485, [docs/auditorias/2026-12-15-decisiones/](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-12-15-decisiones/README.md)):
 
 > «En este caso no es a mi criterio como creador sino al criterio del administrador del sistema que lo configura para la entidad. Establece en el diseño que estas decisiones sean configurables por el usuario administrador.»
 

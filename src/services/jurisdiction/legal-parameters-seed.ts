@@ -31,7 +31,8 @@ import type { JurisdictionCode } from './jurisdiction.js';
 // DE DÓNDE SALE CADA MITAD, porque no son la misma y conviene no mezclarlas:
 //
 //   · EL VALOR lo trae el informe normativo YA AUDITADO del repositorio
-//     —docs/investigacion/2026-09-06-normas-y-motores/normas/fiscal-mx.md, con
+//     —docs/investigacion/2026-09-06-normas-y-motores/normas/fiscal-mx.md
+//     (en el commit que nombra docs/historical-documents.md), con
 //     su tabla de fuentes verificadas una por una: la UMA de 117.31 es su
 //     fuente 19, los salarios mínimos su fuente 21, y el 2,000 y el 8.5 % sus
 //     renglones de LISR 27-III y 28-XX—.

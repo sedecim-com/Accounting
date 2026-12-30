@@ -103,7 +103,8 @@ mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci
 mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci.yml	la puerta se apaga SIN borrar nada: los siete pasos siguen escritos, siguen corriendo y siguen fallando, y la fusión pasa igual
 mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci.yml	el `|| true` es el continue-on-error de un solo paso y no toca el encabezado del job: el ancla tiene que cerrar la línea por la derecha para verlo
 mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci.yml	the newest gate goes dark the way the first one did, commented out, and the map would go back to omitting new modules without a word (#334)
-mirror	memory	E0.0 audit-record-per-closed-flow	docs/auditorias/F03.md	el registro de un flujo cerrado desaparece: la compuerta debe acusarlo, que es lo único que vino a hacer
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	el registro de un flujo cerrado desaparece del índice: la compuerta debe acusarlo, que es lo único que vino a hacer
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	the row points to a branch instead of the pinned commit: the record is not on `main`, so the link proves nothing
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/cli-command-catalog.md	una celda reclama un tramo de la serie W que no tiene registro: la compuerta tiene que acusarlo, igual que con los flujos F, A y R
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/cli-command-catalog.md	el catálogo reclama un flujo NUEVO sin auditoría: cerrar sin registro es exactamente lo prohibido
 mirror	memory	E0.0 criteria-mutation-harness	tests/plan/mutacion.spec.ts	el arnés deja de exigir el rojo: los espejos pasarían a bendecir a los mutantes vivos
@@ -975,7 +976,8 @@ anchor	src/plan/criteria/e0-0.ts	de: ' - run: npx tsx scripts/catalogo-estado.ts
 anchor	src/plan/criteria/e0-0.ts	de: ' plan:\n name: Estado del plan',
 anchor	src/plan/criteria/e0-0.ts	de: ' - run: npx tsx scripts/historial-estado.ts --check',
 anchor	src/plan/criteria/e0-0.ts	de: ' - run: npx tsx scripts/repo-map.ts --check',
-anchor	src/plan/criteria/e0-0.ts	de: '# Auditoría adversarial de F03',
+anchor	src/plan/criteria/e0-0.ts	de: '/docs/auditorias/F03.md)',
+anchor	src/plan/criteria/e0-0.ts	de: 'e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/F04.md)',
 anchor	src/plan/criteria/e0-0.ts	de: 'hecha en W0**',
 anchor	src/plan/criteria/e0-0.ts	de: 'hecha en F03',
 anchor	src/plan/criteria/e0-0.ts	de: ".toBe('falla')",
