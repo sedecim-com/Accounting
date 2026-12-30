@@ -83,7 +83,8 @@ export interface PolicySpec {
    * retired value, and `resolvePolicy` files the current one. With `refusal`,
    * a new answer of it is refused with that text instead: the norm took the
    * option away, so the person who asks for it is told which article did
-   * (MNE-001-1307).
+   * (MNE-001-1307). It closes the list too: only `options` answers the key,
+   * typed or stored (`isAnswer`).
    */
   retiredOptions?: readonly { retired: string; readAs: string; refusal?: TranslationKey }[];
   /** Value in use while undefined. */

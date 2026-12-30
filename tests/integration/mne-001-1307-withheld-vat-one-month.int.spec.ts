@@ -6,6 +6,7 @@ import { checkWithheldVatCreditMonth } from '../../src/ai/doctor-service.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { recordFiledReturn, type FiledReturnFiling } from '../../src/services/fiscal/filed-returns.js';
 import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
+import { conciliarCheque } from '../../src/services/banking/treasury-posting.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { recordVendorPayment, reverseVendorPayment } from '../../src/services/payments/payment-service.js';
 import { dismissPolicy, getPolicySpec, reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -60,10 +61,10 @@ async function tenant(name: string): Promise<void> {
 
 const scope = () => ({ tenantId: f.tenantId, entityId: f.entityId });
 
-/** The answer as a release before this one stored it: today no writer files it. */
-const answeredBefore = () => query(
-  `UPDATE policy_decisions SET status = 'resolved', resolved_value = 'payment_month', resolved_by = 'old@example.test', resolved_at = NOW()
-    WHERE tenant_id = $1 AND entity_id = $2 AND key = $3`, [f.tenantId, f.entityId, KEY]
+/** The answer as a release before this one stored it: today no writer files it, nor any other text that is not the option. */
+const answeredBefore = (value = 'payment_month') => query(
+  `UPDATE policy_decisions SET status = 'resolved', resolved_value = $4, resolved_by = 'old@example.test', resolved_at = NOW()
+    WHERE tenant_id = $1 AND entity_id = $2 AND key = $3`, [f.tenantId, f.entityId, KEY, value]
 );
 const storedAnswer = async () => (await query(
   `SELECT status, resolved_value, resolved_by FROM policy_decisions WHERE tenant_id = $1 AND entity_id = $2 AND key = $3`,
@@ -86,14 +87,31 @@ async function fees(month: string, billId?: string, amount = '9533.33'): Promise
 }
 
 /** The same, posted as under `payment_month`: the whole IVA in 1130 and a stored 0. */
-async function feesCreditedWhole(month: string, billId?: string, amount?: string): Promise<string> {
+const feesCreditedWhole = (month: string, billId?: string, amount?: string): Promise<string> => asBefore(() => fees(month, billId, amount));
+async function asBefore(pay: () => Promise<string>): Promise<string> {
   const role = await query<{ account_id: string }>(
     `DELETE FROM account_roles WHERE entity_id = $1 AND role = 'iva_retenido_por_acreditar' RETURNING account_id`, [f.entityId]
   );
-  const paymentId = await fees(month, billId, amount);
+  const paymentId = await pay();
   await query(`INSERT INTO account_roles (tenant_id, entity_id, role, account_id) VALUES ($1, $2, 'iva_retenido_por_acreditar', $3)`,
     [f.tenantId, f.entityId, role.rows[0].account_id]);
   await query(`UPDATE payment_applications SET withheld_vat_parked = 0 WHERE payment_id = $1`, [paymentId]);
+  return paymentId;
+}
+
+/** Fees paid by a cheque signed on one day and cashed by the bank on another. */
+async function feesByCheque(signedOn: string, cashedOn: string): Promise<string> {
+  const documentId = await billed('2026-06');
+  const { paymentId } = await recordVendorPayment({
+    entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '9533.33', paymentDate: signedOn, paymentMethod: 'check',
+    checkNumber: uuidv4().slice(0, 6), bankAccountId: bank, applications: [{ documentId, amountApplied: '9533.33' }],
+  }, f.userId);
+  const transactionId = uuidv4();
+  await query(
+    `INSERT INTO bank_transactions (id, bank_account_id, transaction_date, amount, transaction_type, description, is_matched)
+     VALUES ($1, $2, $3::date, -9533.33, 'debit', 'cheque', false)`, [transactionId, bank, cashedOn]
+  );
+  await conciliarCheque(f.entityId, paymentId, { transactionId, userId: f.userId });
   return paymentId;
 }
 
@@ -111,6 +129,7 @@ async function paper(month: number) {
     early: wp.findings.filter((h) => h.codigo === 'IVA-WP-WITHHELD-VAT-CREDITED-EARLY').map((h) => textIn(h.mensaje, 'en')),
     notCredited: wp.findings.filter((h) => h.codigo === 'IVA-WP-WITHHELD-VAT-NOT-CREDITED').map((h) => textIn(h.mensaje, 'en')),
     released: wp.findings.filter((h) => h.codigo === 'IVA-WP-WITHHELD-VAT-EARLY-RELEASED').map((h) => textIn(h.mensaje, 'en')),
+    releasedEs: wp.findings.filter((h) => h.codigo === 'IVA-WP-WITHHELD-VAT-EARLY-RELEASED').map((h) => textIn(h.mensaje, 'es')),
     tieOut: wp.findings.filter((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER').map((h) => textIn(h.mensaje, 'en')),
   };
 }
@@ -568,5 +587,139 @@ describe('the paper says where the remittance comes from', () => {
       credited: null, notCredited: '2026-07=1066.6700', remitted: '1067.0000', checkedBySystem: true,
       capturedBy: 'the record of filed returns (filing record --form withholdings)',
     });
+  }, 240_000);
+});
+
+describe('a cheque counts in the month the bank cashed it', () => {
+  it('I1 · posted under the old answer, signed in June or in July and cashed in July: July is named and August credits none of it; a cheque of today parks it and August credits it', async () => {
+    for (const signedOn of ['2026-06-20', '2026-07-01']) {
+      await tenant(`MNE-001-1307 old cheque ${signedOn}`);
+      await answeredBefore();
+      const paymentId = await asBefore(() => feesByCheque(signedOn, '2026-07-06'));
+      expect((await query(`SELECT iva_reclass_amount::numeric(19,2)::text AS released, withheld_vat_parked::numeric(19,2)::text AS parked FROM payment_applications WHERE payment_id = $1`, [paymentId])).rows)
+        .toEqual([{ released: '1600.00', parked: '0.00' }]);
+      const said = [(await paper(7)).early[0], (await diot(7)).early[0], (await checkWithheldVatCreditMonth(scope())).detail];
+      for (const text of said) expect(text, signedOn).toContain('2026-07 (1066.67)');
+      for (const text of said) expect(text, signedOn).not.toContain('2026-06 (');
+      await julyReturn('OP-SYN-IVA07', '3000.00');
+      await remitJuly();
+      const held = await paper(8);
+      expect([held.credited16, held.withheld.notCredited], signedOn).toEqual(['0.0000', [{ period: '2026-07', amount: '1066.6700' }]]);
+      // The books say it, not the answer: reopened by an earlier release, the row holds none.
+      await query(`UPDATE policy_decisions SET status = 'pending', resolved_value = NULL WHERE entity_id = $1 AND key = $2`, [f.entityId, KEY]);
+      expect(await august(), signedOn).toBe('0.0000');
+    }
+
+    await tenant('MNE-001-1307 new cheque');
+    await answeredBefore();
+    await feesByCheque('2026-06-20', '2026-07-06');
+    await julyReturn('OP-SYN-IVA07', '3000.00');
+    await remitJuly();
+    const july = await paper(7);
+    expect([july.credited16, july.early[0].includes('2026-07')]).toEqual(['533.3300', false]);
+    expect(await august()).toBe('1066.6700');
+  }, 480_000);
+});
+
+describe('only the option of the key is an answer', () => {
+  const NOT_OPTIONS = ['payment_month ', ' payment_month', 'unknown', 'after_remittance ', 'AFTER_REMITTANCE', 'payment_month\n'];
+
+  it('J1 · any other text is refused and not stored, and August keeps holding the credit until the option itself is given', async () => {
+    await tenant('MNE-001-1307 mistyped');
+    await answeredBefore();
+    await feesCreditedWhole('2026-07');
+    await julyReturn('OP-SYN-IVA07', '3000.00');
+    await remitJuly();
+    await reopenPolicy(scope(), KEY);
+    for (const value of NOT_OPTIONS) {
+      await expect(resolvePolicy(scope(), KEY, value, 'it@example.test'), JSON.stringify(value)).rejects.toBeInstanceOf(ValidationError);
+      expect((await storedAnswer())[0], JSON.stringify(value)).toMatchObject({ status: 'pending', resolved_value: 'payment_month' });
+    }
+    expect(await august()).toBe('0.0000');
+    await resolvePolicy(scope(), KEY, 'after_remittance', 'it@example.test');
+    expect(await august()).toBe('1066.6700');
+  }, 240_000);
+
+  it('J2 · a row an earlier release stored with such a text settles nothing: it is named, held and kept when reopened, on the payments from before the ledger parked anything too', async () => {
+    await tenant('MNE-001-1307 mistyped before');
+    const paymentId = await feesCreditedWhole('2026-07');
+    await remitJuly();
+    const heldWith = async (value: string): Promise<void> => {
+      const told = JSON.stringify(value);
+      await answeredBefore(value);
+      const paperOf8 = await paper(8);
+      expect([paperOf8.credited16, paperOf8.released, paperOf8.withheld.defined, paperOf8.early.length], told).toEqual(['0.0000', [], false, 1]);
+      expect(paperOf8.early[0], told).toContain(`"${value}"`);
+      const doctor = await checkWithheldVatCreditMonth(scope());
+      expect([doctor.level, doctor.detail.includes(`"${value}"`), doctor.detail.includes('2026-07 (1066.67)')], told).toEqual(['warn', true, true]);
+      await reopenPolicy(scope(), KEY);
+      expect((await storedAnswer())[0], told).toMatchObject({ status: 'pending', resolved_value: value });
+      expect(await august(), told).toBe('0.0000');
+    };
+    for (const value of ['payment_month ', 'unknown']) await heldWith(value);
+    await query('UPDATE payment_applications SET withheld_vat_parked = NULL, vat_unsupported_amount = NULL WHERE payment_id = $1', [paymentId]);
+    for (const value of ['payment_month ', 'unknown']) await heldWith(value);
+    await resolvePolicy(scope(), KEY, 'after_remittance', 'it@example.test');
+    expect([await august(), (await paper(8)).early, (await checkWithheldVatCreditMonth(scope())).level]).toEqual(['1066.6700', [], 'ok']);
+  }, 240_000);
+});
+
+describe('what a chain of returns says', () => {
+  it('K1 · taken out, amended for another reason and back to the original result: held; taken out again: released', async () => {
+    await tenant('MNE-001-1307 chain back');
+    await answeredBefore();
+    await feesCreditedWhole('2026-07');
+    await remitJuly();
+    const released: string[] = [];
+    for (const [i, result] of ['3000.00', '4067.00', '4200.00', '3000.00', '4067.00'].entries()) {
+      await julyReturn(`N${i}`, result, i > 0 ? `N${i - 1}` : undefined);
+      released.push(await august());
+    }
+    expect(released).toEqual(['0.0000', '1066.6700', '1066.6700', '0.0000', '1066.6700']);
+  }, 240_000);
+
+  it('K2 · recorded with cents, a return counts in whole units: 3,000.51 to 4,066.20 is 1,065.00 and holds it; 3,000.51 to 4,066.60 is 1,066.00 and releases it', async () => {
+    await tenant('MNE-001-1307 chain in cents');
+    await answeredBefore();
+    await feesCreditedWhole('2026-07');
+    await remitJuly();
+    await julyReturn('N0', '3000.51');
+    await julyReturn('C1', '4066.20', 'N0');
+    const held = await paper(8);
+    expect([held.credited16, held.notCredited.length]).toEqual(['0.0000', 1]);
+    for (const part of ['C1', 'do not say for certain', 'can be read two ways']) expect(held.notCredited[0]).toContain(part);
+    await julyReturn('C2', '4066.60', 'C1');
+    expect(await august(), 'from 4,066.00 to 4,067.00: not by that IVA from the one it replaces').toBe('0.0000');
+
+    await tenant('MNE-001-1307 chain in cents, taken out');
+    await answeredBefore();
+    await feesCreditedWhole('2026-07');
+    await remitJuly();
+    await julyReturn('N0', '3000.51');
+    await julyReturn('C1', '4066.60', 'N0');
+    expect(await august()).toBe('1066.6700');
+  }, 240_000);
+});
+
+describe('the notice says what was released, and of which bill', () => {
+  it('L1 · an early bill and a new one, 1,066.67 withheld on each and 1,000.00 remitted: 500.00 of each, and the notice says 500.00 in both languages', async () => {
+    await tenant('MNE-001-1307 prorated');
+    await answeredBefore();
+    await feesCreditedWhole('2026-07');
+    await fees('2026-07');
+    const names = (await query<{ n: string; early: boolean }>(
+      `SELECT b.bill_number AS n, pa.withheld_vat_parked = 0 AS early FROM bills b JOIN payment_applications pa ON pa.bill_id = b.id WHERE b.entity_id = $1`, [f.entityId]
+    )).rows;
+    const [earlyBill, newBill] = [names.find((r) => r.early)!.n, names.find((r) => !r.early)!.n];
+    await remitted('2026-07', '1000.00');
+    await julyReturn('N0', '3000.00');
+    const held = await paper(8);
+    expect([held.credited16, held.withheld.notCredited[0]]).toEqual(['500.0000', { period: '2026-07', amount: '500.0000' }]);
+    expect([held.notCredited[0].includes(earlyBill), held.notCredited[0].includes(newBill)]).toEqual([true, false]);
+    await julyReturn('C1', '4067.00', 'N0');
+    const freed = await paper(8);
+    expect([freed.credited16, freed.released.length, freed.releasedEs.length]).toEqual(['1000.0000', 1, 1]);
+    expect(freed.released[0]).toMatch(/^500\.0000 of the IVA withheld to vendors in 2026-07/);
+    expect(freed.releasedEs[0]).toMatch(/^500\.0000 del IVA retenido a proveedores en 2026-07/);
   }, 240_000);
 });

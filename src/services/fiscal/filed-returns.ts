@@ -278,10 +278,13 @@ export async function monthsFiledBefore(
   return new Map(rows.map((r) => [r.month, r.filed_on]));
 }
 
+/** CFF art. 20, over an amount that is never negative: 1 to 50 cents go down, 51 to 99 up. */
+const wholeUnits = (column: string): string => `ceil(${column} - 0.50)`;
+
 /** One return of a month's chain and its result before the earlier balances it credited: positive payable, negative in favour. */
 export interface FiledResult {
   acknowledgementNumber: string;
-  /** Two decimals. */
+  /** In whole units, each amount of the return rounded as the return states it (CFF art. 20). */
   result: string;
 }
 
@@ -295,8 +298,8 @@ export async function filedResultsOf(
   assertPeriod(period);
   const { rows } = await run(client)<FiledResult>(
     `SELECT r.acknowledgement_number AS "acknowledgementNumber",
-            (r.amount_payable - r.balance_in_favor + COALESCE((
-              SELECT SUM(c.amount) FROM filed_tax_return_credits c WHERE c.return_id = r.id), 0))::numeric(19,2)::text AS result
+            (${wholeUnits('r.amount_payable')} - ${wholeUnits('r.balance_in_favor')} + COALESCE((
+              SELECT SUM(${wholeUnits('c.amount')}) FROM filed_tax_return_credits c WHERE c.return_id = r.id), 0))::text AS result
        FROM filed_tax_returns r
        JOIN legal_entities le ON le.id = r.entity_id AND le.tenant_id = $2
       WHERE r.entity_id = $1 AND r.obligation = $3 AND r.period = $4::date

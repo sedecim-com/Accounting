@@ -2986,8 +2986,9 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     };
     if (heldBack.length > 0) findings.push(awaitingFinding({ year, month }, heldBack));
     findings.push(...earlier.findings);
-    if (retiredAnswer) {
-      findings.push({ codigo: 'IVA-WP-WITHHELD-VAT-CREDITED-EARLY', ...creditedEarlyNotice(await creditedEarly(client, entityId, undoMonth.value)) });
+    if (retiredAnswer !== null) {
+      const months = await creditedEarly(client, entityId, undoMonth.value);
+      findings.push({ codigo: 'IVA-WP-WITHHELD-VAT-CREDITED-EARLY', ...creditedEarlyNotice(months, retiredAnswer) });
     }
     // Part 2: the payment parks what it withheld apart from the creditable account, so the tie-out reads both accounts.
     const monthBefore = rangoDelMes(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1);

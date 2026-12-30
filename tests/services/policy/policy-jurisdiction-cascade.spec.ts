@@ -285,14 +285,14 @@ describe('the writers by jurisdiction', () => {
     mockQuery.mockClear();
     await reopenPolicy({ tenantId: 't1', jurisdiction: 'MX' }, KEY2);
     expect(sqlOf(1)).toContain('AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $4)');
-    expect(mockQuery.mock.calls[1][1]).toEqual(['t1', KEY2, null, 'MX', []]);
+    expect(mockQuery.mock.calls[1][1]).toEqual(['t1', KEY2, null, 'MX', null]);
   });
 
-  it('reopen keeps on the row only an option the norm took away (MNE-001-1307)', async () => {
+  it('reopen keeps on the row only what is not an option of a key whose list the norm closed (MNE-001-1307)', async () => {
     mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
     await reopenPolicy({ tenantId: 't1', entityId: 'e1' }, 'withheld_vat_credit_month');
-    expect(sqlOf(1)).toContain('resolved_value = CASE WHEN resolved_value = ANY($5::text[]) THEN resolved_value END');
-    expect(mockQuery.mock.calls[1][1]).toEqual(['t1', 'withheld_vat_credit_month', 'e1', null, ['payment_month']]);
+    expect(sqlOf(1)).toContain('resolved_value = CASE WHEN resolved_value <> ALL($5::text[]) THEN resolved_value END');
+    expect(mockQuery.mock.calls[1][1]).toEqual(['t1', 'withheld_vat_credit_month', 'e1', null, ['after_remittance']]);
   });
 
   it('the refusal names the scope it looked in', async () => {

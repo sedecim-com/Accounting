@@ -43,8 +43,9 @@ const RATES = ['tasa16', 'tasa8'] as const;
 const hasActs = (acts: Desglose, rate: (typeof RATES)[number]): boolean => new Decimal(acts[rate].base).greaterThan('0.50');
 
 /**
- * One month's reading. With `retiredAnswer` the row still says `payment_month` (MNE-001-1307): the DIOT names once
- * the months whose IVA the ledger credited with its payment, which stay declared whole, as they were.
+ * One month's reading. `retiredAnswer`: what the row still says when it is `payment_month` or no option at all, null
+ * otherwise (MNE-001-1307): the DIOT names once the months whose IVA the ledger credited with its payment, which stay
+ * declared whole, as they were.
  */
 export async function withheldVatOfDiot(
   client: pg.PoolClient,
@@ -52,16 +53,16 @@ export async function withheldVatOfDiot(
   period: { year: number; month: number },
   undoMonth: VendorUndoIvaMonth,
   exemptBase: PoliticaBaseExenta,
-  retiredAnswer: boolean
+  retiredAnswer: string | null
 ): Promise<WithheldVatOfDiot> {
   // NOTE: imported when called: that module imports this folder's index, which exports the DIOT.
   const { creditedEarly, creditedEarlyNotice, splitWithheld, withheldOfMonthBefore } = await import('../../fiscal/withheld-vat-credit.js');
   const before = await withheldOfMonthBefore(client, scope, period, null, undoMonth, exemptBase);
   const month = `${period.year}-${String(period.month).padStart(2, '0')}`;
   const waiting: Array<{ bill: string; vat: Decimal }> = [];
-  const early = retiredAnswer
-    ? [{ codigo: 'DIOT-WITHHELD-VAT-CREDITED-EARLY', ...creditedEarlyNotice(await creditedEarly(client, scope.entityId, undoMonth)) }]
-    : [];
+  const early = retiredAnswer === null
+    ? []
+    : [{ codigo: 'DIOT-WITHHELD-VAT-CREDITED-EARLY', ...creditedEarlyNotice(await creditedEarly(client, scope.entityId, undoMonth), retiredAnswer) }];
 
   return {
     creditedOf: (h, breakdown) => {

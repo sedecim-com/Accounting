@@ -503,7 +503,7 @@ async function gastosPagadosEnElMes(
        JOIN payment_applications pa ON pa.bill_id = b.id
        JOIN vendor_payments vp ON vp.id = pa.payment_id
       ${withheldOnly ? `CROSS JOIN LATERAL (
-        SELECT CASE WHEN BOOL_OR(${proof}) THEN BOOL_OR(${proof} AND ${APPLIED_ON} >= $2::date)
+        SELECT CASE WHEN BOOL_OR(${proof}) THEN BOOL_OR(${proof} AND ${APPLICATION_CREDIT_DATE} >= $2::date)
                     ELSE b.exchange_rate = 1 AND NOT BOOL_OR(pa.unapplied_at IS NOT NULL)
                          AND ROUND(SUM(pa.iva_reclass_amount) * MAX(x.total_iva_retenido) / NULLIF(b.tax_amount, 0), 2) > SUM(pa.withheld_vat_parked)
                END AS early

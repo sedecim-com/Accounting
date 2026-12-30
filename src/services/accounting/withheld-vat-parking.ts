@@ -44,12 +44,15 @@ export const WITHHELD_VAT_CREDIT_MONTH_KEY = 'withheld_vat_credit_month';
 /** The one option: LIVA art. 5o. fr. IV names the month. `payment_month` is retired and read as it (MNE-001-1307). */
 export type WithheldVatCreditMonth = 'after_remittance';
 
-/** What a paper prints of the key, and whether the row still says the retired option, which its notice names. */
+/**
+ * What a paper prints of the key, and what the row still says when that is not its one option (null when it is, or
+ * says nothing): the retired one or any other text. No such row says that a month is settled, and the notice names it.
+ */
 export interface WithheldVatCreditMonthAnswer {
   key: string;
   value: WithheldVatCreditMonth;
   defined: boolean;
-  retired: boolean;
+  retired: string | null;
 }
 
 export const PARKED_WITHHELD_VAT_ROLE = 'iva_retenido_por_acreditar' satisfies AccountRole;
@@ -70,13 +73,13 @@ export const CREDITED_WITH_PAYMENT = (withheld: string): string =>
  */
 export const POSTED_BEFORE_PARKING = '(pa.withheld_vat_parked IS NULL AND pa.vat_unsupported_amount IS NULL)';
 
-/** The reader of `withheld_vat_credit_month`: whatever the row says reads as its one option, and the retired one is told apart. */
+/** The reader of `withheld_vat_credit_month`: whatever the row says reads as its one option, and what is not that option is told apart. */
 export async function readWithheldVatCreditMonth(
   ctx: PolicyContext,
   client: pg.PoolClient
 ): Promise<WithheldVatCreditMonthAnswer> {
   const p = await getPolicy(ctx, WITHHELD_VAT_CREDIT_MONTH_KEY, client);
-  return { key: p.key, value: 'after_remittance', defined: p.defined, retired: p.retiredAnswer !== undefined };
+  return { key: p.key, value: 'after_remittance', defined: p.defined, retired: p.retiredAnswer ?? null };
 }
 
 /** What an event moved into the creditable account for one bill, in the functional currency. */

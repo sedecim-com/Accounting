@@ -1,23 +1,31 @@
 import { query } from '../../database/connection.js';
-import { askedJurisdictionSql, type PolicyRow } from './policy-service.js';
-import { isPolicyShown } from './pending-catalog.js';
+import { askedJurisdictionSql, staleAnswer, type PolicyRow } from './policy-service.js';
+import { getPolicySpec, isPolicyShown } from './pending-catalog.js';
 import type { JurisdictionCode } from '../jurisdiction/jurisdiction.js';
 
-/** An active entity whose row in force still says an option the panel retired (MNE-001-1307). */
+/** An active entity whose row in force still says what is no option of the key today (MNE-001-1307). */
 export interface EntityOnRetiredOption {
   tenantId: string;
   entityId: string;
   entityName: string;
+  /** What the row says: the retired option, or a text that never was one. */
+  answer: string;
 }
 
-/** The entities whose row in force for `key` still says `retired`, answered or reopened since, where the key applies. It writes nothing. */
+/**
+ * The entities whose row in force for `key` still says what is no option of it (`staleAnswer`), answered or reopened
+ * since, where the key applies. It writes nothing.
+ */
 export async function entitiesOnRetiredOption(
-  key: string, retired: string, scope: { tenantId?: string; entityId?: string } = {}
+  key: string, scope: { tenantId?: string; entityId?: string } = {}
 ): Promise<EntityOnRetiredOption[]> {
   const rows = await rowsInForce({ ...scope, key });
   return rows
-    .filter((r) => r.resolved_value === retired && isPolicyShown(key, r.asked_jurisdiction as JurisdictionCode | null))
-    .map((r) => ({ tenantId: r.tenant_id, entityId: r.entity_id, entityName: r.entity_name }));
+    .filter((r) => isPolicyShown(key, r.asked_jurisdiction as JurisdictionCode | null))
+    .flatMap((r) => {
+      const answer = staleAnswer(getPolicySpec(key), r.resolved_value);
+      return answer === null ? [] : [{ tenantId: r.tenant_id, entityId: r.entity_id, entityName: r.entity_name, answer }];
+    });
 }
 
 type RowInForce = Pick<PolicyRow, 'resolved_value' | 'asked_jurisdiction'>

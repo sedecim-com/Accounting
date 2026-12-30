@@ -425,7 +425,7 @@ export async function checkAccountRoles(): Promise<CheckResult> {
 
 /**
  * MNE-001-1307 (#1534): the entities whose row still says `payment_month`, answered or reopened since, the
- * option LIVA art. 5o. fr. IV does not allow, each with the months its books
+ * option LIVA art. 5o. fr. IV does not allow, or a text that is no option, each with the months its books
  * credited withheld IVA in too soon. A warning: what was posted and filed stays
  * as it is, and whether a month needs an amended return is a person's decision
  * (CFF art. 32).
@@ -433,7 +433,7 @@ export async function checkAccountRoles(): Promise<CheckResult> {
 export async function checkWithheldVatCreditMonth(scope: { tenantId?: string; entityId?: string } = {}): Promise<CheckResult> {
   const { creditedEarly, monthsText, WITHHELD_VAT_CREDIT_MONTH_KEY: key } = await import('../services/fiscal/withheld-vat-credit.js');
   const { readVendorUndoIvaMonth } = await import('../services/sat/diot/index.js');
-  const entities = await entitiesOnRetiredOption(key, 'payment_month', scope);
+  const entities = await entitiesOnRetiredOption(key, scope);
   if (entities.length === 0) {
     return { ...CHECK_IDENTITIES.withheldVatMonth, level: 'ok', detail: t('doctor.withheld_vat_month.ok') };
   }
@@ -441,7 +441,7 @@ export async function checkWithheldVatCreditMonth(scope: { tenantId?: string; en
   for (const e of entities) {
     const months = await withTransaction(async (client) =>
       creditedEarly(client, e.entityId, (await readVendorUndoIvaMonth({ tenantId: e.tenantId, entityId: e.entityId }, client)).value));
-    named.push(t('doctor.withheld_vat_month.entity', { entity: e.entityName, count: months.length, months: monthsText(months) }));
+    named.push(t('doctor.withheld_vat_month.entity', { entity: e.entityName, answer: e.answer, count: months.length, months: monthsText(months) }));
   }
   return {
     ...CHECK_IDENTITIES.withheldVatMonth,

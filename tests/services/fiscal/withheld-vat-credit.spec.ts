@@ -66,6 +66,22 @@ describe('earlyCreditTakenOut', () => {
     }
   });
 
+  it('MNE-001-1307 · the return in force decides: back to a result that may carry it, or an amendment that only undid another, holds it', () => {
+    const cases: Array<[string, boolean]> = [
+      ['3000 4067 4200 3000', false], ['3000 4067 4200', true], ['3000 4067 4067', true], ['3000 4067 3900', false], ['3000 4067 3000 4200', false],
+      ['3000 4067 3000 4067', true], ['3000 4067 4200 3000 4067', true], ['3000 4067 4200 4067', true],
+      ['3000 1933 3000', false], ['3000 5000 3933 5000', false], ['3000 4200 4067', false], ['3000 2500 3000 4067', true],
+      ['3000 4067 5200 4133', false], ['3000 4067 5200 4600 4133', false], ['3000 4067 3500 3000', false],
+      ['-500 567 700 -500', false], ['-2000 -933 -2000', false], ['-2000 -933', true],
+      ['3001 4066', false], ['3001 4068', true], ['3001 4069', false],
+    ];
+    expect(cases.map(([chain]) => [chain, out(chain.split(' '))])).toEqual(cases);
+  });
+
+  it('an IVA of whole units moves a return by that figure and by no other', () => {
+    expect(['999', '1000', '1001'].map((rise) => out(['0', rise], '1000.0000'))).toEqual([false, true, false]);
+  });
+
   it('under one unit no return can say it: an amendment of 1.00 is not a credit of 0.53', () => {
     expect(out(['100.00', '101.00'], '0.5300')).toBe(false);
   });

@@ -9,6 +9,7 @@ import {
   currentOption,
   defaultIn,
   getPolicySpec,
+  isAnswer,
   policyWording,
   type SeededWording,
 } from '../../services/policy/policy-service.js';
@@ -168,6 +169,13 @@ const DEFECTO_RESPUESTA_VACIA =
   'only shows status "pending"), so nobody will be asked again: name this key when you ask with ' +
   'ask_user, so a human can re-answer it with `mnemosine pending define <key> <value>`.';
 
+/** MNE-001-1307 · The same, for a text that is not an option of a key whose list the norm closed. */
+const NOT_AN_OPTION_DEFECT =
+  'This row is marked resolved but what it stores is not an option of this key, whose options the norm limits: it ' +
+  'answers nothing. Treat it as UNANSWERED: `value` is the system default, not a decision. It will NOT appear in ' +
+  '`mnemosine pending` (that list only shows status "pending"): name this key when you ask with ask_user, so a human ' +
+  'can answer it with `mnemosine pending reopen <key>` and then `mnemosine pending define <key> <value>`.';
+
 /**
  * Un solo campo de texto libre no puede comerse el resultado entero: un valor
  * o una nota de 100 000 caracteres empujaría al resto del panel contra el tope.
@@ -248,7 +256,10 @@ export async function leerPanel(
     const marcadaResuelta = fila.status === 'resolved' && fila.resolved_value !== null;
     // …y CON valor quiere decir con valor DE VERDAD: lo que decide es el texto
     // que sobrevive a neutralizar, no el hecho de que la columna no sea NULL.
-    const respuesta = marcadaResuelta ? textoLlano(fila.resolved_value) : null;
+    const typed = marcadaResuelta ? textoLlano(fila.resolved_value) : null;
+    // The row's own text, as `getPolicy` judges it: cleaned, it could look like an option it is not.
+    const accepted = typed !== null && isAnswer(getPolicySpec(fila.key), currentOption(getPolicySpec(fila.key), fila.resolved_value ?? ''));
+    const respuesta = accepted ? typed : null;
     const contestada = respuesta !== null;
     // Wording is the system's text (the catalog, or the seed-time copy of it
     // for a retired key), so it is not run through `textoLlano`. The answer
@@ -271,7 +282,7 @@ export async function leerPanel(
       scope: fila.entity_id === null ? 'tenant' : 'entity',
       ...(contestada ? {} : { options: wording.options }),
       notes: textoLlano(fila.resolution_notes),
-      answer_defect: marcadaResuelta && !contestada ? DEFECTO_RESPUESTA_VACIA : null,
+      answer_defect: !marcadaResuelta || contestada ? null : typed === null ? DEFECTO_RESPUESTA_VACIA : NOT_AN_OPTION_DEFECT,
     };
   });
 
@@ -350,7 +361,7 @@ export interface CompactPolicy {
   /** `value` is cut to COMPACT_VALUE_CHARS here, or to less; the keyed call carries it whole. */
   value_trimmed?: true;
   /** A short code for a non-null `answer_defect`; the keyed call explains it. */
-  answer_defect?: 'resolved_but_blank';
+  answer_defect?: 'resolved_but_blank' | 'resolved_but_not_an_option';
 }
 
 /** The result of a call without `keys`. */
@@ -392,7 +403,8 @@ function compactRow(p: PoliticaDelPanel, chars: number): CompactPolicy {
     scope: p.scope,
     ...(p.notes !== null ? { has_notes: true as const } : {}),
     ...(long ? { value_trimmed: true as const } : {}),
-    ...(p.answer_defect !== null ? { answer_defect: 'resolved_but_blank' as const } : {}),
+    ...(p.answer_defect === null ? {}
+      : { answer_defect: p.answer_defect === NOT_AN_OPTION_DEFECT ? 'resolved_but_not_an_option' as const : 'resolved_but_blank' as const }),
   };
 }
 
