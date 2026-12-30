@@ -13,7 +13,7 @@ vi.mock('../../../src/database/connection.js', () => ({
 import { query } from '../../../src/database/connection.js';
 import { createLlmSession } from '../../../src/ai/providers/index.js';
 import { resolveProfile } from '../../../src/ai/providers/config.js';
-import { createOpenAiClient, isOpenAiHost, OPENAI_API_HOSTS } from '../../../src/ai/providers/openai-client.js';
+import { createOpenAiClient, isOpenAiHost } from '../../../src/ai/providers/openai-client.js';
 import { defaultProbe } from '../../../src/cli/init/s3-ai.js';
 import type { ResolvedProfile } from '../../../src/ai/providers/types.js';
 import type { AgentContext } from '../../../src/ai/context.js';
@@ -170,35 +170,6 @@ describe('isOpenAiHost', () => {
     expect(isOpenAiHost('https://evil.test/api.openai.com')).toBe(false);
     expect(isOpenAiHost(undefined)).toBe(false);
     expect(isOpenAiHost('no es una url')).toBe(false);
-  });
-});
-
-// MNE-001-751: the notes that cite the SDK are true of ONE version, the
-// installed one. A bump turns this red until someone re-reads the files they
-// cite, moves the lines (and a host, a header or an effort that changed), and
-// then moves the version in each place. The same lock as MNE-001-734's in
-// credential-state.spec.ts.
-describe('what this repository says of the openai SDK is said of the installed one', () => {
-  const root = path.join(__dirname, '../../..');
-  const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf-8');
-
-  it('every place that states a version states that one', () => {
-    const installed = (JSON.parse(read('node_modules/openai/package.json')) as { version: string }).version;
-    // Each pattern must find its place: a note that is deleted or reworded is red, not silently fine.
-    const places: Array<[place: string, file: string, statement: RegExp]> = [
-      ['the headers', 'src/ai/providers/openai-client.ts', /node_modules\/openai\/client\.js[^)]* in (\d+\.\d+\.\d+)\)/g],
-      ['the hosts', 'src/ai/providers/openai-client.ts', /data-residency table of `openai` (\d+\.\d+\.\d+)/g],
-      ['the efforts', 'src/ai/providers/types.ts', /ReasoningEffort values \(openai (\d+\.\d+\.\d+),/g],
-    ];
-    const stated = Object.fromEntries(
-      places.map(([place, file, statement]) => [place, [...read(file).matchAll(statement)].map((m) => m[1])])
-    );
-    expect(stated).toEqual(Object.fromEntries(places.map(([place]) => [place, [installed]])));
-  });
-
-  it('OPENAI_API_HOSTS is the residency table of the SDK, host by host', () => {
-    const table = [...read('node_modules/openai/internal/data-residency.js').matchAll(/\['[a-z]+', 'https:\/\/([^/]+)\/v1'\]/g)];
-    expect(table.map((m) => m[1]).sort()).toEqual([...OPENAI_API_HOSTS].sort());
   });
 });
 

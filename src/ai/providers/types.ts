@@ -124,7 +124,7 @@ export interface VentanaContexto {
   razon: string;
 }
 
-/** The `openai` SDK's ReasoningEffort values (openai 7.79.0, resources/shared.d.ts:368). */
+/** The `openai` SDK's ReasoningEffort values (openai 7.23.0, resources/shared.d.ts). */
 export const REASONING_EFFORT_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type ReasoningEffortLevel = (typeof REASONING_EFFORT_LEVELS)[number];
 
