@@ -36,6 +36,11 @@ import {
 // return's are stale: they still hold what the year after it took. That rule
 // is the same for the two ways of capturing them.
 //
+// THE CENTS ARE SHARED HERE, once for both papers: the total is the sum of the
+// updated losses rounded to the cent, and the cents of the lines are the
+// total's (shareCents). Rounded one by one, two losses of the same factor
+// could add up to a cent more than the same losses captured as one figure.
+//
 // It reads and updates; how much of it a profit takes is each paper's.
 // ============================================================
 
@@ -51,8 +56,11 @@ export interface PendingLoss {
   value: string;
   updatedThrough: string;
   updatedTo: string;
+  /** The INPC quotient as it comes out, below 1 included. */
   factor: string;
-  /** value x factor, with every decimal: each paper rounds it. */
+  /** What multiplied the loss: never below 1. */
+  factorApplied: string;
+  /** value x factorApplied, to the cent: its share of the total. */
   updated: string;
   sourceFiledOn: string;
   sourceDocument: string;
@@ -66,8 +74,11 @@ export interface PendingLosses {
   /** Null when the losses by year are not all updated through the same month. */
   updatedThrough: string | null;
   updatedTo: string;
-  /** Null when the losses by year do not share one factor. */
+  /** Null when the losses by year do not share one quotient. */
   factor: string | null;
+  /** Null when the losses by year do not share one factor applied. */
+  factorApplied: string | null;
+  /** To the cent, and the sum of the ones by year. */
   updated: string;
   /** Oldest first. Null when the single figure of the return rules. */
   byOrigin: PendingLoss[] | null;
@@ -86,21 +97,53 @@ export type PendingLossReading =
   | { kind: 'not_updated'; lossYear: number | null; updatedThrough: string; updatedTo: string; reason: string }
   | { kind: 'losses'; losses: PendingLosses; findings: LossFinding[] };
 
-/** CFF art. 17-A: a factor below 1 is taken as 1. */
-export function applyUpdateFactor(amount: Decimal.Value, factor: Decimal.Value): Decimal {
-  return new Decimal(amount).times(Decimal.max(factor, 1));
+const toCents = (d: Decimal.Value): Decimal => new Decimal(d).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+/** CFF art. 17-A, fifth paragraph: when the quotient is below 1, the factor applied is 1. */
+export function appliedUpdateFactor(quotient: string): string {
+  return new Decimal(quotient).lt(1) ? '1.0000' : quotient;
 }
 
-/** What of each loss a profit takes, the oldest first, and what is left of it. */
+/** Beside a factor applied that is not the quotient, what the quotient was; empty when they are the same. */
+export function factorFloorNote(quotient: string): string {
+  return new Decimal(quotient).lt(1) ? `INPC ${quotient} < 1, CFF 17-A` : '';
+}
+
+export function applyUpdateFactor(amount: Decimal.Value, quotient: string): Decimal {
+  return new Decimal(amount).times(appliedUpdateFactor(quotient));
+}
+
+/**
+ * The amounts in cents that add up to their sum rounded to the cent. Each is
+ * cut to the cent, and the cents missing go one by one to the amounts cut the
+ * most; the first one wins a tie. No share is a whole cent away from its amount.
+ */
+export function shareCents(amounts: readonly Decimal.Value[]): { total: string; shares: string[] } {
+  const total = toCents(amounts.reduce<Decimal>((s, a) => s.plus(a), new Decimal(0)));
+  const shares = amounts.map((a) => new Decimal(a).toDecimalPlaces(2, Decimal.ROUND_DOWN));
+  const missing = total.minus(shares.reduce((s, x) => s.plus(x), new Decimal(0))).times(100).toNumber();
+  amounts.map((a, i) => ({ i, cut: new Decimal(a).minus(shares[i]) }))
+    .sort((a, b) => b.cut.comparedTo(a.cut) || a.i - b.i)
+    .slice(0, missing)
+    .forEach(({ i }) => { shares[i] = shares[i].plus('0.01'); });
+  return { total: total.toFixed(2), shares: shares.map((x) => x.toFixed(2)) };
+}
+
+/**
+ * What of each loss a profit takes, the oldest first, and what is left of it.
+ * The profit keeps four decimals: what it takes is rounded to the cent once,
+ * before it is shared, so applied + left is each loss as printed.
+ */
 export function takeOldestFirst<T extends { updated: Decimal.Value }>(
   losses: readonly T[],
   applied: Decimal.Value
 ): Array<T & { applied: string; left: string }> {
-  let rest = new Decimal(applied);
+  let rest = toCents(applied);
   return losses.map((l) => {
-    const taken = Decimal.min(l.updated, rest);
+    const updated = toCents(l.updated);
+    const taken = Decimal.min(updated, rest);
     rest = rest.minus(taken);
-    return { ...l, applied: taken.toFixed(2), left: new Decimal(l.updated).minus(taken).toFixed(2) };
+    return { ...l, applied: taken.toFixed(2), left: updated.minus(taken).toFixed(2) };
   });
 }
 
@@ -155,7 +198,8 @@ export async function pendingLossesFor(
       const factor = await factorTo(target, updatedThrough);
       return { kind: 'losses', findings: [], losses: {
         sourceFiscalYear: input.sourceFiscalYear, sourceFiledOn: input.sourceFiledOn, sourceDocument: input.sourceDocument,
-        value: input.value, updatedThrough, updatedTo, factor, updated: applyUpdateFactor(input.value, factor).toFixed(), byOrigin: null,
+        value: input.value, updatedThrough, updatedTo, factor, factorApplied: appliedUpdateFactor(factor),
+        updated: toCents(applyUpdateFactor(input.value, factor)).toFixed(2), byOrigin: null,
       } };
     } catch (e) {
       return { kind: 'not_updated', lossYear: null, updatedThrough, updatedTo, reason: (e as Error).message };
@@ -166,18 +210,20 @@ export async function pendingLossesFor(
   const pending = rows.filter((r) => !new Decimal(r.value).isZero());
   const alive = pending.filter((r) => r.lossYear + LOSS_LIFE_YEARS >= year);
   const lapsed = pending.filter((r) => r.lossYear + LOSS_LIFE_YEARS < year);
-  const byOrigin: PendingLoss[] = [];
+  const exact: PendingLoss[] = [];
   for (const r of alive) {
     try {
       const factor = await factorTo(target, r.updatedThrough);
-      byOrigin.push({
+      exact.push({
         lossYear: r.lossYear, value: r.value, updatedThrough: r.updatedThrough, updatedTo, factor,
-        updated: applyUpdateFactor(r.value, factor).toFixed(), sourceFiledOn: r.sourceFiledOn, sourceDocument: r.sourceDocument,
+        factorApplied: appliedUpdateFactor(factor), updated: applyUpdateFactor(r.value, factor).toFixed(), sourceFiledOn: r.sourceFiledOn, sourceDocument: r.sourceDocument,
       });
     } catch (e) {
       return { kind: 'not_updated', lossYear: r.lossYear, updatedThrough: r.updatedThrough, updatedTo, reason: (e as Error).message };
     }
   }
+  const { total: updated, shares } = shareCents(exact.map((l) => l.updated));
+  const byOrigin = exact.map((l, i) => ({ ...l, updated: shares[i] }));
 
   const findings: LossFinding[] = [];
   const note = (code: LossFinding['code'], key: TranslationKey, params: Record<string, string | number>): void => {
@@ -201,12 +247,12 @@ export async function pendingLossesFor(
   }
   // The return, as its last capture identifies it.
   const last = rows.reduce((a, b) => (BigInt(b.seq) > BigInt(a.seq) ? b : a));
-  const shared = <K extends 'updatedThrough' | 'factor'>(k: K): string | null =>
+  const shared = <K extends 'updatedThrough' | 'factor' | 'factorApplied'>(k: K): string | null =>
     byOrigin.length > 0 && byOrigin.every((l) => l[k] === byOrigin[0][k]) ? byOrigin[0][k] : null;
   return { kind: 'losses', findings, losses: {
     sourceFiscalYear: year - 1, sourceFiledOn: last.sourceFiledOn, sourceDocument: last.sourceDocument,
-    value: total(alive).toFixed(4), updatedThrough: shared('updatedThrough'), updatedTo, factor: shared('factor'),
-    updated: byOrigin.reduce((s, l) => s.plus(l.updated), new Decimal(0)).toFixed(), byOrigin,
+    value: total(alive).toFixed(4), updatedThrough: shared('updatedThrough'), updatedTo, factor: shared('factor'), factorApplied: shared('factorApplied'),
+    updated, byOrigin,
   } };
 }
 

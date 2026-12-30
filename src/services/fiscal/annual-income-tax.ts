@@ -156,11 +156,14 @@ export interface AnnualIncomeTaxWorkpaper {
   losses: {
     source_fiscal_year: number; source_document: string; captured: string;
     /** Null when the losses by year do not share one. */
-    updated_through: string | null; updated_to: string; factor: string | null; updated: string;
+    updated_through: string | null; updated_to: string;
+    /** The INPC quotient as it comes out, and what multiplied the loss: never below 1 (CFF art. 17-A). */
+    factor: string | null; factor_applied: string | null;
+    updated: string;
     /** MNE-001-921 · only when the return was captured by year of origin: each loss alive, the oldest first. */
     by_origin?: Array<{
       loss_year: number; last_year: boolean; source_document: string; captured: string;
-      updated_through: string; factor: string; updated: string;
+      updated_through: string; factor: string; factor_applied: string; updated: string;
       /** What the profit takes of it, and what is left. Null while the tax result is withheld. */
       applied: string | null; left: string | null;
     }>;
@@ -305,13 +308,11 @@ export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: nu
       const l = reading.losses;
       const byOrigin = l.byOrigin?.map((o) => ({
         loss_year: o.lossYear, last_year: o.lossYear + LOSS_LIFE_YEARS === year, source_document: o.sourceDocument, captured: o.value,
-        updated_through: o.updatedThrough, factor: o.factor, updated: new Decimal(o.updated).toFixed(2), applied: null, left: null,
+        updated_through: o.updatedThrough, factor: o.factor, factor_applied: o.factorApplied, updated: o.updated, applied: null, left: null,
       }));
       losses = {
         source_fiscal_year: l.sourceFiscalYear, source_document: l.sourceDocument, captured: l.value,
-        updated_through: l.updatedThrough, updated_to: l.updatedTo, factor: l.factor,
-        // By year, the total is the sum of the lines the paper prints.
-        updated: (byOrigin?.reduce((sum, o) => sum.plus(o.updated), new Decimal(0)) ?? new Decimal(l.updated)).toFixed(2),
+        updated_through: l.updatedThrough, updated_to: l.updatedTo, factor: l.factor, factor_applied: l.factorApplied, updated: l.updated,
         ...(byOrigin ? { by_origin: byOrigin } : {}),
       };
       // ISR-ANNUAL-LOSSES-LAST-YEAR, -LAPSED and -DIFFER: warnings, the figure stands.

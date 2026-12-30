@@ -12,6 +12,7 @@ import {
   type AnnualIncomeTaxWorkpaper,
   type WorkpaperItemKind,
 } from '../services/fiscal/annual-income-tax.js';
+import { factorFloorNote } from '../services/fiscal/pending-tax-losses.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -92,6 +93,11 @@ export function workpaperLines(p: AnnualIncomeTaxWorkpaper): Array<Record<string
     ({ line: name, article, amount, source });
   // MNE-001-921 · the losses by year of origin, the oldest first; undefined with the single figure.
   const byYear = p.losses?.by_origin;
+  /** The factor applied and its months, and the INPC quotient when it was below 1 and so not the one applied. */
+  const update = (l: { factor: string | null; factor_applied: string | null; updated_through: string | null }): string => {
+    const floor = l.factor === null ? '' : factorFloorNote(l.factor);
+    return `x ${l.factor_applied} ${l.updated_through}..${p.losses?.updated_to}${floor && `; ${floor}`}`;
+  };
   return [
     line('book_income', p.book.income, null, 'report-service'),
     line('book_expenses', p.book.expenses, null, 'report-service'),
@@ -107,9 +113,9 @@ export function workpaperLines(p: AnnualIncomeTaxWorkpaper): Array<Record<string
     line('pending_losses', p.losses?.updated ?? null, 'LISR 57',
       p.losses && (byYear // each loss has its own line, with its factor
         ? `${p.losses.source_document} (${p.losses.source_fiscal_year})`
-        : `${p.losses.source_document} (${p.losses.source_fiscal_year}, x ${p.losses.factor} ${p.losses.updated_through}..${p.losses.updated_to})`)),
+        : `${p.losses.source_document} (${p.losses.source_fiscal_year}, ${update(p.losses)})`)),
     ...(byYear ?? []).map((o) => line(`pending_losses_${o.loss_year}`, o.updated, 'LISR 57',
-      `${o.source_document} (x ${o.factor} ${o.updated_through}..${p.losses?.updated_to})`)),
+      `${o.source_document} (${update(o)})`)),
     line('losses_applied', p.losses_applied, 'LISR 9 fr. II'),
     ...(byYear ?? []).flatMap((o) => [
       line(`losses_applied_${o.loss_year}`, o.applied, 'LISR 57'),

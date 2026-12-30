@@ -589,6 +589,16 @@ el anual las leen igual:
   `ISR-ANNUAL-LOSSES-LAST-YEAR`); después queda fuera y se nombra
   (`…-LOSSES-LAPSED`).
 - Cada una se actualiza con su propio factor, y se toma primero la más antigua.
+- Si el cociente de los INPC sale menor que 1, el factor que se aplica es 1 (CFF
+  art. 17-A, citado arriba en la venta de activo fijo). Los dos papeles imprimen
+  el factor aplicado y, a su lado, el cociente: `x 1.0000 …; INPC 0.9900 < 1, CFF
+  17-A`. En `filing workpaper generate --json`, `factor` es el cociente y
+  `factorApplied` lo que multiplicó la pérdida.
+- El total se redondea a centavos una sola vez, sobre la suma, y los dos papeles
+  llevan el mismo. Los centavos de cada línea son los del total: dos pérdidas de
+  100.20 a 1.0250 (102.705 cada una) suman 205.41 y se imprimen como 102.71 la
+  más antigua y 102.70 la otra. Lo aplicado más lo que queda es siempre la
+  pérdida actualizada de su línea.
 - Ejemplo, ya actualizadas: 2016 por 100,000.00 y 2023 por 50,000.00. El papel de
   2026 aplica 150,000.00 y avisa de 2016; el de 2027 aplica 50,000.00. Con una
   utilidad de 120,000.00 en 2026, 2016 se agota y quedan 30,000.00 de 2023: el

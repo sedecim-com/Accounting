@@ -2788,7 +2788,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const from2024 = { sourceFiscalYear: 2024, sourceFiledOn: '2025-03-28', sourceDocument: source };
       expect(isr.inputs.coefficient).toEqual({ value: '0.1125', ...from2024 });
       expect(isr.inputs.losses).toEqual({
-        value: '412.5000', ...from2024, updatedThrough: '2025-06', updatedTo: '2025-06', factor: '1.0000', applied: '412.5000',
+        value: '412.5000', ...from2024, updatedThrough: '2025-06', updatedTo: '2025-06', factor: '1.0000', factorApplied: '1.0000', applied: '412.5000',
       });
       // The year's revenue entries, debit positive: the three invoices, the stray sale and its mirror.
       expect(line('nominal_income').accounts).toEqual(['4100']);

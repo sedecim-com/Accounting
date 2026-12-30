@@ -12,6 +12,7 @@ import {
   type IvaWorkpaper,
 } from './iva-workpaper.js';
 import type { WithheldVatRemittance } from './withheld-vat-credit.js';
+import { appliedUpdateFactor, factorFloorNote } from './pending-tax-losses.js';
 import { IVA_TOOL_BASIS, IVA_TOOL_FIRST_YEAR, toolCaptureOf, type ToolCapture } from './iva-tool-form.js';
 import {
   buildProvisionalIncomeTaxWorkpaper,
@@ -438,6 +439,13 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
   };
 }
 
+/** The factor that updated a sale, and in parentheses the INPC quotient when it was below 1 and so not the one applied. */
+function factorShown(quotient: string | null): string {
+  if (quotient === null) return '?';
+  const floor = factorFloorNote(quotient);
+  return `${appliedUpdateFactor(quotient)}${floor && `(${floor})`}`;
+}
+
 async function isrSection(
   client: pg.PoolClient,
   o: FilingWorkpaperOptions,
@@ -497,10 +505,14 @@ async function isrSection(
     ...(loss ? { losses: {
       value: loss.value, sourceFiscalYear: loss.sourceFiscalYear, sourceFiledOn: loss.sourceFiledOn,
       sourceDocument: loss.sourceDocument, updatedThrough: loss.updatedThrough, updatedTo: loss.updatedTo,
-      factor: loss.factor, applied: wp.figures.pendingLosses,
-      // CONTRACT: MNE-001-921 · only when captured by year of origin: each loss alive with its own factor, the oldest first.
+      // CONTRACT: MNE-001-921 · `factor` is the INPC quotient as it comes out, `factorApplied` what multiplied the loss.
+      factor: loss.factor, factorApplied: loss.factorApplied, applied: wp.figures.pendingLosses,
+      // Only when captured by year of origin: each loss alive with the factor applied to it, the oldest first.
       ...(loss.byOrigin ? { byOrigin: loss.byOrigin
-        .map((l) => `${l.lossYear}:${l.value}x${l.factor}(${l.updatedThrough}..${l.updatedTo})=${new Decimal(l.updated).toFixed(4)}`)
+        .map((l) => {
+          const floor = factorFloorNote(l.factor);
+          return `${l.lossYear}:${l.value}x${l.factorApplied}(${l.updatedThrough}..${l.updatedTo}${floor && `; ${floor}`})=${l.updated}`;
+        })
         .join(' ') || null } : {}),
     } } : {}),
     ...(wp.rate ? { rate: { value: wp.rate.value, effectiveFrom: wp.rate.effectiveFrom, sourceUrl: wp.rate.sourceUrl } } : {}),
@@ -530,7 +542,7 @@ async function isrSection(
       value: wp.assetSaleFiscalGain,
       schedules: wp.assetSaleSchedules
         .map((x) => `${x.assetNumber}:${x.originalInvestment}-${x.deducted}=${x.pending}` +
-          `${x.factor === null && !x.blocked ? '' : `x${x.factor ?? '?'}=${x.updated ?? '?'}`};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
+          `${x.factor === null && !x.blocked ? '' : `x${factorShown(x.factor)}=${x.updated ?? '?'}`};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
         .join(' '),
       rule: 'LISR arts. 18 fr. IV and 31: price less the pending deduction updated by INPC, not updated when the investment is partially deductible; gains only, a loss waits for the annual return',
     } } : {}),
