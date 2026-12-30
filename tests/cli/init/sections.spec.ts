@@ -461,7 +461,8 @@ describe('S2 · Users and roles', () => {
     expect(JSON.stringify(insert![1])).not.toContain(secret);
   });
 
-  it.each([[0, true], [2, false]])('with %i entities already, says how to give one: %s', async (entities, said) => {
+  // The column as the driver gives it: a list, or a text when another tool stored the JSON inside one.
+  it.each([[[], true], [['a', 'b'], false], ['[]', true], ['["a"]', false]])('with the stored entities %j, says how to give one: %s', async (entities, said) => {
     mockQuery.mockImplementation((sql?: unknown) => {
       const q = typeof sql === 'string' ? sql : '';
       if (q.includes('SELECT email, roles')) return Promise.resolve({ rows: [] });
