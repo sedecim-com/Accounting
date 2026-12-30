@@ -15884,10 +15884,9 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  -n, --limit <n>                          maximum rows to return
+  -n, --limit <n>                          maximum rows to return (default: 50)
   --offset <n>                             skip this many rows
-  -s, --status <state...>                  filter by lifecycle state (repeatable)
-  -a, --all                                no default limit; include archived and closed
+  -a, --all                                every payment without its REP, with no limit
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
   -o, --output <path>                      write to a file instead of stdout
