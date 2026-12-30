@@ -175,7 +175,8 @@ export function isrOfRent(
   if (mixed.lessor && !(addsUp && onBoth)) return booked;
   if (!mixed.lessor && !(addsUp && (withinRounding(f, onRent, mixed.rent) || (asIssued && onBoth)))) {
     if (withinRounding(f, mixed.owed, booked)) return mixed.owed === mixed.rent ? booked : Math.min(mixed.rent, booked);
-    if (!(addsUp && asIssued && onRent.lessThan(mixed.rent))) return null;
+    // On one of the two alone, wherever it is: short of what the rent owes it is that one's; over it, some of it may be the other's.
+    if (!(addsUp && asIssued && stated(concepts).lessThan(mixed.rent))) return null;
   }
   // A cent the concepts round apart from the total stays with the ones that are not the rent, if any withholds.
   return stated(concepts).equals(onRent) ? booked : Decimal.min(onRent, booked).toDecimalPlaces(2).toNumber();

@@ -26,6 +26,7 @@ vi.mock('../../src/database/connection.js', () => ({
   },
 }));
 
+import { acceptedCfdi } from '../helpers/accepted-cfdi.js';
 import { planearAsiento, planContabilizable } from '../../src/services/xml-ingestion/cfdi-posting-plan.js';
 import { answerWithoutEntry } from '../../src/services/xml-ingestion/decision-answers.js';
 import { DEFAULT_THRESHOLDS } from '../../src/services/xml-ingestion/cfdi-decisions.js';
@@ -72,13 +73,13 @@ function xml(cs: Sold[], o: Issue): string {
   return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Serie="C" Folio="1" Fecha="2026-08-20T10:00:00" ${o.method === 'PUE' ? `FormaPago="${o.form ?? '04'}" MetodoPago="PUE"` : 'FormaPago="99" MetodoPago="PPD"'} TipoDeComprobante="I" Moneda="MXN" SubTotal="${h.subtotal.toFixed(2)}" ${h.discount.isZero() ? '' : `Descuento="${h.discount.toFixed(2)}" `}Total="${h.total.toFixed(2)}" LugarExpedicion="06600">
 <cfdi:Emisor ${issuer} Nombre="Emisor" RegimenFiscal="${o.regime ?? '601'}"/><cfdi:Receptor ${receiver} Nombre="Demo" UsoCFDI="G03" DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="601"/>
 <cfdi:Conceptos>${cs.map((c) => `<cfdi:Concepto ClaveProdServ="${c.key}" ClaveUnidad="E48" Descripcion="${c.text ?? 'Servicio'}" Cantidad="1" ValorUnitario="${c.amount}" Importe="${c.amount}" ${c.discount ? `Descuento="${c.discount}" ` : ''}ObjetoImp="${c.exempt ? '01' : '02'}">${tax(c)}</cfdi:Concepto>`).join('')}</cfdi:Conceptos>
-<cfdi:Impuestos TotalImpuestosTrasladados="${sum(cs, vatOf).toFixed(2)}"/><cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="14350000-1435-4435-8435-143500001435" FechaTimbrado="2026-08-20T10:05:00" RfcProvCertif="SAT970701NN3" SelloCFD="s" NoCertificadoSAT="30001" SelloSAT="s"/></cfdi:Complemento></cfdi:Comprobante>`;
+<cfdi:Impuestos ${h.withheld.isZero() ? '' : `TotalImpuestosRetenidos="${h.withheld.toFixed(2)}" `}TotalImpuestosTrasladados="${sum(cs, vatOf).toFixed(2)}"/><cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="14350000-1435-4435-8435-143500001435" FechaTimbrado="2026-08-20T10:05:00" RfcProvCertif="SAT970701NN3" SelloCFD="s" NoCertificadoSAT="30001" SelloSAT="s"/></cfdi:Complemento></cfdi:Comprobante>`;
 }
 
 /** The plan of that CFDI: what bills something is coded to `coded-<its key>`, and what is given away to `free-<its key>`. */
 const planOf = (cs: Sold[], o: Issue, answers: Record<string, string> = {}, extra: Record<string, unknown> = {}) =>
   planearAsiento({
-    entityId: 'e1', entityRfc: 'EMP010101AB1', xml: xml(cs, o), referencia: 'BILL', answers,
+    entityId: 'e1', entityRfc: 'EMP010101AB1', xml: acceptedCfdi(xml(cs, o)), referencia: 'BILL', answers,
     renglones: cs.map((c, i) => ({
       line_number: i + 1, descripcion: `Concept ${i + 1}`, importe: Number(c.amount), vat: vatOf(c).toNumber(),
       account_id: `${net(c).isZero() ? 'free' : 'coded'}-${c.key}`, ...(c.discount ? { discount: Number(c.discount) } : {}),

@@ -15,6 +15,7 @@ vi.mock('../../src/database/connection.js', () => ({
   },
 }));
 
+import { acceptedCfdi } from '../helpers/accepted-cfdi.js';
 import { planearAsiento, planContabilizable } from '../../src/services/xml-ingestion/cfdi-posting-plan.js';
 
 // ============================================================
@@ -53,7 +54,7 @@ function xml(cs: Concept[], method: 'PPD' | 'PUE'): string {
 /** The plan of that CFDI, concept k coded to account `coded-k`. */
 const planOf = (cs: Concept[], extra: Record<string, unknown> = {}, method: 'PPD' | 'PUE' = 'PPD') =>
   planearAsiento({
-    entityId: 'e1', entityRfc: 'XAXX010101000', xml: xml(cs, method), referencia: 'BILL',
+    entityId: 'e1', entityRfc: 'XAXX010101000', xml: acceptedCfdi(xml(cs, method)), referencia: 'BILL',
     renglones: cs.map((c, i) => ({
       line_number: i + 1, descripcion: `Concept ${i + 1}`, importe: Number(c.amount), account_id: `coded-${i + 1}`,
       ...(c.discount ? { discount: Number(c.discount) } : {}), vat: vatOf(c).toNumber(),

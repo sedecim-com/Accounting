@@ -5,6 +5,7 @@ import path from 'node:path';
 vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
 
 import { classifyXml } from '../../src/services/xml-ingestion/cfdi-classifier.js';
+import { acceptedCfdi } from '../helpers/accepted-cfdi.js';
 import { ROLE_MAP } from '../../src/services/xml-ingestion/account-roles-seed.js';
 import type { LegalParameterInForce } from '../../src/services/jurisdiction/legal-parameters.js';
 import { WITHHOLDING_KEYS, type LegalParameterReader } from '../../src/services/xml-ingestion/withholding-law.js';
@@ -39,7 +40,7 @@ function readerOf(law: Record<string, string>, calls: string[] = []): LegalParam
 
 const SEEDED = new Map(Object.entries(ROLE_MAP).map(([role, code]) => [role, { code, name: code }]));
 const classify = (xml: string, read: LegalParameterReader, entityRfc = ENTITY_RFC) =>
-  classifyXml(xml, {
+  classifyXml(acceptedCfdi(xml), {
     entityId: 'e1', entityRfc, roleMap: SEEDED, satStatus: 'vigente', vendorExists: true,
     periodOpen: true, readLegalParameter: read,
   });
@@ -148,7 +149,7 @@ describe('MNE-001-1397 · the rent of real estate is told by its concepts', () =
     const calls: string[] = [];
     const byConcept = new Map([...SEEDED, ['isr_retenido_por_pagar:lease', { code: '2144', name: 'leases' }],
       ['isr_retenido_por_pagar:professional_fees', { code: '2145', name: 'fees' }]]);
-    const c = await classifyXml(LEASE.replace('RegimenFiscal="606"', 'RegimenFiscal="612"'), {
+    const c = await classifyXml(acceptedCfdi(LEASE.replace('RegimenFiscal="606"', 'RegimenFiscal="612"')), {
       entityId: 'e1', entityRfc: ENTITY_RFC, roleMap: byConcept, satStatus: 'vigente', vendorExists: true,
       periodOpen: true, readLegalParameter: readerOf(LAW, calls),
     });
@@ -196,11 +197,13 @@ describe('MNE-001-1397 · movable goods, and rent beside another concept', () =>
     const base = lines.reduce((s, l) => s + l[1], 0);
     const two = (n: number) => n.toFixed(2);
     const withheldNode = isr + vat === 0 ? '' : `<cfdi:Retenciones>${isr ? `<cfdi:Retencion Base="${two(base)}" Impuesto="001" TipoFactor="Tasa" TasaOCuota="0.100000" Importe="${two(isr)}"/>` : ''}${vat ? `<cfdi:Retencion Base="${two(base)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.106667" Importe="${two(vat)}"/>` : ''}</cfdi:Retenciones>`;
+    const kept = [['001', isr], ['002', vat]].filter(([, amount]) => amount !== 0) as Array<[string, number]>;
+    const header = kept.length === 0 ? '' : `<cfdi:Retenciones>${kept.map(([tax, amount]) => `<cfdi:Retencion Impuesto="${tax}" Importe="${two(amount)}"/>`).join('')}</cfdi:Retenciones>`;
     return LEASE.replace(/<cfdi:Conceptos>[\s\S]*<\/cfdi:Conceptos>/, `<cfdi:Conceptos>${lines.map(([key, amount], i) => `
       <cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="Concepto ${i + 1}" Cantidad="1" ValorUnitario="${two(amount)}" Importe="${two(amount)}" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${two(amount)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${two(amount * 0.16)}"/></cfdi:Traslados>${own ? ownNode(lines[i]) : i === 0 ? withheldNode : ''}</cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>`)
       .replace('SubTotal="8000.00"', `SubTotal="${two(base)}"`)
       .replace('Total="7626.67"', `Total="${two(base * 1.16 - isr - vat)}"`)
-      .replace(/<\/cfdi:Conceptos>\s*<cfdi:Impuestos [\s\S]*?<\/cfdi:Impuestos>/, `</cfdi:Conceptos><cfdi:Impuestos TotalImpuestosTrasladados="${two(base * 0.16)}"/>`)
+      .replace(/<\/cfdi:Conceptos>\s*<cfdi:Impuestos [\s\S]*?<\/cfdi:Impuestos>/, `</cfdi:Conceptos><cfdi:Impuestos ${kept.length === 0 ? '' : `TotalImpuestosRetenidos="${two(isr + vat)}" `}TotalImpuestosTrasladados="${two(base * 0.16)}">${header}<cfdi:Traslados><cfdi:Traslado Base="${two(base)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${two(base * 0.16)}"/></cfdi:Traslados></cfdi:Impuestos>`)
       .replace('RegimenFiscal="606"', `RegimenFiscal="${regime}"`);
   };
   const run = (xml: string) => classify(xml, readerOf(LAW));
@@ -266,7 +269,7 @@ describe('MNE-001-1397 · movable goods, and rent beside another concept', () =>
     const BY_CONCEPT = new Map([...SEEDED, ['isr_retenido_por_pagar', { code: '2145', name: 'fees' }],
       ['isr_retenido_por_pagar:lease', { code: '2144', name: 'leases' }]]);
     const byConcept = (xml: string, answers: Record<string, string> = {}, law: Record<string, string> = LAW) =>
-      classifyXml(xml, {
+      classifyXml(acceptedCfdi(xml), {
         entityId: 'e1', entityRfc: ENTITY_RFC, roleMap: BY_CONCEPT, satStatus: 'vigente', vendorExists: true,
         periodOpen: true, readLegalParameter: readerOf(law), answers,
       });
@@ -353,6 +356,41 @@ describe('MNE-001-1397 · movable goods, and rent beside another concept', () =>
         expect(c.verdict, c.reason).toBe('ready');
         expect(withheld(c)).toEqual([...booked, ['2142', 1173.34]]);
       }
+    });
+
+    // One figure on one of the two, over what the rent owes: some of it may be the other's, and the CFDI does not say how
+    // much. On the rent it waited; on the other concept the same figure went whole to 2145, the rent's 1,000.00 with it.
+    // Rent 10,000.00 owes 1,000.00 (125.00 in RESICO), maintenance 11,000.00 nothing, consulting 5,000.00 owes 500.00.
+    const RENT = '80131502';
+    it.each([
+      ['maintenance 11,000.00', '80131801', 11000, 1100, 2240, '612'],
+      ['maintenance 11,000.00, with no VAT withheld', '80131801', 11000, 1100, 0, '612'],
+      ['maintenance 11,000.00, the 10 % of all', '80131801', 11000, 2100, 2240, '612'],
+      ['maintenance 11,000.00, five cents over', '80131801', 11000, 1000.05, 2240, '612'],
+      ['consulting 5,000.00', '80101500', 5000, 1200, 1600, '612'],
+      ['maintenance 11,000.00 in RESICO', '80131801', 11000, 137.5, 0, '626'],
+    ] as Array<[string, string, number, number, number, string]>)('recorded as issued, one ISR over what the rent owes, beside %s: held wherever it is', async (_beside, key, amount, one, vat, regime) => {
+      const law = { ...LAW, [WITHHOLDING_KEYS.resicoIsr]: '0.0125' };
+      for (const [onRent, onOther] of [[one, 0], [0, one]]) {
+        for (const sold of [[[RENT, 10000, onRent], [key, amount, onOther]], [[key, amount, onOther], [RENT, 10000, onRent]]] as Line[][]) {
+          const xml = billOf(sold, one, vat, regime);
+          const c = await byConcept(vat === 0 ? xml.replace(/<cfdi:Retencion [^>]*Impuesto="002"[^>]*\/>/g, '') : xml, { withholding_mismatch: 'record_as_issued', gasto_vs_activo: 'gasto' }, law);
+          expect(c.verdict, `${onRent} and ${onOther}: ${JSON.stringify(isr(c))}`).toBe('needs_input');
+          expect(c.reason).toMatch(new RegExp(`^The ISR withheld, ${one.toFixed(2)}, is of the rent of real estate and of something else`));
+        }
+      }
+    });
+
+    it('recorded as issued beside that maintenance, 1,000.00 and 100.00 apart go to 2144 and 2145; over two rents and two maintenances, one figure is held', async () => {
+      const asIssued = { withholding_mismatch: 'record_as_issued', gasto_vs_activo: 'gasto' };
+      for (const sold of [[[RENT, 10000, 1000], ['80131801', 11000, 100]], [['80131801', 11000, 100], [RENT, 10000, 1000]]] as Line[][]) {
+        const c = await byConcept(billOf(sold, 1100, 2240), asIssued);
+        expect(c.verdict, c.reason).toBe('ready');
+        expect(isr(c)).toEqual([['2144', 1000], ['2145', 100]]);
+      }
+      const four = (at: number): Line[] => ([[RENT, 6000], [RENT, 4000], ['80131801', 6000], ['80131801', 5000]] as Array<[string, number]>)
+        .map(([key, amount], i): Line => [key, amount, i === at ? 1100 : 0]);
+      for (const at of [0, 1, 2, 3]) expect((await byConcept(billOf(four(at), 1100, 2240), asIssued)).verdict, String(at)).toBe('needs_input');
     });
 
     it('without that answer, what the rent declares is the law\'s or the CFDI waits', async () => {

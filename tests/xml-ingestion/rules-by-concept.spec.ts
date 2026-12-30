@@ -21,6 +21,7 @@ vi.mock('../../src/database/connection.js', () => ({
   },
 }));
 
+import { acceptedCfdi } from '../helpers/accepted-cfdi.js';
 import { planearAsiento, planContabilizable } from '../../src/services/xml-ingestion/cfdi-posting-plan.js';
 import { answerWithoutEntry } from '../../src/services/xml-ingestion/decision-answers.js';
 import { DEFAULT_THRESHOLDS } from '../../src/services/xml-ingestion/cfdi-decisions.js';
@@ -56,7 +57,7 @@ function xml(cs: Sold[], o: Issue): string {
 type Answers = Record<string, string>;
 const planOf = (cs: Sold[], o: Issue, answers: Answers = {}, extra: Record<string, unknown> = {}) =>
   planearAsiento({
-    entityId: 'e1', entityRfc: 'EMP010101AB1', xml: xml(cs, o), referencia: 'BILL', answers,
+    entityId: 'e1', entityRfc: 'EMP010101AB1', xml: acceptedCfdi(xml(cs, o)), referencia: 'BILL', answers,
     renglones: cs.map((c, i) => ({
       line_number: i + 1, descripcion: `Concept ${i + 1}`, importe: Number(c.amount), vat: vatOf(c).toNumber(), account_id: `coded-${c.key}`,
       ...(c.discount ? { discount: Number(c.discount) } : {}),

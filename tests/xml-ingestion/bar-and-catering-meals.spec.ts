@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
 
+import { acceptedCfdi } from '../helpers/accepted-cfdi.js';
 import { classifyXml, type Classification } from '../../src/services/xml-ingestion/cfdi-classifier.js';
 import { DEFAULT_THRESHOLDS, getDecision } from '../../src/services/xml-ingestion/cfdi-decisions.js';
 import { answeredPerDocument, answerWithoutEntry } from '../../src/services/xml-ingestion/decision-answers.js';
@@ -62,7 +63,7 @@ const ROLES: Array<[string, string]> = [
 ];
 
 const classify = (b: Bill, extra: Record<string, unknown> = {}) =>
-  classifyXml(xml(b), {
+  classifyXml(acceptedCfdi(xml(b)), {
     entityId: 'e1', entityRfc: 'XAXX010101000', roleMap: new Map(ROLES.map(([r, code]) => [r, { code, name: `Account ${code}` }])),
     satStatus: 'vigente', vendorExists: true, periodOpen: true, readLegalParameter: readRate, ...extra,
   });
@@ -240,7 +241,7 @@ const billOf = (cs: Sold[], onCredit: boolean): string => {
     .replace(/TotalImpuestosTrasladados="160\.00"(.*?)Base="1000\.00"(.*?)Importe="160\.00"/, `TotalImpuestosTrasladados="${money(base * 0.16)}"$1Base="${money(base)}"$2Importe="${money(base * 0.16)}"`);
 };
 const classifySold = (cs: Sold[], onCredit: boolean, extra: Record<string, unknown> = {}) =>
-  classifyXml(billOf(cs, onCredit), {
+  classifyXml(acceptedCfdi(billOf(cs, onCredit)), {
     entityId: 'e1', entityRfc: 'XAXX010101000',
     roleMap: new Map([...ROLES, ['costo_ventas', '5100']].map(([r, code]) => [r, { code, name: `Account ${code}` }])),
     satStatus: 'vigente', vendorExists: true, periodOpen: true, readLegalParameter: readRate, ...extra,
