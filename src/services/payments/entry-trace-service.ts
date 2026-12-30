@@ -316,7 +316,7 @@ type Stored = Record<(typeof FIELDS)[number]['column'], string | null>
  */
 export async function recordEntryTrace(
   entityId: string,
-  entryId: string,
+  entryRef: string,
   input: EntryTraceInput,
   reason: string,
   userId: string,
@@ -328,15 +328,17 @@ export async function recordEntryTrace(
   const run = async (client: pg.PoolClient): Promise<EntryTraceResult> => {
     // The lock serialises two records of one entry; the UNIQUE backs it.
     const entry = (await client.query<{
-      entry_number: string; entry_date: string; status: string; source_type: string | null; mirror: boolean; period_status: string | null;
+      id: string; entry_number: string; entry_date: string; status: string; source_type: string | null; mirror: boolean; period_status: string | null;
     }>(
-      `SELECT je.entry_number, je.entry_date::text AS entry_date, je.status, je.source_type,
+      `SELECT je.id, je.entry_number, je.entry_date::text AS entry_date, je.status, je.source_type,
               (je.is_reversal OR je.reverses_entry_id IS NOT NULL) AS mirror, fp.status AS period_status
          FROM journal_entries je LEFT JOIN fiscal_periods fp ON fp.id = je.fiscal_period_id
         WHERE je.id = $1 AND je.entity_id = $2 FOR UPDATE OF je`,
-      [entryId, entityId]
+      [entryRef, entityId]
     )).rows[0];
-    if (entry === undefined) throw new NotFoundError('Journal Entry', entryId);
+    if (entry === undefined) throw new NotFoundError('Journal Entry', entryRef);
+    // PostgreSQL reads one UUID in several spellings, and what is looked up by it below holds the row's.
+    const entryId = entry.id;
     const number = entry.entry_number;
     if (entry.status !== 'posted') throw new ValidationError({ key: 'entry.trace.not_posted', params: { number, status: entry.status } });
     if (entry.mirror) throw new ValidationError({ key: 'entry.trace.mirror', params: { number } });

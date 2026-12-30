@@ -968,8 +968,8 @@ describe('the command the refusal of a mirror gives records the same refund agai
     };
     const declared = async (entryId: string) => (await inFile(entryId)).transfer;
     /** The refusal of the second one, which names the one that moved the money, and nothing written. */
-    const refusesTheSecond = async (entryId: string) => {
-      const refusal = await trace(entryId, second).then(() => 'accepted' as const, (e: AppError) => e);
+    const refusesTheSecond = async (entryId: string, spelt = entryId) => {
+      const refusal = await trace(spelt, second).then(() => 'accepted' as const, (e: AppError) => e);
       expect(refusal).toMatchObject({
         code: 'VALIDATION_ERROR',
         messageKey: { key: 'entry.trace.bank_not_of_refund', params: { id: bankId, said: 'Operativa 1251', account: `Gemela de ${whose}` } },
@@ -1013,6 +1013,24 @@ describe('the command the refusal of a mirror gives records the same refund agai
         await trace(entryId, bankId);
         expect(await traced(entryId)).toEqual([bankId]);
         expect(await declared(entryId)).toContain(ourSide(CLABE.a));
+      } finally {
+        await giveBack();
+      }
+    }, 180_000);
+
+    it('is told of the same entry by any spelling of its id: the second one is refused, and the first one is declared', async () => {
+      const spellings = [(id: string) => id.toUpperCase(), (id: string) => `{${id}}`, (id: string) => id.replaceAll('-', '')];
+      const entries: string[] = [];
+      for (const _ of spellings) entries.push(await throughA());
+      await inherit();
+      try {
+        for (const [i, spelt] of spellings.entries()) {
+          await refusesTheSecond(entries[i], spelt(entries[i]));
+          await expect(trace(spelt(entries[i]), bankId)).resolves.toMatchObject({ entryId: entries[i], outcome: 'recorded' });
+          expect(await traced(entries[i])).toEqual([bankId]);
+          expect(await declared(entries[i])).toContain(ourSide(CLABE.a));
+        }
+        await expect(trace(entries[0].toUpperCase(), bankId.toUpperCase())).resolves.toMatchObject({ entryId: entries[0], outcome: 'unchanged' });
       } finally {
         await giveBack();
       }

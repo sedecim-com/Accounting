@@ -57,6 +57,8 @@ interface AccountRow {
   currency: string;
   is_active: boolean;
   ledger_id: string | null;
+  /** The one the caller names, in any spelling of its UUID PostgreSQL reads. */
+  is_named: boolean | null;
 }
 
 /**
@@ -72,14 +74,14 @@ export async function resolveOwnAccount(client: pg.PoolClient, request: OwnAccou
   const named = request.named ?? null;
   if (named === null && request.leftUnnamed) return { account: null };
   const { rows } = await client.query<AccountRow>(
-    `SELECT b.id, b.account_name, b.account_type, TRIM(b.currency_code) AS currency, b.is_active, a.id AS ledger_id
+    `SELECT b.id, b.account_name, b.account_type, TRIM(b.currency_code) AS currency, b.is_active, a.id AS ledger_id, b.id = $2 AS is_named
        FROM bank_accounts b LEFT JOIN accounts a ON a.id = b.gl_account_id AND a.entity_id = b.entity_id
       WHERE b.entity_id = $1 AND (b.is_active OR b.id = $2)
       ORDER BY b.account_name COLLATE "C", b.id`,
     [request.entityId, named]
   );
   if (named !== null) {
-    const account = rows.find((a) => a.id === named);
+    const account = rows.find((a) => a.is_named);
     // Zero rows means both "does not exist" and "not yours" (#327).
     if (!account) throw new NotFoundError('Bank Account', named);
     if (!account.is_active) {

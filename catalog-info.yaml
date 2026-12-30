@@ -236,6 +236,9 @@ provides:
     # CONTRACT (MNE-001-1251, #1529, compatible): `payment show --json` gains `refunds`, the
     # money a vendor gave back of that balance (entry_number, date, amount, reversed_on); []
     # on any other payment. Rollback: revert the commit.
+    # CONTRACT (MNE-001-1251, #1529, compatible): a receipt, a payment and the refund of a
+    # credit note take `bank_account_id` in any spelling of a uuid PostgreSQL reads; in
+    # capitals, in braces or without hyphens it was a 404. Rollback: revert the commit.
     # CONTRACT (MNE-001-1186, breaking by refusal, only while the entity's panel key
     # `segregacion_de_funciones` is on `exigir`): POST /v1/journal-entries/:id/reverse and
     # /:id/void answer 422 SOD_QUIEN_CREA_NO_POSTEA, key

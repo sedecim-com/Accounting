@@ -476,7 +476,7 @@ describe('reverseJournalEntry · NIF B-1', () => {
         refund: 'JE-2026-00011', source, document: 'DOC-1', amount: '50.00', currency: 'MXN', functional: 'MXN', ledger_id: 'l-1', ledger: '1112', known: true, bank: 'box-1',
       }] },
     }, {
-      cuando: /FROM bank_accounts b LEFT JOIN accounts a/, responde: { rows: [{ id: 'box-1', account_name: 'Caja', account_type: 'petty-cash', currency: 'MXN', is_active: true, ledger_id: 'l-1' }] },
+      cuando: /FROM bank_accounts b LEFT JOIN accounts a/, responde: { rows: [{ id: 'box-1', account_name: 'Caja', account_type: 'petty-cash', currency: 'MXN', is_active: true, ledger_id: 'l-1', is_named: true }] },
     }, {
       cuando: /SELECT account_name, gl_account_id, currency_code FROM bank_accounts/, responde: { rows: [{ account_name: 'Caja', gl_account_id: 'l-1', currency_code: 'MXN' }] },
     }]);
