@@ -226,7 +226,8 @@ describe('isrPartsOf: overtime (LISR art. 93 fr. I)', () => {
 //
 // The 50 % and the 5-UMA cap are those of «los demás trabajadores» (the
 // sentence migration 164 quotes); the worker who earns the minimum wage of
-// their zone has the overtime exempt in full (normas/fiscal-mx.md:97). Earning
+// their zone has the overtime exempt in full (normas/fiscal-mx.md:97,
+// docs/historical-documents.md). Earning
 // it = annual_salary / 365 at most the daily minimum of the zone on the
 // payment date: 315.04 general, 440.87 border in 2026.
 // ============================================================

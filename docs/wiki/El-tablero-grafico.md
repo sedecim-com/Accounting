@@ -13,13 +13,13 @@
 > Lo que sigue conserva la investigación del 2026-09-02 porque el argumento
 > —por qué no un tercer motor, por qué no low-code— es el que sostiene la forma
 > que tomó. Donde la página dice que algo «sería» o «no existe», léase corregido
-> por el refresco del final y por `docs/auditorias/W0.md`, que es el registro de
+> por el refresco del final y por [docs/auditorias/W0.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/W0.md), que es el registro de
 > la auditoría del tramo. Para lo que hace el CLI, ver [[Manual-de-usuario]] y
 > [[Arquitectura]].
 
 ## Por qué un tablero
 
-No por moda. Por dos brechas medidas en la auditoría de usabilidad (`docs/auditorias/2026-09-01-usabilidad/SINTESIS-brechas.md`):
+No por moda. Por dos brechas medidas en la auditoría de usabilidad ([docs/auditorias/2026-09-01-usabilidad/SINTESIS-brechas.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-09-01-usabilidad/SINTESIS-brechas.md)):
 
 - **H7: no existe ninguna vista de todos los clientes a la vez.** Las 85 hojas del CLI son de una entidad por invocación. Un despacho con veinte clientes no tiene forma de preguntar "¿quién tiene periodo abierto, quién tiene borradores esperando, quién tiene preguntas del agente sin contestar?" sin correr veinte veces el mismo comando. La vista de cartera es la pantalla de inicio de QuickBooks Online Accountant ([guía oficial](https://media.intuit.com/en_US/QBOA_welcome_guide_en_US/Content/Topics/guides/qboa_welcome_guide.htm)): una fila por cliente, columnas de estado, salto a los libros de cada uno.
 - **E2: la pantalla de revisión no trae el CFDI al lado.** Revisar un borrador contra su comprobante exige dos ventanas hoy — y el modelo de datos ni siquiera lo permite: `011_ai_drafts.sql` no tiene `xml_document_id`. Esa migración es prerrequisito del tablero, no consecuencia.
@@ -28,7 +28,7 @@ Un tablero es la superficie natural para ambas cosas. Un CLI no lo es, y forzarl
 
 ## Por qué NO un tercer motor
 
-La lección más cara del proyecto está escrita en la auditoría integral III (`docs/auditorias/2026-09-01-integral-iii/superficies-no-cli.md`): la API REST no nació como adaptador del motor sino como **segundo motor con menos reglas** — las cuatro compuertas del CLI viven en [`src/cli/kernel/`](https://github.com/sedecim-com/Accounting/blob/main/src/cli/kernel/) y mientras vivan ahí, la API no las tiene. Ver [[El-agente-y-sus-limites]] para el contexto de las compuertas.
+La lección más cara del proyecto está escrita en la auditoría integral III ([docs/auditorias/2026-09-01-integral-iii/superficies-no-cli.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-09-01-integral-iii/superficies-no-cli.md)): la API REST no nació como adaptador del motor sino como **segundo motor con menos reglas** — las cuatro compuertas del CLI viven en [`src/cli/kernel/`](https://github.com/sedecim-com/Accounting/blob/main/src/cli/kernel/) y mientras vivan ahí, la API no las tiene. Ver [[El-agente-y-sus-limites]] para el contexto de las compuertas.
 
 El tablero no puede ser el tercero. La regla de diseño que lo garantiza:
 
@@ -70,7 +70,7 @@ El tablero es el argumento más barato a favor de ambas, y por eso conviene prop
 Si el tramo entra, entra con su fila y su criterio, como todo en la casa: el comando `mnemosine web serve` con fila en el catálogo y el trinquete de [`docs/catalogo-minimos.json`](https://github.com/sedecim-com/Accounting/blob/main/docs/catalogo-minimos.json) subiendo en el mismo commit; y un criterio ejecutable en [`src/plan/criterios.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/plan/criterios.ts) con tres dientes: (a) `web/` no importa `src/database` ni `src/services` — un grep que falla si el tablero intenta volverse motor; (b) la tabla de rutas propias del gateway es exactamente las cuatro de plomería — cualquier ruta nueva rompe el criterio hasta declararse; (c) el cliente de la SPA se regenera del `openapi.json` de CI — el desfase contrato-cliente falla el build, no la demo. Así `npm run plan:status` puede responder por el tablero igual que responde por todo lo demás.
 
 
-> **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
+> **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
 
 - **`trust proxy` ya existe con criterio** (`src/api/rest/trust-proxy.ts`, `src/index.ts:61-69`, `criterios.ts:4415-4425`): la R10 que esta página pedía dentro de W0 está hecha.
 - Las veinte ligas del 2 de septiembre responden. Nuevas en la tabla: Backstage (CNCF), Retool *self-hosted* (con permisos propios: la misma objeción que Appsmith), y tres sistemas de diseño —Carbon de IBM, que usa el mismo Plex que la casa; Radix; USWDS 3.14.0—.
@@ -127,7 +127,7 @@ Si el tramo entra, entra con su fila y su criterio, como todo en la casa: el com
 >   cartera son las entidades que el token concede dentro de él. No se inventó
 >   ningún objeto «despacho» ni migración; si el dueño lee §5.3 de otra manera,
 >   lo único que cambia es de dónde sale el conjunto de entidades.
-> - **Falta**, y está dicho en `docs/auditorias/W0.md`: el panel de pendientes y
+> - **Falta**, y está dicho en [docs/auditorias/W0.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/W0.md): el panel de pendientes y
 >   la revisión de borradores con el CFDI al lado (que arrastra la migración
 >   `ai_drafts.xml_document_id`), la escritura desde el navegador, un camino
 >   local sin IdP de verdad, `axe` en CI y la paleta oscura.
