@@ -184,7 +184,7 @@
     "src/ai/memory-service.ts": "51ffab1e042294ece8d9976beadedbe694d60dfc",
     "src/services/accruals/ptu.ts": "af5d0181739c6724ec46822ea6710543e14916d5",
     "src/services/accruals/provisions-run.ts": "31f30882d4a86b74c5df43df5fd190002dcf1d56",
-    "src/services/accruals/amortization-run.ts": "373c44152fccf9db206b7c8f237347ed0a0ccf16",
+    "src/services/accruals/amortization-run.ts": "3124b2a796b78a7a8a2351b43203eb8de8602cf0",
     "src/services/accruals/prepaid-service.ts": "7d9ab176b43b8a4f22e6e161abd7ad2d695b4fb2",
     "src/services/assets/depreciation.ts": "510a4f5ad709fee9c49ac8218803f23dd22e892e",
     "src/services/assets/asset-service.ts": "a352edc441c9719866354d2988c1ac2cdcd8ac37",

@@ -38,7 +38,7 @@ export interface Root {
   subject: string;
   id: string;
   of_month: boolean;
-  /** Its rows add up to it. */
+  /** The row of its subject names it; the one entry of a roll, when the rows of its employees add up to it. */
   recorded: boolean;
   stands: boolean;
   /** How many times the ledger holds it at the end of its month. */
@@ -75,6 +75,7 @@ export async function entriesOfMonth(
        WHERE je.entity_id = $1 AND je.source_type = $2 AND je.status = 'posted' AND je.reverses_entry_id IS NULL
          AND ($4::uuid IS NULL OR je.source_id = $4)
          AND je.total_debits - COALESCE(recorded.amount, 0) >= 0.01
+         AND NOT EXISTS (SELECT 1 FROM own o WHERE o.id = je.id AND o.subject = je.source_id)
     ), roots AS (
       SELECT c.subject, c.id, c.recorded, m.end_date AS month_end, ${holdsMonthSql('c.period_id', '$3::uuid')} AS of_month
         FROM charged c

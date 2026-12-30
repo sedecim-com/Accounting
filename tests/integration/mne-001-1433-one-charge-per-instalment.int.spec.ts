@@ -197,8 +197,8 @@ async function boxRows(b: Books, month = '2025-12'): Promise<Map<string, Renglon
   enterTenant(b.f.tenantId);
   const rows = new Map<string, RenglonOfensor>();
   for (const kind of KINDS) {
-    const { renglones } = await explainCloseCheck(b.f.entityId, b.period(month), BOX[kind], { limit: 10_000 });
-    for (const r of renglones) if (r.description ?? r.asset_name) rows.set(String(r.description ?? r.asset_name), r);
+    const explained = await explainCloseCheck(b.f.entityId, b.period(month), BOX[kind], { limit: 10_000 });
+    for (const r of explained.renglones) if (r.description ?? r.asset_name) rows.set(String(r.description ?? r.asset_name), r);
   }
   return rows;
 }

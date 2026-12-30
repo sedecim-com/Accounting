@@ -315,18 +315,18 @@ async function devengarUnAnticipo(a: {
   //     debe.
   const teorico = new Decimal(fila.amortization_amount);
   const shareOf = (postedToDate: string) => {
-    const devengado = new Decimal(postedToDate);
-    const restante = new Decimal(anticipo.total_amount).minus(devengado);
-    return { devengado, restante, monto: amountToPost(teorico, restante) };
+    const charged = new Decimal(postedToDate);
+    const left = new Decimal(anticipo.total_amount).minus(charged);
+    return { charged, left, amount: amountToPost(teorico, left) };
   };
   const before = shareOf(anticipo.posted_to_date);
   // MNE-001-862: exhausted once not a cent is left to post. A calendar begun
   // at four decimals can leave a fraction, and no entry posts a fraction.
-  if (amountToPost(before.restante, before.restante).isZero()) {
+  if (amountToPost(before.left, before.left).isZero()) {
     await marcarAgotado(anticipo.id, entityId);
     return null;
   }
-  if (before.monto.isZero()) return null;
+  if (before.amount.isZero()) return null;
   // MNE-001-1433 · it owes the month, and what was charged for it cannot be told.
   mayBePosted(a.instalment);
   // MNE-001-1433 · it owes the month, and the month takes no entry.
@@ -339,10 +339,10 @@ async function devengarUnAnticipo(a: {
     await lockMonthOf(client, sourceType, anticipo.id, entityId);
     const now = await instalmentsOfMonth(sourceType, entityId, periodo.id, { client, subject: anticipo.id });
     if (!mayBePosted(now.get(anticipo.id))) return null;
-    const { devengado, monto } = shareOf(await devengadoEnElMayor(anticipo.id, entityId, client));
-    if (monto.isZero()) return null;
-    const importe = monto.toFixed(4);
-    const acumulada = devengado.plus(monto);
+    const { charged, amount } = shareOf(await devengadoEnElMayor(anticipo.id, entityId, client));
+    if (amount.isZero()) return null;
+    const importe = amount.toFixed(4);
+    const acumulada = charged.plus(amount);
     const metadatos = metadatosDeAmortizacion({
       convencion,
       convencionDelPanel: a.convencionDelPanel,
@@ -352,7 +352,7 @@ async function devengarUnAnticipo(a: {
       diasCubiertos: fila.days_covered,
       importeTotal: anticipo.total_amount,
       cobertura: { inicio, fin },
-      topadoPorSaldo: monto.equals(teorico) ? undefined : teorico.toFixed(4),
+      topadoPorSaldo: amount.equals(teorico) ? undefined : teorico.toFixed(4),
     });
 
     // El asiento PRIMERO y la fila después con su id: lo exige el CHECK
