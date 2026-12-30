@@ -153,6 +153,7 @@ export function requirePeriod(periodo: string | undefined): string {
  */
 const SKIP_REASON: Readonly<Record<ProvisionPlanSkip['reason'], TranslationKey>> = {
   'already-accrued': 'payroll.accrue.skip_already_accrued',
+  'returned-later': 'payroll.accrue.skip_returned_later',
   'zero-month': 'payroll.accrue.skip_zero_month',
   'paid-over-provision': 'payroll.accrue.skip_paid_over_provision',
 };

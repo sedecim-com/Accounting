@@ -22,7 +22,7 @@ import {
   type RevisionDeCierre,
 } from '../accruals/prepaid-service.js';
 import {
-  LIVE_ROW, NAMED_IN_NOTE, assetsOutOfUseNote, assetsOwingNothing, metodoDeLaBase, settledLaterSql, unitsOfProductionNote, type BaseDepreciacion,
+  LIVE_ROW, NAMED_IN_NOTE, assetsOutOfUseNote, metodoDeLaBase, monthOfTheAssets, unitsOfProductionNote, type BaseDepreciacion,
 } from '../assets/depreciation.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import { reconcileAssetRegister, type RegisterTie } from '../assets/asset-reconcile.js';
@@ -389,17 +389,6 @@ export function benefitsAccruedParts(
   return parts;
 }
 
-/** The accrual plan less the workers whose month its own ledger still has (MNE-001-1433): the box asks no run for them. */
-export function askedOfTheAccrual(
-  plan: ProvisionPlan,
-  settled: ReadonlyArray<{ employee_id: string } & Pick<SettledLater, 'after'>>
-): Pick<ProvisionPlan, 'rows' | 'errors' | 'total' | 'periodo'> {
-  const still = new Set(settled.filter((s) => s.after === 'reversed').map((s) => s.employee_id));
-  if (still.size === 0) return plan;
-  const rows = plan.rows.filter((r) => !still.has(r.worker.id));
-  return { ...plan, rows, total: rows.reduce((sum, r) => sum.plus(r.provision.total), new Decimal(0)).toFixed(4) };
-}
-
 export interface PeriodCloseChecklistItem {
   /** Nombre estable kebab-case; el contrato de `closing check|explain`. */
   codigo: CloseCheckCode;
@@ -717,7 +706,7 @@ export async function yearMonthGaps(
     if (accrues && ['hard_close', 'locked'].includes(m.status)) accrual = m.accrued_at_seal === false;
     else if (accrues) {
       const plan = await planMonthlyProvisions(ctx.entityId, m.id);
-      accrual = plan.rows.length > 0 || plan.errors.length > 0 || (await provisionsSettledLater(ctx.entityId, { id: m.id, end: m.end_date })).length > 0;
+      accrual = plan.rows.length > 0 || plan.errors.length > 0 || (await provisionsSettledLater(ctx.entityId, m.id)).length > 0;
     }
     if (revaluation || accrual) gaps.push({ period_name: m.period_name, revaluation, accrual });
   }
@@ -921,20 +910,18 @@ export async function readSubledgerSide(
 
 /**
  * CONTRACT (MNE-001-1433): the parts of a box for what a later date settled: what the month
- * lacks for good, and what it still has. Neither asks for a run.
+ * lacks for good, and what it still has; and for what cannot be told. None asks for a run.
  */
 export function settledLaterParts(settled: ReadonlyArray<Pick<SettledLater, 'after'>>, period: string): ClosePart[] {
   const reversed = settled.filter((s) => s.after === 'reversed').length;
-  const out = settled.length - reversed;
+  const unproven = settled.filter((s) => s.after === 'unproven').length;
+  const out = settled.length - reversed - unproven;
   const parts: ClosePart[] = [];
   if (out > 0) parts.push({ key: 'accounting.close.part.month_moved_out', params: { count: out, period } });
   if (reversed > 0) parts.push({ key: 'accounting.close.part.month_reversed_later', params: { count: reversed, period } });
+  if (unproven > 0) parts.push({ key: 'accounting.close.part.month_unproven', params: { count: unproven, period } });
   return parts;
 }
-
-/** What the box asks a run for: all it may post, less what the month still has (MNE-001-1433). */
-const askedOfTheRun = (review: RevisionDeCierre): number =>
-  review.pendientes.length - review.settledLater.filter((s) => s.after === 'reversed').length;
 
 /**
  * MNE-001-129 (#128). The prepaid box, separate from its reader like the
@@ -958,7 +945,7 @@ export function prepaidAmortizedCheck(review: RevisionDeCierre): PeriodCloseChec
 }
 
 export function prepaidAmortizedParts(review: RevisionDeCierre): ClosePart[] {
-  const count = askedOfTheRun(review);
+  const count = review.pendientes.length;
   const pending: ClosePart[] =
     count > 0 ? [{ key: 'accounting.close.part.prepaid_pending', params: { count, period: review.periodo } }] : [];
   return [...pending, ...settledLaterParts(review.settledLater, review.periodo)];
@@ -978,7 +965,7 @@ export function deferredRevenueCheck(
   backing: readonly DeferredRevenueBacking[],
   codeOf: (accountId: string) => string = (id) => id
 ): PeriodCloseChecklistItem {
-  const owed = askedOfTheRun(review) + review.settledLater.length;
+  const owed = review.pendientes.length + review.settledLater.length;
   const apart = backing.filter((b) => !new Decimal(b.ledger).equals(b.scheduled));
   const parts = deferredRevenueParts(review, backing, codeOf);
   return {
@@ -997,7 +984,7 @@ export function deferredRevenueParts(
   backing: readonly DeferredRevenueBacking[],
   codeOf: (accountId: string) => string = (id) => id
 ): ClosePart[] {
-  const count = askedOfTheRun(review);
+  const count = review.pendientes.length;
   const pending: ClosePart[] =
     count > 0 ? [{ key: 'accounting.close.part.deferred_pending', params: { count, period: review.periodo } }] : [];
   const apart = backing
@@ -1588,22 +1575,20 @@ export async function getPeriodCloseStatus(
   // that refusal already holds the month, so either one counts, asked from
   // December too (`holdsMonthSql`). What the run would post nothing for (its
   // schedule not started, its life over, a share of 0.00) is not missing:
-  // `assetsOwingNothing` asks the rule of the run itself, on the book the
-  // panel posts.
+  // `monthOfTheAssets` asks the rule of the run itself, on the book the
+  // panel posts, and what became of the month's entry.
   const owingMonth = dueno.rows[0].period_type === 'regular' ? null : dueno.rows[0].month_name;
-  const owingNothing = await assetsOwingNothing(ctxPanel.tenantId, entityId, periodId, client);
+  const { owingNothing, settled: settledAssets } = await monthOfTheAssets(ctxPanel.tenantId, entityId, periodId, client);
   const undepreciatedAssets = await q<{
     total: string;
     registered: string;
     sin_depreciar: string;
-    settled_later: Array<Pick<SettledLater, 'after'>>;
     por_unidades: UnitsCandidate[];
     out_of_use: Array<{ asset_number: string; status: string }>;
   }>(
     `SELECT COUNT(*) FILTER (WHERE a.active) as total,
             COUNT(*) as registered,
             COUNT(*) FILTER (WHERE a.owes) as sin_depreciar,
-            COALESCE(json_agg(json_build_object('after', a.after)) FILTER (WHERE a.after IS NOT NULL), '[]') as settled_later,
             COALESCE(json_agg(json_build_object(
               'asset_number', a.asset_number, 'asset_name', a.asset_name,
               'depreciation_method', a.depreciation_method,
@@ -1621,19 +1606,17 @@ export async function getPeriodCloseStatus(
               fa.status = 'active' AND NOT fa.non_depreciable AND NOT EXISTS (
                 SELECT 1 FROM depreciation_schedules ds
                 WHERE ds.asset_id = fa.id AND ${holdsMonthSql('ds.fiscal_period_id', '$2')} AND ${LIVE_ROW}
-              ) AND later.after IS NULL AND fa.id <> ALL($3::uuid[]) AS owes,
-              later.after
+              ) AND fa.id <> ALL($3::uuid[]) AS owes
          FROM fixed_assets fa
-         LEFT JOIN LATERAL ${settledLaterSql('$2', '$4')} later ON fa.status = 'active' AND NOT fa.non_depreciable
         WHERE fa.entity_id = $1
      ) a`,
-    [entityId, periodId, owingNothing, finDelPeriodo]
+    [entityId, periodId, [...owingNothing, ...settledAssets.keys()]]
   );
   const totalActivos = parseInt(undepreciatedAssets.rows[0].total, 10);
   const registeredAssets = parseInt(undepreciatedAssets.rows[0].registered, 10);
   const undepCount = parseInt(undepreciatedAssets.rows[0].sin_depreciar, 10);
   // MNE-001-1433 · settled by a later date: the month lacks it for good, or still has it. Neither is run again.
-  const settledParts = settledLaterParts(undepreciatedAssets.rows[0].settled_later, dueno.rows[0].month_name);
+  const settledParts = settledLaterParts([...settledAssets.values()], dueno.rows[0].month_name);
   // Which of the two methods governs is the panel's answer, read only when
   // there is a candidate: a firm without such an asset pays no extra query.
   let byUnits = undepreciatedAssets.rows[0].por_unidades;
@@ -1737,8 +1720,8 @@ export async function getPeriodCloseStatus(
     const fxPolicy = await getPolicy(ctxPanel, 'fx_revaluation_missing_at_close', client);
     const accrues = (await getPolicy(ctxPanel, BENEFIT_PAYMENT_POLICY, client)).value !== 'expense_on_payment';
     // Through the pool, like the prepaid box: the plan reads committed data.
-    const settled = accrues ? await provisionsSettledLater(entityId, { id: periodId, end: finDelPeriodo }) : [];
-    const accrual = accrues ? askedOfTheAccrual(await planMonthlyProvisions(entityId, periodId), settled) : null;
+    const settled = accrues ? await provisionsSettledLater(entityId, periodId) : [];
+    const accrual = accrues ? await planMonthlyProvisions(entityId, periodId) : null;
     const benefitsBox = benefitsAccruedBox(accrual, benefitsPolicy.value, language, settled);
     const unrevalued = await unrevaluedBalancesAtClose(ctxPanel, { id: periodId, end: finDelPeriodo }, client);
     const fxBox = fxRevaluedBox(unrevalued, fxPolicy.value, finDelPeriodo);

@@ -16,6 +16,7 @@ import { blockchainOrchestrator } from '../blockchain/orchestrator.js';
 import { writeDraftOpeningDocuments } from './opening-draft-documents.js';
 import { documentEntryRefusal } from './document-entry-door.js';
 import { importedBatchOf } from './batch-entry-door.js';
+import { ROWS_OF_A_RUN } from '../accruals/month-lock.js';
 import { JournalEntryStatus } from '../../types/index.js';
 import type {
   JournalEntry,
@@ -947,8 +948,9 @@ export async function reverseWithinTransaction(
   }
 
   // CONTRACT (MNE-001-1433): nor is a mirror, when the month it would put back
-  // was run again since, or its schedule was cancelled.
-  if (entry.reverses_entry_id) {
+  // was run again since, or its schedule was cancelled. Any entry of a run's
+  // chain waits here for the run of its month, and that run for it.
+  if (entry.reverses_entry_id || (entry.source_type && ROWS_OF_A_RUN[entry.source_type])) {
     const { refuseReturnOfReplacedInstalment } = await import('../accruals/instalment-return.js');
     await refuseReturnOfReplacedInstalment(client, entry);
   }

@@ -77,6 +77,7 @@ import { textIn, type KeyedText } from '../utils/errors.js';
 import { changePolicyHint } from '../services/policy/policy-hint.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 import { registerCancelLeaf } from './schedule-cancel-leaf.js';
+import { sayNotPosted } from './not-posted-lines.js';
 
 // ============================================================
 // mnemosine prepaid · pago-anticipado
@@ -1152,7 +1153,10 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
       const pendientes = new Set([...revision.pendientes, ...revision.nothingToPost].map((p) => p.id));
       const vivos = await anticiposActivos(ctx.entityId);
       const candidatos = vivos.filter((a) => pendientes.has(a.id));
-      const yaCorridos = vivos.length - candidatos.length;
+      // MNE-001-1433 · left out though not run as they should: they are said apart, and are not «already run».
+      const apart = new Set(revision.settledLater.filter((s) => s.after !== 'put_back').map((s) => s.id));
+      const skippedApart = vivos.filter((a) => apart.has(a.id)).length;
+      const yaCorridos = vivos.length - candidatos.length - skippedApart;
 
       const previsiones = candidatos.map((a) => renglonDelPeriodo(a, corrida.inicio));
       const entran = previsiones.filter((p): p is RenglonPrevisto => p.estado === 'entra');
@@ -1168,7 +1172,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
             to: dateOnly(corrida.fin),
             date: dateOnly(fecha),
             entering: entran.length,
-            skipped: previsiones.length - entran.length,
+            skipped: previsiones.length - entran.length + skippedApart,
             already: yaCorridos,
             total: total.toFixed(4),
           })}\n`
@@ -1213,7 +1217,8 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
         // nothing is pending (fixed and run by other means), the recorded
         // failure is history and is replayed as it was, errors included.
         if (recorded.errors.length > 0) {
-          const pending = (await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id)).pendientes;
+          const left = await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id);
+          const pending = [...left.pendientes, ...left.settledLater.filter((s) => s.after === 'unproven')];
           if (pending.length > 0) {
             throw usageError({
               key: 'prepaid.run.key_partial',
@@ -1240,11 +1245,12 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
 
       const recorded = await mirarLlave<RecordedRun>({ tenantId: ctx.tenantId }, keyAct);
       if (recorded !== undefined) return replay(recorded);
+      const done = sayNotPosted(revision, deps.palette) ? ExitCode.VALIDATION : ExitCode.OK;
 
       if (entran.length === 0) {
         render(filasPrevistas(previsiones), { ...opts, idField: 'id', labelled: { motivo: reasonLabel(previsiones) } });
         err.write(deps.palette.dim(`${t('ap.prepaid.run.nothing', { period: corrida.nombre })}\n`));
-        return ExitCode.OK;
+        return done;
       }
 
       // CONTRACT (MNE-001-1433): what the run would answer, before the entries are shown.
@@ -1296,7 +1302,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
 
       if (dryRun) {
         err.write(deps.palette.dim(`${t('ap.prepaid.run.dry_run_done')}\n`));
-        return ExitCode.OK;
+        return done;
       }
 
       if (opts.yes !== true) {
@@ -1373,7 +1379,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
         )
       );
 
-      return result.errors.length > 0 ? ExitCode.VALIDATION : ExitCode.OK;
+      return result.errors.length > 0 ? ExitCode.VALIDATION : done;
     })
   );
 

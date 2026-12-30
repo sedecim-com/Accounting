@@ -366,6 +366,9 @@ export const EN = {
   // MNE-001-1433 · a run of a month asked for a period that is not one; `state` is the status of the month that owes, or `none`
   'error.VALIDATION_ERROR.run_period_not_a_month':
     '"{period}" is not a month, and the {run, select, depreciation {depreciation} prepaid_amortization {prepaid amortization} other {deferred revenue recognition}} run posts one month at a time. Nothing was posted. {state, select, none {Name a month of the fiscal year.} other {Its month is {month}, and running it here could post that month twice. mnemosine closing check --period "{month}" says whether that run is missing. {state, select, hard_close {If it is, reopen it (mnemosine period reopen "{month}" --force --reason ...), run mnemosine {run, select, depreciation {depreciation post} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}" and close it again.} locked {{month} is locked and is not reopened, so a missing run of it cannot be made up. An entry typed by hand (mnemosine entry create) is a draft until a person posts it, and once posted it charges the month but leaves no row of the run: the box goes on asking for it, and with `{run, select, depreciation {depreciacion_faltante_al_cierre} other {amortizacion_faltante_al_cierre}}` at "bloquear" the adjustment period does not close with that entry. A person reviews both before any charge is posted, and posts none twice.} soft_close {If it is, run mnemosine {run, select, depreciation {depreciation post} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}". When the panel lets nothing post after a soft close (soft_close_posting), first reopen it (mnemosine period reopen "{month}" --reason ...), and close it again after the run.} other {If it is, run mnemosine {run, select, depreciation {depreciation post} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}".}}}}',
+  // MNE-001-1433 · an entry of a run that no row of its schedule records, or a month that holds one more than once
+  'error.VALIDATION_ERROR.instalment_unproven':
+    'What was charged for its month cannot be proven: the schedule does not record what entry {entry} left in the ledger. Nothing was posted. Reverse {entry} dated {date} (mnemosine entry reverse {entry} --date {date} --reason ...) and run that month again.',
   // MNE-001-1433 · the month a run names, closed while it still owes; `state` is hard_close or locked
   'error.VALIDATION_ERROR.run_month_closed':
     '{month} is {state, select, locked {locked} other {hard closed}} and takes no entry, so its {run, select, depreciation {depreciation} prepaid_amortization {prepaid amortization} other {deferred revenue}} was not posted; it is not posted in another period that shares its last day either. {state, select, locked {A locked month is not reopened. An entry typed by hand (mnemosine entry create) is a draft until a person posts it, and once posted it charges the month but leaves no row of the run: the box goes on asking for it, and with `{run, select, depreciation {depreciacion_faltante_al_cierre} other {amortizacion_faltante_al_cierre}}` at "bloquear" the adjustment period does not close with that entry. A person reviews both before any charge is posted, and posts none twice.} other {Reopen it (mnemosine period reopen "{month}" --force --reason ...), run mnemosine {run, select, depreciation {depreciation post} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}" and close it again.}}',
@@ -494,7 +497,8 @@ export const EN = {
   'accounting.close.part.prepaid_pending': '{count} prepaid schedule(s) not amortized in {period} (prepaid run)',
   // MNE-001-1433: shared by the four boxes of a month's runs; {count} counts what the box is about.
   'accounting.close.part.month_moved_out': '{count} whose entry of {period} is held by a later date: {period} does not have it, and running the month again would count it twice. To have it in {period}, reverse that later entry first (closing explain names it)',
-  'accounting.close.part.month_reversed_later': '{count} reversed after {period}, which still holds it: running the month again would post it there twice. If the month was right, reverse that later reversal (closing explain names it)',
+  'accounting.close.part.month_reversed_later': '{count} reversed after {period}, which still holds it: running the month again would post it there twice. If the month was right, reverse that later reversal, dated its reverse_on (closing explain names it)',
+  'accounting.close.part.month_unproven': '{count} whose charge of {period} cannot be proven: the schedule does not record what the ledger holds, so no run posts it. Reverse the entry closing explain names, dated its reverse_on, and run the month again',
   'accounting.close.part.deferred_pending': '{count} deferred-revenue schedule(s) not recognized in {period} (deferred-revenue run)',
   'accounting.close.part.deferred_apart': '{account}: {ledger} in the ledger, {scheduled} scheduled ({apart} apart)',
   'accounting.close.part.benefits_to_accrue': '{count} employee(s) still to accrue in {period}, {total} in all (payroll accrue)',
@@ -779,6 +783,8 @@ export const EN = {
     'The period "{period}" is of type "{type}", not a month of operation. Employee benefits accrue by days worked, and running the accrual over an adjustment period would count again the days its calendar month already accrued.',
   'error.VALIDATION_ERROR.provisions.period_closed':
     'The period "{period}" is in "{status}" and the ledger takes no entries there, so the accrual cannot be written. Reopen the period if that month\'s accrual is really missing; if it was accrued before the close, there is nothing to do.',
+  'error.VALIDATION_ERROR.provisions.month_changed':
+    'Another act changed the accrual of {period} while this run waited for it. Nothing was posted. Run it again.',
   'error.VALIDATION_ERROR.provisions.worker_left_without_date':
     'the employee record says "terminated" and has no leaving date: there is no way to know up to which day the benefits accrued, and assuming the whole month charges the employer a liability for someone who is no longer there.',
   'error.VALIDATION_ERROR.provisions.worker_without_salary':
@@ -2572,6 +2578,9 @@ export const EN = {
   /** `book` is `book` or `tax`, as the schedule stores it. */
   'assets.depreciation.skip.posted_on_other_book': 'its expense of {period} is already in the ledger through the {book} book',
   'assets.depreciation.skip.already_run': 'it already has a {book} row for {period}',
+  // MNE-001-1433 · the same reason in the previews of the three runs
+  'accounting.instalment.returned_later':
+    'entry {entry} returned its charge after {period}, which still holds it: it is not posted again. If the month was right, reverse {entry} dated {date}',
   'assets.depreciation.skip.units_of_production':
     'it depreciates by units, and the monthly run has nowhere to read the production of the period from',
   'assets.depreciation.skip.not_in_service': 'it enters service on {date}, after {period}',
@@ -8282,6 +8291,8 @@ export const EN = {
     '--period is missing. The benefit accrual belongs to one specific month and is not guessed from the clock: running "the current period" on the 1st at 00:05 would accrue the month that has just begun, and the entry cannot be deleted afterwards (mnemosine period list lists the entity\'s periods).',
   /** The reason of a skipped worker in the schedule. Stored English in the row; the table renders it. */
   'payroll.accrue.skip_already_accrued': 'already has a live row for this month',
+  /** The other reason of a skipped worker. */
+  'payroll.accrue.skip_returned_later': 'reversed by a later date: the month still holds it, and it is not accrued again',
   /** The other reason of a skipped worker. */
   'payroll.accrue.skip_zero_month': 'its accrual for the month is zero',
   /** The first line of a run: the period, the entry date, who accrues and the totals. */

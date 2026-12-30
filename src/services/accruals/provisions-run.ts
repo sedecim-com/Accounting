@@ -1,10 +1,9 @@
+import type pg from 'pg';
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, withTransaction } from '../../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
 import {
-  heldByEndSql,
-  lastOfChainSql,
   periodoDeLaCorrida,
   type PeriodoDeCorrida,
   type SettledLater,
@@ -23,6 +22,7 @@ import {
   resolveBenefitTerms,
   type ResolvedBenefitTerms,
 } from '../payroll/mx/employee-benefit-terms.js';
+import { entriesOfMonth, instalmentOf, mayBePosted, whyNotPosted, type Instalment, type Root } from './instalment-state.js';
 import { lockMonthOf } from './month-lock.js';
 import { RENGLON_VIGENTE, entryStands, inquilinoDeLaEntidad } from './prepaid-service.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
@@ -460,9 +460,10 @@ export interface ProvisionPlanSkip {
    * misma consulta que frena la doble corrida. `zero-month`: la aritmética dio
    * cero —once meses de cada doce bajo la convención `aniversario`, o una ficha
    * en salario cero—, y un renglón que documenta que no pasó nada no documenta
-   * nada.
+   * nada. `returned-later` (MNE-001-1433): a later date reversed it, so the
+   * month still holds it and it is corrected at that date.
    */
-  reason: 'already-accrued' | 'zero-month' | 'paid-over-provision';
+  reason: 'already-accrued' | 'returned-later' | 'zero-month' | 'paid-over-provision';
 }
 
 export interface ProvisionPlan {
@@ -604,6 +605,12 @@ export async function planMonthlyProvisions(
 
   // El freno de doble corrida, resuelto de una sola consulta para todo el mes.
   const yaCorridos = await trabajadoresYaProvisionados(entityId, periodo.id);
+  // CONTRACT (MNE-001-1433): one entry is of the whole roll, so one whose rows do not add up to it stops the month.
+  const month = await monthOfTheRoll(entityId, periodo.id);
+  if (month.stopped) {
+    errors.push(whyNotPosted(month.stopped, periodo.nombre));
+    return cerrar();
+  }
 
   // EACH WORKER'S OWN TERMS (decision review #1502), in force on the last day
   // of the period, as the entity's answers are checked on it: one query for
@@ -619,10 +626,13 @@ export async function planMonthlyProvisions(
   for (const t of plantilla) {
     const etiqueta = `${t.employee_number} ${t.nombre}`.trim();
     try {
-      if (yaCorridos.workers.has(t.id)) {
-        skipped.push({ worker: t, reason: 'already-accrued' });
+      const instalment = month.byEmployee.get(t.id);
+      if (instalment && instalment.state !== 'unproven') {
+        mayBePosted(instalment);
+        skipped.push({ worker: t, reason: instalment.state === 'returned' ? 'returned-later' : 'already-accrued' });
         continue;
       }
+      mayBePosted(instalment);
       if (t.status === 'terminated' && !t.termination_date) {
         throw new ValidationError({ key: 'error.VALIDATION_ERROR.provisions.worker_left_without_date' });
       }
@@ -794,6 +804,12 @@ export async function runMonthlyProvisions(
   const entryId = await withTransaction(async (client) => {
     // MNE-001-1433 · the reversal that would put an earlier entry of this month back waits for this, or this for it.
     await lockMonthOf(client, 'benefit_provision', fiscalPeriodId, entityId);
+    // CONTRACT (MNE-001-1433): the entry is one for all, worked out before the lock. If what it waited for changed
+    // the month of any of them, none is posted and the month is run again.
+    const now = await monthOfTheRoll(entityId, fiscalPeriodId, client);
+    if (now.stopped || renglones.some((r) => now.byEmployee.has(r.worker.id))) {
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.provisions.month_changed', params: { period: periodo.nombre } });
+    }
     // EL ASIENTO PRIMERO Y LAS FILAS DESPUÉS con su id: lo exige el CHECK
     // `provision_posteada_con_asiento` de la 079, y es el orden correcto — una
     // fila que dice estar en el mayor sin poder decir dónde es indistinguible
@@ -961,27 +977,49 @@ export async function runMonthlyProvisions(
 }
 
 /**
+ * MNE-001-1433 · What became of the month's accrual: of each employee, by the rows, and of the roll. One entry
+ * charges them all, so an entry in the ledger that its rows do not add up to belongs to no one of them:
+ * `stopped` is then what the month as a whole says, and nobody is accrued.
+ */
+async function monthOfTheRoll(
+  entityId: string,
+  fiscalPeriodId: string,
+  client?: pg.PoolClient
+): Promise<{ byEmployee: Map<string, Instalment>; stopped: SettledLater | null }> {
+  const roots = (await entriesOfMonth('benefit_provision', entityId, fiscalPeriodId, { client })).filter((r) => r.of_month);
+  const whole = new Map<string, Root>();
+  const of = new Map<string, Root[]>();
+  for (const r of roots) {
+    whole.set(r.id, { ...r, recorded: r.recorded && whole.get(r.id)?.recorded !== false });
+    if (r.recorded) of.set(r.subject, [...(of.get(r.subject) ?? []), r]);
+  }
+  const byEmployee = new Map<string, Instalment>();
+  for (const [employee, own] of of) {
+    const instalment = instalmentOf(own);
+    if (instalment) byEmployee.set(employee, instalment);
+  }
+  const apart = [...whole.values()].some((r) => !r.recorded && (r.stands || r.net !== 0));
+  return { byEmployee, stopped: apart ? instalmentOf([...whole.values()])?.settled ?? null : null };
+}
+
+/**
  * MNE-001-1433 · The workers whose accrual of the month a later date settled: `put_back` by one, and the
  * month does not have it; or `reversed` by one, and it still has it. The box names them, and asks for no run.
+ * None when the whole month is stopped: the plan says it.
  */
 export async function provisionsSettledLater(
   entityId: string,
-  period: { id: string; end: string }
+  fiscalPeriodId: string
 ): Promise<Array<{ employee_id: string; employee_number: string; employee: string } & SettledLater>> {
-  const r = await query<{ employee_id: string; employee_number: string; employee: string } & SettledLater>(
-    `SELECT x.employee_id, e.employee_number, TRIM(CONCAT_WS(' ', e.first_name, e.last_name)) AS employee,
-            CASE WHEN x.live THEN 'put_back' ELSE 'reversed' END AS after, changed.entry, changed.entry_date
-       FROM (SELECT s.employee_id, s.entity_id, s.journal_entry_id, ${RENGLON_VIGENTE} AS live,
-                    s.is_posted AND ${heldByEndSql('s.journal_entry_id', 's.entity_id', '$3')} AS held
-               FROM benefit_provision_schedules s
-              WHERE s.entity_id = $1 AND s.fiscal_period_id = $2) x
-       JOIN employees e ON e.id = x.employee_id AND e.entity_id = x.entity_id
-       JOIN LATERAL ${lastOfChainSql('x.journal_entry_id', 'x.entity_id')} changed ON true
-      WHERE x.live <> x.held
-      ORDER BY e.employee_number COLLATE "C"`,
-    [entityId, period.id, period.end]
+  const { byEmployee, stopped } = await monthOfTheRoll(entityId, fiscalPeriodId);
+  const settled = new Map([...byEmployee].flatMap(([id, i]) => (i.settled && i.state !== 'unproven' ? [[id, i.settled] as const] : [])));
+  if (stopped || settled.size === 0) return [];
+  const r = await query<{ employee_id: string; employee_number: string; employee: string }>(
+    `SELECT id AS employee_id, employee_number, TRIM(CONCAT_WS(' ', first_name, last_name)) AS employee
+       FROM employees WHERE entity_id = $1 AND id = ANY($2::uuid[]) ORDER BY employee_number COLLATE "C"`,
+    [entityId, [...settled.keys()]]
   );
-  return r.rows;
+  return r.rows.map((e) => ({ ...e, ...(settled.get(e.employee_id) as SettledLater) }));
 }
 
 /**
@@ -998,12 +1036,12 @@ export async function provisionsSettledLater(
 async function trabajadoresYaProvisionados(
   entityId: string,
   fiscalPeriodId: string
-): Promise<{ workers: Set<string>; takenOff: Record<AccruedBenefit, Decimal> }> {
+): Promise<{ takenOff: Record<AccruedBenefit, Decimal> }> {
   // The same rows say what earlier runs of the period already took off for
   // what the pay runs paid over a provision (MNE-001-878): a second run of
   // the month, for a worker added late, must not take it off again.
-  const r = await query<{ employee_id: string; over: Partial<Record<AccruedBenefit, string>> | null }>(
-    `SELECT s.employee_id, s.calculation_metadata->'paid_over_provision' AS over
+  const r = await query<{ over: Partial<Record<AccruedBenefit, string>> | null }>(
+    `SELECT s.calculation_metadata->'paid_over_provision' AS over
        FROM benefit_provision_schedules s
       WHERE s.entity_id = $1 AND s.fiscal_period_id = $2
         AND ${RENGLON_VIGENTE}`,
@@ -1013,7 +1051,7 @@ async function trabajadoresYaProvisionados(
   for (const f of r.rows) {
     for (const { benefit } of ACCRUED_BENEFITS) takenOff[benefit] = takenOff[benefit].plus(f.over?.[benefit] ?? 0);
   }
-  return { workers: new Set(r.rows.map((f) => f.employee_id)), takenOff };
+  return { takenOff };
 }
 
 /**

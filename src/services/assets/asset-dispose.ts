@@ -14,6 +14,7 @@ import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { libroQueRige } from './asset-lookup.js';
 import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
+import { requireProvenCharges } from '../accruals/instalment-state.js';
 import { LIVE_ROW, inUsefulLifeSql, monthsOwed } from './depreciation.js';
 import { scheduleStartSql } from './tax-months.js';
 import { ASSET_DISPOSAL_PRODUCER, disposalFigures, disposalReference } from './asset-disposal-link.js';
@@ -266,6 +267,8 @@ export async function disposeAsset(
     const key = (await getPolicy({ tenantId, entityId }, ASSET_DISPOSAL_MONTH_DEPRECIATION_KEY, client)).value;
     const through = monthEnd(day, key !== 'through_disposal_month');
 
+    // CONTRACT (MNE-001-1433): what is accumulated is the sum of the rows, so an entry no row records would stay behind.
+    await requireProvenCharges(client, 'depreciation', entityId, fa.id);
     const live = await client.query<{ end_date: string; month: string; expense: string }>(
       `SELECT fp.end_date::text AS end_date, fp.period_name || ' (' || je.entry_number || ')' AS month,
               ds.depreciation_expense::text AS expense

@@ -196,12 +196,15 @@ export const lastOfChainSql = (id: string, entity: string): string =>
 /**
  * MNE-001-1433 · Why the ledger of a month and the ledger of today disagree about it: its entry was
  * `put_back` by a later date, or its schedule `cancelled` by one, and the month does not have it; or it
- * was `reversed` by a later date, and the month still has it. In none of the three is it run again.
+ * was `reversed` by a later date, and the month still has it. Or, `unproven`, the entries and the rows
+ * do not tell what was charged. In none of the four is it run again (accruals/instalment-state.ts).
  */
 export interface SettledLater {
-  after: 'put_back' | 'cancelled' | 'reversed';
+  after: 'put_back' | 'cancelled' | 'reversed' | 'unproven';
   entry: string;
   entry_date: string;
+  /** The day to date the reversal of `entry` with; none of a cancellation, which has its own way back. */
+  reverse_on?: string;
 }
 
 /**

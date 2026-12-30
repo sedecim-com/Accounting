@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
+import { instalmentsOfMonth, whyNotPosted } from '../accruals/instalment-state.js';
 import { ValidationError, reasonOf, type ErrorMessageKey, type KeyedText } from '../../utils/errors.js';
 import { DepreciationMethod } from '../../types/index.js';
 import type { FixedAsset } from '../../types/index.js';
@@ -73,6 +74,8 @@ export const MOTIVOS_DE_OMISION = [
   'sin_calendario',
   /** It posted rows on the other book: its basis is locked (#322). */
   'base_bloqueada',
+  /** What was charged for the month cannot be told: the run stops on it (MNE-001-1433). */
+  'unproven_charge',
 ] as const;
 export type MotivoDeOmision = (typeof MOTIVOS_DE_OMISION)[number];
 
@@ -89,6 +92,7 @@ const MOTIVOS_PENDIENTES: ReadonlySet<string> = new Set<MotivoDeOmision>([
   'unidades_de_produccion',
   'sin_calendario',
   'base_bloqueada',
+  'unproven_charge',
 ]);
 
 export interface RenglonDelPlan {
@@ -299,6 +303,9 @@ export async function planDeDepreciacion(
     ])
   );
 
+  // CONTRACT (MNE-001-1433): what the run asks before it posts: a month a later date returned is out as well.
+  const instalments = await instalmentsOfMonth('depreciation', entityId, periodo.id);
+
   const renglones: RenglonDelPlan[] = [];
   const omitidos: OmisionDelPlan[] = [];
   const sinCuenta: KeyedText[] = [];
@@ -316,9 +323,15 @@ export async function planDeDepreciacion(
   };
 
   for (const asset of assets.rows) {
-    const yaHecho = yaCorridos.get(asset.id);
-    if (yaHecho !== undefined) {
-      omitir(asset, 'ya_corrido', yaHecho);
+    const instalment = instalments.get(asset.id);
+    if (instalment && instalment.state !== 'unproven') {
+      if (instalment.settled?.after === 'unproven') {
+        omitir(asset, 'unproven_charge', whyNotPosted(instalment.settled, periodo.nombre));
+        continue;
+      }
+      const returned = instalment.state === 'returned' && instalment.settled ? whyNotPosted(instalment.settled, periodo.nombre) : undefined;
+      omitir(asset, 'ya_corrido', returned ?? yaCorridos.get(asset.id) ??
+        { key: 'assets.depreciation.skip.already_run', params: { period: periodo.nombre, book: tipoDeCalendario } });
       continue;
     }
     const lock = basisLock(booksOf(posted.get(asset.id)), tipoDeCalendario);
@@ -344,6 +357,10 @@ export async function planDeDepreciacion(
     }
     if (month.none !== null) {
       omitir(asset, month.none, nothingToPost(month, periodo.nombre));
+      continue;
+    }
+    if (instalment?.settled) {
+      omitir(asset, 'unproven_charge', whyNotPosted(instalment.settled, periodo.nombre));
       continue;
     }
     const { calendar: calendario, index: indice, row: fila } = month;

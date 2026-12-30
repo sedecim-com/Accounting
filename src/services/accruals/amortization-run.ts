@@ -11,6 +11,7 @@ import {
 import { ValidationError, reasonOf, type AppError, type KeyedText } from '../../utils/errors.js';
 import { JournalEntryType } from '../../types/index.js';
 import { indiceDeCalendario, primerDiaDelMes } from '../assets/depreciation-math.js';
+import { instalmentsOfMonth, mayBePosted, type Instalment } from './instalment-state.js';
 import { lockMonthOf } from './month-lock.js';
 import {
   amountToPost,
@@ -25,6 +26,7 @@ import {
   CONVENTION_KEY_OF_KIND,
   RENGLON_VIGENTE,
   anticiposPorDevengar,
+  devengadoEnElMayor,
   entryStands,
   inquilinoDeLaEntidad,
   medianocheLocal,
@@ -176,15 +178,17 @@ export async function runMonthlyAmortization(
   // corregir.
   await refrescarFichasDeAnticipos(entityId);
 
-  // MNE-001-299 · the brake and the ledger's accrued-to-date come with the
-  // list, in one query, instead of two reads per schedule.
-  const anticipos = await anticiposPorDevengar(entityId, kind, periodo.id);
+  // MNE-001-299 · the ledger's accrued-to-date comes with the list, and the
+  // brake in one query for all, instead of two reads per schedule.
+  const anticipos = await anticiposPorDevengar(entityId, kind);
+  const instalments = await instalmentsOfMonth(SOURCE_TYPE_OF_KIND[kind], entityId, periodo.id);
   const refused = await accrualMonthRefusal(entityId, periodo, kind);
 
   for (const anticipo of anticipos) {
     try {
       const devengado = await devengarUnAnticipo({
         anticipo,
+        instalment: instalments.get(anticipo.id),
         periodo,
         entityId,
         tenantId,
@@ -233,6 +237,8 @@ export async function runMonthlyDeferredRevenue(
  */
 async function devengarUnAnticipo(a: {
   anticipo: RunnableScheduleRow;
+  /** What became of its instalment of the month, before the lock. */
+  instalment: Instalment | undefined;
   periodo: PeriodoDeCorrida;
   entityId: string;
   tenantId: string;
@@ -254,10 +260,11 @@ async function devengarUnAnticipo(a: {
   //     reversa sacó del resultado no volvía nunca. Una reversa es una
   //     corrección —la única que el mayor admite (041)—, no una condena.
   //
-  //     MNE-001-299: the question is asked once for the whole run, in the
-  //     list query (`ran_in_period`). The UNIQUE and the DELETE's condition
-  //     inside the transaction still stop a concurrent run of the same month.
-  if (anticipo.ran_in_period) return null;
+  //     MNE-001-299: the question is asked once for the whole run.
+  //     MNE-001-1433: and again under the lock of the month, before the entry:
+  //     what this read may have changed while the run waited for it. The
+  //     UNIQUE is of one period, and December may be held by period 13.
+  if (a.instalment && a.instalment.state !== 'unproven' && !mayBePosted(a.instalment)) return null;
 
   // La convención llega de un VARCHAR, y un valor fuera del vocabulario DETIENE
   // este anticipo en vez de caer al defecto: elegir en silencio el otro recorte
@@ -306,38 +313,48 @@ async function devengarUnAnticipo(a: {
   //     ella el tope recortaría el importe repuesto —o, si la reversa fue del
   //     último mes, daría cero y cerraría un anticipo que el mayor todavía
   //     debe.
-  const devengado = new Decimal(anticipo.posted_to_date);
-  const restante = new Decimal(anticipo.total_amount).minus(devengado);
+  const teorico = new Decimal(fila.amortization_amount);
+  const shareOf = (postedToDate: string) => {
+    const devengado = new Decimal(postedToDate);
+    const restante = new Decimal(anticipo.total_amount).minus(devengado);
+    return { devengado, restante, monto: amountToPost(teorico, restante) };
+  };
+  const before = shareOf(anticipo.posted_to_date);
   // MNE-001-862: exhausted once not a cent is left to post. A calendar begun
   // at four decimals can leave a fraction, and no entry posts a fraction.
-  if (amountToPost(restante, restante).isZero()) {
+  if (amountToPost(before.restante, before.restante).isZero()) {
     await marcarAgotado(anticipo.id, entityId);
     return null;
   }
-  const teorico = new Decimal(fila.amortization_amount);
-  const monto = amountToPost(teorico, restante);
-  if (monto.isZero()) return null;
+  if (before.monto.isZero()) return null;
+  // MNE-001-1433 · it owes the month, and what was charged for it cannot be told.
+  mayBePosted(a.instalment);
   // MNE-001-1433 · it owes the month, and the month takes no entry.
   if (a.refused !== null) throw a.refused;
 
-  const metadatos = metadatosDeAmortizacion({
-    convencion,
-    convencionDelPanel: a.convencionDelPanel,
-    convencionDefinida: a.convencionDefinida,
-    indice,
-    periodos: calendario.length,
-    diasCubiertos: fila.days_covered,
-    importeTotal: anticipo.total_amount,
-    cobertura: { inicio, fin },
-    topadoPorSaldo: monto.equals(teorico) ? undefined : teorico.toFixed(4),
-  });
+  const posted = await withTransaction(async (client) => {
+    // CONTRACT (MNE-001-1433): the reversal that would put an earlier entry of this month back waits for this, or
+    // this for it. What it left is read once the lock is held, and only then is it decided what to post.
+    const sourceType = SOURCE_TYPE_OF_KIND[anticipo.kind];
+    await lockMonthOf(client, sourceType, anticipo.id, entityId);
+    const now = await instalmentsOfMonth(sourceType, entityId, periodo.id, { client, subject: anticipo.id });
+    if (!mayBePosted(now.get(anticipo.id))) return null;
+    const { devengado, monto } = shareOf(await devengadoEnElMayor(anticipo.id, entityId, client));
+    if (monto.isZero()) return null;
+    const importe = monto.toFixed(4);
+    const acumulada = devengado.plus(monto);
+    const metadatos = metadatosDeAmortizacion({
+      convencion,
+      convencionDelPanel: a.convencionDelPanel,
+      convencionDefinida: a.convencionDefinida,
+      indice,
+      periodos: calendario.length,
+      diasCubiertos: fila.days_covered,
+      importeTotal: anticipo.total_amount,
+      cobertura: { inicio, fin },
+      topadoPorSaldo: monto.equals(teorico) ? undefined : teorico.toFixed(4),
+    });
 
-  const importe = monto.toFixed(4);
-  const acumulada = devengado.plus(monto);
-
-  const entryId = await withTransaction(async (client) => {
-    // MNE-001-1433 · the reversal that would put an earlier entry of this month back waits for this, or this for it.
-    await lockMonthOf(client, SOURCE_TYPE_OF_KIND[anticipo.kind], anticipo.id, entityId);
     // El asiento PRIMERO y la fila después con su id: lo exige el CHECK
     // `amortizacion_posteada_con_asiento` de la 059.
     //
@@ -462,14 +479,15 @@ async function devengarUnAnticipo(a: {
       throw new ValidationError({ key: 'error.VALIDATION_ERROR.prepaid.schedule_not_updated' });
     }
 
-    return je.id;
+    return { entryId: je.id, importe };
   });
+  if (posted === null) return null;
 
   // Client del llamador significa atestiguación del llamador, DESPUÉS del
   // commit: la cadena tiene que ver datos confirmados.
-  attestEntryAsync(a.tenantId, entityId, entryId);
+  attestEntryAsync(a.tenantId, entityId, posted.entryId);
 
-  return importe;
+  return posted.importe;
 }
 
 /** The `source_type` each kind's run posts with. */

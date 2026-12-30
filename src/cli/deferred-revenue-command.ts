@@ -19,6 +19,7 @@ import {
 import { accrualMonthRefusal, runMonthlyDeferredRevenue } from '../services/accruals/amortization-run.js';
 import { exigirFecha, exigirImporte, exigirOrigen, exigirPeriodo } from './prepaid-command.js';
 import { registerCancelLeaf } from './schedule-cancel-leaf.js';
+import { sayNotPosted } from './not-posted-lines.js';
 import type { Palette } from './palette.js';
 import {
   ExitCode,
@@ -243,13 +244,14 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
         review.pendientes.map((p) => ({ id: p.id, description: p.description, liability_left: p.remaining_amount })),
         { ...opts, idField: 'id', numeric: ['liability_left'] }
       );
+      const done = sayNotPosted(review, deps.palette) ? ExitCode.VALIDATION : ExitCode.OK;
       if (review.pendientes.length === 0) {
         err.write(deps.palette.dim(`${t('deferred_revenue.run.nothing', { period: review.periodo })}\n`));
-        return ExitCode.OK;
+        return done;
       }
       if (dryRun) {
         err.write(deps.palette.dim(`${t('deferred_revenue.run.dry_run_done', { count: review.pendientes.length, period: review.periodo })}\n`));
-        return ExitCode.OK;
+        return done;
       }
       if (opts.yes !== true) {
         const ok = await ask(t('deferred_revenue.run.confirm', { count: review.pendientes.length, period: review.periodo }));
@@ -262,7 +264,7 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
           `✔ ${t('deferred_revenue.run.done', { count: result.processed, period: review.periodo, total: result.total })}\n`
         )
       );
-      return result.errors.length > 0 ? ExitCode.VALIDATION : ExitCode.OK;
+      return result.errors.length > 0 ? ExitCode.VALIDATION : done;
     })
   );
 
