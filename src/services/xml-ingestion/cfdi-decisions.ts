@@ -325,10 +325,9 @@ const FUEL_IN_CASH = 'combustible_efectivo';
 /**
  * MNE-001-1435 · The questions whose answer says what some concepts are, or how much of them is deducted, and nothing of
  * the others: `conceptRules` carries it to their own concepts. Every other question is about the whole CFDI, and none of
- * those asks what was bought: how it was paid (`efectivo_no_deducible`), whose it is (`por_cuenta_terceros`), in which
- * month it is an expense (`gasto_vs_anticipado`), where its IEPS goes (`ieps_acreditable`), which expense account its
- * lines have (`cuenta_ambigua`), its vendor, its period, its status at the SAT. So «an expense» answered to one of
- * those names no account: merchandise stays at cost of sales.
+ * those asks what was bought: they ask how it was paid, whose expense it is, over which months it runs, where its excise
+ * tax goes, which expense account its lines have, and whether its vendor, its period and its status at the SAT are in
+ * order. So «an expense» answered to one of those names no account: merchandise stays at cost of sales.
  */
 export const ABOUT_CONCEPTS: ReadonlySet<string> = new Set([
   EXPENSE_OR_ASSET, ADVANCE_OR_EXPENSE, FUEL_IN_CASH, RESTAURANT_MEAL, FOOD_TO_CONFIRM,
