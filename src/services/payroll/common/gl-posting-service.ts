@@ -15,6 +15,8 @@ import {
   linkPayRunEntry,
   payRunPaymentReference,
   payRunReference,
+  referenceKey,
+  referenceKeySql,
 } from './pay-run-entry-link.js';
 import { provisionChargesOfRun } from './benefit-payment.js';
 import { ptuChargeOfRun } from '../mx/ptu-run.js';
@@ -208,8 +210,8 @@ async function buildPayRunEntry(
   // sociedades hay.
   if (prResult.rows.length === 0) throw new NotFoundError('Pay run', requestedId);
   const pr = prResult.rows[0];
-  // CONTRACT: the id the database writes. A draft is found by the text of its reference, and one asked for in capitals or without
-  // hyphens would book the run beside its draft (MNE-001-1434).
+  // CONTRACT: the id the database writes, however it was asked for. A draft of before kept the reference as it was typed, and is
+  // found by its key: another entry would book the run beside it (MNE-001-1434).
   const payRunId = pr.id;
 
   // ONLY A SEALED RUN REACHES THE LEDGER. This used to post a `draft` or a
@@ -235,11 +237,11 @@ async function buildPayRunEntry(
   // The draft of its payment counts too (MNE-001-941): both are made together.
   const live = await client.query<{ id: string; status: string }>(
     `SELECT id, status FROM ai_drafts
-      WHERE tenant_id = $1 AND entity_id = $2 AND payload->>'reference' = ANY($3::text[])
+      WHERE tenant_id = $1 AND entity_id = $2 AND ${referenceKeySql("payload->>'reference'")} = ANY($3::text[])
         AND ai_model = $4 AND status IN ('pending_review', 'approved')
       ORDER BY created_at, id
       LIMIT 1`,
-    [tenantId, entityId, [payRunReference(payRunId), payRunPaymentReference(payRunId)], PAYROLL_DRAFT_PRODUCER]
+    [tenantId, entityId, [payRunReference(payRunId), payRunPaymentReference(payRunId)].map(referenceKey), PAYROLL_DRAFT_PRODUCER]
   );
   if (live.rows.length > 0) {
     const d = live.rows[0];

@@ -791,10 +791,18 @@ external:
     # explains, pending or not, is neither changed nor replaced. Every approval and every run of the repair adds
     # up the months: one whose rows are not what its approved paychecks charged is named by the new finding
     # quota_month_does_not_add_up (a warning, exit 0; in the repair, skipped_unproven and exit 1), so a repair
-    # that finds nothing means that every month adds up. pasivo_mensual_y_por_corrida_a_la_vez is said only of
+    # that finds nothing means that every month adds up. The repair that leaves one so says it itself, with
+    # exit 1 from the first --apply, also beside a run it did put right, and prints one more outcome,
+    # month_out_of_tie, of an entity and a month, for one that no run explains (its approved runs charged
+    # nothing, or it has none). The months a run joins are read together, with those beside them, for each tax:
+    # where a row can be read in two ways that differ on what would be written, nothing is written and it is
+    # named (quota_rows_left_as_they_were), so a week an earlier version stated whole in its last month, and
+    # deposited there, is not owed again in the one before. pasivo_mensual_y_por_corrida_a_la_vez is said only of
     # an overlap the amounts prove. The id of the run may be written in capitals or without hyphens, at the
     # terminal and at POST /v1/payroll/pay-runs/:id/approve and /post-to-gl: the answers, the events and the
-    # reference of the entry carry the database's, and a run with a draft waiting is refused (409) so written too.
+    # reference of the entry carry the database's, and a run with a draft waiting is refused (409) so written too,
+    # also when an earlier version left that draft with the id as it was typed: approved in review, it is linked to
+    # its run. A key of `pay-run approve` recorded with the id as it was typed still answers that same command.
     # Rollback: revert the commit; nothing is migrated. ITS LIMIT: the earlier code does not read
     # calculation_details.quota_days, and takes every paycheck for one of its whole period. Of two approved
     # differentials of October alone (week of 28 September to 4 October, 270.00 and 75.00 each) it states

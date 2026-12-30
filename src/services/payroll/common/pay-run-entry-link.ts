@@ -23,7 +23,22 @@ export function payRunReference(payRunId: string): string {
   return `pay-run:${payRunId}`;
 }
 
-const REFERENCE_RE = /^pay-run:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+/**
+ * TWO REFERENCES OF ONE RUN ARE ONE, however its id was written (MNE-001-1099).
+ * An id is accepted in capitals, in braces or without hyphens, and a draft kept
+ * the reference as it was typed: comparing the text misses it. Both sides are
+ * compared by this key; `referenceKeySql` is the same thing in SQL.
+ */
+export const referenceKey = (reference: string): string => reference.toLowerCase().replace(/[{}-]/g, '');
+export const referenceKeySql = (expression: string): string => `translate(lower(${expression}), '{}-', '')`;
+
+/** The run of a reference, with the id as the database writes it, or null when it is not a reference of that kind. */
+function runOfReference(reference: string | undefined, referenceOf: (payRunId: string) => string): string | null {
+  const prefix = referenceKey(referenceOf(''));
+  const key = referenceKey(reference ?? '');
+  const m = key.startsWith(prefix) ? /^(.{8})(.{4})(.{4})(.{4})(.{12})$/.exec(key.slice(prefix.length)) : null;
+  return m && /^[0-9a-f]+$/.test(key.slice(prefix.length)) ? m.slice(1).join('-') : null;
+}
 
 /**
  * The run a draft books, or null when it is not a run's draft. Both the
@@ -32,8 +47,7 @@ const REFERENCE_RE = /^pay-run:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
  */
 export function payRunOfDraft(draft: { ai_model: string; payload: { reference?: string } }): string | null {
   if (draft.ai_model !== PAYROLL_DRAFT_PRODUCER) return null;
-  const m = REFERENCE_RE.exec(draft.payload.reference ?? '');
-  return m ? m[1] : null;
+  return runOfReference(draft.payload.reference, payRunReference);
 }
 
 /**
@@ -50,13 +64,10 @@ export function payRunPaymentReference(payRunId: string): string {
   return `pay-run-payment:${payRunId}`;
 }
 
-const PAYMENT_REFERENCE_RE = /^pay-run-payment:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
-
 /** The run whose net a draft pays, or null; producer and reference both, as `payRunOfDraft`. */
 export function payRunPaymentOfDraft(draft: { ai_model: string; payload: { reference?: string } }): string | null {
   if (draft.ai_model !== PAYROLL_DRAFT_PRODUCER) return null;
-  const m = PAYMENT_REFERENCE_RE.exec(draft.payload.reference ?? '');
-  return m ? m[1] : null;
+  return runOfReference(draft.payload.reference, payRunPaymentReference);
 }
 
 /**

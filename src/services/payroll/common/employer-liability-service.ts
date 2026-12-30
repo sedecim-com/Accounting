@@ -5,7 +5,7 @@ import type { TranslationKey } from '../../../i18n/index.js';
 import { ConflictError, ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
 import type { Queryable } from '../../../utils/sequence.js';
 import { getPolicy } from '../../policy/policy-service.js';
-import { monthsThatDoNotAddUp, planQuotaRows, type PlannedRow, type QuotaRow, type QuotaTax, type RunQuota } from './quota-liability-plan.js';
+import { monthsThatDoNotAddUp, planQuotaRows, type MonthOutOfTie, type PlannedRow, type QuotaRow, type QuotaTax, type RunQuota } from './quota-liability-plan.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from '../mx/employment-subsidy.js';
 import { PTU_EARNING } from '../mx/isr-exemption.js';
@@ -204,6 +204,12 @@ function isoUtc(anio: number, mes: number, dia: number): string {
 export function inicioDeMes(fecha: string): string {
   const { anio, mes } = partesDeFecha(fecha);
   return isoUtc(anio, mes, 1);
+}
+
+/** The first day of the month before, or after, that of the date. */
+function monthBeside(date: string, by: -1 | 1): string {
+  const { anio, mes } = partesDeFecha(date);
+  return isoUtc(anio, mes + by, 1);
 }
 
 export function finDeMes(fecha: string): string {
@@ -499,6 +505,7 @@ async function quotasOfRuns(
       ORDER BY pr.approved_at NULLS LAST, pp.pay_date, pr.id`,
     [ctx.tenantId, ctx.entityId, months[0], finDeMes(months[months.length - 1])]
   );
+  const crosses = (run: string) => rows.some((r) => r.run === run && inicioDeMes(r.first) !== inicioDeMes(r.last));
   return [...new Set(rows.map((r) => r.run))].flatMap((run) => {
     const [own, elsewhere] = [true, false].map((ofEntity) => rows.filter((r) => r.run === run && r.of_entity === ofEntity));
     return months.flatMap((month) => (['imss', 'infonavit'] as const).map((column): RunQuota => {
@@ -507,8 +514,7 @@ async function quotasOfRuns(
       return {
         run, month: month.slice(0, 7), taxType: `${column}_employer`, ...today,
         moved: elsewhere.some((r) => !new Decimal(shareInMonth([r], column, month)).isZero()),
-        earlier: SPLITS_OF_BEFORE.map((split) => by((payslips) => split(payslips, column, month)))
-          .filter((x) => x.own !== today.own || x.elsewhere !== today.elsewhere),
+        ...(crosses(run) ? { earlier: SPLITS_OF_BEFORE.map((split) => by((payslips) => split(payslips, column, month))) } : {}),
       };
     }));
   });
@@ -644,6 +650,20 @@ export async function lockLiabilitiesOfRun(client: Queryable, run: EntradaAcumul
         FOR UPDATE OF l`,
     [run.payRunId, run.tenantId]
   );
+}
+
+/** The months whose rows are not what their approved paychecks charged, with both amounts. */
+function outOfTieFinding(months: readonly MonthOutOfTie[], periodo: string): HallazgoNomina {
+  return {
+    codigo: 'quota_month_does_not_add_up', severidad: 'aviso', periodo,
+    mensaje: { key: 'payroll.finding.quota_month_does_not_add_up', params: { count: months.length } },
+    lists: {
+      rows: months.map((x) => ({
+        key: 'payroll.finding.quota_month_does_not_add_up.row' as const,
+        params: { taxType: x.taxType, month: x.month, booked: x.booked.toFixed(2), charged: x.charged.toFixed(2) },
+      })),
+    },
+  };
 }
 
 async function acumular(
@@ -824,9 +844,14 @@ async function acumular(
   // with the answer of the panel: what goes is replaced by the same money, and
   // what was deposited is not stated again, whichever way each run was booked.
   const byMonth = criterioProvision === 'mensual_al_cierre';
-  const booked = await quotaRowsOf(client, { tenantId, entityId }, months[0], finDeMes(months[months.length - 1]));
-  const quotas = await quotasOfRuns(client, { tenantId, entityId }, months);
-  const plan = planQuotaRows({ run: payRunId, approving: entrada.approving === true, byMonth, starts: stretches.map((s) => s.start), rows: booked, quotas });
+  // The months beside those of the run are read too: how a run across two of them was split is in both.
+  const last = finDeMes(months[months.length - 1]);
+  const read = [monthBeside(months[0], -1), ...months, monthBeside(last, 1)];
+  const rows = await quotaRowsOf(client, { tenantId, entityId }, read[0], finDeMes(read[read.length - 1]));
+  const around = await quotasOfRuns(client, { tenantId, entityId }, read);
+  const plan = planQuotaRows({ run: payRunId, approving: entrada.approving === true, byMonth, starts: stretches.map((s) => s.start), rows, quotas: around });
+  const booked = rows.filter((r) => r.start <= last && r.end >= months[0]);
+  const quotas = around.filter((q) => months.some((m) => m.startsWith(q.month)));
   const { written, after } = await writeQuotaRows(client, { tenantId, entityId, payRunId }, stretches, booked, plan);
   renglones.push(...written);
   const periodo = `${c.period_start} a ${c.period_end}`;
@@ -876,16 +901,7 @@ async function acumular(
   const outOfTie = monthsThatDoNotAddUp(quotas, after)
     .filter((x) => !plan.twice.some((row) => row.taxType === x.taxType && x.month === row.start.slice(0, 7)));
   if (outOfTie.length > 0) {
-    hallazgos.push({
-      codigo: 'quota_month_does_not_add_up', severidad: 'aviso', periodo,
-      mensaje: { key: 'payroll.finding.quota_month_does_not_add_up', params: { count: outOfTie.length } },
-      lists: {
-        rows: outOfTie.map((x) => ({
-          key: 'payroll.finding.quota_month_does_not_add_up.row' as const,
-          params: { taxType: x.taxType, month: x.month, booked: x.booked.toFixed(2), charged: x.charged.toFixed(2) },
-        })),
-      },
-    });
+    hallazgos.push(outOfTieFinding(outOfTie, periodo));
   }
 
   // A SHARE THAT LANDS IN A MONTH ALREADY CLOSED IS SAID OUT LOUD (#231).
@@ -1064,15 +1080,18 @@ async function acumular(
 // was deposited, that a version before this one left in no row, is owed in one
 // of its own, however many they are and also when its period is inside the
 // month. A month that still does not add up to its paychecks is named
-// (`quota_month_does_not_add_up`), so an empty answer means that all of them do.
+// (`quota_month_does_not_add_up`), by the first repair that leaves it so and
+// also when no run explains it (`month_out_of_tie`): an empty answer means that
+// all of them do.
 // ------------------------------------------------------------
 
 export interface StraddleResplit {
-  payRunId: string;
+  /** Null for a month out of tie that no run explains: `periodStart` and `periodEnd` are its days. CONTRACT: `month_out_of_tie` (MNE-001-1434). */
+  payRunId: string | null;
   entityId: string;
   periodStart: string;
   periodEnd: string;
-  outcome: 'resplit' | 'skipped_settled' | 'skipped_counted_twice' | 'skipped_unproven';
+  outcome: 'resplit' | 'skipped_settled' | 'skipped_counted_twice' | 'skipped_unproven' | 'month_out_of_tie';
   /** Liability rows of the entity that the re-accrual removes and adds. */
   removed: string[];
   added: string[];
@@ -1125,27 +1144,61 @@ async function runsToRepair(client: pg.PoolClient, tenantId: string, ids: readon
   return rows;
 }
 
-/** The months of the tenant whose IMSS or INFONAVIT rows do not add up to what their approved runs charged, by entity, with those runs. */
-async function monthsOutOfTie(client: pg.PoolClient, tenantId: string): Promise<{ entityId: string; month: string; runs: string[] }[]> {
-  const { rows } = await client.query<{ entity_id: string; month: string }>(
-    `SELECT DISTINCT ps.entity_id, m::date::text AS month
-       FROM pay_runs pr
-       JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
-       JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
-      CROSS JOIN LATERAL generate_series(date_trunc('month', pp.period_start::timestamp), pp.period_end::timestamp, interval '1 month') m
-      WHERE pr.tenant_id = $1 AND pr.status IN ('approved', 'paid')
-      ORDER BY 2, 1`,
+/** Months of an entity, one or those a row joins, that do not add up, and the approved runs that charged something in them. */
+interface EntityOutOfTie { entityId: string; months: string[]; gaps: MonthOutOfTie[]; runs: string[] }
+
+/** The months of the tenant with approved runs, or with IMSS or INFONAVIT rows, where the rows are not what those runs charged. */
+async function monthsOutOfTie(client: pg.PoolClient, tenantId: string): Promise<EntityOutOfTie[]> {
+  const { rows } = await client.query<{ entity_id: string; months: string[] }>(
+    `SELECT entity_id, array_agg(DISTINCT m::date::text COLLATE "C" ORDER BY m::date::text COLLATE "C") AS months
+       FROM (SELECT ps.entity_id, pp.period_start, pp.period_end
+               FROM pay_runs pr
+               JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+               JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
+              WHERE pr.tenant_id = $1 AND pr.status IN ('approved', 'paid')
+              UNION ALL
+             SELECT l.entity_id, l.period_start, l.period_end
+               FROM employer_tax_liabilities l
+              WHERE l.tenant_id = $1 AND l.tax_type IN ('imss_employer', 'infonavit_employer')) x
+      CROSS JOIN LATERAL generate_series(date_trunc('month', x.period_start::timestamp), x.period_end::timestamp, interval '1 month') m
+      GROUP BY entity_id ORDER BY entity_id`,
     [tenantId]
   );
-  const found: { entityId: string; month: string; runs: string[] }[] = [];
-  for (const { entity_id: entityId, month } of rows) {
-    const quotas = await quotasOfRuns(client, { tenantId, entityId }, [month]);
-    const gaps = monthsThatDoNotAddUp(quotas, await quotaRowsOf(client, { tenantId, entityId }, month, finDeMes(month)));
-    if (gaps.length === 0) continue;
-    const charging = quotas.filter((q) => gaps.some((g) => g.taxType === q.taxType) && !(new Decimal(q.own).isZero() && !q.moved));
-    found.push({ entityId, month: month.slice(0, 7), runs: [...new Set(charging.map((q) => q.run))] });
+  const found: EntityOutOfTie[] = [];
+  for (const { entity_id: entityId, months } of rows) {
+    const booked = await quotaRowsOf(client, { tenantId, entityId }, months[0], finDeMes(months[months.length - 1]));
+    const joined: string[][] = [];
+    for (const month of months) {
+      const last = joined[joined.length - 1];
+      if (last && booked.some((r) => r.start < month && r.end >= month)) last.push(month);
+      else joined.push([month]);
+    }
+    for (const group of joined) {
+      const quotas = await quotasOfRuns(client, { tenantId, entityId }, group);
+      const its = booked.filter((r) => r.start <= finDeMes(group[group.length - 1]) && r.end >= group[0]);
+      const gaps = monthsThatDoNotAddUp(quotas, its, group.map((m) => m.slice(0, 7)));
+      if (gaps.length === 0) continue;
+      const charging = quotas.filter((q) => gaps.some((g) => g.taxType === q.taxType) && !(new Decimal(q.own).isZero() && !q.moved));
+      found.push({ entityId, months: group, gaps, runs: [...new Set(charging.map((q) => q.run))] });
+    }
   }
   return found;
+}
+
+/** The months a result says are out of tie, as its finding has them. */
+const gapsSaidBy = (x: StraddleResplit): { taxType: string; month: string; booked: string; charged: string }[] =>
+  x.findings.filter((h) => h.codigo === 'quota_month_does_not_add_up').flatMap((h) => h.lists?.rows ?? [])
+    .flatMap((r) => (typeof r === 'object' && r.params ? [r.params as { taxType: string; month: string; booked: string; charged: string }] : []));
+
+/**
+ * Whether the runs a rehearsal would write leave the gap as it is not today. Each was tried alone and undone: one that
+ * settles it is enough, and if none does, what each would add has to make it up between all of them.
+ */
+function settledTogether(gap: MonthOutOfTie, written: readonly StraddleResplit[]): boolean {
+  if (written.length === 0) return false;
+  const after = written.map((x) => gapsSaidBy(x).find((g) => g.taxType === gap.taxType && g.month.split(', ').some((m) => gap.month.includes(m))));
+  if (after.some((g) => g === undefined)) return true;
+  return after.reduce((total, g) => (g!.month === gap.month ? total.plus(g!.booked).minus(gap.booked) : total), gap.booked).equals(gap.charged);
 }
 
 /** Accrues one run again, and says what changed, or why nothing did; null when it had nothing to change and its months add up. */
@@ -1194,8 +1247,6 @@ export async function resplitStraddlingLiabilities(
   const results: StraddleResplit[] = [];
   /** Changed nothing, and its month does not add up: another run may be what it lacks, so it is said at the end and once. */
   const waiting: StraddleResplit[] = [];
-  const monthsOf = (x: StraddleResplit) => splitByContributionMonth(x.periodStart, x.periodEnd, 0).map((s) => s.start.slice(0, 7));
-  const touches = (x: StraddleResplit, out: { entityId: string; month: string }) => x.entityId === out.entityId && monthsOf(x).includes(out.month);
   const again = async (runs: RunToRepair[]) => {
     for (const run of runs) {
       const result = await accrueAgain(tenantId, run, options.apply);
@@ -1211,12 +1262,24 @@ export async function resplitStraddlingLiabilities(
   const out = await withTransaction((client) => monthsOutOfTie(client, tenantId));
   await again(await withTransaction((client) => runsToRepair(client, tenantId, [...new Set(out.flatMap((x) => x.runs))])));
 
-  // And what is left is never silent. A rehearsal wrote nothing, so a month one of its runs would change is told there.
-  const left = options.apply ? await withTransaction((client) => monthsOutOfTie(client, tenantId)) : out;
-  for (const month of left) {
-    if (results.some((x) => touches(x, month) && !(options.apply && x.outcome === 'resplit'))) continue;
-    const result = waiting.find((x) => touches(x, month));
-    if (result) results.push(result);
+  // And what is left is never silent, whether a run explains it or not. A rehearsal wrote nothing: a month its runs would
+  // put right between them is told there.
+  const touches = (x: StraddleResplit, out: EntityOutOfTie) =>
+    x.entityId === out.entityId && x.periodStart <= finDeMes(out.months[out.months.length - 1]) && x.periodEnd >= out.months[0];
+  const names = (x: StraddleResplit, gap: MonthOutOfTie) => gapsSaidBy(x).some((g) =>
+    g.taxType === gap.taxType && g.month === gap.month && gap.booked.equals(g.booked) && gap.charged.equals(g.charged));
+  for (const month of options.apply ? await withTransaction((client) => monthsOutOfTie(client, tenantId)) : out) {
+    const near = results.filter((x) => touches(x, month));
+    const written = options.apply ? [] : near.filter((x) => x.outcome === 'resplit');
+    const untold = month.gaps.filter((gap) => !settledTogether(gap, written)
+      && !near.some((x) => x.outcome === 'skipped_counted_twice' || (x.outcome !== 'resplit' && names(x, gap))));
+    if (untold.length === 0) continue;
+    const said = waiting.find((x) => touches(x, month) && untold.every((gap) => names(x, gap)));
+    const [periodStart, periodEnd] = [month.months[0], finDeMes(month.months[month.months.length - 1])];
+    results.push(said ?? {
+      payRunId: null, entityId: month.entityId, periodStart, periodEnd, outcome: 'month_out_of_tie', removed: [], added: [],
+      findings: [outOfTieFinding(untold, `${periodStart}..${periodEnd}`)],
+    });
   }
   return results;
 }

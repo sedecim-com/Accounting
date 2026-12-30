@@ -313,3 +313,194 @@ describe('MNE-001-1434 · the runs of a month have to explain its rows', () => {
     expect(named).toBeGreaterThan(1000);
   });
 });
+
+// ============================================================
+// AN AMOUNT HAS SEVERAL READINGS. Before the split by month (#231) a run across
+// two months went whole to the last one, or was split by all its days. The
+// months a run joins are read together: 688.40 of March may be the week that
+// ends in it, whole, or the parts of the two weeks at its ends.
+// ============================================================
+describe('MNE-001-1434 · the months a run joins are read together', () => {
+  const [FEB, MAR, APR, MAY] = ['2026-02', '2026-03', '2026-04', '2026-05'];
+  const MONTHS = [FEB, MAR, APR, MAY];
+  const end = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10);
+  const money = (cents: number) => (cents / 100).toFixed(2);
+  /** A run by the cents of each month: as it is split today, by all its days, and whole in the month it ends in. */
+  interface Run { id: string; today: number[]; days: number[]; whole: number[]; crosses: boolean }
+  const quotasOf = (runs: readonly Run[], view = MONTHS): RunQuota[] => runs.flatMap((r) => view.filter((m) => {
+    const i = MONTHS.indexOf(m);
+    return [r.today, r.days, r.whole].some((x) => x[i] !== 0);
+  }).map((m): RunQuota => {
+    const i = MONTHS.indexOf(m);
+    return { ...quota(r.id, m, money(r.today[i])), ...(r.crosses ? { earlier: [r.days, r.whole].map((x) => ({ own: money(x[i]), elsewhere: '0' })) } : {}) };
+  }));
+  const week = (id: string, month: number, cents: number, before = 7, after = 0): Run => {
+    const at = (parts: [number, number][]) => MONTHS.map((_, i) => parts.find(([m]) => m === i)?.[1] ?? 0);
+    const first = Math.round((cents * before) / (before + after));
+    const days = after === 0 ? at([[month, cents]]) : at([[month, first], [month + 1, cents - first]]);
+    return { id, today: days, days, whole: at([[after === 0 ? month : month + 1, cents]]), crosses: after > 0 };
+  };
+  const monthRow = (month: string, amount: string, pending = false) => ({ ...row(`m${month}`, null, month, amount, { pending }), end: end(month) });
+  const accrued = (run: string, starts: string[], rows: QuotaRow[], runs: readonly Run[], byMonth: boolean) => {
+    const p = planQuotaRows({ run, approving: false, byMonth, starts, rows, quotas: quotasOf(runs) });
+    return { written: [...p.ofRun.map((x) => [x.start, x.amount.toFixed(2)]), ...p.ofMonth.filter((x) => x.taxType === IMSS && !x.amount.equals(rows.find((r) => r.run === null && r.start === x.start)?.amount ?? 0)).map((x) => [x.month, x.amount.toFixed(2)])], left: ids(p.unproven) };
+  };
+  const [one, two] = [week('a', 0, 68840, 4, 3), week('b', 1, 68840, 4, 3)];
+
+  it.each([[false], [true]])('two weeks deposited whole, March and April: March equals the split of both, and nothing is owed again; by month %s', (byMonth) => {
+    const rows = [monthRow(MAR, '688.40'), monthRow(APR, '688.40')];
+    for (const [run, starts] of [['a', [`${FEB}-25`, `${MAR}-01`]], ['b', [`${MAR}-28`, `${APR}-01`]]] as const) {
+      const { written, left } = accrued(run, [...starts], rows, [one, two], byMonth);
+      expect([written, left.length > 0]).toEqual([[], true]);
+    }
+  });
+
+  it('a part no row holds is owed when the amounts say one thing only, and named when it may be of either week', () => {
+    // The second week is 700.00: 400.00 of March and 300.00 of April. 695.03 of March are the parts of the two, and February lacks the first.
+    const other = week('b', 1, 70000, 4, 3);
+    const clear = [monthRow(MAR, '695.03'), monthRow(APR, '300.00')];
+    expect(accrued('a', [`${FEB}-25`, `${MAR}-01`], clear, [one, other], false)).toEqual({ written: [[`${FEB}-25`, '393.37']], left: [] });
+    expect(accrued('b', [`${MAR}-28`, `${APR}-01`], clear, [one, other], false)).toEqual({ written: [], left: [] });
+    // Alike, 688.40 of March are also the first week whole, and then it is the second that lacks 393.37, of March.
+    const either = [monthRow(MAR, '688.40'), monthRow(APR, '295.03')];
+    expect(accrued('a', [`${FEB}-25`, `${MAR}-01`], either, [one, two], false)).toEqual({ written: [], left: [`m${MAR}`] });
+    // In the two months of the second nobody has to be missing, and it books nothing; the gap is of February, and is told there.
+    expect(accrued('b', [`${MAR}-28`, `${APR}-01`], either, [one, two], false)).toEqual({ written: [], left: [] });
+    expect(monthsThatDoNotAddUp(quotasOf([one, two]), either).map((x) => [x.month, x.booked.toFixed(2), x.charged.toFixed(2)])).toEqual([[FEB, '0.00', '393.37']]);
+  });
+
+  it('two readings that differ on other runs alone stop nothing: in both, this run is whole in April, and it is split by month or left as it is', () => {
+    // 856.99 of April: a whole and d by today's split, or a whole and c by its days. May, 519.81, is of c and d in both.
+    const a = week('a', 1, 68840, 4, 3);
+    const d = week('d', 2, 29503, 4, 3);
+    const c: Run = { ...week('c', 2, 39337, 3, 4), today: [0, 0, 0, 39337] };
+    const rows = [monthRow(APR, '856.99', true), monthRow(MAY, '519.81', true)];
+    const of = (byMonth: boolean) => accrued('a', [`${MAR}-28`, `${APR}-01`], rows, [a, c, d], byMonth);
+    expect(of(true)).toEqual({ written: [[MAR, '393.37'], [APR, '463.62']], left: [] });
+    expect(of(false)).toEqual({ written: [], left: [`m${APR}`] });
+  });
+
+  it('a charge and the move that takes it away leave October at zero, and a week inside it that is in no row is owed', () => {
+    const across = (id: string, sep: string, oct: string, days: [string, string], whole: string): RunQuota[] => [
+      { ...quota(id, '2026-09', sep), earlier: [{ own: days[0], elsewhere: '0' }, { own: '0', elsewhere: '0' }] },
+      { ...quota(id, OCT, oct), earlier: [{ own: days[1], elsewhere: '0' }, { own: whole, elsewhere: '0' }] },
+    ];
+    const quotas = [...across('b', '0', '295.03', ['126.44', '168.59'], '295.03'), ...across('a', '295.03', '-295.03', ['0', '0'], '0'), quota('c', OCT, '688.40')];
+    const p = plan({ run: 'c', byMonth: true, starts: [`${OCT}-12`], quotas, rows: [row('s', null, '2026-09', '295.03'), row('m', null, OCT, '0.00')] });
+    expect([p.ofMonth.map((x) => x.amount.toFixed(2)), ids(p.unproven)]).toEqual([['688.40'], []]);
+  });
+
+  // The oracle keeps, outside the plan, how much of each run some row really holds: what an earlier version wrote, whole or by days, by run or in the
+  // row of the month, and what the plan wrote at its approval. The repair may only add what a run is lacking.
+  const dice = (seed: number) => {
+    let a = seed;
+    return (n: number) => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) % n;
+    };
+  };
+  const WEEKS: [number, number, number][] = [[0, 7, 0], [0, 7, 0], [0, 4, 3], [1, 7, 0], [1, 7, 0], [1, 4, 3], [1, 3, 4], [2, 7, 0], [2, 3, 4], [2, 4, 3], [3, 7, 0]];
+
+  /** One history of up to eleven runs, deposits and repairs; what it owes twice or loses, or null. */
+  function history(seed: number, style: 'whole' | 'days', charges: number[], count: Record<string, number>): string | null {
+    const roll = dice(seed);
+    const left = [...WEEKS].map((w) => ({ w, at: roll(1e6) })).sort((x, y) => x.at - y.at).map((x) => x.w);
+    const runs: Run[] = [];
+    const held = new Map<string, number>();
+    const log: string[] = [];
+    let rows: QuotaRow[] = [];
+    let before = true;
+    let n = 0;
+    const cents = (r: QuotaRow) => Math.round(Number(r.amount) * 100);
+    const total = () => rows.reduce((t, r) => t + cents(r), 0);
+    const all = (r: Run) => r.today.reduce((t, x) => t + x, 0);
+    const store = (run: string | null, start: string, last: string, amount: number, pending = true) => rows.push({ id: `r${(n += 1)}`, run, taxType: IMSS, start, end: last, amount: money(amount), pending });
+    const accrue = (r: Run, approving: boolean, byMonth: boolean) => {
+      const its = [0, 1, 2, 3].filter((i) => [r.today, r.days, r.whole].some((x) => x[i] !== 0));
+      const view = MONTHS.slice(Math.max(0, its[0] - 1), its[its.length - 1] + 2);
+      const p = planQuotaRows({
+        run: r.id, approving, byMonth, starts: its.map((i, k) => `${MONTHS[i]}-${its.length > 1 && k === 0 ? '26' : '01'}`),
+        rows: rows.filter((x) => view.some((m) => x.start.slice(0, 7) <= m && x.end.slice(0, 7) >= m)), quotas: quotasOf(runs, view),
+      });
+      const paid = JSON.stringify(rows.filter((x) => !x.pending));
+      rows = rows.filter((x) => !p.remove.includes(x));
+      for (const [x, run] of [...p.ofMonth.filter((y) => y.taxType === IMSS).map((y) => [y, null] as const), ...p.ofRun.map((y) => [y, r.id] as const)]) {
+        rows = rows.filter((y) => !(y.run === run && y.start === x.start));
+        if (!x.amount.isZero()) store(run, x.start, end(x.month), Math.round(x.amount.toNumber() * 100));
+      }
+      return { named: p.unproven.length > 0, paid: JSON.stringify(rows.filter((x) => !x.pending)) === paid };
+    };
+    for (let step = 0; step < 22; step += 1) {
+      const act = roll(10);
+      if (act < 4 && left.length > 0) {
+        const [month, days, after] = left.pop()!;
+        const r = week(`w${runs.length}`, month, charges[roll(charges.length)], days, after);
+        // One in four charged only the days of its last month: the first had been charged by another run.
+        if (r.crosses && roll(4) === 0) r.today = [...r.whole];
+        runs.push(r);
+        const byMonth = roll(3) > 0;
+        log.push(`${r.id} ${r.today.join('/')} ${before ? `as before, ${style}` : 'now'} ${byMonth ? 'by month' : 'by run'}`);
+        if (before) {
+          let kept = 0;
+          (style === 'whole' ? r.whole : r.days).forEach((x, i) => {
+            if (x === 0) return;
+            const m = rows.find((y) => y.run === null && y.start === `${MONTHS[i]}-01`);
+            if (byMonth && m?.pending === false) return; // Approved after the deposit: an earlier version left it in no row.
+            if (byMonth && m) m.amount = money(cents(m) + x);
+            else if (byMonth) store(null, `${MONTHS[i]}-01`, end(MONTHS[i]), x);
+            else store(r.id, `${MONTHS[r.crosses && (style === 'whole' || i === month) ? month : i]}-${r.crosses && (style === 'whole' || i === month) ? '26' : '01'}`, end(MONTHS[i]), x);
+            kept += x;
+          });
+          held.set(r.id, kept);
+        } else {
+          const was = total();
+          if (!accrue(r, true, byMonth).paid) return `what was paid changed: ${log.join('; ')}`;
+          held.set(r.id, all(r));
+          if (total() - was < all(r)) return `an approval lost money: ${log.join('; ')}`;
+        }
+      } else if (act === 4) {
+        const month = MONTHS[roll(4)];
+        rows.forEach((x) => { if (x.start.startsWith(month) && (x.run === null || roll(2) === 1)) x.pending = false; });
+        log.push(`deposit ${month}`);
+      } else if (act === 5) before = false;
+      else if (act > 5 && !before && runs.length > 0) {
+        const r = runs[roll(runs.length)];
+        const byMonth = roll(2) === 0;
+        const was = total();
+        const byMonths = () => MONTHS.map((m) => rows.filter((x) => x.start.startsWith(m)).reduce((t, x) => t + cents(x), 0)).join(' ');
+        const months = byMonths();
+        const { named, paid } = accrue(r, false, byMonth);
+        let added = total() - was;
+        log.push(`repair ${r.id} ${byMonth ? 'by month' : 'by run'} ${added}`);
+        if (!paid) return `what was paid changed: ${log.join('; ')}`;
+        if (added < 0) return `lost: ${log.join('; ')}`;
+        count[added > 0 ? 'booked' : byMonths() !== months ? 'moved' : named ? 'named' : 'same'] += 1;
+        // What is added has to be lacking: of this run and, by month, of those inside the month that are in no row.
+        for (const x of [r, ...runs.filter((y) => y !== r && !y.crosses)]) {
+          const lacks = all(x) - held.get(x.id)!;
+          if (added > 0 && lacks > 0 && lacks <= added) { added -= lacks; held.set(x.id, all(x)); }
+        }
+        if (added !== 0) return `owed again: ${log.join('; ')}`;
+        // And again, in the same mode: nothing.
+        const now = JSON.stringify(rows.map((x) => ({ ...x, id: '' })).sort((x, y) => (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1)));
+        accrue(r, false, byMonth);
+        if (JSON.stringify(rows.map((x) => ({ ...x, id: '' })).sort((x, y) => (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1))) !== now) return `a second one changed it: ${log.join('; ')}`;
+      }
+      if (total() > runs.reduce((t, x) => t + all(x), 0)) return `more than was charged: ${log.join('; ')}`;
+    }
+    return null;
+  }
+
+  it.each<[string, 'whole' | 'days', number[]]>([
+    ['whole in the last month, all alike', 'whole', [68840]], ['whole, a cent apart', 'whole', [68840, 68841]], ['whole, amounts that add up to one another', 'whole', [68840, 39337, 29503, 137680]],
+    ['by all the days, all alike', 'days', [68840]], ['by all the days, amounts that add up to one another', 'days', [68840, 39337, 29503, 137680]],
+  ])('six hundred histories of runs an earlier version booked %s: no repair owes again what a row holds, loses any, or changes anything twice', (_name, style, charges) => {
+    const count = { named: 0, booked: 0, moved: 0, same: 0 };
+    for (let seed = 1; seed <= 600; seed += 1) expect(history(seed, style, charges, count), `history ${seed}`).toBeNull();
+    // It is not by leaving everything as it was: what was lacking is booked, what was whole is split, and most is neither changed nor doubted.
+    expect([count.booked > 0, count.booked + count.moved > 20], JSON.stringify(count)).toEqual([true, true]);
+    expect(count.same).toBeGreaterThan(count.named);
+  });
+});

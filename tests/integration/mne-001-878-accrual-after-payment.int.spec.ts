@@ -446,6 +446,12 @@ describe('the excess is measured from facts, not from the text of a line', () =>
     expect(plan.aguinaldo).toBe(DECEMBER_ALONE);
     expect(plan.paidOverProvision).toEqual([]);
     expect(plan.pendingPayRuns).toEqual([runId]);
+    // So is a draft an earlier version left with the id as it was typed (MNE-001-1434).
+    await query(
+      `UPDATE ai_drafts SET payload = jsonb_set(payload, '{reference}', to_jsonb($3::text)) WHERE entity_id = $1 AND payload->>'reference' = $2`,
+      [waiting.f.entityId, `pay-run:${runId}`, `pay-run:{${runId.toUpperCase()}}`]
+    );
+    expect((await planMonthlyProvisions(waiting.f.entityId, waiting.f.periodos[12])).pendingPayRuns).toEqual([runId]);
 
     // The close accrues December whole (1,273.97 + 1,358.90 + 339.73) and names the run.
     expect(await closeStepDetail(waiting)).toBe(

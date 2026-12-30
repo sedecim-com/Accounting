@@ -17,9 +17,10 @@ import { logOperatorError } from '../src/utils/safe-error-log.js';
 // Running it again after --apply finds nothing. A run already in the row of its
 // month, paid or not, is not booked again, and one approved after that row was
 // deposited, that no row holds, is booked once, also when its period is inside
-// the month. What it cannot explain is named and left as it is (exit 1): when it
-// says there is nothing to do, the rows of each month with approved runs add up
-// to what their paychecks charged.
+// the month. What it cannot explain is named and left as it is, and every month
+// that stays out of tie, with a run that explains it or none, makes it exit 1,
+// from the first --apply: when it says there is nothing to do, the rows of each
+// month add up to what its approved paychecks charged.
 //
 //   npm run backfill:straddling-liabilities -- --tenant <uuid>
 //   npm run backfill:straddling-liabilities -- --tenant <uuid> --apply
@@ -45,7 +46,8 @@ async function main(): Promise<void> {
     return;
   }
   for (const r of results) {
-    console.log(`\nPay run ${r.payRunId} · ${r.periodStart}..${r.periodEnd} · ${r.outcome}`);
+    const of = r.payRunId === null ? `Entity ${r.entityId}` : `Pay run ${r.payRunId}`;
+    console.log(`\n${of} · ${r.periodStart}..${r.periodEnd} · ${r.outcome}`);
     if (r.outcome === 'skipped_settled') {
       console.log(
         '  A whole-period IMSS/INFONAVIT row of this run is no longer pending: it is evidence of a ' +
@@ -61,7 +63,7 @@ async function main(): Promise<void> {
       );
       process.exitCode = 1;
     }
-    if (r.outcome === 'skipped_unproven') process.exitCode = 1;
+    if (r.outcome === 'skipped_unproven' || r.outcome === 'month_out_of_tie') process.exitCode = 1;
     for (const row of r.removed) console.log(`  - ${row}`);
     for (const row of r.added) console.log(`  + ${row}`);
     for (const f of r.findings) console.log(`  ⚠ ${f.codigo}: ${findingText(f, getLanguage())}`);

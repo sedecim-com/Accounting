@@ -344,6 +344,14 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
     const waiting = await cli(['ptu', 'void', runs.third, '--reason', 'test', '--yes']);
     expect(waiting.err).toContain('waits for review in');
     for (const id of [draftId, paymentDraftId]) expect(waiting.err).toContain(id);
+    // Drafts an earlier version left with the id as it was typed are the run's too (MNE-001-1434).
+    const typed = (from: string, to: string) =>
+      query(`UPDATE ai_drafts SET payload = jsonb_set(payload, '{reference}', to_jsonb(replace(payload->>'reference', $2, $3))) WHERE tenant_id = $1`, [f.tenantId, from, to]);
+    const plain = `{${runs.third.toUpperCase().replaceAll('-', '')}}`;
+    await typed(runs.third, plain);
+    const still = await cli(['ptu', 'void', runs.third, '--reason', 'test', '--yes']);
+    for (const id of [draftId, paymentDraftId]) expect(still.err).toContain(id);
+    await typed(plain, runs.third);
     // The review road reads the sheet again too.
     const ctx = await resolveEntity(f.entityId);
     const reviewer = await resolveReviewer(f.tenantId, email);

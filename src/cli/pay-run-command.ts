@@ -466,7 +466,13 @@ export function registerPayRunCommand(program: Command, deps: PayRunCommandDeps)
         const reviewer = await resolveReviewer(scope.tenantId, opts.user);
         const runBefore = await getPayRun(id, scope);
         type Recorded = { result: ResultadoAcumulacion } & Record<string, unknown>;
-        const key = { scope: 'pay-run approve', clave: opts.idempotencyKey, payloadHash: hashDeCarga(scope.entityId, runBefore.id) };
+        // The run, however its id is written; a key of before was recorded with the id as it was typed (MNE-001-1434).
+        const key = {
+          scope: 'pay-run approve',
+          clave: opts.idempotencyKey,
+          payloadHash: hashDeCarga(scope.entityId, runBefore.id),
+          payloadHashesOfBefore: [hashDeCarga(scope.entityId, id)],
+        };
 
         // The key is looked at BEFORE the rehearsal: a retry finds the run
         // already approved, and the rehearsal would refuse it instead of
