@@ -10,7 +10,7 @@ import { vi } from 'vitest';
 export interface Sent {
   url: string;
   headers: Headers;
-  redirect: RequestRedirect | undefined;
+  redirect: RequestInit['redirect'];
   model: string;
   /** A turn declares its tools; the summary of a compaction has none. */
   isTurn: boolean;

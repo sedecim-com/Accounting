@@ -360,7 +360,7 @@ describe('random histories', () => {
         asks = false;
         return { tool: { name: 'session_search', input: { query: 'bill' } } };
       };
-      const s = await resume(held && (await by('backup', compat(`https://${held}/v1`, { model: 'b' }))));
+      const s = await resume(held ? await by('backup', compat(`https://${held}/v1`, { model: 'b' })) : null);
       const steps: string[] = [`head ${world.head}, backup ${world.backup}, held ${held}, fallback ${world.fallback}`];
       for (let i = 0; i < 6; i++) {
         const step = pick(['move head', 'move head', 'move backup', 'ask', 'ask', 'ask and search', 'new'] as const);
