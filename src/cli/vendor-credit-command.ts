@@ -7,7 +7,6 @@ import { attestEntryAsync } from '../services/accounting/posting.js';
 import { resolveBill } from '../services/ap/bill-service.js';
 import { refundVendorCredit, type VendorCreditRefundResult } from '../services/ap/vendor-credit-refund.js';
 import { unapplyReceivedCreditNote } from '../services/ap/vendor-credit-unapply.js';
-import { resolverCuentaBancaria } from '../services/banking/bank-statement-service.js';
 import { cargaDelOperador, hashDeCarga, mirarLlave } from '../services/idempotency/idempotency-store.js';
 import { textIn, type KeyedText } from '../utils/errors.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
@@ -210,13 +209,12 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
       let result: VendorCreditRefundResult | undefined = hit;
       let repeated = hit !== undefined;
       if (!result) {
-        // After the key: another account may have come to match the text since the act was recorded, and its retry names none.
-        const bankAccountId = opts.bank ? (await resolverCuentaBancaria(ctx.entityId, opts.bank)).id : null;
         // The rehearsal is the real act, rolled back. The write takes its amount, its day and its accounts: it posts what was
         // confirmed, or is refused when the balance no longer covers it or its entry would move other accounts. It takes the
-        // key too: the same request may have committed since the key was looked at, and then it answers that one's entry.
+        // key too: the same request may have committed since the key was looked at, and then it answers that one's entry. So
+        // nothing is resolved here in between: `--bank` goes as typed, and the service reads it after the key.
         const preview = await refundVendorCredit(
-          ctx.entityId, credit, { amount: opts.amount, date: opts.date, bankAccountId }, reviewer.userId, dryRun ? { dryRun } : { dryRun: true, key }
+          ctx.entityId, credit, { amount: opts.amount, date: opts.date, bank: opts.bank }, reviewer.userId, dryRun ? { dryRun } : { dryRun: true, key }
         );
         result = preview;
         repeated = preview.repeated;
@@ -225,7 +223,7 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
           const question = t('ap.vendor_credit.refund.confirm', said(preview));
           if (!opts.yes) await ask(question, { key: 'ap.payment.confirm.no_terminal', params: { question } });
           result = await refundVendorCredit(
-            ctx.entityId, credit, { amount: preview.amount, date: preview.date, bankAccountId: preview.bankAccount?.id ?? null },
+            ctx.entityId, credit, { amount: preview.amount, date: preview.date, bank: preview.bankAccount?.id },
             reviewer.userId, { dryRun: false, key, confirmed: preview.accounts }
           );
           repeated = result.repeated;

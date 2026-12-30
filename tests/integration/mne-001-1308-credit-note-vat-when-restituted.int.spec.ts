@@ -269,7 +269,7 @@ describe('credit-note refund record', () => {
       `SELECT reversed_by_entry_id AS id FROM journal_entries WHERE id = $1 AND entity_id = $2`, [done.entryId, f.entityId])).rows;
     await expect(reverseJournalEntry(mirror.id, f.userId, { reason: 'x', reversalDate: '2026-10-06' })).rejects.toMatchObject({
       code: 'REFUND_MIRROR_NOT_REVERSIBLE',
-      messageKey: { key: 'error.REFUND_MIRROR_NOT_REVERSIBLE', params: { refund: done.entryNumber, document: done.creditNoteNumber, command: 'credit-note refund record' } },
+      messageKey: { key: 'error.REFUND_MIRROR_NOT_REVERSIBLE', params: { refund: done.entryNumber, document: done.creditNoteNumber, command: 'credit-note refund record', amount: '232.00', bank: 'none' } },
     });
     await sale(f, '2026-09-01'); // September has acts to subtract the refund from (MNE-001-1309).
     expect(box(await paper(f, 10))).toEqual(['200.00', '32.00']);

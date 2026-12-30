@@ -3246,7 +3246,7 @@ export const EN = {
   'error.VALIDATION_ERROR.refund_undone_in_the_future':
     'Entry {entry} records a refund, and it is not undone on {date}: that is after today, {today}, and what the credit note has left would count the money as free from now on. Undo it when that day comes: `mnemosine entry reverse {entry} --date {date} --reason <text>`. Nothing was written.',
   'error.REFUND_MIRROR_NOT_REVERSIBLE':
-    'Entry {entry} undid the refund {refund} of {document}, and it is neither reversed nor voided: the refund would stay undone and the same money could be given back twice. If the money was given back after all, record it again with mnemosine {command} {document} --date <day>. Nothing was written.',
+    'Entry {entry} undid the refund {refund} of {document}, for {amount}{bank, select, none {} other { through {account}}}, and it is neither reversed nor voided: the refund would stay undone and the same money could be given back twice. If the money was given back after all, record it again with mnemosine {command} {document} --amount {amount} --date <day>{bank, select, none {} other { --bank {bank}}}. Nothing was written.',
   'error.INVENTORY_NRV_NOT_REVERSIBLE':
     'Entry {entry} wrote item {code} down to its net realizable value, or recovered it: reversing or voiding it alone would leave the item, or the write-down its next capture starts from, out of step with the ledger. Correct it with another capture, mnemosine inventory nrv record {code} --nrv <amount> --as-of <date> --source "...", dated on it or later: the difference waits as its own draft. Nothing was written.',
   'error.MISSING_ROLE_ACCOUNT.inventory_nrv':

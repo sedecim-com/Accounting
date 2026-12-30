@@ -81,8 +81,8 @@ describe('vendor-credit refund record', () => {
     const { out, errors } = await refund(['--yes', '--json']);
     expect(errors).toEqual([]);
     // And the amount and the account of the rehearsal.
-    expect(service.mock.calls.map((c) => [c[2].amount, c[2].date, c[2].bankAccountId, c[4]?.dryRun]))
-      .toEqual([[undefined, undefined, null, true], ['116.00', '2026-10-05', 'b1', false]]);
+    expect(service.mock.calls.map((c) => [c[2].amount, c[2].date, c[2].bank, c[4]?.dryRun]))
+      .toEqual([[undefined, undefined, undefined, true], ['116.00', '2026-10-05', 'b1', false]]);
     expect((JSON.parse(out) as { rows: unknown[] }).rows[0]).toEqual({
       credit_number: 'VCR-2026-00001', credit_note_uuid: 'NOTE-UUID', refunded: '116.00', currency: 'MXN', date: '2026-10-05', journal_entry: 'JE-2026-00009',
       left_before: '116.00', left_after: '0.00', bank_account: 'Operativa', warnings: [], dry_run: false,
@@ -102,6 +102,12 @@ describe('vendor-credit refund record', () => {
     expect(service).toHaveBeenCalledTimes(1);
     expect(late.err).toContain('refund-3');
     expect(late.out).toContain('JE-2026-00009');
+  });
+
+  it('the text of --bank goes to the service as typed: nothing is resolved between the look at the key and the act', async () => {
+    const { errors } = await refund(['--yes', '--bank', 'rativa', '--idempotency-key', 'refund-4']);
+    expect(errors).toEqual([]);
+    expect(service.mock.calls.map((c) => c[2].bank)).toEqual(['rativa', 'b1']);
   });
 
   it('a retry with the same key answers the recorded refund and does not reach the service', async () => {

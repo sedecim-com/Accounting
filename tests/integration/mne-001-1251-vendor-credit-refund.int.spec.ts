@@ -5,6 +5,7 @@ import { Command } from 'commander';
 import pg from 'pg';
 import { v4 as uuidv4 } from 'uuid';
 import journalEntriesRouter from '../../src/api/rest/routes/journal-entries.js';
+import { registerCreditNoteCommand } from '../../src/cli/credit-note-command.js';
 import { registerEntryCommand } from '../../src/cli/entry-command.js';
 import { registerVendorCreditCommand } from '../../src/cli/vendor-credit-command.js';
 import { exitCodeFor } from '../../src/cli/kernel/index.js';
@@ -16,16 +17,19 @@ import { drainAttestations, reverseJournalEntry, reverseWithinTransaction, voidJ
 import { addEntrySupport } from '../../src/services/accounting/entry-support-service.js';
 import { refundVendorCredit } from '../../src/services/ap/vendor-credit-refund.js';
 import { unapplyReceivedCreditNote } from '../../src/services/ap/vendor-credit-unapply.js';
+import { createCreditNote, issueCreditNote } from '../../src/services/ar/credit-note-service.js';
+import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
 import { crearGrupoDeCotejo } from '../../src/services/banking/match-service.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { getVendorPayment } from '../../src/services/payments/vendor-payment-detail.js';
 import { recordEntryTrace } from '../../src/services/payments/entry-trace-service.js';
-import { applyVendorPayment, recordVendorPayment, reverseVendorPayment, unapplyVendorPayment } from '../../src/services/payments/payment-service.js';
+import { applyVendorPayment, recordCustomerPayment, recordVendorPayment, reverseVendorPayment, unapplyVendorPayment } from '../../src/services/payments/payment-service.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { getAgedPayables } from '../../src/services/reporting/report-service.js';
 import { construirDiot } from '../../src/services/sat/diot/index.js';
 import { generarPolizas } from '../../src/services/sat/anexo24/polizas-service.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
+import type { AppError } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-1251 (#1529) · THE VENDOR GIVES BACK IN MONEY WHAT ITS NOTE LEFT
@@ -133,7 +137,7 @@ const refundsPosted = async (c: Credit) => (await rows(
 )).length;
 
 /** One leaf of `family` in process: its exit code, the key it refused with and what it printed. `during` runs while the question waits. */
-async function leaf(family: 'entry' | 'vendor-credit', argv: string[], entityId = f.entityId, during?: () => Promise<unknown>): Promise<{ code: number; key?: string; out: string }> {
+async function leaf(family: 'entry' | 'vendor-credit' | 'credit-note', argv: string[], entityId = f.entityId, during?: () => Promise<unknown>): Promise<{ code: number; key?: string; out: string }> {
   const plain = Object.fromEntries(['dim', 'bold', 'cyan', 'red', 'green', 'yellow'].map((k) => [k, String]));
   let code = 0;
   let key: string | undefined;
@@ -143,7 +147,7 @@ async function leaf(family: 'entry' | 'vendor-credit', argv: string[], entityId 
   try {
     resetDeclarations();
     const program = new Command('mnemosine').exitOverride();
-    const register = family === 'entry' ? registerEntryCommand : registerVendorCreditCommand;
+    const register = { entry: registerEntryCommand, 'vendor-credit': registerVendorCreditCommand, 'credit-note': registerCreditNoteCommand }[family];
     register(program, {
       palette: plain, shutdown: (n: number) => { code = n; }, home: '/tmp/mnemosine-tests-no-home',
       confirm: async () => { await during?.(); return true; },
@@ -346,7 +350,7 @@ describe('the mirror that undid a refund', () => {
 
     await expect(reverseJournalEntry(mirror.id, f.userId, { reason: 'x', reversalDate: '2026-10-16' })).rejects.toMatchObject({
       ...MIRROR,
-      messageKey: { ...MIRROR.messageKey, params: { entry: mirror.entry_number, refund: first.entryNumber, document: c.number, command: 'vendor-credit refund record' } },
+      messageKey: { ...MIRROR.messageKey, params: { entry: mirror.entry_number, refund: first.entryNumber, document: c.number, command: 'vendor-credit refund record', amount: '116.00', bank: bankId, account: 'Operativa 1251' } },
     });
     await expect(voidJournalEntry(mirror.id, f.userId, 'x', { mirrorDate: '2026-10-16' })).rejects.toMatchObject(MIRROR);
     // `batch reverse`, the closing and the documents' undos all post through this core.
@@ -721,6 +725,137 @@ describe('the bank is named by a piece of its name', () => {
       await query('DELETE FROM bank_accounts WHERE id = $1', [second]);
     }
     await refund(c, '2026-10-05');
+  }, 180_000);
+
+  it('a request that looked at its key before the same one committed answers its entry, though the text matches two accounts by then', async () => {
+    const [user] = await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]);
+    const ask = (c: Credit, amount: string, withKey: string) => leaf('vendor-credit', [
+      'refund', 'record', c.number, '--date', '2026-10-05', '--amount', amount, '--bank', 'rativa 12', '--idempotency-key', withKey, '--yes', '--user', user.email,
+    ]);
+    const [AMBIGUOUS, CONFLICT] = ['error.VALIDATION_ERROR.bank_statement.account_ambiguous', 'error.RESOURCE_ALREADY_EXISTS.idempotency_key'];
+    const key = uuidv4();
+    // The second request: the same act, another amount under its key, and the same act under a key of its own.
+    for (const [amount, withKey, refused] of [['50.00', key, undefined], ['51.00', uuidv4(), CONFLICT], ['50.00', uuidv4(), AMBIGUOUS]] as const) {
+      const c = await credit();
+      const second = uuidv4();
+      let first: Awaited<ReturnType<typeof ask>> | undefined;
+      try {
+        const answer = await during(/SELECT payload_hash, resultado FROM idempotency_keys/, 'after', async () => {
+          first = await ask(c, '50.00', refused === AMBIGUOUS ? uuidv4() : withKey);
+          await query(
+            `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
+             SELECT $1, entity_id, 'Operativa 1252', bank_name, $3, currency_code, account_type FROM bank_accounts WHERE id = $2`,
+            [second, bankId, f.cuentas['1120'] ?? f.cuentas['1110']]
+          );
+        }, () => ask(c, amount, withKey));
+        expect(first).toMatchObject({ code: 0 });
+        if (refused) expect(answer, refused).toMatchObject({ key: refused, out: '' });
+        else expect(answer).toEqual(first);
+        expect([await refundsPosted(c), await left(c)]).toEqual([1, '66.00']);
+      } finally {
+        await query('DELETE FROM bank_accounts WHERE id = $1', [second]);
+      }
+      await refund(c, '2026-10-05');
+    }
+  }, 300_000);
+});
+
+describe('the command the refusal of a mirror gives records the same refund again', () => {
+  const DAY = '2026-10-05';
+  let user: string;
+  let customerId: string;
+  let boxId: string;
+  let boxLedger: string;
+
+  beforeAll(async () => {
+    [{ email: user }] = await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]);
+    [customerId, boxId, boxLedger] = [uuidv4(), uuidv4(), uuidv4()];
+    await query(
+      `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by) VALUES ($1, $2, 'C-1251', 'Cliente Sintetico SA', 'MXN', $3)`,
+      [customerId, f.entityId, f.userId]
+    );
+    await query(
+      `INSERT INTO accounts (id, code, name, account_type, fs_category, entity_id, normal_balance, created_by)
+       VALUES ($1, '1111-1251', 'Caja 1251', 'asset', 'current_assets', $2, 'debit', $3)`, [boxLedger, f.entityId, f.userId]
+    );
+    await query(
+      `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
+       VALUES ($1, $2, 'Caja "chica" 1251', 'Caja', $3, 'MXN', 'petty-cash')`, [boxId, f.entityId, boxLedger]
+    );
+  });
+
+  /** A note of 116.00 of 10 September on a sale already collected: what the customer is owed. */
+  async function customerNote(): Promise<{ id: string; number: string }> {
+    const draft = await createInvoice({
+      entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-08-20', due_date: '2026-08-20', currency_code: 'MXN', cfdi_metodo_pago: 'PUE', created_by: f.userId,
+      lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: '1000', tax_rate: '16' }],
+    });
+    const sale = (await issueInvoice(draft.id, f.userId, { entityId: f.entityId })).invoice.id;
+    await recordCustomerPayment({
+      entityId: f.entityId, counterpartyId: customerId, paymentAmount: '1160.00', paymentDate: '2026-08-31', paymentMethod: 'spei', bankAccountId: bankId,
+      applications: [{ documentId: sale, amountApplied: '1160.00' }],
+    }, f.userId);
+    const cn = await createCreditNote({ entity_id: f.entityId, invoice_id: sale, type: 'devolucion', credit_date: '2026-09-10', subtotal: '100.00' }, f.userId);
+    await issueCreditNote(f.entityId, cn.id, f.userId);
+    return { id: cn.id, number: cn.credit_note_number };
+  }
+
+  /** The arguments of the command a text gives, with its day filled in. */
+  const commandIn = (text: string) => {
+    const [, command] = /mnemosine (.+?)\. (?:Nothing|No se)/.exec(text) ?? [];
+    return (command ?? '').replace(/<(day|día)>/, DAY).split(' ');
+  };
+
+  /** The entry a refund recorded with --json says it posted. */
+  const entryIn = async (done: { code: number; key?: string; out: string }) => {
+    expect(done).toMatchObject({ code: 0 });
+    const number = (JSON.parse(done.out) as { rows: { journal_entry: string }[] }).rows[0].journal_entry;
+    return (await rows<{ id: string }>('SELECT id FROM journal_entries WHERE entity_id = $1 AND entry_number = $2', [f.entityId, number]))[0].id;
+  };
+
+  it.each([
+    ['a vendor', '50.00', '66.00', 'the bank'], ['a vendor', '116.00', '0.00', 'the bank'], ['a vendor', '50.00', '66.00', 'the cash box'],
+    ['a customer', '50.00', '66.00', 'the bank'], ['a customer', '116.00', '0.00', 'the bank'], ['a customer', '50.00', '66.00', 'the cash box'],
+  ])('%s, %s: rehearsed and run in both languages, it leaves %s and moves %s', async (whose, amount, leftAfter, through) => {
+    const document = whose === 'a vendor' ? await credit() : await customerNote();
+    const given = await leaf(whose === 'a vendor' ? 'vendor-credit' : 'credit-note', [
+      'refund', 'record', document.number, '--date', DAY, '--amount', amount, '--bank', through === 'the bank' ? bankId : boxId, '--yes', '--json', '--user', user,
+    ]);
+    let entryId = await entryIn(given);
+    const moved = await linesOf(entryId);
+    expect(moved.some((l) => l.startsWith(through === 'the bank' ? '1112-1251 ' : '1111-1251 '))).toBe(true);
+    // Undone by mistake on its own day, so that day can take it again.
+    for (const lang of ['en', 'es'] as const) {
+      const mirror = await undoRefund(entryId, DAY);
+      const refusal = await undoRefund(mirror.id, DAY).then(() => undefined, (e: AppError) => e);
+      expect(refusal).toMatchObject({ messageKey: { key: 'error.REFUND_MIRROR_NOT_REVERSIBLE' } });
+      const [family, ...argv] = commandIn(refusal!.localized(lang));
+      const run = (...flags: string[]) => leaf(family as 'vendor-credit' | 'credit-note', [...argv, '--json', '--user', user, ...flags]);
+      const rehearsed = await run('--dry-run');
+      expect(rehearsed, argv.join(' ')).toMatchObject({ code: 0 });
+      const [figures] = (JSON.parse(rehearsed.out) as { rows: Row[] }).rows;
+      expect([figures.refunded, figures.left_after ?? figures.available_after], argv.join(' ')).toEqual([amount, leftAfter]);
+
+      entryId = await entryIn(await run('--yes'));
+      expect(await linesOf(entryId)).toEqual(moved);
+    }
+  }, 300_000);
+
+  it('with no bank account behind the entry it names none, and still its amount', async () => {
+    const c = await credit();
+    await query('UPDATE bank_accounts SET is_active = false WHERE id = $1', [bankId]);
+    try {
+      const given = await refund(c, DAY, '50.00');
+      const mirror = await undoRefund(given.entryId, DAY);
+      const refusal = await undoRefund(mirror.id, DAY).then(() => undefined, (e: AppError) => e);
+      const [family, ...argv] = commandIn(refusal!.localized('es'));
+      expect([family, ...argv]).toEqual(['vendor-credit', 'refund', 'record', c.number, '--amount', '50.00', '--date', DAY]);
+      expect(await leaf('vendor-credit', [...argv, '--yes', '--user', user])).toMatchObject({ code: 0 });
+      expect(await left(c)).toBe('66.00');
+    } finally {
+      await query('UPDATE bank_accounts SET is_active = true WHERE id = $1', [bankId]);
+    }
+    await refund(c, DAY);
   }, 180_000);
 });
 

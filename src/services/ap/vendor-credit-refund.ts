@@ -5,6 +5,7 @@ import { ConflictError, NotFoundError, ValidationError, type ErrorMessageKey } f
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { attestEntryAsync } from '../accounting/posting.js';
 import { postVendorCreditRefundEntry } from '../accounting/ar-ap-posting.js';
+import { resolverCuentaBancaria } from '../banking/bank-statement-service.js';
 import { resolveOwnAccount } from '../payments/own-bank-account.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { withKeyInTransaction, type KeyOfTheAct } from '../idempotency/idempotency-store.js';
@@ -70,10 +71,12 @@ class RefundDryRunRollback extends Error {
  * nothing left; more than it has left, today or on any day from `date` on; and
  * a day before the note or in the future.
  * A closed month refuses the entry, and the year-end adjustment period does not
- * take it instead. Without `bankAccountId`, the entity's only
- * bank account, or a refusal naming them (`resolveOwnAccount`).
+ * take it instead. `bank` is an account's id or a piece of its name; without it,
+ * the entity's only bank account, or a refusal naming them (`resolveOwnAccount`).
  * `key` is recorded in this same transaction, so two requests with it post once;
- * a rehearsal records none, and answers what the key already recorded.
+ * a rehearsal records none, and answers what the key already recorded. The
+ * key comes before anything is resolved, `bank` too: another account may have
+ * come to match its text since the same request was recorded.
  * With `confirmed`, the accounts of the rehearsal, an entry that would move
  * others is refused: with no bank account named the bank role takes the money,
  * and one registered, or linked elsewhere, since then would take it instead.
@@ -81,7 +84,7 @@ class RefundDryRunRollback extends Error {
 export async function refundVendorCredit(
   entityId: string,
   ref: string,
-  args: { amount?: string; date?: string; bankAccountId?: string | null },
+  args: { amount?: string; date?: string; bank?: string | null },
   userId: string,
   opts: { dryRun?: boolean; key?: KeyOfTheAct; confirmed?: VendorCreditRefundResult['accounts'] } = {}
 ): Promise<VendorCreditRefundResult> {
@@ -133,8 +136,9 @@ export async function refundVendorCredit(
       }, 'date');
     }
 
+    const bankId = args.bank ? (await resolverCuentaBancaria(entityId, args.bank, client)).id : null;
     const own = await resolveOwnAccount(client, {
-      entityId, direction: 'in', method: null, currency: credit.currency, functional: credit.functional, named: args.bankAccountId,
+      entityId, direction: 'in', method: null, currency: credit.currency, functional: credit.functional, named: bankId,
     });
     const entry = await postVendorCreditRefundEntry(client, {
       id: credit.id, entity_id: entityId, number: credit.number, note: credit.note, currency: credit.currency,

@@ -14,7 +14,9 @@ import { zoneForEntity } from '../policy/today.js';
 // posted mirror (`creditLeftSql`, `noteRefundedSql`). Reversing that mirror
 // puts the money back in the ledger and leaves the refund undone for every
 // reader, so the same amount could be given back twice. The refund is recorded
-// again instead, with its own entry, date and audit row.
+// again instead, with its own entry, date and audit row. The refusal gives the
+// whole command: without its amount it would propose all the note has left, and
+// without its account the only bank account, also when a cash box moved.
 // CONTRACT: 422 REFUND_MIRROR_NOT_REVERSIBLE on the reversal routes and commands.
 //
 // Nor is a refund undone on a day before its own. Every reader counts it from
@@ -80,9 +82,19 @@ export async function refundMirrorRefusal(
   entry: { entity_id: string; entry_number: string; reverses_entry_id: string | null }
 ): Promise<AccountingError | null> {
   if (!entry.reverses_entry_id) return null;
-  const { rows: [undone] } = await db.query<{ refund: string; source: string; document: string }>(
-    `SELECT e.entry_number AS refund, e.source_type AS source, COALESCE(vp.payment_number, cn.credit_note_number) AS document
+  // Of the accounts that share the ledger account the money moved, any one gives the same entry.
+  const { rows: [undone] } = await db.query<{ refund: string; source: string; document: string; amount: string; bank: string | null; account: string | null }>(
+    `SELECT e.entry_number AS refund, e.source_type AS source, COALESCE(vp.payment_number, cn.credit_note_number) AS document,
+            e.total_debits::numeric(19,2)::text AS amount, own.id AS bank, own.account_name AS account
        FROM journal_entries e
+       LEFT JOIN LATERAL (
+         SELECT b.id, b.account_name
+           FROM journal_entry_lines l
+           JOIN bank_accounts b ON b.gl_account_id = l.account_id AND b.entity_id = e.entity_id
+           JOIN legal_entities le ON le.id = b.entity_id AND TRIM(le.functional_currency) = TRIM(b.currency_code)
+          WHERE l.journal_entry_id = e.id
+            AND COALESCE(CASE WHEN e.source_type = $3 THEN l.debit_amount ELSE l.credit_amount END, 0) > 0
+          ORDER BY b.is_active DESC, b.account_name COLLATE "C", b.id LIMIT 1) own ON true
        LEFT JOIN vendor_payments vp ON vp.id = e.source_id AND vp.entity_id = e.entity_id AND e.source_type = $3
        LEFT JOIN credit_notes cn ON cn.id = e.source_id AND cn.entity_id = e.entity_id AND e.source_type = $4
       WHERE e.id = $1 AND e.entity_id = $2 AND e.source_type IN ($3, $4)`,
@@ -91,6 +103,9 @@ export async function refundMirrorRefusal(
   if (!undone) return null;
   return new AccountingError('REFUND_MIRROR_NOT_REVERSIBLE', {
     key: 'error.REFUND_MIRROR_NOT_REVERSIBLE',
-    params: { entry: entry.entry_number, refund: undone.refund, document: undone.document, command: REFUND_COMMANDS[undone.source] },
+    params: {
+      entry: entry.entry_number, refund: undone.refund, document: undone.document, command: REFUND_COMMANDS[undone.source],
+      amount: undone.amount, bank: undone.bank ?? 'none', account: undone.account ?? '',
+    },
   });
 }
