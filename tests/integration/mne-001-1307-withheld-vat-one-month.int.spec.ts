@@ -965,7 +965,7 @@ describe('how a return splits an earlier balance says nothing of its result', ()
       await feesCreditedWhole('2026-07');
       await fees('2026-07');
       await plainBill('2026-08');
-      await remitted('2026-07', '2133.00');
+      await remitted('2026-07', '1000.00'); // Of 2,133.34: 500.00 of each bill.
       for (const [i, amount] of balancesBefore.entries()) await file({ obligation: 'iva_monthly', period: SOURCES[i], acknowledgementNumber: `FAV-${SOURCES[i]}`, balanceInFavor: amount });
 
       // By hand, as July was filed: the IVA charged, less 1,600.00 of a bill and 533.33 of the other, less the earlier balances.
@@ -979,18 +979,19 @@ describe('how a return splits an earlier balance says nothing of its result', ()
       const taken = (await wp()).priorBalance.balances.filter((b) => Number(b.creditedHere) > 0)
         .map((b) => ({ sourceAcknowledgement: b.acknowledgementNumber, amount: b.creditedHere }));
       await julyReturn('N0', paidFirst, undefined, taken);
-      expect((await paper(8)).credited16, `held, ${said}`).toBe('1226.6700');
+      expect((await paper(8)).credited16, `held, ${said}`).toBe('660.0000');
       const july = await wp();
       expect([july.settlement!.resultWhole, july.priorBalance.credited], `July's paper, ${said}`).toEqual([Number(paidNow).toFixed(0), (rounding === 'cada_renglon' ? Math.floor(before) : before).toFixed(2)]);
       await julyReturn('C1', paidNow, 'N0', taken);
       expect((await wp()).settlement!.resultWhole, `the return of July and its paper, ${said}`).toBe(july.settlement!.resultWhole);
-      expect(await credits([7, 8, 9, 10]), said).toEqual(['1066.6600', '2293.3400', '0.0000', '0.0000']);
+      expect(await credits([7, 8, 9, 10]), said).toEqual(['1066.6600', '1160.0000', '0.0000', '0.0000']);
 
       const [first, second] = [await settle(7), await settle(8)];
-      expect([first.moves['1130'], second.moves['1130'], second.moves['1137']], `the entries, ${said}`).toEqual(['-1066.66', '-1226.67', '-1066.67']);
-      expect(await balances('2026-08-31'), said).toEqual(['0.0000', '0.0000']);
-      // The DIOT declared the early bill whole in July, as the ledger credited it: over the two months, 3,360.00 there and here.
-      expect([(await diot(7)).credited16, (await diot(8)).credited16], said).toEqual(['2133.3300', '1226.6700']);
+      expect([first.moves['1130'], second.moves['1130'], second.moves['1137']], `the entries, ${said}`).toEqual(['-1066.66', '-660.00', '-500.00']);
+      expect(await balances('2026-08-31'), `not remitted, bill by bill, ${said}`).toEqual(['566.6700', '566.6700']);
+      // The DIOT declared the early bill whole in July, as the ledger credited it: over the two months it says 2,793.33, the
+      // 2,226.66 of the papers and the 566.67 of that bill not remitted yet.
+      expect([(await diot(7)).credited16, (await diot(8)).credited16], said).toEqual(['2133.3300', '660.0000']);
     }
   }, 480_000);
 
