@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+import { Decimal } from './ledger-decimal.js';
 import type pg from 'pg';
 import { query, currentTenant } from '../../database/connection.js';
 import { ValidationError, NotFoundError } from '../../utils/errors.js';

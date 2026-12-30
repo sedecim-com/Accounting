@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+import { Decimal } from './ledger-decimal.js';
 import { query } from '../../database/connection.js';
 import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { readCalendarDate } from '../../utils/calendar-date.js';

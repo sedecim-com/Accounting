@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+import { Decimal } from './ledger-decimal.js';
 import { query, currentTenant } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';

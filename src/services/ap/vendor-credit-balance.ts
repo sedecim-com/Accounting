@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+import { Decimal } from '../reporting/ledger-decimal.js';
 import type pg from 'pg';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../database/connection.js';

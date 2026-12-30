@@ -262,7 +262,9 @@ provides:
     # to be kept at 0 %.
     # CONTRACT (MNE-001-1303, #1521): `data.totals.is_balanced` of GET /v1/reports/trial-balance is
     # true only when debits equal credits exactly; a gap of up to 0.01 used to read true. The
-    # status, the rows and the other fields do not change. Rollback: revert the commit.
+    # status, the rows and the other fields do not change. The totals of /v1/reports are exact at four
+    # decimals at any size: a sum past 10,000,000,000,000,000 used to be rounded to 20 digits, and
+    # depended on the order of the accounts. Rollback: revert the commit.
     # CONTRACT (MNE-001-1301, #1521): GET /v1/reports/cash-flow adds `cash` {opening_balance,
     # movement, closing_balance, statement_movement, difference, ties, policy {key, value,
     # defined}}, the statement tied to the cash of the ledger, and the same in
@@ -667,7 +669,11 @@ provides:
     # total_credits, is_balanced}, of the whole balance and not of the page, the level or
     # what --exclude-zero omits, and so is the footing on stderr, which with --exclude-zero and
     # no --level left those accounts out; the agent tool get_trial_balance likewise with
-    # only_with_balance. No key moves and `schema` stays 1. A --since later than its --until exits 2; it used to print an empty balance,
+    # only_with_balance, and there `rounding_residual` is the rounding of the accounts listed, never
+    # what the omitted ones moved. The totals of the statements are exact at any size, as over HTTP.
+    # Every row reaches a reader slower than the command before the exit code, 0 or 4; the end of
+    # the process used to cut them past what the pipe held. No key moves and `schema` stays 1.
+    # A --since later than its --until exits 2; it used to print an empty balance,
     # call it balanced and exit 0. With no date, `report balance-sheet show`, `report aged-receivable show`
     # and `report aged-payable show` are as of today in the entity's `zona_horaria`; it was the day
     # of the machine's clock, UTC on a server set to UTC. Rollback: revert the commit; nothing is migrated.

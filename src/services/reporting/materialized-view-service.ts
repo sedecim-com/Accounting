@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+import { Decimal } from './ledger-decimal.js';
 import { query } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import { queryTrialBalanceRows, totalTrialBalance, LEDGER_SCALE } from './report-service.js';

@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import Decimal from 'decimal.js';
+import { Decimal } from '../services/reporting/ledger-decimal.js';
 import { bootstrapTenant, type AgentContext } from '../ai/context.js';
 import {
   resolvePeriodRange,

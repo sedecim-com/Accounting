@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+import { Decimal } from './ledger-decimal.js';
 import { getCashFlowStatement, politicasDeFlujo } from './cash-flow-service.js';
 import { conciliarFlujoDeEfectivo } from './cash-flow-reconcile.js';
 import { dayAfter } from './comparative.js';

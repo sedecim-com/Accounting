@@ -1,7 +1,7 @@
 import { z } from 'zod/v4';
 import { envolverDatosDeTerceros } from '../untrusted.js';
 import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
-import Decimal from 'decimal.js';
+import { Decimal } from '../../services/reporting/ledger-decimal.js';
 import type { AgentContext } from '../context.js';
 import type { ToolObserver } from './observer.js';
 import {
@@ -77,7 +77,8 @@ const soloFecha = (v: Date | string | null | undefined): string | null => {
 };
 
 /**
- * Lo que le sobra a la suma de las filas publicadas frente al total publicado.
+ * What the sum of the published rows has over the total of those same rows,
+ * which is the published total unless the tool omits accounts.
  *
  * El total se calcula sobre las filas CRUDAS —es el redondeo de la suma, la
  * verdad del mayor— y las filas se publican redondeadas. Las dos cosas son
@@ -101,7 +102,9 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
     name: 'get_trial_balance',
     description:
       'Trial balance: per account, total debits, credits, and balance (positive = debit balance). ' +
-      'Only journal entries with posted status. Includes totals and whether the trial balance balances.',
+      'Only journal entries with posted status. Includes totals and whether the trial balance balances. ' +
+      'The totals are those of the whole balance: with only_with_balance they still count the accounts omitted, so the rows ' +
+      'may add up to less; that is what those accounts moved, not the rounding that rounding_residual names.',
     inputSchema: z.object({
       as_of_date: dateInput('Cutoff YYYY-MM-DD; omit to include the full history').optional(),
       only_with_balance: z.boolean().optional().describe('true = omit zero-balance accounts'),
@@ -124,7 +127,8 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
       }));
       // The totals are the ledger's, over the raw rows and every account, as in
       // `report trial-balance show`: an account left out for its zero balance
-      // moved too (MNE-001-1303). The rounding is measured on the ones listed.
+      // moved too (MNE-001-1303). The rounding is measured on the ones listed,
+      // against their own total: what an omitted account moved is not a rounding.
       const totales = totalTrialBalance(all, AGENT_SCALE);
       const listed = totalTrialBalance(kept, AGENT_SCALE);
       const residuoDebe = residuoDeRedondeo(rows.map((r) => r.debit_total), listed.total_debits);

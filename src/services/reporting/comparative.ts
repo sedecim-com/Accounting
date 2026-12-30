@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+import { Decimal } from './ledger-decimal.js';
 
 // ============================================================
 // THE COMPARATIVE COLUMN (MNE-001-872, #1067)

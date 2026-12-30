@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 
 vi.mock('../../../src/database/connection.js', () => ({
@@ -262,6 +264,45 @@ describe('get_trial_balance', () => {
     const parsed = parseResultado((await getTool('get_trial_balance').run({ only_with_balance: true })) as string);
     expect(parsed.accounts).toHaveLength(1);
     expect(parsed.accounts[0].account_code).toBe('1102');
+  });
+
+  // MNE-001-1303. Two different facts, and only one of them is rounding. By hand, 100.00 sold and
+  // collected whole: the customer moved 100.00 on each side and is not listed. In the second case the
+  // two debits of 50.005 also read 50.01 each: 100.02 listed, less 100.01 of the ledger, is +0.01.
+  it.each([
+    ['the omitted account alone', [['1111', '100.0000', '0.0000', '100.0000'], ['1120', '100.0000', '100.0000', '0.0000'], ['4100', '0.0000', '100.0000', '-100.0000']], '200.00', undefined],
+    ['with a rounding of the listed ones', [
+      ['5101', '50.0050', '0.0000', '50.0050'], ['5102', '50.0050', '0.0000', '50.0050'], ['1120', '100.0100', '100.0100', '0.0000'], ['2100', '0.0000', '100.0100', '-100.0100'],
+    ], '200.02', { debit_total: '0.01', credit_total: null }],
+  ])('what an omitted account moved is not a rounding residual: %s', async (_case, accounts, total, residual) => {
+    mockQuery.mockResolvedValueOnce({
+      rows: accounts.map(([account_code, debit_total, credit_total, ending_balance]) => ({
+        account_code, account_name: '', account_type: 'asset', debit_total, credit_total, ending_balance,
+      })),
+    });
+    const parsed = parseResultado((await getTool('get_trial_balance').run({ only_with_balance: true })) as string);
+    expect(parsed.accounts.map((a: { account_code: string }) => a.account_code)).not.toContain('1120');
+    expect(parsed.totals).toEqual({ total_debits: total, total_credits: total, is_balanced: true });
+    expect(parsed.rounding_residual).toEqual(residual);
+  });
+
+  it('the tool and its guide say the two facts apart, with the figures of the case above', () => {
+    expect(getTool('get_trial_balance').description).toMatch(/not the rounding that rounding_residual names/);
+    const guide = readFileSync(path.join(__dirname, '../../../src/ai/docs/reports.md'), 'utf-8');
+    for (const figure of ['the totals say 200.00, and there is no `rounding_residual`', '50.01 + 50.01 = 100.02', 'the total says 200.02 and the residual is +0.01']) {
+      expect(guide).toContain(figure);
+    }
+    expect(guide).not.toContain('(rows − total)');
+  });
+
+  it('foots exactly past 10^16, whatever the order of the accounts (MNE-001-1303)', async () => {
+    const row = (debit_total: string, credit_total: string) => ({ account_code: '1', account_name: '', account_type: 'asset', debit_total, credit_total, ending_balance: '1' });
+    const rows = [...Array.from({ length: 200 }, () => row('50000000000000.0000', '50000000000000.0000')), row('0.0004', '0'), row('0.0004', '0'), row('0', '0.0008')];
+    for (const ordered of [rows, [...rows].reverse()]) {
+      mockQuery.mockResolvedValueOnce({ rows: ordered });
+      const parsed = parseResultado((await getTool('get_trial_balance').run({})) as string);
+      expect(parsed.totals).toEqual({ total_debits: '10000000000000000.00', total_credits: '10000000000000000.00', is_balanced: true });
+    }
   });
 
   it('passes as_of_date as a query param', async () => {
