@@ -5,13 +5,13 @@ import * as path from 'node:path';
 import { Command } from 'commander';
 import { registerEntityCommand } from '../../src/cli/entity-command.js';
 import { registerYearCommand } from '../../src/cli/period-command.js';
-import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
+import { query, closeDatabase, enterTenant, withTenant } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { createFiscalYear } from '../../src/services/accounting/fiscal-calendar-service.js';
 import { ensurePriorYear, priorYearFindings } from '../../src/services/accounting/opening-prior-year.js';
 import { taxYearStartMonth } from '../../src/services/assets/depreciation.js';
-import { resolvePeriodRange } from '../../src/services/reporting/report-service.js';
+import { getTrialBalance, resolvePeriodRange } from '../../src/services/reporting/report-service.js';
 import { resolverPeriodoDeBalanza } from '../../src/services/sat/anexo24/balanza-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
 
@@ -200,6 +200,46 @@ describe('the edges of the year', () => {
   }, 120_000);
 });
 
+describe('the opening balance of January, after a company of the last days of December', () => {
+  // On the 31st, December and the adjustment period are the same single day. The heap order is what a query without the last tiebreak would follow.
+  it.each([['2026-12-30', 'SDT261230QK8'], ['2026-12-31', 'SDU261231QK8']])('incorporated on %s: firm only when the adjustment period is sealed', async (day, taxId) => {
+    const id = await create(`Sintetica ${day} SA`, taxId, '--incorporated-on', day);
+    await createFiscalYear(id, 2026, AFTER);
+    await createFiscalYear(id, 2027, AFTER);
+    await sale(id, '2026-12-31');
+    const put = (number: number, status: string) =>
+      query('UPDATE fiscal_periods SET status = $3 WHERE entity_id = $1 AND period_number = $2 AND end_date = $4', [id, number, status, '2026-12-31']);
+    const opening = async () => (await getTrialBalance(id, { sinceDate: '2027-01-01', untilDate: '2027-01-31' })).inicial;
+    for (const order of [[12, 13], [13, 12]]) {
+      for (const number of order) await put(number, number === 12 ? 'hard_close' : 'open');
+      expect(await opening(), `rows written in the order ${order}`).toMatchObject({ firme: false });
+    }
+    for (const order of [[12, 13], [13, 12]]) {
+      for (const number of order) await put(number, 'hard_close');
+      expect(await opening(), `rows written in the order ${order}`).toMatchObject({ firme: true });
+    }
+  }, 120_000);
+});
+
+describe('from another tenant', () => {
+  it('neither the month, nor the names of the periods, nor the year before an opening are told, whatever the role', async () => {
+    const other = await crearInquilino('MNE-348 another tenant');
+    const there = <T>(work: () => Promise<T>): Promise<T> => withTenant(other.tenantId, work);
+    expect(await resolvePeriodRange(mx, '2026-05')).toMatchObject({ matched_fiscal_period: true, start_date: '2026-05-15' });
+    expect(await there(() => resolvePeriodRange(mx, '2026-05'))).toStrictEqual({
+      start_date: '2026-05-01', end_date: '2026-05-31', period_name: '2026-05', matched_fiscal_period: false,
+    });
+    for (const name of ['May 2026', 'may', 'zzz']) {
+      expect((await refusal(there(() => resolvePeriodRange(mx, name)))).message, name).toContain('This entity has no fiscal periods defined.');
+    }
+    // Its own tenant is told why; the other one, nothing of its deed nor of its entries.
+    expect(await priorYearFindings(mx, '2025-12-31')).toHaveLength(1);
+    expect(await there(() => priorYearFindings(mx, '2025-12-31'))).toEqual([]);
+    expect(await priorYearFindings(mx, '2026-12-31')).not.toEqual([]);
+    expect(await there(() => priorYearFindings(mx, '2026-12-31'))).toEqual([]);
+  });
+});
+
 describe('a United States company whose year starts in July, incorporated on 15 October 2026', () => {
   it('has a FY2027 from that day to 30 June 2027, and its tax year still starts in July', async () => {
     const y = await calendar(us, 2027);
@@ -229,7 +269,11 @@ describe('the doors', () => {
     const set = await cli('entity', 'edit', other, '--incorporated-on', '2026-06-01', '--reason', 'deed');
     expect(set.exitCode, set.err).toBe(0);
     expect(set.out).toContain('incorporated on 2026-06-01: its first fiscal year starts that day');
-    expect((await cli('entity', 'edit', other, '--incorporated-on', '2026-06-01')).out).toContain('nothing was written');
+    const again = (await cli('entity', 'edit', other, '--incorporated-on', '2026-06-01', '--tax-postal-code', '64000')).out;
+    expect(again).toContain('was already incorporated on 2026-06-01; that date did not change');
+    // It speaks of the date alone: the postal code given beside it was written.
+    expect(again).toContain('64000');
+    expect(again).not.toContain('nothing was written');
     const audit = await query<{ n: string }>(
       `SELECT count(*)::text AS n FROM audit_log WHERE entity_id = $1 AND new_values->>'incorporated_on' = '2026-06-01'`, [other]
     );

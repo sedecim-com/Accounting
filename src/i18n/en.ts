@@ -2171,7 +2171,7 @@ export const EN = {
   'platform.entity.edit.incorporation_year_kept':
     'The incorporation date {date} does not fit fiscal year {year}, which this entity already keeps from {start}. Its periods are not deleted or rewritten, so the date was not written.',
   'platform.entity.edit.incorporation_updated': '{name} incorporated on {date}: its first fiscal year starts that day',
-  'platform.entity.edit.incorporation_unchanged': '{name} was already incorporated on {date}; nothing was written',
+  'platform.entity.edit.incorporation_unchanged': '{name} was already incorporated on {date}; that date did not change',
   'help.entity.option.incorporated_on':
     'day the company was incorporated (YYYY-MM-DD): its first fiscal year starts on it (LGSM art. 8o.-A, CFF art. 11); omit it when that was before the years kept here',
   // ---- end of MNE-001-348 ----

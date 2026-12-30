@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { query } from '../../database/connection.js';
+import { currentTenant, query } from '../../database/connection.js';
 import { ConflictError } from '../../utils/errors.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
@@ -73,8 +73,8 @@ export async function priorYearFindings(entityId: string, cutoff: string): Promi
             CASE WHEN le.incorporated_on > $2::date THEN le.incorporated_on::text END AS incorporated_after
        FROM legal_entities le
        LEFT JOIN fiscal_years fy ON fy.entity_id = le.id AND fy.end_date = $2::date
-      WHERE le.id = $1`,
-    [entityId, cutoff]
+      WHERE le.id = $1 AND ($3::uuid IS NULL OR le.tenant_id = $3::uuid)`,
+    [entityId, cutoff, currentTenant() ?? null]
   );
   const year = r.rows[0];
   if (year === undefined) return [];

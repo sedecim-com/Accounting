@@ -141,13 +141,21 @@ interface FiscalPeriodRow {
   end_date: string;
 }
 
+/**
+ * The calendar is read inside the tenant in force, in the statement and not
+ * only by the policies of the role: another tenant's entity has no periods here.
+ */
+const periodInTenant = (param: string): string =>
+  `(${param}::uuid IS NULL OR EXISTS (SELECT 1 FROM legal_entities le
+      WHERE le.id = fiscal_periods.entity_id AND le.tenant_id = ${param}::uuid))`;
+
 async function findPeriodsByName(entityId: string, pattern: string): Promise<FiscalPeriodRow[]> {
   const result = await query<FiscalPeriodRow>(
     `SELECT id, period_name, start_date::text AS start_date, end_date::text AS end_date
      FROM fiscal_periods
-     WHERE entity_id = $1 AND period_name ILIKE $2
+     WHERE entity_id = $1 AND period_name ILIKE $2 AND ${periodInTenant('$3')}
      ORDER BY start_date, period_number`,
-    [entityId, pattern]
+    [entityId, pattern, currentTenant() ?? null]
   );
   return result.rows;
 }
@@ -240,10 +248,10 @@ async function resolveSinglePeriod(entityId: string, expr: string): Promise<Peri
     const aligned = await query<FiscalPeriodRow>(
       `SELECT id, period_name, start_date::text AS start_date, end_date::text AS end_date
        FROM fiscal_periods
-       WHERE entity_id = $1 AND end_date = $3
+       WHERE entity_id = $1 AND end_date = $3 AND ${periodInTenant('$5')}
          AND (start_date = $2 OR ($4::boolean AND period_type = 'regular' AND start_date > $2
               AND start_date = (SELECT fy.start_date FROM fiscal_years fy WHERE fy.id = fiscal_periods.fiscal_year_id)))`,
-      [entityId, calendar.start_date, calendar.end_date, MONTH_RE.test(trimmed)]
+      [entityId, calendar.start_date, calendar.end_date, MONTH_RE.test(trimmed), currentTenant() ?? null]
     );
     if (aligned.rows.length === 1) {
       const p = aligned.rows[0];
@@ -273,8 +281,8 @@ async function resolveSinglePeriod(entityId: string, expr: string): Promise<Peri
   if (fuzzy.length > 1) return spanOf(fuzzy, trimmed);
 
   const known = await query<{ period_name: string }>(
-    `SELECT period_name FROM fiscal_periods WHERE entity_id = $1 ORDER BY start_date, period_number LIMIT 24`,
-    [entityId]
+    `SELECT period_name FROM fiscal_periods WHERE entity_id = $1 AND ${periodInTenant('$2')} ORDER BY start_date, period_number LIMIT 24`,
+    [entityId, currentTenant() ?? null]
   );
   throw new ValidationError(
     `No period matches "${trimmed}". Use a period name, 2026-07, 2026-Q3, FY2026, or a range a..b.` +
@@ -921,6 +929,10 @@ async function rangoDeLaBalanza(
  * es FIRME: mirar el estado del periodo consultado contesta otra pregunta
  * —agosto puede estar cerrado con julio abierto, que se cierra fuera de orden
  * más a menudo de lo que se admite—.
+ *
+ * The number breaks the last tie: a company incorporated on 31 December has a
+ * December and an adjustment period of that same single day, and the year is
+ * sealed only when the second one is (MNE-001-348).
  */
 async function periodoAnteriorA(
   entityId: string,
@@ -929,10 +941,10 @@ async function periodoAnteriorA(
   const r = await query<{ period_name: string; status: string }>(
     `SELECT period_name, status
        FROM fiscal_periods
-      WHERE entity_id = $1 AND end_date < $2
-      ORDER BY end_date DESC, start_date DESC
+      WHERE entity_id = $1 AND end_date < $2 AND ${periodInTenant('$3')}
+      ORDER BY end_date DESC, start_date DESC, period_number DESC
       LIMIT 1`,
-    [entityId, desde]
+    [entityId, desde, currentTenant() ?? null]
   );
   return r.rows[0] ?? null;
 }

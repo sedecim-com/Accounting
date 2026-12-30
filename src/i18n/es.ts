@@ -1924,7 +1924,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.edit.incorporation_year_kept':
     'La fecha de constitución {date} no cabe con el ejercicio {year}, que esta entidad ya lleva desde el {start}. Sus periodos no se borran ni se reescriben, así que la fecha no se escribió.',
   'platform.entity.edit.incorporation_updated': '{name}: constituida el {date}; su primer ejercicio empieza ese día',
-  'platform.entity.edit.incorporation_unchanged': '{name} ya constaba como constituida el {date}; no se escribió nada',
+  'platform.entity.edit.incorporation_unchanged': '{name} ya constaba como constituida el {date}; esa fecha no cambió',
   'help.entity.option.incorporated_on':
     'día en que se constituyó la sociedad (AAAA-MM-DD): su primer ejercicio empieza ese día (LGSM art. 8o.-A, CFF art. 11); omítelo si fue antes de los ejercicios que se llevan aquí',
   // ---- end of MNE-001-348 ----
