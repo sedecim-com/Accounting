@@ -14,7 +14,8 @@ vi.mock('../../../src/database/connection.js', () => ({
 }));
 vi.mock('../../../src/services/entity/entity-service.js', () => ({ createEntity: m.createEntity }));
 vi.mock('../../../src/services/accounting/entity-accounting.js', () => ({ ensureEntityAccounting: m.seedAccounting }));
-vi.mock('../../../src/services/accounting/fiscal-calendar-service.js', () => ({
+vi.mock('../../../src/services/accounting/fiscal-calendar-service.js', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
   ensureFiscalYear: m.fiscalYear, currentFiscalYearNumber: vi.fn(async () => new Date().getFullYear()),
 }));
 
@@ -123,6 +124,31 @@ describe('under es-MX the identity step prints Spanish', () => {
     const person = await wizard('SIPE800101AB1');
     expect(person.c.prompts.join()).not.toContain(PROMPT);
     expect(person.input.incorporatedOn).toBeUndefined();
+  });
+
+  it('a day after the year the step creates is refused and asked again, before anything is written (MNE-001-348)', async () => {
+    setLanguage('es');
+    mockQuery.mockResolvedValue({ rows: [] });
+    const thisYear = new Date().getFullYear();
+    const order: string[] = [];
+    m.createEntity.mockReset();
+    m.createEntity.mockImplementation(async () => (order.push('entity'), { tenantId: 't1', entityId: 'e1' }));
+    m.fiscalYear.mockResolvedValue({ created: true, periods: 2, calendar: { start: `${thisYear}-12-31`, months: 1 } });
+    for (const [country, rfc] of [['MX', 'SIN260515AB1'], ['USA', '12-3456789']]) {
+      order.length = 0;
+      const c = ctx({ flags: { entity: 'Nueva SA', country, rfc }, text: [`${thisYear + 1}-01-01`, `${thisYear}-12-31`] });
+      const ask = c.askText;
+      c.askText = async (p: string) => (order.push('question'), ask(p));
+      await new IdentidadSection({ cwd: tmp, home: tmp }).configure(c);
+      expect(order).toEqual(['question', 'question', 'entity']);
+      expect(m.createEntity.mock.lastCall![0]).toMatchObject({ incorporatedOn: `${thisYear}-12-31` });
+      expect(c.lines).toContain(
+        `  El ejercicio ${thisYear} termina el ${thisYear}-12-31, antes de que la sociedad se constituyera el ${thisYear + 1}-01-01: nunca tuvo ese ejercicio. No se escribió nada.`
+      );
+      expect(c.lines).toContain(
+        '  Este asistente crea el ejercicio en curso. Una sociedad constituida después se da de alta con mnemosine entity create --incorporated-on, y su primer ejercicio con mnemosine year create.'
+      );
+    }
   });
 
   it('the refusals, the prompts, the checks and the title', async () => {

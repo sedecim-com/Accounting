@@ -3,10 +3,13 @@ import { checkEntities } from '../../ai/doctor-service.js';
 import { ensureEntityAccounting } from '../../services/accounting/entity-accounting.js';
 import { createEntity as createEntityService } from '../../services/entity/entity-service.js';
 import { parseIncorporationDate, rfcPersonType } from '../../services/entity/fiscal-identity.js';
-import { currentFiscalYearNumber, ensureFiscalYear } from '../../services/accounting/fiscal-calendar-service.js';
+import {
+  currentFiscalYearNumber, ensureFiscalYear, entityFiscalYearBoundsOrRefuse, fiscalYearNumberOn,
+} from '../../services/accounting/fiscal-calendar-service.js';
+import { fiscalYearStartMonth } from '../../services/jurisdiction/jurisdiction.js';
 import type { CheckIdentity, CheckResult } from '../../ai/doctor-service.js';
 import { t } from '../../i18n/index.js';
-import { ValidationError } from '../../utils/errors.js';
+import { AppError } from '../../utils/errors.js';
 import { followCreatedEntity } from '../kernel/entity-context.js';
 import { resolveEnvTarget, upsertEnvVar } from './s0-infra.js';
 import type { SectionContext, SectionStatus, SetupSection } from './section.js';
@@ -127,7 +130,7 @@ export class IdentidadSection implements SetupSection {
       return;
     }
     const currency = ctx.flags.currency ?? cat.currency;
-    const incorporatedOn = await this.askIncorporation(taxId, ctx);
+    const incorporatedOn = await this.askIncorporation(taxId, country, ctx);
 
     const created = await this.createEntity({ name, taxId, country, currency, cat, incorporatedOn });
     await this.persistTenant(created.tenantId, ctx);
@@ -141,18 +144,30 @@ export class IdentidadSection implements SetupSection {
    * The day a company was incorporated (MNE-001-348), asked before its first
    * year is created: the year starts on it. An empty answer, no terminal and
    * --yes all mean «before this fiscal year», a whole year. A Mexican natural
-   * person is not asked: only companies are incorporated.
+   * person is not asked: only companies are incorporated. A day after the
+   * current fiscal year, the one this section creates, is asked again: here
+   * nothing is written yet, and `ensureFiscalYear` would refuse it once the
+   * entity and its tenant were.
    */
-  private async askIncorporation(taxId: string, ctx: SectionContext): Promise<string | undefined> {
+  private async askIncorporation(taxId: string, country: Country, ctx: SectionContext): Promise<string | undefined> {
     if (rfcPersonType(taxId) === 'fisica') return undefined;
+    const startMonth = fiscalYearStartMonth(country === 'USA' ? 'US' : 'MX');
+    const year = fiscalYearNumberOn(new Date(), startMonth);
     for (;;) {
       const typed = await ctx.askText(`  ${t('init.identity.incorporated_prompt')} `);
       if (!typed) return undefined;
       try {
-        return parseIncorporationDate(typed, taxId);
+        const day = parseIncorporationDate(typed, taxId);
+        entityFiscalYearBoundsOrRefuse(year, startMonth, day);
+        return day;
       } catch (err) {
-        if (!(err instanceof ValidationError)) throw err;
+        if (!(err instanceof AppError)) throw err;
         ctx.print(`  ${err.localized()}`);
+        if (err.code === 'FISCAL_YEAR_BEFORE_INCORPORATION') {
+          ctx.print(`  ${t('init.identity.incorporated_later', {
+            create: 'mnemosine entity create --incorporated-on', year: 'mnemosine year create',
+          })}`);
+        }
       }
     }
   }

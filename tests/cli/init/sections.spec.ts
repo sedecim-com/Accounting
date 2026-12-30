@@ -77,6 +77,8 @@ beforeEach(() => {
     });
   mockQuery.mockReset();
   mockTx.mockReset();
+  // The transaction of the fiscal year reads through the same double as `query`.
+  mockTx.mockImplementation((fn: (client: unknown) => unknown) => fn({ query: mockQuery }));
   mockEnterTenant.mockReset();
   (currentTenant as unknown as Mock).mockReset();
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'init-'));

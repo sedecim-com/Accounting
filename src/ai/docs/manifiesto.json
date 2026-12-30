@@ -133,7 +133,7 @@
   "hashes": {
     "src/services/accounting/posting.ts": "85f2b227a3f13e9300019ede6b69de8a5f4eb0e0",
     "src/services/accounting/validation.ts": "0020e0587a2e373792549d7b923d82a6cd1571f6",
-    "src/services/accounting/fiscal-calendar-service.ts": "bc04602413442234f2b82e662ed840135c74f473",
+    "src/services/accounting/fiscal-calendar-service.ts": "0bedb794f9c43f84ba4e6dc36e62343e77935a07",
     "src/cli/entry-command.ts": "efb87da0c22a55e779d10743d12ae4f091648eb2",
     "src/services/accounting/iva-cash-basis.ts": "da61d402ae4027dc8c5336e04ff1b2c593403f1e",
     "src/services/xml-ingestion/cfdi-taxonomy.ts": "fce3b02872bc4329f0c941a9ad1c84531b537f59",
@@ -161,7 +161,7 @@
     "src/services/integrations/index.ts": "dbc0e6ce18781390ac18dfab30d2f70576156225",
     "src/database/rls-policies.sql": "96c90d5ff95f97e50bc1da51b47c9f5f731a5c0f",
     "src/services/fiscal-credentials/service.ts": "cd973cce21e3721e79f9a3db50b5c8669161e2c8",
-    "src/services/reporting/report-service.ts": "cb7fc4cb542d31f79df33b20a3b9e9c9c9166eee",
+    "src/services/reporting/report-service.ts": "ad16d46b9539d460e998da2b9a1ddb4a18c4fdc2",
     "src/services/ar/invoice-service.ts": "158d00c30944f61727d0ffe998c5da68ba6b655b",
     "src/services/ar/customer-service.ts": "ab8d7aa6c73d771f797f5edbe46ed7b63cd4f6b2",
     "src/services/ar/credit-note-service.ts": "a5ec2b93d04b2f8d7a1bda8bc79a1e149834a236",

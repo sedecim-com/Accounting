@@ -9478,6 +9478,8 @@ QUÉ QUEDA REGISTRADO
   'init.identity.country_prompt': 'País [{choices}] ({default}):',
   'init.identity.incorporated_prompt':
     'Día en que se constituyó la sociedad, AAAA-MM-DD (Enter: antes de este ejercicio):',
+  'init.identity.incorporated_later':
+    'Este asistente crea el ejercicio en curso. Una sociedad constituida después se da de alta con {create}, y su primer ejercicio con {year}.',
   'init.identity.no_name': 'Sin un nombre no puedo crear la entidad; la sección queda incompleta.',
   'init.identity.no_tax_id': 'Sin {label} no puedo crear la entidad; la sección queda incompleta.',
   'init.identity.created': 'Se creó la entidad "{name}" ({taxId}, {country}, {currency})',

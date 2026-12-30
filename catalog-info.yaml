@@ -646,6 +646,12 @@ provides:
     # already kept. json and csv of `entity show` gain `incorporated_on`, the last column;
     # `entity create --json` gains `incorporatedOn`; `entity edit --json` gains
     # `incorporated_on` when the flag is given. Without the date every year is whole, as before.
+    # `entity edit` writes every flag it was given in one transaction, or none: before, each had
+    # its own, and a refused one left the others written. `year create` waits for an edit or
+    # another creation under way on the same entity; the second creation of a year answers that
+    # it exists, where it could fail with a database error. The box `previous-period-closed`
+    # reads the order (start_date, period_number), so period 13 waits for a month that starts
+    # the same day. `init` asks again for a day after the current fiscal year.
     # Rollback: revert the commit; the nullable column `legal_entities.incorporated_on`
     # (migration 440) stays and nothing reads it.
     # CONTRACT: with no --locale, MNEMOSINE_LOCALE or config locale, the CLI and the agent use

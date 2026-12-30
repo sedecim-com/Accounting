@@ -10608,6 +10608,8 @@ WHAT IS RECORDED
   /** MNE-001-348: only a company is asked; an empty answer leaves a whole year. */
   'init.identity.incorporated_prompt':
     'Day the company was incorporated, YYYY-MM-DD (Enter: before this fiscal year):',
+  'init.identity.incorporated_later':
+    'This assistant creates the current fiscal year. A company incorporated after it is registered with {create}, and its first year with {year}.',
   'init.identity.no_name': 'Without a name I cannot create the entity; section incomplete.',
   'init.identity.no_tax_id': 'Without {label} I cannot create the entity; section incomplete.',
   'init.identity.created': 'Entity "{name}" created ({taxId}, {country}, {currency})',
