@@ -107,6 +107,10 @@ export async function createLlmSession(
       guard.addSpend(estimateCostUsd(u) ?? 0);
       callbacks.onUsage?.(u);
     },
+    // Said here for both runners: a chat whose first turn walks a failover
+    // chain cannot know from outside which profile answered (MNE-001-392).
+    onTurnComplete: (record) =>
+      callbacks.onTurnComplete?.({ ...record, answeredBy: { provider: profile.name, model: profile.model } }),
   };
 
   const systemBlocks = await buildSystemBlocks(ctx);
@@ -191,6 +195,16 @@ function withBudgetGuard(session: LlmSession, guard: BudgetGuard): LlmSession {
 export interface FailoverSessionOptions extends CreateLlmSessionOptions {
   /** --model override; applied to the REQUESTED profile only, never to fallbacks. */
   model?: string;
+  /**
+   * SECURITY: the fallback, if any, that may receive `historial`, because every
+   * one of those turns was already its own (MNE-001-392). A fallback is chosen
+   * by an error, after the question is typed: nobody can be asked first, so any
+   * other one starts without the earlier turns. The requested profile always
+   * receives them: `chat` names it before it takes the first message.
+   */
+  historyHeldBy?: string | null;
+  /** Warning hook: `provider` is about to be asked, and the earlier turns do not go to it. */
+  onHistoryWithheld?: (provider: string) => void;
   /** Warning hook: "provider X failed (rate_limit), trying Y". */
   onFailover?: (from: string, errorType: string, to: string) => void;
   /** Config lookup directory (defaults to process.cwd()). */
@@ -245,7 +259,10 @@ export async function createLlmSessionWithFailover(
   // failover y se reenvía el resto, así que un campo nuevo de
   // CreateLlmSessionOptions viaja por construcción y uno nuevo del failover
   // obliga a tocar esta línea, que es visible en el diff.
-  const { model: _model, onFailover: _onFailover, sessionFactory: _factory, cooldowns: _cooldowns, ...heredadas } = opts;
+  const {
+    model: _model, onFailover: _onFailover, sessionFactory: _factory, cooldowns: _cooldowns,
+    historyHeldBy: _heldBy, onHistoryWithheld: _onWithheld, ...heredadas
+  } = opts;
   const sessionOpts: CreateLlmSessionOptions = heredadas;
 
   // No fallbacks configured → plain single-provider session, created eagerly
@@ -276,11 +293,15 @@ export async function createLlmSessionWithFailover(
           candidate.name === name ? opts.model : undefined,
           cwd
         );
+        const mayRead = candidate.name === name || candidate.name === opts.historyHeldBy;
+        // Said before the request goes out, and also when the requested profile
+        // is cooling down and is not asked at all.
+        if (sessionOpts.historial && !mayRead) opts.onHistoryWithheld?.(candidate.name);
         // Its own copy of the history: a candidate that fails halfway must not
         // leave the next one a conversation it already changed.
         const session = await make(resolved, ctx, callbacks, {
           ...sessionOpts,
-          historial: structuredClone(sessionOpts.historial),
+          historial: mayRead ? structuredClone(sessionOpts.historial) : undefined,
         });
         const text = await session.runTurn(userInput, signal);
         return { session, text };

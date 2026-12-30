@@ -22,7 +22,8 @@ vi.mock('../../src/ai/context.js', async (o) => ({ ...(await o<Record<string, un
 const session = { label: 'anthropic · m1', runTurn: vi.fn(async () => ''), reset: vi.fn(), compact: vi.fn(async () => world.compact.shift() ?? null) };
 vi.mock('../../src/ai/providers/index.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
   createLlmSessionWithFailover: vi.fn(async () => { if (world.sessionFails-- > 0) throw new Error('startup failed'); return session; }), createLlmSession: vi.fn(async () => session),
-  resolveProfile: () => ({ name: 'anthropic', model: 'm1' }), listProfiles: () => ({ profiles: { anthropic: {}, hermes: {} }, defaultName: 'anthropic' }) }));
+  resolveProfile: (name = 'anthropic') => { if (world.noProvider) throw new Error('no credential'); return { name, model: name === 'anthropic' ? 'm1' : 'h' }; },
+  listProfiles: () => ({ profiles: { anthropic: { model: 'm1' }, hermes: { model: 'h' } }, defaultName: 'anthropic' }) }));
 vi.mock('../../src/ai/providers/trial-endpoint.js', () => ({ acceptTrialTermsFor: vi.fn(async () => undefined) }));
 vi.mock('../../src/ai/session-store.js', async (o) => ({ ...(await o<Record<string, unknown>>()), createSession: vi.fn(async () => 's-new'), getSession: vi.fn(async () => world.resumed), latestSession: vi.fn(async () => world.resumed),
   getSessionMessages: vi.fn(async () => world.messages), recordTurn: vi.fn(async () => undefined), updateSessionProvider: vi.fn(async () => undefined),
@@ -78,7 +79,7 @@ import { renderBanner } from '../../src/cli/banner.js';
 import { listeningMismatch, registerWebCommand } from '../../src/cli/web-command.js';
 import { writeTraceCompletion } from '../../src/cli/trace-completion-output.js';
 import { createLlmSessionWithFailover } from '../../src/ai/providers/index.js';
-import { getSessionMessages, updateSessionProvider } from '../../src/ai/session-store.js';
+import { createSession, getSessionMessages, updateSessionProvider } from '../../src/ai/session-store.js';
 import { CliError, ExitCode, render } from '../../src/cli/kernel/index.js';
 import { config } from '../../src/config/index.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
@@ -212,7 +213,20 @@ describe('under es-MX, chat speaks Spanish', () => {
 describe('a chat that goes on with a session opens the model with its turns', () => {
   const opened = () => vi.mocked(createLlmSessionWithFailover).mock.lastCall?.[3]?.historial;
   const stored = { id: 's1', title: null, provider: 'anthropic', model: 'm1', last_active_at: new Date('2026-11-20T15:00:00Z') };
-  afterEach(() => { world.resumed = null; world.messages = []; });
+  /** One turn, and the provider that answered it; with none, as the store kept it before it said who. */
+  const turn = (provider?: string) => [
+    { role: 'user', content: '¿Cuánto debemos?', tool_calls: provider ? { answered_by: { provider, model: 'x' } } : null },
+    { role: 'assistant', content: 'Son 19,720.00.', tool_calls: null },
+  ];
+  const elsewhere = (before: string, now = 'anthropic') =>
+    `Esta sesión se tuvo con ${before}; con tu primer mensaje, sus turnos anteriores van a ${now}. Con /new empiezas sin ellos.`;
+  const unknown = 'Esta sesión no dice quién contestó algunos de sus turnos anteriores; con tu primer mensaje van a anthropic. Con /new empiezas sin ellos.';
+  /** A turn of the open session that completes, answered by `provider`. */
+  const completes = (provider: string) => session.runTurn.mockImplementationOnce(async () => {
+    vi.mocked(createLlmSessionWithFailover).mock.lastCall?.[2]?.onTurnComplete?.({ userInput: 'hola', assistantText: 'ok', toolUses: [], answeredBy: { provider, model: 'x' } });
+    return 'ok';
+  });
+  afterEach(() => { world.resumed = null; world.messages = []; world.noProvider = false; });
 
   it.each([['--continue'], ['--resume', 's1']])('%s: the stored messages and when it was, in the zone of the entity', async (...flags) => {
     world.resumed = stored;
@@ -231,17 +245,62 @@ describe('a chat that goes on with a session opens the model with its turns', ()
   });
 
   it('another provider answers now: one line says who gets the earlier turns, before the first message', async () => {
-    world.messages = [{ role: 'user', content: '¿Cuánto debemos?' }, { role: 'assistant', content: 'Son 19,720.00.' }];
+    world.messages = turn('anthropic');
     world.resumed = stored;
-    expect(await es(run('chat', '--continue'))).not.toContain('Esta sesión se tuvo con');
+    expect(await es(run('chat', '--continue'))).not.toContain('Esta sesión');
+    world.messages = turn('ollama');
     world.resumed = { ...stored, provider: 'ollama' };
     const out = await es(run('chat', '--continue'));
-    const line = 'Esta sesión se tuvo con ollama; con tu primer mensaje, sus turnos anteriores van a anthropic. Con /new empiezas sin ellos.';
-    expect(out.split(line)).toHaveLength(2);
-    expect(out.indexOf(line)).toBeLessThan(out.indexOf('Hasta luego.'));
+    expect(out.split(elsewhere('ollama'))).toHaveLength(2);
+    expect(out.indexOf(elsewhere('ollama'))).toBeLessThan(out.indexOf('Hasta luego.'));
     // Nothing was said in it: nothing goes anywhere.
     world.messages = [];
-    expect(await es(run('chat', '--continue'))).not.toContain('Esta sesión se tuvo con');
+    expect(await es(run('chat', '--continue'))).not.toContain('Esta sesión');
+  });
+
+  // SECURITY: the column of the session names whoever answered last, or whoever it was opened with.
+  it('the turns say who held them, not the session: an earlier provider, or an unknown one, is told', async () => {
+    world.resumed = stored;
+    world.messages = [...turn('ollama'), ...turn('anthropic')];
+    expect(await es(run('chat', '--continue'))).toContain(elsewhere('ollama'));
+    expect(vi.mocked(createLlmSessionWithFailover).mock.lastCall?.[3]?.historyHeldBy).toBeNull();
+    world.messages = [...turn('ollama'), ...turn('hermes')];
+    expect(await es(run('chat', '--continue'))).toContain(elsewhere('ollama, hermes'));
+    // Recorded before the turns said it: the column does not vouch for them.
+    world.messages = turn();
+    expect(await es(run('chat', '--continue'))).toContain(unknown);
+    world.messages = [...turn(), ...turn('anthropic')];
+    expect(await es(run('chat', '--continue'))).toContain(unknown);
+    // The only one that answered them all is the one a failover may give them to.
+    world.messages = [...turn('hermes'), ...turn('hermes')];
+    expect(await es(run('chat', '--continue'))).toContain(elsewhere('hermes'));
+    expect(vi.mocked(createLlmSessionWithFailover).mock.lastCall?.[3]?.historyHeldBy).toBe('hermes');
+  });
+
+  it('/provider and out, twice: nothing was sent there, and the next time the line is the same', async () => {
+    world.resumed = stored;
+    world.messages = turn('ollama');
+    vi.mocked(updateSessionProvider).mockClear();
+    for (let i = 0; i < 2; i++) {
+      world.answers = ['/provider hermes', null];
+      expect(await es(run('chat', '--continue'))).toContain(elsewhere('ollama'));
+      expect(updateSessionProvider).not.toHaveBeenCalled();
+    }
+  });
+
+  it('the provider asked for has no credential and a fallback will answer: the line is printed and the chat is recorded', async () => {
+    world.noProvider = true;
+    world.resumed = stored;
+    world.messages = turn('ollama');
+    session.reset.mockClear();
+    expect(await es(run('chat', '--continue'))).toContain(elsewhere('ollama'));
+    expect(session.reset).not.toHaveBeenCalled();
+    vi.mocked(createSession).mockClear();
+    world.resumed = null;
+    await es(run('chat', '--continue'));
+    expect(vi.mocked(createSession).mock.calls.map((c) => c[1])).toEqual([expect.objectContaining({ provider: 'anthropic', model: 'm1' })]);
+    // Who is left out is said when it happens, on the error output.
+    vi.mocked(createLlmSessionWithFailover).mock.lastCall?.[3]?.onHistoryWithheld?.('hermes');
   });
 
   it('the session changes provider with the first turn that completes, so who leaves reads the line again', async () => {
@@ -252,10 +311,8 @@ describe('a chat that goes on with a session opens the model with its turns', ()
     expect(updateSessionProvider).not.toHaveBeenCalled();
 
     // The first turn fails and the second completes: the change is not lost.
-    session.runTurn.mockRejectedValueOnce(new Error('the provider is down')).mockImplementationOnce(async () => {
-      vi.mocked(createLlmSessionWithFailover).mock.lastCall?.[2]?.onTurnComplete?.({ userInput: 'hola', assistantText: 'ok', toolUses: [] });
-      return 'ok';
-    });
+    session.runTurn.mockRejectedValueOnce(new Error('the provider is down'));
+    completes('anthropic');
     world.answers = ['hola', 'hola', null];
     await es(run('chat', '--continue'));
     expect(vi.mocked(updateSessionProvider).mock.calls).toEqual([['s1', 'anthropic', 'm1']]);

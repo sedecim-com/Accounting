@@ -874,8 +874,12 @@ external:
     # CONTRACT (MNE-001-392): the first request of `chat --continue` and `--resume` carries
     # the earlier turns of that session as text, the newest whole ones that fit the
     # profile's window, tool previews inside the third-party fence (src/ai/session-history.ts,
-    # #1431). They go to the provider the chat is resumed with and to the next ones of its
-    # failover chain, whichever one held the session. Before, nothing said earlier was sent.
+    # #1431). They go to the provider the chat is resumed with, whichever ones held the session,
+    # which a line says before the first message; and to a fallback of its chain only when that
+    # one answered every one of those turns: any other starts without them, and says so. Each
+    # turn keeps who answered it (`answered_by` in the tool_calls of its `user` row, no
+    # migration). `/provider` reaches the session's row with the first turn it completes; it
+    # used to when it was opened. Before, nothing said earlier was sent.
     # Rollback: revert the pull request; `chat` without the flag sends nothing, as before.
   - aws-secrets-manager          # backend del vault de credenciales fiscales; local-dev en desarrollo
   - zkverify                     # simulado, sin llamadas reales; lo retira el ADR-0009

@@ -35,7 +35,7 @@ import { t } from '../i18n/index.js';
  */
 export function transcriptView(rows: MessageRow[]): CompactableMessage[] {
   return rows.map((row) => {
-    const text = [row.content, row.tool_calls ? JSON.stringify(row.tool_calls) : '']
+    const text = [row.content, row.role === 'tool' && row.tool_calls ? JSON.stringify(row.tool_calls) : '']
       .filter(Boolean)
       .join('\n');
     return {

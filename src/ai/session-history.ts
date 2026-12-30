@@ -38,6 +38,18 @@ export interface SessionHistory {
 
 type TranscriptRow = Pick<MessageRow, 'role' | 'content' | 'tool_name' | 'tool_calls'>;
 
+/**
+ * Who answered each turn of the transcript, once each. `null` stands for turns
+ * that do not say it, recorded before the store kept it: nobody may be told
+ * that they are going where they already were.
+ */
+export function providersOfTranscript(rows: readonly TranscriptRow[]): Array<string | null> {
+  const names = rows
+    .filter((row) => row.role === 'user')
+    .map((row) => (row.tool_calls as { answered_by?: { provider?: string } } | null)?.answered_by?.provider ?? null);
+  return [...new Set(names)];
+}
+
 /** Providers refuse an empty message, and a turn cut short has no answer. */
 const NO_ANSWER = '(This turn ended without a written answer.)';
 const NO_TEXT = '(Empty message.)';
@@ -87,6 +99,21 @@ function previewLine(row: TranscriptRow): string {
 const written = (text: string, otherwise: string): string =>
   text.trim() === '' ? otherwise : neutralizarMarcadores(text);
 
+/** What a session receives of its history. */
+export interface BoundedHistory {
+  /**
+   * When it was, that figures are read again and how many turns were left out.
+   * It opens the first message. A compaction summarises that message, so the
+   * runner puts the note in front of the summary too: what the summariser
+   * keeps of it is up to a model.
+   */
+  note?: string;
+  messages: HistoryMessage[];
+}
+
+/** The message a compaction leaves in place of what it summarised, with the note of a resumed chat in front. */
+export const afterNote = (note: string | undefined, text: string): string => (note ? `${note}\n\n${text}` : text);
+
 /**
  * What a session under `compaction` receives: the newest WHOLE turns that fit
  * in one threshold plus the recent tail, opened by a note to the model. So the
@@ -99,8 +126,8 @@ const written = (text: string, otherwise: string): string =>
 export function boundedHistory(
   history: SessionHistory | undefined,
   compaction: CompactionConfig
-): HistoryMessage[] {
-  if (!history || history.messages.length === 0) return [];
+): BoundedHistory {
+  if (!history || history.messages.length === 0) return { messages: [] };
   const bound =
     (compaction.thresholdTokens ?? 0) + (compaction.keepRecentTokens ?? DEFAULT_KEEP_RECENT_TOKENS);
   const { messages } = history;
@@ -117,8 +144,8 @@ export function boundedHistory(
   const note = openingNote(history.lastActive, messages.slice(0, start).filter((m) => m.role === 'user').length);
   const kept = messages.slice(start);
   // Not even the last turn fits: the model is still told there was one.
-  if (kept.length === 0) return [{ role: 'user', text: note }];
-  return [{ role: 'user', text: `${note}\n\n${kept[0].text}` }, ...kept.slice(1)];
+  if (kept.length === 0) return { note, messages: [{ role: 'user', text: note }] };
+  return { note, messages: [{ role: 'user', text: afterNote(note, kept[0].text) }, ...kept.slice(1)] };
 }
 
 function openingNote(lastActive: string, leftOut: number): string {

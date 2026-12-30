@@ -49,6 +49,8 @@ export interface TurnRecord {
   userInput: string;
   assistantText: string;
   toolUses: TurnToolUse[];
+  /** The profile that answered it; createLlmSession says it for both runners. */
+  answeredBy?: { provider: string; model: string };
 }
 
 export interface SessionCallbacks {

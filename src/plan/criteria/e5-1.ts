@@ -755,10 +755,10 @@ export const E5_1: Criterio[] = [
       const cli = codigoDe('src/cli/mnemosine.ts');
       const resumePath: Array<[RegExp, string]> = [
         [
-          /const transcript = await getSessionMessages\(session\.id\);\s*return \{[^}]*historial: historyFromTranscript\(transcript,/,
+          /const transcript = await getSessionMessages\(session\.id\);[\s\S]{0,300}?return \{[^}]*historial: historyFromTranscript\(transcript,/,
           'the session that --continue or --resume names is read without turning its stored messages into history',
         ],
-        [/const historial = await earlierTurns\?\.\(ctx\);/, 'buildSession does not ask for the earlier turns before it opens the session'],
+        [/const \{ historial, heldBy \} = \(await earlierTurns\?\.\(ctx\)\) \?\? \{\};/, 'buildSession does not ask for the earlier turns before it opens the session'],
         [/createLlmSessionWithFailover\(providerFlag, ctx, callbacks, \{[^}]*\bhistorial,/, 'buildSession opens the session without the history'],
       ];
       for (const [there, missing] of resumePath) if (!there.test(cli)) return falla(missing);
@@ -771,13 +771,18 @@ export const E5_1: Criterio[] = [
         return falla('createLlmSession does not hand the history to both runners');
       }
       const runners: Array<[string, RegExp]> = [
-        ['src/ai/agent.ts', /this\.messages = boundedHistory\(options\.historial, this\.compactacion\)/],
-        ['src/ai/providers/openai-compat.ts', /this\.history = boundedHistory\(options\.historial, this\.compactacion\)/],
+        ['src/ai/agent.ts', /const earlier = boundedHistory\(options\.historial, this\.compactacion\);[\s\S]{0,80}this\.messages = earlier\.messages/],
+        ['src/ai/providers/openai-compat.ts', /const earlier = boundedHistory\(options\.historial, this\.compactacion\);[\s\S]{0,80}this\.history = earlier\.messages/],
       ];
       for (const [file, starts] of runners) {
         if (!starts.test(codigoDe(file))) return falla(`${file} does not start its conversation from the history it receives`);
       }
-      return ok('the stored messages of the resumed session reach both runners, each bounded by the window of its profile');
+      // SECURITY: a fallback is chosen by an error, after the question is typed.
+      if (!/const mayRead = candidate\.name === name \|\| candidate\.name === opts\.historyHeldBy;/.test(factory)
+        || !/historial: mayRead \? structuredClone\(sessionOpts\.historial\) : undefined,/.test(factory)) {
+        return falla('a fallback receives the earlier turns without having held them');
+      }
+      return ok('the stored messages of the resumed session reach both runners, each bounded by the window of its profile, and no fallback that did not hold them');
     },
     mutantes: [
       {
@@ -797,6 +802,12 @@ export const E5_1: Criterio[] = [
         de: 'boundedHistory(options.historial, ',
         a: 'boundedHistory(undefined, ',
         porque: 'the other runner alone: one of the two is not enough, a failover changes from one to the other (MNE-001-392)',
+      },
+      {
+        archivo: 'src/ai/providers/index.ts',
+        de: 'historial: mayRead ? structuredClone(sessionOpts.historial) : undefined,',
+        a: 'historial: structuredClone(sessionOpts.historial),',
+        porque: 'every candidate of the chain receives what was said to another provider, which nobody was told (MNE-001-392)',
       },
     ],
   },

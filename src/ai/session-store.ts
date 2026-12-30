@@ -89,7 +89,7 @@ export interface AppendMessageInput {
   role: TranscriptRole;
   content: string;
   toolName?: string;
-  /** Stored as JSONB; for 'tool' rows: { name, input } of the call. */
+  /** Stored as JSONB; for 'tool' rows: { name, input } of the call; for 'user' rows: { answered_by } (recordTurn). */
   toolCalls?: unknown;
   tokenCount?: number;
 }
@@ -281,7 +281,12 @@ export async function listSessions(
 export async function recordTurn(sessionId: string, record: TurnRecord): Promise<void> {
   await withTransaction(async (client) => {
     await setTitleIfEmpty(sessionId, record.userInput, client);
-    await appendMessage(sessionId, { role: 'user', content: record.userInput }, client);
+    // Who answered goes with the turn: the session's own columns name the last one only (MNE-001-392).
+    await appendMessage(sessionId, {
+      role: 'user',
+      content: record.userInput,
+      toolCalls: record.answeredBy && { answered_by: record.answeredBy },
+    }, client);
     for (const use of record.toolUses) {
       await appendMessage(sessionId, {
         role: 'tool',

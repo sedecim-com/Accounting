@@ -21,7 +21,7 @@ import {
   type ResolvedCompactionConfig,
 } from './providers/config.js';
 import { GroundingGuard, type GroundingOptions } from './grounding.js';
-import { boundedHistory, type SessionHistory } from './session-history.js';
+import { afterNote, boundedHistory, type SessionHistory } from './session-history.js';
 import { sessionLanguage } from './session-language.js';
 
 // ============================================================
@@ -97,6 +97,8 @@ export class MnemosineAgent implements LlmSession {
    * que ya se acumuló.
    */
   private readonly compactacion: ResolvedCompactionConfig;
+  /** The note of a resumed chat, which no summary may lose (session-history.ts). */
+  private resumedNote: string | undefined;
   /**
    * Turnos de descarga de memoria ya corridos en ESTA sesión, y su tope.
    * El tope es la decisión de autonomía que config.ts declara junto a
@@ -126,7 +128,9 @@ export class MnemosineAgent implements LlmSession {
     );
     this.maxDescargasDeMemoria =
       this.compactacion.maxDescargasMemoria ?? MAX_DESCARGAS_MEMORIA_POR_SESION;
-    this.messages = boundedHistory(options.historial, this.compactacion).map((m) => ({
+    const earlier = boundedHistory(options.historial, this.compactacion);
+    this.resumedNote = earlier.note;
+    this.messages = earlier.messages.map((m) => ({
       role: m.role,
       content: [{ type: 'text', text: m.text }],
     }));
@@ -215,7 +219,7 @@ export class MnemosineAgent implements LlmSession {
       identifierPolicy: this.compactacion.identifierPolicy,
       language: this.language,
       complete: (instruction, sourceText) => this.summarize(instruction, sourceText, signal),
-      makeSummaryMessage: (text) => ({ role: 'user', content: [{ type: 'text', text }] }),
+      makeSummaryMessage: (text) => ({ role: 'user', content: [{ type: 'text', text: afterNote(this.resumedNote, text) }] }),
     });
     if (!compacted) return null;
     this.messages = compacted.messages;
@@ -337,6 +341,7 @@ export class MnemosineAgent implements LlmSession {
   /** Discard conversation history (\`/new\` in the REPL). */
   reset(): void {
     this.messages = [];
+    this.resumedNote = undefined;
     // El tope de descargas es POR SESIÓN, y reset() empieza una: un tope gastado
     // dejaría a la conversación nueva sin barrido de criterio ninguno.
     this.descargasDeMemoria = 0;

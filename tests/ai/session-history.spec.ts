@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { estimateTokens } from '../../src/ai/compaction.js';
-import { boundedHistory, historyFromTranscript, type SessionHistory } from '../../src/ai/session-history.js';
+import { afterNote, boundedHistory, historyFromTranscript, providersOfTranscript, type SessionHistory } from '../../src/ai/session-history.js';
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from '../../src/ai/untrusted.js';
 
 /**
@@ -84,7 +84,7 @@ describe('boundedHistory: the newest whole turns that fit', () => {
     ]).flat(),
   });
   const kept = (h: SessionHistory, c: Parameters<typeof boundedHistory>[1]): string[] =>
-    [...boundedHistory(h, c).map((m) => m.text).join('\n').matchAll(/\b([QA]\d+) /g)].map((m) => m[1]);
+    [...boundedHistory(h, c).messages.map((m) => m.text).join('\n').matchAll(/\b([QA]\d+) /g)].map((m) => m[1]);
 
   it('one threshold plus the tail is the bound, to the token', () => {
     expect(estimateTokens(turns(1).messages[0].text.length)).toBe(50);
@@ -98,23 +98,38 @@ describe('boundedHistory: the newest whole turns that fit', () => {
   });
 
   it('the first message says when it was, that a figure is read again, and how many turns are missing', () => {
-    const first = boundedHistory(turns(5), { thresholdTokens: 200, keepRecentTokens: 100 })[0];
+    const { note, messages: [first] } = boundedHistory(turns(5), { thresholdTokens: 200, keepRecentTokens: 100 });
+    expect(first.text.startsWith(`${note}\n\nQ3 `)).toBe(true);
     expect(first.role).toBe('user');
     expect(first.text).toContain(WHEN);
     expect(first.text).toContain('read a figure again before you use it');
     expect(first.text).toContain('2 older turns were left out for length; session_search finds them');
-    expect(boundedHistory(turns(4), { thresholdTokens: 200, keepRecentTokens: 100 })[0].text).toContain('1 older turn was left out');
-    expect(boundedHistory(turns(3), { thresholdTokens: 200, keepRecentTokens: 100 })[0].text).not.toContain('left out');
+    expect(boundedHistory(turns(4), { thresholdTokens: 200, keepRecentTokens: 100 }).note).toContain('1 older turn was left out');
+    expect(boundedHistory(turns(3), { thresholdTokens: 200, keepRecentTokens: 100 }).note).not.toContain('left out');
   });
 
   it('a last turn longer than the bound: the note alone', () => {
-    const only = boundedHistory(turns(2), { keepRecentTokens: 10 });
-    expect(only).toHaveLength(1);
-    expect(only[0]).toMatchObject({ role: 'user' });
-    expect(only[0].text).toContain('2 older turns were left out');
+    const { note, messages } = boundedHistory(turns(2), { keepRecentTokens: 10 });
+    expect(messages).toEqual([{ role: 'user', text: note }]);
+    expect(note).toContain('2 older turns were left out');
   });
 
   it('no history, no messages', () => {
-    expect(boundedHistory(undefined, {})).toEqual([]);
+    expect(boundedHistory(undefined, {})).toEqual({ messages: [] });
+    expect(afterNote(undefined, 'a summary')).toBe('a summary');
+  });
+});
+
+describe('providersOfTranscript: who already has the turns', () => {
+  const by = (provider?: string): Row => ({ ...said('user', 'one'), tool_calls: provider && { answered_by: { provider, model: 'm' } } });
+
+  it('each one once, read from what the person said; what an answer or a tool keeps is not asked', () => {
+    expect(providersOfTranscript([by('ollama'), tool('get_ledger', { answered_by: { provider: 'x' } }, '1'), said('assistant', 'ok'), by('ollama')])).toEqual(['ollama']);
+    expect(providersOfTranscript([by('ollama'), by('openai'), by('ollama')])).toEqual(['ollama', 'openai']);
+  });
+
+  it('a turn recorded before the store kept it is unknown, never the other ones\'', () => {
+    expect(providersOfTranscript([by(), said('assistant', 'ok'), by('ollama')])).toEqual([null, 'ollama']);
+    expect(providersOfTranscript([])).toEqual([]);
   });
 });

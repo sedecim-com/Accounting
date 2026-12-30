@@ -21,7 +21,7 @@ import {
   type ResolvedCompactionConfig,
 } from './config.js';
 import { GroundingGuard, type GroundingOptions } from '../grounding.js';
-import { boundedHistory, type SessionHistory } from '../session-history.js';
+import { afterNote, boundedHistory, type SessionHistory } from '../session-history.js';
 import { sessionLanguage } from '../session-language.js';
 
 // ============================================================
@@ -134,6 +134,8 @@ export class OpenAiCompatSession implements LlmSession {
    * que ya se acumuló.
    */
   private readonly compactacion: ResolvedCompactionConfig;
+  /** The note of a resumed chat, which no summary may lose (session-history.ts). */
+  private resumedNote: string | undefined;
   /**
    * Turnos de descarga de memoria ya corridos en ESTA sesión, y su tope.
    * El tope es la decisión de autonomía que config.ts declara junto a
@@ -164,7 +166,9 @@ export class OpenAiCompatSession implements LlmSession {
     );
     this.maxDescargasDeMemoria =
       this.compactacion.maxDescargasMemoria ?? MAX_DESCARGAS_MEMORIA_POR_SESION;
-    this.history = boundedHistory(options.historial, this.compactacion).map((m) => ({
+    const earlier = boundedHistory(options.historial, this.compactacion);
+    this.resumedNote = earlier.note;
+    this.history = earlier.messages.map((m) => ({
       role: m.role,
       content: m.text,
     }));
@@ -273,7 +277,7 @@ export class OpenAiCompatSession implements LlmSession {
       identifierPolicy: this.compactacion.identifierPolicy,
       language: this.language,
       complete: (instruction, sourceText) => this.summarize(instruction, sourceText, signal),
-      makeSummaryMessage: (text) => ({ role: 'user', content: text }),
+      makeSummaryMessage: (text) => ({ role: 'user', content: afterNote(this.resumedNote, text) }),
     });
     if (!compacted) return null;
     this.history = compacted.messages;
@@ -395,6 +399,7 @@ export class OpenAiCompatSession implements LlmSession {
 
   reset(): void {
     this.history = [];
+    this.resumedNote = undefined;
     // El tope de descargas es POR SESIÓN, y reset() empieza una: un tope gastado
     // dejaría a la conversación nueva sin barrido de criterio ninguno.
     this.descargasDeMemoria = 0;

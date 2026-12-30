@@ -70,7 +70,7 @@ import {
   type MessageRow,
   type SessionRow,
 } from '../ai/session-store.js';
-import { historyFromTranscript, type SessionHistory } from '../ai/session-history.js';
+import { historyFromTranscript, providersOfTranscript, type SessionHistory } from '../ai/session-history.js';
 import {
   ingestCfdiFiles,
   leftToCodeSummary,
@@ -561,7 +561,7 @@ async function buildSession(
   modelFlag: string | undefined,
   callbacks: SessionCallbacks = makeCallbacks(),
   onFailover?: (from: string, errorType: string, to: string) => void,
-  earlierTurns?: (ctx: AgentContext) => Promise<SessionHistory | undefined>
+  earlierTurns?: (ctx: AgentContext) => Promise<Pick<ResumedChat, 'historial' | 'heldBy'>>
 ): Promise<{ session: LlmSession; ctx: AgentContext }> {
   const ctx = await resolveEntity(entityArg);
   // NVIDIA's hosted trial records what it receives (MNE-001-448): chat and ask
@@ -572,13 +572,15 @@ async function buildSession(
     print: (line) => stderr.write(`${line}\n`),
   });
   // A resumed chat: the model is born knowing what was said (MNE-001-392).
-  const historial = await earlierTurns?.(ctx);
+  const { historial, heldBy } = (await earlierTurns?.(ctx)) ?? {};
   // Failover walks the profile's configured chain only on eligible errors
   // (auth/429/5xx/timeout/billing); the winning provider is pinned for the
   // session and surfaced here so the operator always knows who answered.
   const session = await createLlmSessionWithFailover(providerFlag, ctx, callbacks, {
     model: modelFlag,
     historial,
+    historyHeldBy: heldBy,
+    onHistoryWithheld: (provider) => stderr.write(`${ce.yellow(`  · ${t('root.chat.turns_withheld', { provider })}`)}\n`),
     // A2: nudge y failover dejan evento (ai_agent_events) — la salud del
     // agente se mide, no se recuerda de leer stderr.
     grounding: {
@@ -598,12 +600,27 @@ async function buildSession(
   return { session, ctx };
 }
 
+/**
+ * The profile the person asked for, or the default, by name and model alone.
+ * With no credential yet: the first turn may still be answered by a fallback,
+ * and the session has to be recorded and the notice printed before it.
+ */
+function requestedProfile(providerFlag?: string, modelFlag?: string): ProviderProvenance {
+  const { profiles, defaultName } = listProfiles();
+  const name = providerFlag || defaultName;
+  return { name, model: modelFlag ?? profiles[name].model };
+}
+
 /** What `--continue` or `--resume` found in the store, and what of it goes to the model. */
 interface ResumedChat {
   session: SessionRow;
   when: string;
   transcript: MessageRow[];
   historial: SessionHistory | undefined;
+  /** The one provider that answered every turn, or null: several did, or some turn does not say. */
+  heldBy: string | null;
+  /** Every provider on record for them, for the notice. */
+  heldWith: string[];
 }
 
 /** The session the flags name, or null when there is none to go on with. A `--resume` id nobody has is not found. */
@@ -625,7 +642,14 @@ async function findResumedChat(
     ? calendarDateTimeIn(zone, session.last_active_at)
     : String(session.last_active_at);
   const transcript = await getSessionMessages(session.id);
-  return { session, when, transcript, historial: historyFromTranscript(transcript, `${when} (${zone})`) };
+  const answered = providersOfTranscript(transcript);
+  const named = answered.filter((p) => p !== null);
+  return {
+    session, when, transcript,
+    historial: historyFromTranscript(transcript, `${when} (${zone})`),
+    heldBy: answered.length === 1 ? answered[0] : null,
+    heldWith: named.length === answered.length ? named : [...new Set([session.provider, ...named])],
+  };
 }
 
 /** One yes/no at the terminal on its own short-lived readline; default No. */
@@ -1548,18 +1572,17 @@ chatCommand
           .then(() => updateSessionProvider(sid, p.name, p.model))
           .catch(transcriptOff);
       });
-      // A session resumed under another provider is that provider's once a turn
-      // completes there. Not before: whoever reads that the earlier turns are
-      // going elsewhere and leaves must be told again the next time.
-      let resumedUnder: ProviderProvenance | null = null;
+      // A session resumed or switched to another provider is that provider's once
+      // a turn completes there. Not before: opening it sent nothing.
+      let openedUnder: ProviderProvenance | null = null;
       callbacks.onTurnComplete = (record) => {
         if (!sessionId) return;
         const sid = sessionId;
         // The turn produced output: safe to persist the staged provenance
         // (ahead of the turn's rows in the serialized chain).
-        if (resumedUnder) {
-          const { name, model } = resumedUnder;
-          resumedUnder = null;
+        if (openedUnder) {
+          const { name, model } = openedUnder;
+          openedUnder = null;
           recordChain = recordChain.then(() => updateSessionProvider(sid, name, model)).catch(transcriptOff);
         }
         provenance.onTurnComplete();
@@ -1584,10 +1607,10 @@ chatCommand
       // fails here is told below, where the transcript starts: it is not a
       // startup failure to diagnose.
       let found: { resumed: ResumedChat | null; failure?: { err: unknown } } = { resumed: null };
-      const earlierTurns = async (ctx: AgentContext): Promise<SessionHistory | undefined> => {
+      const earlierTurns = async (ctx: AgentContext): Promise<Pick<ResumedChat, 'historial' | 'heldBy'>> => {
         found = await findResumedChat(ctx, opts, terminalKey)
           .then((resumed) => ({ resumed }), (err: unknown) => ({ resumed: null, failure: { err } }));
-        return found.resumed?.historial;
+        return found.resumed ?? { historial: undefined, heldBy: null };
       };
 
       // ─── State-aware startup ───
@@ -1666,14 +1689,16 @@ chatCommand
         if (failure) throw failure.err;
         if (opts.continue && !resumed) console.log(c.dim(`${t('root.chat.no_previous')}\n`));
         if (resumed) {
-          const { session: row, when, transcript, historial } = resumed;
+          const { session: row, when, transcript, historial, heldBy, heldWith } = resumed;
+          // A conversation goes on with the person's words, not with a scripted first message.
+          seedMessage = undefined;
           sessionId = row.id;
           // The session may resume under a different provider than the one
           // that created it: keep the audit row's provenance columns
           // matching the profile actually producing the turns.
-          const running = resolveProfile(opts.provider, opts.model);
+          const running = requestedProfile(opts.provider, opts.model);
           if (running.name !== row.provider || running.model !== row.model) {
-            resumedUnder = { name: running.name, model: running.model };
+            openedUnder = running;
           }
           console.log(c.dim(t('root.chat.resuming', { id: row.id })));
           console.log(c.dim(`  ${t('root.chat.last_active', { title: row.title ?? `${row.provider} · ${row.model}`, when })}`));
@@ -1691,13 +1716,18 @@ chatCommand
           if (tail.length > 0) {
             console.log(c.dim(`${t('root.chat.reminder')}\n`));
           }
-          // Said before anything is sent: the person may leave, or type /new.
-          if (historial && running.name !== row.provider) {
-            console.log(c.yellow(`${t('root.chat.resumed_elsewhere', { before: row.provider, now: running.name })}\n`));
+          // SECURITY: said before anything is sent: the person may leave, or type
+          // /new. The turns decide, not the session's column, which names the
+          // last provider only; and what they do not say is told as unknown.
+          if (historial && heldBy !== running.name) {
+            const before = heldWith.filter((p) => p !== running.name).join(', ');
+            console.log(c.yellow(`${before
+              ? t('root.chat.resumed_elsewhere', { before, now: running.name })
+              : t('root.chat.resumed_unknown', { now: running.name })}\n`));
           }
         }
         if (!sessionId) {
-          const profile = resolveProfile(opts.provider, opts.model);
+          const profile = requestedProfile(opts.provider, opts.model);
           sessionId = await createSession(ctx, {
             provider: profile.name,
             model: profile.model,
@@ -1708,6 +1738,8 @@ chatCommand
         // --resume with a bad id is a user error: fail loudly instead of
         // silently opening an unrecorded chat.
         if (opts.resume) throw err;
+        // SECURITY: the notice above may not have been printed: nothing goes out unannounced.
+        session.reset();
         transcriptOff(err);
       }
 
@@ -1791,16 +1823,8 @@ chatCommand
             const profile = swap.profile;
             session = swap.session;
             currentProvider = target;
-            // Keep the audit row's provenance in sync with the provider now
-            // producing turns. Chained on recordChain so it cannot
-            // interleave with an in-flight recordTurn.
-            resumedUnder = null;
-            if (sessionId) {
-              const sid = sessionId;
-              recordChain = recordChain
-                .then(() => updateSessionProvider(sid, profile.name, profile.model))
-                .catch(transcriptOff);
-            }
+            // Its name reaches the audit row with the first turn it completes.
+            openedUnder = { name: profile.name, model: profile.model };
             console.log(c.dim(`${t('provider.switch.done', { label: session.label, credential: swap.credential })}\n`));
           } catch (err) {
             reportError(err);

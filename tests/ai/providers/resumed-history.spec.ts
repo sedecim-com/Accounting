@@ -129,6 +129,36 @@ describe.each(PROFILES)('$runner: a chat that goes on from another day', ({ prof
     expect(sent).toContain(FEE);
   });
 
+  // The summariser of this spec never writes any of this: what the model reads of it comes from the runner.
+  it.each([
+    ['with no turn left out', { thresholdTokens: 1250, keepRecentTokens: 300 }, null],
+    ['with one left out', { thresholdTokens: 850, keepRecentTokens: 300 }, '1 older turn was left out'],
+    ['after the turn that saves to memory', { thresholdTokens: 1250, keepRecentTokens: 300, memoryFlush: true }, null],
+  ] as const)('a compaction keeps when it was, that a figure is read again and how many turns are missing: %s', async (_case, compaction, leftOut) => {
+    const long = history('x'.repeat(2000));
+    const historial = {
+      ...long,
+      messages: [...long.messages, { role: 'user' as const, text: 'z'.repeat(1200) }, { role: 'assistant' as const, text: 'noted' }],
+    };
+    const s = await open({ historial, compaction });
+    await s.runTurn('How much was it?');
+    expect(summaries).toBeGreaterThan(0);
+    const [first] = turns.at(-1)!;
+    expect(first.text).toContain('[COMPACTION SUMMARY]');
+    expect(first.text.indexOf('[RESUMED SESSION]')).toBe(0);
+    expect(first.text).toContain(WHEN);
+    expect(first.text).toContain('read a figure again before you use it');
+    if (leftOut) expect(first.text).toContain(leftOut);
+    else expect(first.text).not.toContain('left out');
+
+    // A new conversation is not that one, also when it is long enough to be summarised.
+    s.reset();
+    await s.runTurn('y'.repeat(4000));
+    await s.runTurn('w'.repeat(4000));
+    await s.runTurn('and now?');
+    expect(turns.at(-1)!.map((m) => m.text).join('\n')).not.toContain('[RESUMED SESSION]');
+  });
+
   it('what does not fit stays out whole, and the model is told how many turns', async () => {
     const s = await open({ historial: history('x'.repeat(2000)), compaction: { thresholdTokens: 500, keepRecentTokens: 200 } });
     await s.runTurn('How much was it?');
@@ -154,21 +184,67 @@ describe.each(PROFILES)('$runner: a chat that goes on from another day', ({ prof
 
 describe('a failover chain with a history', () => {
   const link = (model: string) => ({ type: 'openai-compatible', model, base_url: 'https://x.example/v1', stream: false });
-  async function chain(historial: SessionHistory | undefined): Promise<LlmSession> {
+  const withheld = vi.fn();
+  const done = vi.fn();
+  beforeEach(() => { withheld.mockClear(); done.mockClear(); });
+  async function chain(historial: SessionHistory | undefined, historyHeldBy: string | null = null, cooldowns = new CooldownRegistry()): Promise<LlmSession> {
     fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), JSON.stringify({
       providers: { head: { ...link('head-model'), failover: ['backup'] }, backup: link('backup-model') },
     }));
-    return createLlmSessionWithFailover('head', CTX, {}, { cwd, historial, cooldowns: new CooldownRegistry() });
+    return createLlmSessionWithFailover('head', CTX, { onTurnComplete: done }, { cwd, historial, historyHeldBy, onHistoryWithheld: withheld, cooldowns });
   }
 
-  it('the second candidate receives the same history, and the question once', async () => {
+  // SECURITY: an error chooses the fallback once the question is typed, so nobody can be asked first.
+  it.each([[null], ['head'], ['another']])('a fallback that did not hold those turns (%s) gets the question alone, and it is said before', async (heldBy) => {
+    down.add('head-model');
+    withheld.mockImplementationOnce(() => { expect(turns).toHaveLength(1); });
+    const s = await chain(history(), heldBy);
+    expect(await s.runTurn('How much was it?')).toBe('ok');
+    expect(turns).toHaveLength(2);
+    expect(turns[0].map((m) => m.text).join('\n')).toContain(BILL);
+    expect(turns[1]).toEqual([{ role: 'user', text: 'How much was it?' }]);
+    expect(withheld.mock.calls).toEqual([['backup']]);
+    expect(done.mock.calls.map(([record]) => record.answeredBy)).toEqual([{ provider: 'backup', model: 'backup-model' }]);
+  });
+
+  it('nor when the requested one is cooling down, or has no credential, and is not asked at all', async () => {
+    const cooldowns = new CooldownRegistry();
+    down.add('head-model');
+    await (await chain(undefined, null, cooldowns)).runTurn('warm up');
+    expect(withheld).not.toHaveBeenCalled();
+    turns = [];
+    await (await chain(history(), null, cooldowns)).runTurn('How much was it?');
+    expect(turns).toEqual([[{ role: 'user', text: 'How much was it?' }]]);
+    expect(withheld.mock.calls).toEqual([['backup']]);
+
+    fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), JSON.stringify({
+      providers: { head: { ...link('head-model'), api_key_env: 'NO_KEY_FOR_THIS_TEST', failover: ['backup'] }, backup: link('backup-model') },
+    }));
+    turns = [];
+    const s = await createLlmSessionWithFailover('head', CTX, {}, { cwd, historial: history(), onHistoryWithheld: withheld, cooldowns: new CooldownRegistry() });
+    await s.runTurn('How much was it?');
+    expect(turns).toEqual([[{ role: 'user', text: 'How much was it?' }]]);
+    expect(withheld).toHaveBeenCalledTimes(2);
+  });
+
+  it('/new and then the fallback: nothing was withheld, for there was nothing to send', async () => {
     down.add('head-model');
     const s = await chain(history());
+    s.reset();
+    await s.runTurn('hello');
+    expect(turns.at(-1)).toEqual([{ role: 'user', text: 'hello' }]);
+    expect(withheld).not.toHaveBeenCalled();
+  });
+
+  it('a fallback that answered every one of those turns receives the same history, and the question once', async () => {
+    down.add('head-model');
+    const s = await chain(history(), 'backup');
     expect(await s.runTurn('How much was it?')).toBe('ok');
     expect(turns).toHaveLength(2);
     expect(turns[1]).toEqual(turns[0]);
     expect(turns[1].map((m) => m.text).join('\n')).toContain(BILL);
     expect(turns[1].filter((m) => m.text === 'How much was it?')).toHaveLength(1);
+    expect(withheld).not.toHaveBeenCalled();
   });
 
   it('a candidate that changes the list it was given does not change the next one\'s', async () => {
@@ -177,7 +253,7 @@ describe('a failover chain with a history', () => {
       providers: { head: { ...link('head-model'), failover: ['backup'] }, backup: link('backup-model') },
     }));
     const s = await createLlmSessionWithFailover('head', CTX, {}, {
-      cwd, historial: history(), cooldowns: new CooldownRegistry(),
+      cwd, historial: history(), historyHeldBy: 'backup', cooldowns: new CooldownRegistry(),
       sessionFactory: async (p, _ctx, _callbacks, opts) => {
         given.push(opts.historial!.messages.length);
         (opts.historial!.messages as unknown[]).length = 0;

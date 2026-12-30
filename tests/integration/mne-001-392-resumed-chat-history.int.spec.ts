@@ -8,7 +8,7 @@ import { closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import type { AgentContext } from '../../src/ai/context.js';
 import { createLlmSession, type LlmSession, type ResolvedProfile } from '../../src/ai/providers/index.js';
-import { historyFromTranscript } from '../../src/ai/session-history.js';
+import { historyFromTranscript, providersOfTranscript } from '../../src/ai/session-history.js';
 import { createSession, getSessionMessages, latestSession, recordTurn } from '../../src/ai/session-store.js';
 import { UNTRUSTED_OPEN } from '../../src/ai/untrusted.js';
 
@@ -56,6 +56,10 @@ describe('a chat recorded one day and resumed another', () => {
     expect(stored?.id).toBe(id);
     const rows = await getSessionMessages(id);
     expect(rows.map((r) => r.role)).toEqual(['user', 'tool', 'assistant']);
+    // Who answered is kept with the turn, and the rows of its tools and its answer stay as they were.
+    expect(rows.map((r) => r.tool_calls)).toEqual([{ answered_by: { provider: 'local', model: 'm' } }, { name: 'search_accounts', input: { query: 'banco' } }, null]);
+    expect(providersOfTranscript(rows)).toEqual(['local']);
+    expect(providersOfTranscript([{ ...rows[0], tool_calls: null }, ...rows])).toEqual([null, 'local']);
 
     requests = [];
     create.mockImplementationOnce(answer({ content: 'ok' }));
