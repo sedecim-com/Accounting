@@ -192,7 +192,7 @@
     "src/services/payroll/common/gl-posting-service.ts": "c770dd2b394eaa546d61dda07613e27ca573517c",
     "src/services/payroll/common/benefit-payment.ts": "5ea278526d100164f905850da4e508107302148e",
     "src/services/assets/depreciation-math.ts": "c4c385d09b2edb44383d9854710f210c79139c12",
-    "src/services/policy/pending-catalog.ts": "162570d1d910888fdcdc5a511e9a9c5c9d64daac",
+    "src/services/policy/pending-catalog.ts": "5e18806c9ae53f77bf78efa5170b863829543a35",
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "45142bb1c492cdd2e5ee9b69955d3a99b062dbb1",
     "src/services/payroll/common/paycheck-service.ts": "67b2908df0966cf13795f09a4f5c2fd5ad266223",
