@@ -21,7 +21,8 @@ const entry = (o: Record<string, unknown> = {}) => ({
   id: 'je-1', entity_id: 'e-1', entry_number: 'JE-1', status: JournalEntryStatus.POSTED, reversed_by_entry_id: null, source_type: null, source_id: null, ...o,
 });
 const line = (o: Record<string, unknown> = {}) => ({
-  entry: 'JE-1', account: 'Operativa', currency: 'MXN', seal: 'g-1', match: 'm-1', day: '2026-07-15', amount: '-58.00',
+  entry: 'JE-1', account: 'Operativa', currency: 'MXN', seal: 'g-1', line: 'l-1', line_amount: '-58.00',
+  match: 'm-1', movement: 'b-1', item: 'l-1', own: true, day: '2026-07-15', amount: '-58.00',
   session: null, session_status: null, posted_by_session: false, ...o,
 });
 const refusal = async (rows: unknown[], door: UndoDoor): Promise<AccountingError> => {
@@ -66,28 +67,60 @@ describe('requireUnreconciledLines', () => {
   });
 
   it('a seal with no live match gives no command that would fail', async () => {
-    const e = await refusal([line({ match: null, day: null, amount: null })], 'reverse');
+    const e = await refusal([line({ match: null, movement: null, item: null, own: null, day: null, amount: null })], 'reverse');
     expect(e.message).toContain('JE-1, in Operativa, sealed with no live match');
     expect(e.message).toContain('The line of JE-1 has no match to undo.');
     expect(e.message).not.toContain('unapply');
-    const inSession = await refusal([line({ match: null, day: null, amount: null, session: 's-1', session_status: 'in_progress' })], 'reverse');
+    const inSession = await refusal([line({ match: null, movement: null, item: null, own: null, day: null, amount: null, session: 's-1', session_status: 'in_progress' })], 'reverse');
     expect(inSession.message).toContain('sealed with no live match (reconciliation s-1, in_progress)');
   });
 
   it('two accounts are both named; one group of two movements asks for one command', async () => {
     const e = await refusal([
-      line(), line({ match: 'm-2', day: '2026-07-16', amount: '-2.00' }), line(),
-      line({ account: 'Nómina', seal: 'g-2', match: 'm-3' }),
+      line(), line({ match: 'm-2', movement: 'b-2', day: '2026-07-16', amount: '-2.00' }), line(),
+      line({ account: 'Nómina', seal: 'g-2', match: 'm-3', movement: 'b-3' }),
     ], 'reverse');
     expect(e.message).toContain('Operativa, the movements 2026-07-15 -58.00 MXN, 2026-07-16 -2.00 MXN');
     expect(e.message).toContain('in Nómina');
     expect(e.message.match(/match unapply/g)).toHaveLength(2);
   });
 
-  it('keepMatch answers every match that stays, once', async () => {
-    pool.mockResolvedValue({ rows: [line(), line(), line({ match: 'm-2' })] });
+  it('one deposit split between two entries is one movement: each says its part and that it shares the group, and one command undoes it', async () => {
+    const deposit = { movement: 'b-1', day: '2026-06-16', amount: '58000.00' };
+    const [sale, vat] = [{ ...deposit, match: 'm-1', item: 'l-1' }, { ...deposit, match: 'm-2', item: 'l-2' }];
+    const [mine, its] = [{ line: 'l-1', line_amount: '50000.00' }, { entry: 'JE-2', line: 'l-2', line_amount: '8000.00' }];
+    const rows = [
+      line({ ...mine, ...sale }), line({ ...mine, ...vat, own: false }),
+      line({ ...its, ...sale, own: false }), line({ ...its, ...vat }),
+    ];
+    const e = await refusal(rows, 'restore');
+    expect(e.message).toContain('JE-1, in Operativa, 50000.00 MXN that one group matches, together with another book item, to the movement 2026-06-16 58000.00 MXN (match m-1)');
+    expect(e.message).toContain('JE-2, in Operativa, 8000.00 MXN that one group matches, together with another book item, to the movement 2026-06-16 58000.00 MXN (match m-2)');
+    expect(e.localized('es')).toContain('JE-1, en Operativa, 50000.00 MXN que un mismo grupo coteja, junto con otra partida de libros, con el movimiento 2026-06-16 58000.00 MXN (cotejo m-1)');
+    expect(e.message).not.toContain('the movements');
+    expect(e.message.match(/match unapply m-\d/g)).toEqual(['match unapply m-1']);
+    expect(e.message).toContain('That undoes its whole group');
+    pool.mockResolvedValue({ rows });
+    const group = { id: 'g-1', matches: ['m-1', 'm-2'], movements: ['b-1'] };
+    expect(await requireUnreconciledLines(null, SCOPE, [entry()], 'restore', true)).toEqual([
+      { entry: 'JE-1', bank_account: 'Operativa', amount: '50000.00', matches: ['m-1'], group },
+      { entry: 'JE-2', bank_account: 'Operativa', amount: '8000.00', matches: ['m-2'], group },
+    ]);
+  });
+
+  it('two deposits of one day and one amount are two movements', async () => {
+    const e = await refusal([line({ line_amount: '-116.00' }), line({ line_amount: '-116.00', match: 'm-2', movement: 'b-2' })], 'reverse');
+    expect(e.message).toContain('in Operativa, the movements 2026-07-15 -58.00 MXN, 2026-07-15 -58.00 MXN (match m-1)');
+    expect(e.message).not.toContain('whole group');
+  });
+
+  it('keepMatch answers every match that stays, once, and the money of each line once', async () => {
+    const second = { line: 'l-2', line_amount: '-2.00' };
+    const other = { match: 'm-2', item: 'l-2' };
+    pool.mockResolvedValue({ rows: [line(), line(other), line(second), line({ ...second, ...other })] });
     expect(await requireUnreconciledLines(null, SCOPE, [entry()], 'reverse', true)).toEqual([
-      { entry: 'JE-1', bank_account: 'Operativa', group: 'g-1', matches: ['m-1', 'm-2'] },
+      { entry: 'JE-1', bank_account: 'Operativa', amount: '-60.00', matches: ['m-1', 'm-2'],
+        group: { id: 'g-1', matches: ['m-1', 'm-2'], movements: ['b-1'] } },
     ]);
   });
 

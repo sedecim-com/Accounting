@@ -210,13 +210,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ENTRY_LINE_RECONCILED.restore':
     'El dinero de esta baja está conciliado con el banco: {seals}. Deshacerla dejaría ese movimiento cotejado con una póliza que ya no está en pie. {undo} Si el movimiento sí ocurrió y el banco regresó el dinero en otro, repite con --keep-match: el cotejo se queda y el espejo espera a ese otro movimiento. No se escribió nada, y el activo sigue dado de baja.',
   'accounting.reconciled_entry.movement':
-    '{entry}, en {account}, {count, plural, one {el movimiento} other {los movimientos}} {movements} ({session, select, none {cotejo {match}} other {conciliación {session}, {status}}})',
+    '{entry}, en {account}, {others, plural, =0 {} one {{own} {currency} que un mismo grupo coteja, junto con otra partida de libros, con } other {{own} {currency} que un mismo grupo coteja, junto con otras # partidas de libros, con }}{count, plural, one {el movimiento} other {los movimientos}} {movements} ({session, select, none {cotejo {match}} other {conciliación {session}, {status}}})',
   'accounting.reconciled_entry.seal':
     '{entry}, en {account}, sellado sin un cotejo vivo{session, select, none {} other { (conciliación {session}, {status})}}',
   'accounting.reconciled_entry.undo_match':
-    'Si la póliza está mal, deshaz primero su cotejo: mnemosine bank match unapply {match} --reason <código>.',
+    'Si la póliza está mal, deshaz primero su cotejo: mnemosine bank match unapply {match} --reason <código>.{others, plural, =0 {} other { Con eso se deshace su grupo entero, también las otras partidas de libros.}}',
   'accounting.reconciled_entry.undo_signed':
-    'Si la póliza está mal, su conciliación está firmada: reábrela con mnemosine bank reconciliation reopen {session} --reason "<por qué>", y luego deshaz el cotejo con mnemosine bank match unapply {match} --reason <código>.',
+    'Si la póliza está mal, su conciliación está firmada: reábrela con mnemosine bank reconciliation reopen {session} --reason "<por qué>", y luego deshaz el cotejo con mnemosine bank match unapply {match} --reason <código>.{others, plural, =0 {} other { Con eso se deshace su grupo entero, también las otras partidas de libros.}}',
   'accounting.reconciled_entry.undo_session_entry':
     'La conciliación {session} contabilizó {entry}: mnemosine bank reconciliation reopen {session} --reason "<por qué>" la reversa junto con su cotejo.',
   'accounting.reconciled_entry.undo_nothing':

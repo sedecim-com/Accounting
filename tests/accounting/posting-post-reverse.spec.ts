@@ -561,7 +561,8 @@ describe('reverseJournalEntry · NIF B-1', () => {
   const RECONCILED: ReglaConsulta[] = [
     { cuando: /SELECT jel\.is_reconciled/, responde: { rows: [{ is_reconciled: true }, { is_reconciled: false }] } },
     { cuando: /AS posted_by_session/, responde: { rows: [{
-      entry: 'JE-2026-00007', account: 'Operativa', currency: 'MXN', seal: 'group-1', match: 'match-1', day: '2026-07-15',
+      entry: 'JE-2026-00007', account: 'Operativa', currency: 'MXN', seal: 'group-1', line: 'line-1', line_amount: '-58.00',
+      match: 'match-1', movement: 'movement-1', item: 'line-1', own: true, day: '2026-07-15',
       amount: '-58.00', session: null, session_status: null, posted_by_session: false,
     }] } },
   ];

@@ -268,13 +268,13 @@ export const EN = {
   'error.ENTRY_LINE_RECONCILED.restore':
     'The money of this disposal is reconciled with the bank: {seals}. Undoing it would leave that movement matched to an entry that no longer stands. {undo} If the movement did happen and the bank gave the money back in another one, repeat with --keep-match: the match stays and the mirror waits for that other movement. Nothing was written, and the asset is still disposed of.',
   'accounting.reconciled_entry.movement':
-    '{entry}, in {account}, {count, plural, one {the movement} other {the movements}} {movements} ({session, select, none {match {match}} other {reconciliation {session}, {status}}})',
+    '{entry}, in {account}, {others, plural, =0 {} one {{own} {currency} that one group matches, together with another book item, to } other {{own} {currency} that one group matches, together with # other book items, to }}{count, plural, one {the movement} other {the movements}} {movements} ({session, select, none {match {match}} other {reconciliation {session}, {status}}})',
   'accounting.reconciled_entry.seal':
     '{entry}, in {account}, sealed with no live match{session, select, none {} other { (reconciliation {session}, {status})}}',
   'accounting.reconciled_entry.undo_match':
-    'If the entry is wrong, undo its match first: mnemosine bank match unapply {match} --reason <code>.',
+    'If the entry is wrong, undo its match first: mnemosine bank match unapply {match} --reason <code>.{others, plural, =0 {} other { That undoes its whole group, the other book items of it included.}}',
   'accounting.reconciled_entry.undo_signed':
-    'If the entry is wrong, its reconciliation is signed: reopen it with mnemosine bank reconciliation reopen {session} --reason "<why>", and then undo the match with mnemosine bank match unapply {match} --reason <code>.',
+    'If the entry is wrong, its reconciliation is signed: reopen it with mnemosine bank reconciliation reopen {session} --reason "<why>", and then undo the match with mnemosine bank match unapply {match} --reason <code>.{others, plural, =0 {} other { That undoes its whole group, the other book items of it included.}}',
   'accounting.reconciled_entry.undo_session_entry':
     'The reconciliation {session} posted {entry}: mnemosine bank reconciliation reopen {session} --reason "<why>" reverses it together with its match.',
   'accounting.reconciled_entry.undo_nothing':

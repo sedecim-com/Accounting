@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { query } from '../../database/connection.js';
 import { AccountingError, type KeyedText } from '../../utils/errors.js';
@@ -39,9 +40,12 @@ type EntryToUndo = Pick<
 export interface KeptMatch {
   entry: string;
   bank_account: string;
-  /** The group that sealed the line, and its live matches: none when only the seal is left. */
-  group: string;
+  /** The money of this entry's lines under the seal, debit-positive, in the account's currency. */
+  amount: string;
+  /** This entry's own matches; none when only the seal is left. */
   matches: string[];
+  /** What the group ties together, for this entry and any other: each bank movement once, however many matches split it. */
+  group: { id: string; matches: string[]; movements: string[] };
 }
 
 interface SealedLine {
@@ -49,7 +53,14 @@ interface SealedLine {
   account: string;
   currency: string;
   seal: string;
+  line: string;
+  line_amount: string;
+  /** One match of the group: how much of one movement one book item takes. */
   match: string | null;
+  movement: string | null;
+  item: string | null;
+  /** The book item of the match is this entry's: one of its lines, or the document that posted it. */
+  own: boolean | null;
   day: string | null;
   amount: string | null;
   session: string | null;
@@ -57,10 +68,19 @@ interface SealedLine {
   posted_by_session: boolean;
 }
 
-/** One seal on one entry, with every bank movement of its group. */
+/**
+ * One seal on one entry. A match is an allocation, not a movement: a deposit
+ * that pays two entries is ONE movement with two matches, so what is the
+ * entry's and what is its group's are kept apart.
+ */
 interface Seal extends SealedLine {
-  matches: string[];
-  movements: string[];
+  lines: Map<string, string>;
+  own_matches: string[];
+  group_matches: string[];
+  /** Each movement of the group once, by its id: two of one day and one amount are two. */
+  movements: Map<string, string>;
+  /** The book items of the group that are not this entry's. */
+  others: Set<string>;
 }
 
 /** The entries of the act, of this tenant and entity, whatever ids the caller holds. */
@@ -95,10 +115,11 @@ async function lockLines(client: pg.PoolClient, params: [string, string, string[
  * a reconciliation seals an entry with its mirror.
  */
 async function sealsOf(db: Queryable, params: [string, string, string[]]): Promise<Seal[]> {
-  const { counts } = bankLineInAccountCurrencySql('jel', 'ba', '$1');
+  const { counts, amount } = bankLineInAccountCurrencySql('jel', 'ba', '$1');
   const { rows } = await db.query<SealedLine & pg.QueryResultRow>(
     `SELECT je.entry_number AS entry, ba.account_name AS account, ba.currency_code AS currency,
-            jel.reconciliation_id AS seal, m.id AS match, m.day, m.amount,
+            jel.reconciliation_id AS seal, jel.id AS line, (${amount})::numeric(19,2)::text AS line_amount,
+            m.id AS match, m.movement, m.item, m.own, m.day, m.amount,
             s.id AS session, s.status AS session_status,
             EXISTS (SELECT 1 FROM reconciliation_adjustments ra
                      WHERE ra.entity_id = je.entity_id AND ra.reconciliation_session_id = s.id
@@ -109,7 +130,11 @@ async function sealsOf(db: Queryable, params: [string, string, string[]]): Promi
        JOIN bank_accounts ba ON ba.entity_id = je.entity_id
                             AND (ba.id = g.bank_account_id OR (g.id IS NULL AND ba.gl_account_id = jel.account_id))
        LEFT JOIN LATERAL (
-              SELECT rm.id, rm.reconciliation_session_id, bt.transaction_date::text AS day, bt.amount::numeric(19,2)::text AS amount
+              SELECT rm.id, rm.reconciliation_session_id, bt.id AS movement, rm.matched_entity_id AS item,
+                     (rm.matched_entity_id = je.source_id
+                      OR EXISTS (SELECT 1 FROM journal_entry_lines mine
+                                  WHERE mine.id = rm.matched_entity_id AND mine.journal_entry_id = je.id)) IS TRUE AS own,
+                     bt.transaction_date::text AS day, bt.amount::numeric(19,2)::text AS amount
                 FROM reconciliation_matches rm
                 JOIN bank_transactions bt ON bt.id = rm.bank_transaction_id AND bt.bank_account_id = ba.id
                WHERE rm.group_id = g.id AND rm.unapplied_at IS NULL) m ON true
@@ -122,32 +147,47 @@ async function sealsOf(db: Queryable, params: [string, string, string[]]): Promi
   const seals = new Map<string, Seal>();
   for (const row of rows) {
     const of = [row.entry, row.account, row.seal].join('|');
-    const seal = seals.get(of) ?? { ...row, matches: [], movements: [] };
+    const seal: Seal = seals.get(of)
+      ?? { ...row, lines: new Map(), own_matches: [], group_matches: [], movements: new Map(), others: new Set() };
+    seal.lines.set(row.line, row.line_amount);
     // Two lines of one entry in the same group bring each match twice.
-    if (row.match && !seal.matches.includes(row.match)) {
-      seal.matches.push(row.match);
-      seal.movements.push(`${row.day} ${row.amount} ${row.currency}`);
+    if (row.match && row.movement && row.item && !seal.group_matches.includes(row.match)) {
+      seal.group_matches.push(row.match);
+      seal.movements.set(row.movement, `${row.day} ${row.amount} ${row.currency}`);
+      if (row.own) seal.own_matches.push(row.match);
+      else seal.others.add(row.item);
     }
     seals.set(of, seal);
   }
   return [...seals.values()];
 }
 
-/** What is reconciled: the entry, the account, the movement, and the session or, without one, the match. */
+/** The money of the entry under the seal. */
+const amountOf = (s: Seal): string => [...s.lines.values()].reduce((sum, a) => sum.plus(a), new Decimal(0)).toFixed(2);
+
+/** The match a person is told to undo: the entry's own, or any of its group, which comes undone whole either way. */
+const matchOf = (s: Seal): string | undefined => s.own_matches[0] ?? s.group_matches[0];
+
+/** What is reconciled: the entry, the account, the movements of its group, what of them is the entry's when it shares them, and the session or, without one, the match. */
 function described(s: Seal): KeyedText {
   const params = { entry: s.entry, account: s.account, session: s.session ?? 'none', status: s.session_status ?? '' };
-  if (s.matches.length === 0) return { key: 'accounting.reconciled_entry.seal', params };
+  const match = matchOf(s);
+  if (!match) return { key: 'accounting.reconciled_entry.seal', params };
   return {
     key: 'accounting.reconciled_entry.movement',
-    params: { ...params, count: s.movements.length, movements: s.movements.join(', '), match: s.matches[0] },
+    params: {
+      ...params, match, count: s.movements.size, movements: [...s.movements.values()].join(', '),
+      others: s.others.size, own: amountOf(s), currency: s.currency,
+    },
   };
 }
 
 /** How its match is undone. Undoing one match undoes its whole group, so one command is enough. */
 function undoing(s: Seal): KeyedText {
-  const params = { entry: s.entry, session: s.session ?? '', match: s.matches[0] ?? '' };
+  const match = matchOf(s);
+  const params = { entry: s.entry, session: s.session ?? '', match: match ?? '', others: s.others.size };
   if (s.posted_by_session) return { key: 'accounting.reconciled_entry.undo_session_entry', params };
-  if (s.matches.length === 0) return { key: 'accounting.reconciled_entry.undo_nothing', params };
+  if (!match) return { key: 'accounting.reconciled_entry.undo_nothing', params };
   const signed = s.session_status === 'approved' || s.session_status === 'posted';
   return { key: signed ? 'accounting.reconciled_entry.undo_signed' : 'accounting.reconciled_entry.undo_match', params };
 }
@@ -160,8 +200,12 @@ const REFUSAL = {
 } as const;
 
 function refusalOf(seals: readonly Seal[], door: UndoDoor): AccountingError {
-  // One command per match, though a group holds the lines of several entries of a batch.
-  const undo = new Map(seals.map((s) => [s.posted_by_session ? s.entry : (s.matches[0] ?? s.entry), undoing(s)]));
+  // One command per group, though it holds the lines of several entries of the act.
+  const undo = new Map<string, KeyedText>();
+  for (const s of seals) {
+    const target = s.posted_by_session || !matchOf(s) ? s.entry : s.seal;
+    if (!undo.has(target)) undo.set(target, undoing(s));
+  }
   return new AccountingError('ENTRY_LINE_RECONCILED', {
     key: REFUSAL[door],
     params: { entry: seals[0].entry },
@@ -197,7 +241,10 @@ export async function requireUnreconciledLines(
   const seals = await sealsOf(db, params);
   if (seals.length === 0) return [];
   if (keepMatch) {
-    return seals.map((s) => ({ entry: s.entry, bank_account: s.account, group: s.seal, matches: s.matches }));
+    return seals.map((s) => ({
+      entry: s.entry, bank_account: s.account, amount: amountOf(s), matches: s.own_matches,
+      group: { id: s.seal, matches: s.group_matches, movements: [...s.movements.keys()] },
+    }));
   }
   if (door === 'reverse' || door === 'void') {
     // Loaded on demand, as in the core: assets/ imports the module that imports this one.

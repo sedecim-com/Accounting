@@ -229,7 +229,12 @@ describe('asset sale apply: the CFDI of an approved sale is linked to it, and it
     const refused = (await undo({}).catch((e: unknown) => e)) as AppError;
     expect(refused.messageKey?.key).toBe('error.ENTRY_LINE_RECONCILED.restore');
     for (const l of lines) expect(refused.message).toContain(l.entry);
-    expect(refused.message).toContain('2026-06-16 58000.00 MXN');
+    // One deposit, two matches: each entry says its part of that ONE movement, and one command undoes both.
+    for (const own of ['50000.00', '8000.00']) {
+      expect(refused.message).toContain(`${own} MXN that one group matches, together with another book item, to the movement 2026-06-16 58000.00 MXN (`);
+    }
+    expect(refused.message.match(/2026-06-16 58000\.00 MXN/g)).toHaveLength(2);
+    expect(refused.message.match(/match unapply/g)).toHaveLength(1);
     expect(await entries()).toBe(before);
 
     const rehearsed = new Error('rolled back');
@@ -242,6 +247,13 @@ describe('asset sale apply: the CFDI of an approved sale is linked to it, and it
         [f.entityId, f.cuentas['1111']]
       );
       expect(rows).toEqual([{ back: '58000.00', sealed: false }]);
+      const kept = (await client.query<{ kept: unknown }>(
+        `SELECT new_values->'matches_kept'->0 AS kept FROM audit_log
+          WHERE legal_entity_id = $1 AND new_values ? 'matches_kept' ORDER BY (new_values->'matches_kept'->0->>'amount')::numeric`,
+        [f.entityId]
+      )).rows.map((r) => r.kept);
+      const group = { id: g.groupId, matches: expect.arrayContaining(g.cotejos.map((c) => c.matchId)), movements: [tx] };
+      expect(kept).toEqual(['8000.00', '50000.00'].map((amount) => expect.objectContaining({ amount, matches: [expect.any(String)], group })));
       throw rehearsed;
     })).rejects.toBe(rehearsed);
 

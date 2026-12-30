@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Command } from 'commander';
 import { v4 as uuidv4 } from 'uuid';
@@ -209,8 +210,77 @@ describe('entry reverse and entry void of an entry with a reconciled bank line',
     expect(original).toMatchObject({ sealed: true, amount: '-58.00' });
     expect(await lineOf(mirror.id, bank)).toMatchObject({ sealed: false, seal: null, amount: '58.00' });
     expect(await keptIn(entry.id)).toEqual([
-      [{ entry: entry.entry_number, bank_account: bank.name, group: original.seal, matches: [match] }],
+      [{
+        entry: entry.entry_number, bank_account: bank.name, amount: '-58.00', matches: [match],
+        group: { id: original.seal, matches: [match], movements: [expect.any(String)] },
+      }],
     ]);
+  });
+
+  it('one movement split between two entries is one, and each entry says its part; two movements of one day and one amount are two', async () => {
+    const bank = await account();
+    const [fee, tax] = [await expense('50.00', bank), await expense('8.00', bank)];
+    const lines = await Promise.all([fee, tax].map(async (e) => ({ id: (await lineOf(e.id, bank)).id })));
+    const charge = await movement(bank, '-58.00');
+    const split = await crearGrupoDeCotejo(scope(), { cuentaId: bank.id, banco: [charge], libros: lines }, by());
+    expect(split.cotejos).toHaveLength(2);
+    const said = await refused(() => reverseJournalEntry(tax.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED');
+    expect(said).toContain(`${tax.entry_number}, in ${bank.name}, -8.00 MXN that one group matches, together with another book item, to the movement 2026-07-15 -58.00 MXN (`);
+    expect(said.match(/-58\.00 MXN/g)).toHaveLength(1);
+    await reverseJournalEntry(tax.id, f.userId, { reason: 'The bank gave it back', keepMatch: true });
+    const own = await query<{ id: string }>('SELECT id FROM reconciliation_matches WHERE group_id = $1 AND matched_entity_id = $2', [split.groupId, lines[1].id]);
+    expect(await keptIn(tax.id)).toEqual([[{
+      entry: tax.entry_number, bank_account: bank.name, amount: '-8.00', matches: [own.rows[0].id],
+      group: { id: split.groupId, matches: expect.arrayContaining(split.cotejos.map((c) => c.matchId)), movements: [charge] },
+    }]]);
+
+    const other = await account();
+    const twice = await expense('116.00', other);
+    const charges = [await movement(other, '-58.00'), await movement(other, '-58.00')];
+    await crearGrupoDeCotejo(scope(), { cuentaId: other.id, banco: charges, libros: [{ id: (await lineOf(twice.id, other)).id }] }, by());
+    expect(await refused(() => reverseJournalEntry(twice.id, f.userId, { reason: WHY }), 'error.ENTRY_LINE_RECONCILED'))
+      .toContain(`${twice.entry_number}, in ${other.name}, the movements 2026-07-15 -58.00 MXN, 2026-07-15 -58.00 MXN (`);
+    await reverseJournalEntry(twice.id, f.userId, { reason: 'The bank gave it back', keepMatch: true });
+    const [[kept]] = (await keptIn(twice.id)) as Array<Array<{ group: { movements: string[] } }>>;
+    expect([...kept.group.movements].sort()).toEqual([...charges].sort());
+  });
+
+  it('the same key again answers the recorded act, with no second mirror; with or without --keep-match it is another act', async () => {
+    const bank = await account();
+    const entry = await expense('58.00', bank);
+    await matched(entry.id, bank);
+    const key = ['--idempotency-key', `K-${entry.id}`, '--yes'];
+    const undo = ['reverse', entry.entry_number, '--reason', WHY];
+    expect(await entryCli(...undo, '--keep-match', ...key)).toEqual({ exit: 0, message: '' });
+    const after = await count();
+    expect(await entryCli(...undo, '--keep-match', ...key)).toEqual({ exit: 0, message: '' });
+    expect(await entryCli(...undo, ...key)).toMatchObject({ exit: 6 });
+    // Without the key the state answers, as before.
+    expect(await entryCli(...undo, '--keep-match', '--yes')).toMatchObject({ exit: 5 });
+    expect(await count()).toBe(after);
+
+    // A key recorded before the option existed: the hash of the entry and the act alone.
+    const plain = await expense('12.00', await account());
+    const mirror = await reverseJournalEntry(plain.id, f.userId, { reason: WHY });
+    await query(
+      `INSERT INTO idempotency_keys (tenant_id, entity_id, scope, clave, payload_hash, resultado) VALUES ($1,$2,'entry reverse','K-old',$3,$4)`,
+      [f.tenantId, f.entityId, createHash('sha256').update(`${plain.id}|reverse|`).digest('hex'),
+        JSON.stringify({ entry_number: mirror.entry_number, reversal_of: plain.entry_number })]
+    );
+    const old = ['reverse', plain.entry_number, '--reason', WHY, '--idempotency-key', 'K-old', '--yes'];
+    const before = await count();
+    expect(await entryCli(...old)).toEqual({ exit: 0, message: '' });
+    expect(await entryCli(...old, '--keep-match')).toMatchObject({ exit: 6 });
+    expect(await count()).toBe(before);
+
+    // `entry void` keeps the same promise.
+    const wrong = await expense('13.00', await account());
+    const annul = ['void', wrong.entry_number, '--reason', WHY, '--idempotency-key', 'K-void', '--yes'];
+    expect(await entryCli(...annul)).toEqual({ exit: 0, message: '' });
+    const voided = await count();
+    expect(await entryCli(...annul)).toEqual({ exit: 0, message: '' });
+    expect(await entryCli(...annul, '--date', '2026-07-20')).toMatchObject({ exit: 6 });
+    expect(await count()).toBe(voided);
   });
 
   it('typed: the preview, the question and the void exit 5 with the code; --keep-match posts', async () => {
