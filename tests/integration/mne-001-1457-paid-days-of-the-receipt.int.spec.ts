@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
-import { query } from '../../src/database/connection.js';
+import { getClient, query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
@@ -238,7 +238,8 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     ['recorded after the calculation of an earlier version', 'after', false, [REFUSED, REFUSED, REFUSED, REFUSED, REFUSED]],
     // The calculation knew the end: wages of 10 days cannot be paid of an employment of 5.
     ['recorded before the calculation, which kept its dates', 'before', true, ['15', '15', '15', '10', '15']],
-    ['recorded before the calculation of an earlier version', 'before', false, ['15', '15', '15', '10', '15']],
+    // Nothing stored says it was: the time of a write is not that of its commit.
+    ['recorded before the calculation of an earlier version', 'before', false, [REFUSED, REFUSED, REFUSED, REFUSED, REFUSED]],
   ])('wages of 10 days and a paid leave of 5, the end %s', async (_case, when, kept, days) => {
     for (const reversed of [false, true]) {
       const lines = [wages(10, 5500), paidLeave('2026-12-11', 5)];
@@ -311,6 +312,39 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     }
   });
 
+  // One session writes an end and has not committed; the other calculates with the one before it. NOW() is when a transaction
+  // began, so the writer's `updated_at` is older than the paycheck, though its end was in force only after it.
+  it.each<[string, boolean, string]>([
+    ['its dates were kept', true, '4'],
+    ['a paycheck of an earlier version', false, REFUSED],
+  ])('the end is moved from the 4th to the 28th in a transaction still open while the run is calculated: %s', async (_case, kept, answer) => {
+    const employee = await hire({ left: '2026-12-04' });
+    const writer = await getClient();
+    let id: string;
+    try {
+      await writer.query('BEGIN');
+      const moved = await writer.query(
+        `UPDATE employees SET termination_date = '2026-12-28', updated_at = NOW() WHERE id = $1 AND tenant_id = $2 AND entity_id = $3`,
+        [employee, f.tenantId, f.entityId]
+      );
+      expect(moved.rowCount).toBe(1);
+      id = await calculated({ employee, earnings: [wages(undefined, 2200)] });
+      await writer.query('COMMIT');
+    } catch (error) {
+      await writer.query('ROLLBACK');
+      throw error;
+    } finally {
+      writer.release();
+    }
+    if (!kept) await ofAnEarlierVersion(id);
+    const { rows } = await query(
+      `SELECT to_char(e.termination_date, 'YYYY-MM-DD') AS left, e.updated_at < p.created_at AS older
+         FROM paychecks p JOIN employees e ON e.id = p.employee_id WHERE p.id = $1 AND p.tenant_id = $2`, [id, f.tenantId]
+    );
+    expect(rows).toEqual([{ left: '2026-12-28', older: true }]);
+    expect(await statedOrRefused(id)).toBe(answer);
+  });
+
   const UNDER_A_CENT = 'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused';
   /** The amount of the leave lines of a paycheck already stored, as a version that took any amount left them. */
   const storeLeaveOf = async (id: string, table: 'paycheck_earnings' | 'paycheck_deductions', from: string, amount: string): Promise<string> => {
@@ -336,6 +370,26 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     expect(await statedOrRefused(await storeLeaveOf(two, 'paycheck_earnings', '2026-12-04', '0.0049'))).toBe(UNDER_A_CENT);
     const less = await calculated({ earnings: [wages(undefined, 8250)], deductions: [discount('2026-12-04', 5)] });
     expect(await statedOrRefused(await storeLeaveOf(less, 'paycheck_deductions', '2026-12-04', '0.0049'))).toBe(UNDER_A_CENT);
+  });
+
+  // No run in these two states is calculated again, and a leave the person took is not left out of the receipt.
+  it.each(['approved', 'paid'] as const)('the refusal of a leave under a cent says a way out that a run already %s has, in both languages', async (status) => {
+    const id = await storeLeaveOf(
+      await calculated({ earnings: [wages(3, 1650), paidLeave('2026-12-04', 5)] }), 'paycheck_earnings', '2026-12-04', '0.0049'
+    );
+    await query(
+      `UPDATE pay_runs SET status = $3 WHERE tenant_id = $2 AND id = (SELECT pay_run_id FROM paychecks WHERE id = $1 AND tenant_id = $2)`,
+      [id, f.tenantId, status]
+    );
+    const refusal = await stamped(id).then(() => null, (e: unknown) => e as ValidationError);
+    const said = (language: 'en' | 'es') => refusal!.localized(language);
+    expect(said('en')).toContain('This system cannot issue this receipt: issue it outside, with that leave and its amount');
+    expect(said('en')).not.toMatch(/calculate the run again|without the line/);
+    expect(said('es')).toContain('Este sistema no puede emitir este recibo: emítelo por fuera, con esa incapacidad y su importe');
+    expect(said('es')).not.toMatch(/la corrida se calcula de nuevo|sin la línea/);
+    expect(await statedOrRefused(id)).toBe(UNDER_A_CENT);
+    await storeLeaveOf(id, 'paycheck_earnings', '2026-12-04', '0.0050');
+    expect(await statedOrRefused(id)).toBe('8');
   });
 
   it('the calculation takes no leave under a cent, and writes nothing', async () => {

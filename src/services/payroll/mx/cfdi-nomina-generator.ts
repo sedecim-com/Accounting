@@ -205,7 +205,6 @@ async function stampHoldingThePaycheck(
     entity_imss_registration: string | null;
     entity_curp: string | null;
     calculated_employment: EmploymentDates | null;
-    employee_written_since: boolean;
     run_id: string;
     run_status: PayRunStatus;
     run_type: PayRunType;
@@ -217,7 +216,6 @@ async function stampHoldingThePaycheck(
             p.isr_withheld, p.subsidio_empleo, p.subsidio_entregado_efectivo,
             COALESCE(p.calculation_details #>> '{${EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL},in_cash}', '0') AS subsidy_cash_taken_back,
             p.calculation_details -> '${EMPLOYMENT_DATES_DETAIL}' AS calculated_employment,
-            e.updated_at >= p.created_at AS employee_written_since,
             p.imss_employee, p.infonavit_withheld,
             pp.period_start, pp.period_end, pp.pay_date, pp.tax_year,
             e.first_name AS emp_first, e.middle_name AS emp_middle, e.last_name AS emp_last,
@@ -375,11 +373,12 @@ async function stampHoldingThePaycheck(
         // A paycheck of an earlier version did not record its dates: the employee's of today.
         const terminated = r.termination_date ? toCalendarDate(r.termination_date) : null;
         const days = daysWith({ hired: hireDate, terminated });
-        // CONTRACT: they are those of its calculation while nothing was written on the employee since. After that the end
-        // of today may have been written over none or over ANY other one, whichever it is today: only what every end gives
-        // is proven, and otherwise it is 409 before the PAC, never a figure that may be false. The hire date is always
-        // that of the calculation (no door rewrites it), and so is having no end (none takes one away).
-        if (r.employee_written_since && terminated !== null) {
+        // CONTRACT: the end of today may have been written over none or over ANY other one, whichever it is today: only
+        // what every end gives is proven, and otherwise it is 409 before the PAC, never a figure that may be false. The
+        // hire date is always that of the calculation (no door rewrites it), and so is having no end (none takes one away).
+        // NOTE: no time stored says which end the calculation read. `updated_at` is when the writer's transaction BEGAN:
+        // it is older than a calculation that ran before that writer committed, and read the end it was replacing.
+        if (terminated !== null) {
           const ends = [null, ...Array.from({ length: daysBetween(periodStart, periodEnd) + 2 }, (_, i) => addCalendarDays(periodStart, i - 1))];
           const possible = ends.map((end) => daysWith({ hired: hireDate, terminated: end }));
           const [fewest, most] = [Math.min(...possible), Math.max(...possible)];

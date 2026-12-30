@@ -2291,8 +2291,9 @@ export const EN = {
     '`disability_type`, `disability_from` and `disability_imss_certified` on that line',
   'payroll.cfdi.line.leave_under_a_cent':
     'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} with an amount of ' +
-    '{amount}: the receipt would state the days of a leave with no amount; calculate the run again with the amount of ' +
-    'that leave, or without the line',
+    '{amount}: the receipt would state the days of a leave with no amount. Its run is approved and is not calculated ' +
+    'again, and the leave stays: a receipt without it would be false. This system cannot issue this receipt: issue it ' +
+    'outside, with that leave and its amount',
   // ---- end of MNE-001-1258 ----
   // ---- MNE-001-1273 · a receipt whose leave takes all it paid is not stamped (issue #1769) ----
   'error.VALIDATION_ERROR.payroll.cfdi_nothing_paid':
@@ -16562,7 +16563,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   // A paycheck calculated before its employment's dates were recorded with it (MNE-001-1457).
   'payrun.cfdi.employment_end_unproven':
     'Paycheck {id} of employee {employee} was not stamped: nothing stored says which days it pays. An earlier version ' +
-    'calculated it and did not record the dates of the employment, and the employee was changed after that calculation. ' +
+    'calculated it and did not record the dates of the employment it read. ' +
     'Today the employment ends on {left}, which gives {days} as the days paid, but the calculation may have read another ' +
     'end or none, and those give from {fewest} to {most}. Recording the end again does not prove it. This system cannot ' +
     'issue this receipt: issue it outside, with the days that were paid. Nothing was sent to the PAC and nothing was written.',

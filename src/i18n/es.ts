@@ -2032,8 +2032,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '`disability_type`, `disability_from` y `disability_imss_certified` en esa línea',
   'payroll.cfdi.line.leave_under_a_cent':
     'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} con un importe de ' +
-    '{amount}: el recibo declararía los días de una incapacidad sin importe; la corrida se calcula de nuevo con el ' +
-    'importe de esa incapacidad, o sin la línea',
+    '{amount}: el recibo declararía los días de una incapacidad sin importe. Su corrida ya está aprobada y no se calcula ' +
+    'de nuevo, y la incapacidad no se quita: sin ella el recibo sería falso. Este sistema no puede emitir este recibo: ' +
+    'emítelo por fuera, con esa incapacidad y su importe',
   // ---- end of MNE-001-1258 ----
   // ---- MNE-001-1273 · a receipt whose leave takes all it paid is not stamped; see en.ts ----
   'error.VALIDATION_ERROR.payroll.cfdi_nothing_paid':
@@ -15234,7 +15235,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   // A paycheck calculated before its employment's dates were recorded with it (MNE-001-1457).
   'payrun.cfdi.employment_end_unproven':
     'El recibo {id} del empleado {employee} no se timbró: nada de lo guardado dice qué días paga. Lo calculó una versión ' +
-    'anterior, que no grababa las fechas de la relación laboral, y el empleado se modificó después de ese cálculo. ' +
+    'anterior, que no grababa las fechas de la relación laboral que leyó. ' +
     'Hoy la relación termina el {left}, que da {days} como días pagados, pero el cálculo pudo leer otra baja o ninguna, ' +
     'y con ellas salen de {fewest} a {most}. Registrar otra vez la baja no lo prueba. Este sistema no puede ' +
     'emitir este recibo: emítelo por fuera, con los días que se pagaron. No se envió nada al PAC ni se escribió nada.',
