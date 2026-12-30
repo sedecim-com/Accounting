@@ -33,7 +33,7 @@ import {
   type CfdiVisualModel,
 } from '@/utils/cfdi-pdf';
 import { useApp } from '@/context/AppContext';
-import { quantityText } from '@/utils/money';
+import { isAmount, quantityText } from '@/utils/money';
 
 interface CfdiViewerDialogProps {
   model: CfdiVisualModel | null;
@@ -188,10 +188,12 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                       <Typography variant="body2" color="text.secondary">Subtotal:</Typography>
                       <Typography variant="body2" className="mono-num">{formatMoney(model.subtotal, model.moneda)}</Typography>
                     </Stack>
-                    <Stack direction="row" justifyContent="space-between">
-                      <Typography variant="body2" color="text.secondary">Impuestos trasladados:</Typography>
-                      <Typography variant="body2" className="mono-num">{formatMoney(model.iva, model.moneda)}</Typography>
-                    </Stack>
+                    {model.desglose.map(({ concepto, importe, sinImporte }) => (
+                      <Stack key={concepto} direction="row" justifyContent="space-between">
+                        <Typography variant="body2" color="text.secondary">{concepto}:</Typography>
+                        <Typography variant="body2" className="mono-num">{isAmount(importe) ? formatMoney(importe, model.moneda) : sinImporte}</Typography>
+                      </Stack>
+                    ))}
                     <Divider />
                     <Stack direction="row" justifyContent="space-between">
                       <Typography variant="subtitle1" fontWeight={700}>Total ({model.moneda || NOT_STATED}):</Typography>

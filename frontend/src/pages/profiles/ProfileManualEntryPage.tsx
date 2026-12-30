@@ -25,6 +25,7 @@ import { useApp } from '@/context/AppContext';
 import { SoftLabel, formatMoney } from '@/components/SoftLabel';
 import { centsText, isPositive, minus, partOf, sumOf, toCents, typed } from '@/utils/money';
 import { NOT_STATED } from '@/utils/cfdi-pdf';
+import { useRowsGone } from '@/utils/rows-gone';
 
 interface LineRow {
   account_code: string;
@@ -81,6 +82,10 @@ export const ProfileManualEntryPage: React.FC = () => {
   const [entryDate, setEntryDate] = useState(apiConfig.mode === 'live' ? '' : '2026-12-26');
   const [desc, setDesc] = useState(TEMPLATES[0].desc);
   const [lines, setLines] = useState<LineRow[]>(TEMPLATES[0].lines);
+
+  useRowsGone(accounts, (was, now) => {
+    if (now?.code !== was.code) setLines((prev) => prev.map((l) => (l.account_code === was.code ? { ...l, account_code: '' } : l)));
+  });
 
   const totals = useMemo(() => {
     const deb = sumOf(lines.map((l) => typed(l.debit)));

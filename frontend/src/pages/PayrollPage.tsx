@@ -30,6 +30,7 @@ import { useApp } from '@/context/AppContext';
 import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLabel';
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { typed } from '@/utils/money';
+import { useRowsGone } from '@/utils/rows-gone';
 
 export const PayrollPage: React.FC = () => {
   const {
@@ -58,6 +59,17 @@ export const PayrollPage: React.FC = () => {
   const [empTaxId, setEmpTaxId] = useState('');
   const [empNss, setEmpNss] = useState('');
   const [empSalary, setEmpSalary] = useState('420000');
+
+  /** The period on the form is one of those that were read, also when nobody chose another than the first. */
+  const openRun = () => {
+    setSelectedPayPeriodId((chosen) => chosen || payPeriods[0]?.id || '');
+    setRunOpen(true);
+  };
+  useRowsGone(payPeriods, (was) => {
+    if (selectedPayPeriodId !== was.id) return;
+    setSelectedPayPeriodId('');
+    setRunOpen(false);
+  });
 
   const handleCreateRun = async () => {
     if (!periodLabel.trim()) return;
@@ -97,7 +109,7 @@ export const PayrollPage: React.FC = () => {
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
           <KnowledgeLinkButton label="Guía 06" docId="guia-06-nomina" />
           <DomainCapabilitiesButton domainCode="06" />
-          <Button size="small" variant="contained" startIcon={<Plus size={15} />} onClick={() => setRunOpen(true)}>
+          <Button size="small" variant="contained" startIcon={<Plus size={15} />} onClick={openRun}>
             Nueva corrida
           </Button>
         </Stack>

@@ -30,6 +30,7 @@ import { useApp } from '@/context/AppContext';
 import { KnowledgeLinkButton, RiskBadge, SoftLabel, formatMoney } from '@/components/SoftLabel';
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { toCents } from '@/utils/money';
+import { useRowsGone } from '@/utils/rows-gone';
 
 export const AiReviewPage: React.FC = () => {
   const navigate = useNavigate();
@@ -40,6 +41,17 @@ export const AiReviewPage: React.FC = () => {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [saveAsPrecedent, setSaveAsPrecedent] = useState<Record<string, boolean>>({});
   const [precSearch, setPrecSearch] = useState('');
+
+  useRowsGone(aiDrafts, (was) => {
+    if (rejectId !== was.id) return;
+    setRejectId(null);
+    setRejectReason('');
+  });
+  useRowsGone(aiQuestions, (was) => {
+    const without = <T,>(byQuestion: Record<string, T>) => Object.fromEntries(Object.entries(byQuestion).filter(([id]) => id !== was.id));
+    setAnswers(without);
+    setSaveAsPrecedent(without);
+  });
 
   const filteredPrecedents = useMemo(() => {
     const q = precSearch.trim().toLowerCase();

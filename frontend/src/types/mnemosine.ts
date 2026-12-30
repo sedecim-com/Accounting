@@ -354,7 +354,15 @@ export interface CfdiPreRegistration {
   lugar_expedicion?: string;
   fecha: string;
   subtotal?: Amount;
+  descuento?: Amount;
+  /** The transferred taxes, as the document states them. */
   iva?: Amount;
+  /** Its transfers are exempt, so there is no amount to state. */
+  iva_exento?: boolean;
+  retenciones?: Amount;
+  /** State and local taxes, of their own complement (`implocal`). */
+  locales_trasladados?: Amount;
+  locales_retenidos?: Amount;
   total: Amount;
   moneda: string;
   forma_pago?: string;

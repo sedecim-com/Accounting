@@ -1,5 +1,5 @@
 import type { CfdiConcepto, CfdiPreRegistration, CustomerInvoice, VendorBill } from '@/types/mnemosine';
-import { type Amount, amountToSpanishWords, centsText, demoNumber, figureOf, isAmount, isPositive, minus, quantityText } from '@/utils/money';
+import { type Amount, amountToSpanishWords, centsText, figureOf, isAmount, isPositive, quantityText, sumOf, toCents } from '@/utils/money';
 
 export interface CfdiVisualModel {
   uuid: string;
@@ -22,6 +22,8 @@ export interface CfdiVisualModel {
   moneda: string;
   subtotal: Amount;
   iva: Amount;
+  /** What goes between the subtotal and the total, the same in the view and in the PDF. */
+  desglose: Array<{ concepto: string; importe: Amount; sinImporte: string }>;
   total: Amount;
   totalEnLetra: string;
   conceptos: CfdiConcepto[];
@@ -37,6 +39,7 @@ export interface CfdiVisualModel {
 
 /** What the installation did not state, in the view and in the PDF. An RFC or a name is left blank. */
 export const NOT_STATED = 'No informado';
+const EXEMPT = 'Exento';
 
 const TIPO_MAP: Record<string, string> = {
   I: 'I — Ingreso',
@@ -125,8 +128,16 @@ export function fromCfdiPreReg(
   const isLive = options?.mode === 'live';
   // With real data nothing is worked out or made up: what the row does not say is said to be missing.
   const orDemo = (stated: string | undefined, demo: string, missing = NOT_STATED) => stated || (isLive ? missing : demo);
-  const subtotal = pre.subtotal ?? (isLive ? NaN : pre.tipo_comprobante === 'P' ? 0 : Number((demoNumber(pre.total) / 1.16).toFixed(2)));
-  const iva = pre.iva ?? (isLive ? NaN : pre.tipo_comprobante === 'P' ? 0 : minus(pre.total, subtotal));
+  // Nor is an amount worked out from the others: what is left of a total is not a tax (it may be a discount, or a withholding).
+  const subtotal = pre.subtotal ?? NaN;
+  const iva = pre.iva ?? NaN;
+  const desglose = [
+    { concepto: 'Descuento', importe: pre.descuento },
+    { concepto: 'Impuestos trasladados', importe: iva, sinImporte: pre.iva_exento ? EXEMPT : NOT_STATED },
+    { concepto: 'Impuestos retenidos', importe: pre.retenciones },
+    { concepto: 'Traslados locales', importe: pre.locales_trasladados },
+    { concepto: 'Retenciones locales', importe: pre.locales_retenidos },
+  ].flatMap(({ concepto, importe = NaN, sinImporte = '' }) => (sinImporte || toCents(importe) ? [{ concepto, importe, sinImporte }] : []));
   const moneda = orDemo(pre.moneda, 'MXN', '');
   const conceptos: CfdiConcepto[] =
     pre.conceptos && pre.conceptos.length > 0
@@ -197,6 +208,7 @@ export function fromCfdiPreReg(
     moneda,
     subtotal,
     iva,
+    desglose,
     total: pre.total,
     totalEnLetra: moneda && isAmount(pre.total) ? amountToSpanishWords(pre.total, moneda) : NOT_STATED,
     conceptos,
@@ -318,6 +330,7 @@ const stated = (node: Element | undefined, attribute: string): Amount | undefine
   return isAmount(given) ? given : undefined;
 };
 
+const LOCAL_TAXES_NAMESPACE = 'http://www.sat.gob.mx/implocal';
 const CFDI_NAMESPACES = ['http://www.sat.gob.mx/cfd/4', 'http://www.sat.gob.mx/cfd/3'];
 const STAMP_NAMESPACE = 'http://www.sat.gob.mx/TimbreFiscalDigital';
 const UUID_SHAPE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -334,6 +347,33 @@ const receiptOf = (doc: Document): Element | null => {
   const root = doc.documentElement;
   if (root.localName !== 'Comprobante' || !CFDI_NAMESPACES.includes(root.namespaceURI ?? '')) return null;
   return Array.from(root.children).some((el) => el.localName === 'parsererror') ? null : root;
+};
+
+/**
+ * The taxes the receipt states: in its own summary or, without one, in its concepts. The total it gives of them goes
+ * first, and then the sum of their amounts, if none is missing. They are never what is left between the subtotal and
+ * the total: that may be a discount, and it hides what was withheld (MNE-001-1440).
+ */
+const statedTaxes = (receipt: Element, concepts: Element[]): Pick<CfdiPreRegistration, 'iva' | 'iva_exento' | 'retenciones'> => {
+  const own = (nodes: Element[], name: string) => nodes.flatMap((el) => childrenOf(el, receipt.namespaceURI, name));
+  const summary = own([receipt], 'Impuestos');
+  const sources = [summary, own(concepts, 'Impuestos')];
+  const isExempt = (tax: Element) => attr(tax, 'TipoFactor')?.toLowerCase() === 'exento';
+  const read = (total: string, group: string, each: string) => {
+    const lists = sources.map((source) => own(own(source, group), each));
+    const sums = lists.map((taxes) => {
+      const amounts = taxes.filter((tax) => !isExempt(tax)).map((tax) => stated(tax, 'Importe') ?? NaN);
+      const sum = amounts.length > 0 ? sumOf(amounts) : undefined;
+      return isAmount(sum) ? sum : undefined;
+    });
+    return { taxes: lists.flat(), amount: (summary.length === 1 ? stated(summary[0], total) : undefined) ?? sums[0] ?? sums[1] };
+  };
+  const transferred = read('TotalImpuestosTrasladados', 'Traslados', 'Traslado');
+  return {
+    iva: transferred.amount,
+    iva_exento: (transferred.amount === undefined && transferred.taxes.length > 0 && transferred.taxes.every(isExempt)) || undefined,
+    retenciones: read('TotalImpuestosRetenidos', 'Retenciones', 'Retencion').amount,
+  };
 };
 
 /**
@@ -364,11 +404,10 @@ export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> 
       descripcion: attr(n, 'Descripcion') || 'Concepto CFDI',
       valor_unitario: stated(n, 'ValorUnitario') ?? NaN,
       importe: stated(n, 'Importe') ?? NaN,
-      iva_tasa: 0.16,
     }));
 
-    const total = stated(comp, 'Total');
-    const subtotal = stated(comp, 'SubTotal');
+    const locals = parts('Complemento').flatMap((el) => childrenOf(el, LOCAL_TAXES_NAMESPACE, 'ImpuestosLocales'));
+    const localTaxes = locals.length === 1 ? locals[0] : undefined;
     const fechaRaw = attr(comp, 'Fecha') || '';
 
     return {
@@ -385,9 +424,12 @@ export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> 
       receptor_uso_cfdi: attr(receptor, 'UsoCFDI'),
       lugar_expedicion: attr(comp, 'LugarExpedicion'),
       fecha: fechaRaw ? fechaRaw.slice(0, 10) : undefined,
-      subtotal,
-      iva: total !== undefined && subtotal !== undefined ? minus(total, subtotal) : undefined,
-      total,
+      subtotal: stated(comp, 'SubTotal'),
+      descuento: stated(comp, 'Descuento'),
+      ...statedTaxes(comp, conceptoNodes),
+      locales_trasladados: stated(localTaxes, 'TotaldeTraslados'),
+      locales_retenidos: stated(localTaxes, 'TotaldeRetenciones'),
+      total: stated(comp, 'Total'),
       moneda: attr(comp, 'Moneda'),
       forma_pago: attr(comp, 'FormaPago'),
       metodo_pago: attr(comp, 'MetodoPago') as CfdiPreRegistration['metodo_pago'] | undefined,
@@ -619,20 +661,23 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
   }[model.metodoPago];
   const words: Said[] = [
     { lines: ['IMPORTE CON LETRA:'], size: 7.5, font: 'F2', rgb: '0.30 0.35 0.40' },
-    { lines: wrapText(model.totalEnLetra, fits(320, 7.8)), size: 7.8 },
+    { lines: wrapText(model.totalEnLetra, fits(268, 7.8)), size: 7.8 },
     { lines: [vatNote], size: 7, font: 'F1', rgb: '0.35 0.40 0.45' },
   ];
-  const totalsHeight = Math.max(heightOf(words), 58);
+  const totalsHeight = Math.max(heightOf(words), 44 + model.desglose.length * 14);
   room(totalsHeight);
-  box(36, 336, totalsHeight, words, '0.97 0.97 0.95');
-  rect(380, y - totalsHeight, 196, totalsHeight, '1 1 1', '0.82 0.84 0.86');
-  text(388, y - 16, 'Subtotal:', 8, 'F1');
+  box(36, 284, totalsHeight, words, '0.97 0.97 0.95');
+  rect(328, y - totalsHeight, 248, totalsHeight, '1 1 1', '0.82 0.84 0.86');
+  text(336, y - 16, 'Subtotal:', 8, 'F1');
   textTo(570, y - 16, moneyTxt(model.subtotal, model.moneda), 8);
-  text(388, y - 30, 'Impuestos:', 8, 'F1');
-  textTo(570, y - 30, moneyTxt(model.iva, model.moneda), 8);
-  line(386, 570, y - 36, '0.60 0.65 0.70');
-  text(388, y - 50, 'TOTAL:', 9, 'F2', GREEN);
-  textTo(570, y - 50, moneyTxt(model.total, model.moneda), 8.5, GREEN);
+  model.desglose.forEach(({ concepto, importe, sinImporte }, i) => {
+    text(336, y - 30 - i * 14, `${concepto}:`, 8, 'F1');
+    textTo(570, y - 30 - i * 14, isAmount(importe) ? moneyTxt(importe, model.moneda) : sinImporte, 8);
+  });
+  const totalAt = y - 36 - model.desglose.length * 14;
+  line(334, 570, totalAt + 14, '0.60 0.65 0.70');
+  text(336, totalAt, 'TOTAL:', 9, 'F2', GREEN);
+  textTo(570, totalAt, moneyTxt(model.total, model.moneda), 8.5, GREEN);
   y -= totalsHeight + 14;
 
   // QR, and the stamps beside it

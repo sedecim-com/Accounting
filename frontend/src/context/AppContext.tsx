@@ -72,7 +72,7 @@ import {
 } from '@/services/mnemosine-contracts';
 import { type ListName, type ListReads, NOTHING_READ, listsOfRoute, nameOf, readOf, wasRead } from '@/utils/list-reads';
 import { awaitsApproval, periodStatusFromApi } from '@/utils/states';
-import { type Amount, centsText, demoNumber, isPositive, minus, sumOf, toCents } from '@/utils/money';
+import { type Amount, centsText, demoNumber, isAmount, isPositive, minus, sumOf, toCents } from '@/utils/money';
 import {
   type ApiRow,
   billFromApi,
@@ -134,6 +134,18 @@ interface ToastState {
   severity: 'success' | 'info' | 'warning' | 'error';
 }
 
+/**
+ * A request, by its two lives (MNE-001-1440). That of its session: what the answer says of the access holds for as long
+ * as no other session has begun, whatever is on screen by then. And that of its rows: they are shown only in the
+ * reading they were asked for.
+ */
+export interface Asked {
+  config: ApiConfig;
+  /** How many sessions had ended here. */
+  session: number;
+  reading: number;
+}
+
 interface AppContextValue {
   apiConfig: ApiConfig;
   updateApiConfig: (patch: Partial<ApiConfig>) => void;
@@ -145,12 +157,14 @@ interface AppContextValue {
    */
   syncs: number;
   signOut: () => Promise<ApiExecutionResult>;
+  /** A request that begins now. Each one that may be answered about the access keeps its own, and gives it to `accessAfter`. */
+  asking: () => Asked;
   /**
    * What an answer says of the access: a session that ended, or a refused route that goes with a list that was read
-   * (`permissions` are those the route needs), takes what was read with it off the screen. Gives the reading that
-   * answer may be shown in, or none if it came late.
+   * (`permissions` are those the route needs), takes what was read with it off the screen, also when the entity
+   * changed since it was asked. Gives the reading that answer may be shown in, or none if it came late.
    */
-  accessAfter: (asked: ApiConfig, askedIn: number, path: string, status: number, permissions?: readonly string[]) => number | null;
+  accessAfter: (asked: Asked, path: string, status: number, permissions?: readonly string[]) => number | null;
   liveSyncing: boolean;
   listReads: ListReads;
   /** The number, if it can be said: with real data, only when each of its lists was read whole (MNE-001-1440). */
@@ -290,6 +304,12 @@ const EMPTY_LIVE_CLOSE_STATUS: PeriodCloseStatus = {
 const connectionOf = (config: ApiConfig): string =>
   JSON.stringify([config.baseUrl, personOf(config.token), config.useGatewayCookie]);
 
+/** The session a request carries: the cookie of its host, on any port, or the token of a person at a server. */
+const sessionOf = (config: ApiConfig): string => (config.useGatewayCookie ? `cookie ${sessionHostOf(config.baseUrl)}` : connectionOf(config));
+
+/** The lists that are of the firm: they are asked without an entity, and stay when another one is chosen. */
+const OF_THE_FIRM: readonly ListName[] = ['entities', 'webhooks', 'integrations'];
+
 /** Written and erased when a session is closed: the browser tells its other tabs, which share the cookie. */
 const SIGNED_OUT_KEY = 'console_signed_out_v1';
 
@@ -316,15 +336,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const readingRef = useRef(0);
   const [reading, setReading] = useState(0);
   const [toast, setToast] = useState<ToastState>({ number: 0, open: false, message: '', severity: 'info' });
-  const newReading = useCallback((): number => {
+  /** Of those changes, the ones after which the rows a sync asked for are of something else. The others only take a list off the screen. */
+  const targetRef = useRef(0);
+  const newReading = useCallback((ofSomethingElse = true): void => {
+    if (ofSomethingElse) targetRef.current++;
     setReading(++readingRef.current);
     // The last notice may name a document, an entity or a file of what is no longer on screen.
     setToast((t) => ({ ...t, open: false, message: '' }));
-    return readingRef.current;
   }, []);
+  /** Counts the sessions that ended here: signing in again gives the same configuration, and it is another session. */
+  const sessionsRef = useRef(0);
   /** The configuration in force now, which a request reads instead of the one of the last render. */
   const configRef = useRef(apiConfig);
+  const asking = useCallback((): Asked => ({ config: configRef.current, session: sessionsRef.current, reading: readingRef.current }), []);
   const lastSync = useRef(0);
+  /** What the running sync, or the last one, was answered of each list. A later refusal of the list takes it back. */
+  const answersRef = useRef(new Map<ListName, ApiExecutionResult>());
   const [syncs, setSyncs] = useState(0);
   const isInitialLive = apiConfig.mode === 'live';
   const [liveSyncing, setLiveSyncing] = useState(false);
@@ -515,6 +542,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   /** Whoever was reading leaves: neither what was read nor the entity that was chosen waits for the next one. */
   const leave = useCallback(() => {
+    sessionsRef.current++;
+    if (configRef.current.mode !== 'live') return;
     resetToLiveEmptyState();
     newReading();
     keepConfig({ ...configRef.current, entityId: '' });
@@ -527,7 +556,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
    * show another server. That holds too when the server cannot be told, since whoever asked is leaving.
    */
   const signOut = useCallback((): Promise<ApiExecutionResult> => {
-    const { mode, baseUrl } = configRef.current;
+    const { baseUrl } = configRef.current;
     const tellOtherTabs = () => {
       try {
         localStorage.setItem(SIGNED_OUT_KEY, JSON.stringify([sessionHostOf(baseUrl), Date.now()]));
@@ -538,18 +567,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     const closed = logoutGatewaySession(baseUrl).finally(tellOtherTabs);
     tellOtherTabs();
-    if (mode === 'live') leave();
+    leave();
     return closed;
   }, [leave]);
 
   /** The other two ways a session of the gateway ends for this page without a request of its own. */
   useEffect(() => {
-    const withCookie = () => configRef.current.mode === 'live' && configRef.current.useGatewayCookie;
+    const withCookie = () => configRef.current.useGatewayCookie;
     const onStorage = (event: StorageEvent) => {
       if (event.key !== SIGNED_OUT_KEY || !event.newValue || !withCookie()) return;
       if ((JSON.parse(event.newValue) as unknown[])[0] !== sessionHostOf(configRef.current.baseUrl)) return;
       leave();
-      notify('La sesión se cerró en otra pestaña.', 'info');
+      if (configRef.current.mode === 'live') notify('La sesión se cerró en otra pestaña.', 'info');
     };
     // «Back» after signing in again brings this page as it was, and somebody else may hold the cookie now.
     const onPageShow = (event: PageTransitionEvent) => {
@@ -564,15 +593,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [leave, notify]);
 
   /**
-   * The API answered 401 to what was asked with that configuration: its session is no longer valid, so nothing
-   * read with it stays, whatever the other requests answered. Unless it was renewed since for the same person.
+   * The API answered 401 to what was asked with that session: it is no longer valid, so nothing read with it
+   * stays, whatever the other requests answered. Unless it was renewed since for the same person.
    */
   const sessionEnded = useCallback(
-    (asked: ApiConfig) => {
-      if (configRef.current.token !== asked.token) {
-        notify('La sesión se renovó mientras se consultaba. Sincroniza otra vez.', 'info');
+    (asked: Asked) => {
+      if (configRef.current.token !== asked.config.token) {
+        if (asked.reading === readingRef.current) notify('La sesión se renovó mientras se consultaba. Sincroniza otra vez.', 'info');
         return;
       }
+      sessionsRef.current++;
       resetToLiveEmptyState();
       putReads(NOTHING_READ);
       newReading();
@@ -581,20 +611,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [newReading, notify, putReads, resetToLiveEmptyState],
   );
 
-  const accessAfter = useCallback(
-    (asked: ApiConfig, askedIn: number, path: string, status: number, permissions?: readonly string[]): number | null => {
-      if (askedIn !== readingRef.current) return null;
-      if (configRef.current.mode !== 'live' || !path.startsWith('/v1/')) return askedIn;
-      const lost = status === 403 ? listsOfRoute(path, permissions).filter((list) => wasRead(readsRef.current[list])) : [];
-      if (status === 401) sessionEnded(asked);
-      else if (lost.length > 0) {
-        resetToLiveEmptyState();
-        newReading();
-        notify(`La API ya no te permite leer: ${lost.map(nameOf).join(', ')}. Se retiró lo leído; sincroniza para ver lo que sí puedes consultar.`, 'warning');
+  /**
+   * The API refused a route. What goes is what was read under it: of the entity it was asked for, everything, since a
+   * row may name another list. With another entity on screen, only the lists of the firm, which stay from one entity to
+   * the next: the rows of this one were read apart, and the refusal says nothing of them.
+   */
+  const listsRefused = useCallback(
+    (asked: Asked, path: string, permissions?: readonly string[]) => {
+      const sameEntity = asked.config.entityId === configRef.current.entityId;
+      const refused = listsOfRoute(path, permissions).filter((list) => sameEntity || OF_THE_FIRM.includes(list));
+      for (const list of refused) {
+        const answer = answersRef.current.get(list);
+        if (answer) answer.ok = false;
       }
-      return readingRef.current;
+      const lost = refused.filter((list) => wasRead(readsRef.current[list]));
+      if (lost.length === 0) return;
+      const names = lost.map(nameOf).join(', ');
+      if (sameEntity) resetToLiveEmptyState();
+      else {
+        putReads({ ...readsRef.current, ...Object.fromEntries(lost.map((list) => [list, 'failed'])) });
+        if (lost.includes('entities')) setEntities([]);
+        if (lost.includes('webhooks')) setWebhooks([]);
+        if (lost.includes('integrations')) setIntegrations([]);
+      }
+      newReading(false);
+      notify(
+        sameEntity
+          ? `La API ya no te permite leer: ${names}. Se retiró lo leído; sincroniza para ver lo que sí puedes consultar.`
+          : `La API ya no te permite leer: ${names}. Se retiró de la pantalla.`,
+        'warning',
+      );
     },
-    [newReading, notify, resetToLiveEmptyState, sessionEnded],
+    [newReading, notify, putReads, resetToLiveEmptyState],
+  );
+
+  const accessAfter = useCallback(
+    (asked: Asked, path: string, status: number, permissions?: readonly string[]): number | null => {
+      const now = configRef.current;
+      const shown = asked.reading === readingRef.current;
+      const sameSession = asked.session === sessionsRef.current && sessionOf(asked.config) === sessionOf(now);
+      if (sameSession && asked.config.mode === 'live' && now.mode === 'live' && path.startsWith('/v1/')) {
+        if (status === 401) sessionEnded(asked);
+        else if (status === 403) listsRefused(asked, path, permissions);
+      }
+      return shown ? readingRef.current : null;
+    },
+    [listsRefused, sessionEnded],
   );
 
   const setActiveEntityId = useCallback(
@@ -668,36 +730,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
    * withdrawal of access, but the console is not told whose session the cookie is, so it cannot vouch for rows
    * of an earlier reading. When a list that was on screen is lost, or the entity is no longer one of this
    * person's, the pages start over: no viewer, form or answer keeps a copy of it (MNE-001-1440).
+   *
+   * Its rows enter only while they are those of the last sync, for the entity and the session on screen. What its
+   * answers say of the access is heard also after that (`accessAfter`).
    */
   const syncFromLiveApi = useCallback(async () => {
-    const asked = configRef.current;
-    if (asked.mode !== 'live') {
+    const asked = asking();
+    if (asked.config.mode !== 'live') {
       notify('Estás en Modo Demo Sandbox. Activa "API en Vivo" en Conexión y Ajustes para sincronizar con tu servidor.', 'info');
       return;
     }
-    if (sessionIsClosing(asked)) {
+    if (sessionIsClosing(asked.config)) {
       notify(SESSION_IS_CLOSING, 'info');
       return;
     }
     const sync = ++lastSync.current;
     setSyncs(sync);
+    answersRef.current = new Map();
     setLiveSyncing(true);
     try {
-      let mine = readingRef.current;
-      const outdated = () => sync !== lastSync.current || mine !== readingRef.current;
+      let target = targetRef.current;
+      let refused = false;
+      const outdated = () => refused || sync !== lastSync.current || target !== targetRef.current;
       const rowsOf = (res: ApiExecutionResult): ApiRow[] => {
         const data = (res.data as { data?: unknown } | null)?.data;
         return res.ok && Array.isArray(data) ? (data as ApiRow[]) : [];
       };
 
-      /** One read. What its answer says of the access is applied at once, without waiting for the others. */
-      const ask = async (config: ApiConfig, path: string, query?: Record<string, string>, ofTheEntity = true) => {
-        const res = await executeMnemosineRequest(config, 'GET', path, undefined, query, { includeEntityHeader: ofTheEntity });
-        if (!outdated()) {
-          const after = accessAfter(config, mine, path, res.status);
-          // With no session there is nothing to go on with, also when a renewed one keeps what was read.
-          mine = res.status === 401 || after === null ? -1 : after;
-        }
+      /** One read. What its answer says of the access is applied at once, without waiting for the others, and also when it comes late. */
+      const ask = async (as: Asked, path: string, query?: Record<string, string>, ofTheEntity = true) => {
+        const res = await executeMnemosineRequest(as.config, 'GET', path, undefined, query, { includeEntityHeader: ofTheEntity });
+        accessAfter(as, path, res.status);
+        // With no session there is nothing to go on with, also when a renewed one keeps what was read.
+        if (res.status === 401) refused = true;
+        if (!outdated()) for (const list of listsOfRoute(path)) answersRef.current.set(list, res);
         return res;
       };
 
@@ -705,18 +771,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (outdated()) return;
       const entitiesRead = readOf(portRes, 'whole');
       const liveEntities = rowsOf(portRes).map(entityFromApi);
-      const stillTheirs = liveEntities.some((e) => e.entity_id === asked.entityId);
+      const stillTheirs = liveEntities.some((e) => e.entity_id === asked.config.entityId);
       if (Object.values(readsRef.current).some(wasRead) && (wasRead(entitiesRead) ? !stillTheirs : wasRead(readsRef.current.entities))) {
         resetToLiveEmptyState();
-        mine = newReading();
+        newReading(false);
       }
       setEntities(liveEntities);
       if (liveEntities.length > 0 && !stillTheirs) {
         updateApiConfig({ entityId: liveEntities[0].entity_id });
-        mine = readingRef.current;
+        target = targetRef.current;
       }
       // The one in force: with the entity just chosen, and the token if it was renewed meanwhile.
-      const effectiveConfig = configRef.current;
+      const effective = asking();
+      const effectiveConfig = effective.config;
 
       const [
         accRes,
@@ -735,61 +802,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         whRes,
         intRes,
       ] = await Promise.all([
-        ask(effectiveConfig, '/v1/accounts', { per_page: '100' }),
-        ask(effectiveConfig, '/v1/journal-entries', { per_page: '50' }),
-        ask(effectiveConfig, '/v1/fiscal-periods'),
-        ask(effectiveConfig, '/v1/customers', { per_page: '100' }),
-        ask(effectiveConfig, '/v1/vendors', { per_page: '100' }),
-        ask(effectiveConfig, '/v1/invoices', { per_page: '100' }),
-        ask(effectiveConfig, '/v1/bills', { per_page: '100' }),
-        ask(effectiveConfig, '/v1/xml/pre-registrations'),
-        ask(effectiveConfig, '/v1/xml/processing-rules'),
-        ask(effectiveConfig, '/v1/payroll/employees'),
-        ask(effectiveConfig, '/v1/payroll/pay-periods'),
-        ask(effectiveConfig, '/v1/ai/drafts'),
-        ask(effectiveConfig, '/v1/ai/questions'),
-        ask(effectiveConfig, '/v1/webhooks', undefined, false),
-        ask(effectiveConfig, '/v1/admin/integrations', undefined, false),
+        ask(effective, '/v1/accounts', { per_page: '100' }),
+        ask(effective, '/v1/journal-entries', { per_page: '50' }),
+        ask(effective, '/v1/fiscal-periods'),
+        ask(effective, '/v1/customers', { per_page: '100' }),
+        ask(effective, '/v1/vendors', { per_page: '100' }),
+        ask(effective, '/v1/invoices', { per_page: '100' }),
+        ask(effective, '/v1/bills', { per_page: '100' }),
+        ask(effective, '/v1/xml/pre-registrations'),
+        ask(effective, '/v1/xml/processing-rules'),
+        ask(effective, '/v1/payroll/employees'),
+        ask(effective, '/v1/payroll/pay-periods'),
+        ask(effective, '/v1/ai/drafts'),
+        ask(effective, '/v1/ai/questions'),
+        ask(effective, '/v1/webhooks', undefined, false),
+        ask(effective, '/v1/admin/integrations', undefined, false),
       ]);
       if (outdated()) return;
-      const reads: ListReads = {
-        entities: entitiesRead,
-        accounts: readOf(accRes, 'paged'),
-        entries: readOf(jeRes, 'paged'),
-        customers: readOf(custRes, 'paged'),
-        vendors: readOf(vendRes, 'paged'),
-        invoices: readOf(invRes, 'paged'),
-        bills: readOf(billRes, 'paged'),
-        preRegs: readOf(preRes, 'paged'),
-        rules: readOf(rulesRes, 'whole'),
-        employees: readOf(empRes, 'whole'),
-        payPeriods: readOf(payPeriodsRes, PAY_PERIODS_LIMIT),
-        drafts: readOf(draftsRes, DRAFTS_LIMIT),
-        questions: readOf(qRes, 'whole'),
-        webhooks: readOf(whRes, 'whole'),
-        integrations: readOf(intRes, 'whole'),
+      /** What was read goes on screen, less what was refused since. */
+      const show = () => {
+        const reads: ListReads = {
+          entities: readOf(portRes, 'whole'),
+          accounts: readOf(accRes, 'paged'),
+          entries: readOf(jeRes, 'paged'),
+          customers: readOf(custRes, 'paged'),
+          vendors: readOf(vendRes, 'paged'),
+          invoices: readOf(invRes, 'paged'),
+          bills: readOf(billRes, 'paged'),
+          preRegs: readOf(preRes, 'paged'),
+          rules: readOf(rulesRes, 'whole'),
+          employees: readOf(empRes, 'whole'),
+          payPeriods: readOf(payPeriodsRes, PAY_PERIODS_LIMIT),
+          drafts: readOf(draftsRes, DRAFTS_LIMIT),
+          questions: readOf(qRes, 'whole'),
+          webhooks: readOf(whRes, 'whole'),
+          integrations: readOf(intRes, 'whole'),
+        };
+        if ((Object.keys(reads) as ListName[]).some((list) => wasRead(readsRef.current[list]) && !wasRead(reads[list]))) newReading(false);
+        putReads(reads);
+        setEntities(rowsOf(portRes).map(entityFromApi));
+        const [liveAccounts, liveCustomers, liveVendors] = [accRes, custRes, vendRes].map(rowsOf);
+        setAccounts(liveAccounts as unknown as AccountItem[]);
+        setJournalEntries(rowsOf(jeRes).map(entryFromApi));
+        setCustomers(liveCustomers.map((row) => partyFromApi<CustomerParty>(row)));
+        setVendors(liveVendors.map((row) => partyFromApi<VendorParty>(row)));
+        setInvoices(rowsOf(invRes).map((row) => invoiceFromApi(row, liveCustomers)));
+        setBills(rowsOf(billRes).map((row) => billFromApi(row, liveVendors)));
+        setCfdiPreRegs(rowsOf(preRes).map((row) => preRegistrationFromApi(row, liveAccounts as unknown as AccountItem[])));
+        setXmlRules(rowsOf(rulesRes).map((row) => ruleFromApi(row, liveAccounts as unknown as AccountItem[])));
+        setEmployees(rowsOf(empRes).map(employeeFromApi));
+        setPayPeriods(rowsOf(payPeriodsRes).map(payPeriodFromApi));
+        setAiDrafts(rowsOf(draftsRes).map(draftFromApi));
+        setAiQuestions(rowsOf(qRes).map(questionFromApi));
+        setWebhooks(rowsOf(whRes).map(webhookFromApi));
+        setIntegrations(rowsOf(intRes) as unknown as AdminIntegrationItem[]);
       };
-      if ((Object.keys(reads) as ListName[]).some((list) => wasRead(readsRef.current[list]) && !wasRead(reads[list]))) mine = newReading();
-      putReads(reads);
-      let synced = Object.values(reads).filter(wasRead).length;
-
-      // Again: a list refused meanwhile took everything off the screen.
-      setEntities(liveEntities);
-      const [liveAccounts, liveCustomers, liveVendors] = [accRes, custRes, vendRes].map(rowsOf);
-      setAccounts(liveAccounts as unknown as AccountItem[]);
-      setJournalEntries(rowsOf(jeRes).map(entryFromApi));
-      setCustomers(liveCustomers.map((row) => partyFromApi<CustomerParty>(row)));
-      setVendors(liveVendors.map((row) => partyFromApi<VendorParty>(row)));
-      setInvoices(rowsOf(invRes).map((row) => invoiceFromApi(row, liveCustomers)));
-      setBills(rowsOf(billRes).map((row) => billFromApi(row, liveVendors)));
-      setCfdiPreRegs(rowsOf(preRes).map((row) => preRegistrationFromApi(row, liveAccounts as unknown as AccountItem[])));
-      setXmlRules(rowsOf(rulesRes).map((row) => ruleFromApi(row, liveAccounts as unknown as AccountItem[])));
-      setEmployees(rowsOf(empRes).map(employeeFromApi));
-      setPayPeriods(rowsOf(payPeriodsRes).map(payPeriodFromApi));
-      setAiDrafts(rowsOf(draftsRes).map(draftFromApi));
-      setAiQuestions(rowsOf(qRes).map(questionFromApi));
-      setWebhooks(rowsOf(whRes).map(webhookFromApi));
-      setIntegrations(rowsOf(intRes) as unknown as AdminIntegrationItem[]);
+      show();
       // Until its own answer comes, the state of the close is not known.
       setCloseStatus(EMPTY_LIVE_CLOSE_STATUS);
 
@@ -805,34 +873,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         status: currentPeriod?.status ?? periodStatusFromApi(listed?.status),
       };
       if (isUuid(targetPeriodId)) {
-        const closeRes = await ask(effectiveConfig, `/v1/fiscal-periods/${targetPeriodId}/close-status`);
+        const shownIn = readingRef.current;
+        const closeRes = await ask(effective, `/v1/fiscal-periods/${targetPeriodId}/close-status`);
         if (outdated()) return;
+        // A list refused meanwhile took the others off the screen with it.
+        if (shownIn !== readingRef.current) show();
         if (closeRes.ok && (closeRes.data as { data?: PeriodCloseStatus })?.data) {
           setCloseStatus(closeStatusFromApi((closeRes.data as { data: ApiRow }).data, period));
-          putReads({ ...reads, close: 'whole' });
-          synced++;
+          putReads({ ...readsRef.current, close: 'whole' });
         } else {
           setCloseStatus({
             ...EMPTY_LIVE_CLOSE_STATUS,
             period_id: period.id,
             period_name: period.name,
           });
-          putReads({ ...reads, close: 'failed' });
+          putReads({ ...readsRef.current, close: 'failed' });
         }
       }
 
+      const synced = Object.values(readsRef.current).filter(wasRead).length;
       if (synced > 0) {
         notify(`Sincronizado con Mnemosine API (${synced} módulos actualizados).`, 'success');
       } else {
         notify(
-          `No se pudo sincronizar con ${asked.baseUrl || 'mismo origen'}: ${portRes.error || accRes.error || 'verifica sesión del Gateway / credenciales'}`,
+          `No se pudo sincronizar con ${asked.config.baseUrl || 'mismo origen'}: ${portRes.error || accRes.error || 'verifica sesión del Gateway / credenciales'}`,
           'error',
         );
       }
     } finally {
       if (sync === lastSync.current) setLiveSyncing(false);
     }
-  }, [accessAfter, newReading, notify, putReads, resetToLiveEmptyState, updateApiConfig]);
+  }, [accessAfter, asking, newReading, notify, putReads, resetToLiveEmptyState, updateApiConfig]);
 
   const addAccount = useCallback(
     async (acc: Omit<AccountItem, 'id'>) => {
@@ -1135,7 +1206,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         emisor_rfc: parsed.emisor_rfc || '',
         emisor_nombre: parsed.emisor_nombre || 'Emisor extraído de XML CFDI',
         fecha: parsed.fecha || new Date().toISOString().slice(0, 10),
-        total: parsed.total ?? 11600,
+        total: parsed.total ?? NaN,
         moneda: parsed.moneda || 'MXN',
         metodo_pago: parsed.metodo_pago || 'PUE',
         xml_raw: xmlText,
@@ -1595,8 +1666,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return;
         }
       }
-      const base = Number((demoNumber(item.total) / 1.16).toFixed(2));
-      const iva = minus(item.total, base);
+      if (!isAmount(item.total)) {
+        notify('El documento no informa su total: no se generó ninguna póliza.', 'warning');
+        return;
+      }
+      // The tax is the one the document states. Without it, the entry has none: the whole total goes to the expense.
+      const iva = item.iva ?? 0;
+      const withheld = sumOf([item.retenciones ?? 0, item.locales_retenidos ?? 0]);
+      const base = minus(sumOf([item.total, withheld]), iva);
       const ivaAcc = item.metodo_pago === 'PUE' ? { code: '1180-01', name: 'IVA Acreditable Pagado' } : { code: '1190-01', name: 'IVA Pendiente de Acreditar (PPD)' };
       const je: JournalEntry = {
         id: `je-cfdi-${Date.now()}`,
@@ -1605,18 +1682,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         description: `CFDI ${item.uuid.slice(0, 8) || 'sin UUID'} · ${item.emisor_nombre} (${item.metodo_pago})`,
         status: 'posted',
         source: 'cfdi',
-        total_debit: item.total,
-        total_credit: item.total,
+        total_debit: sumOf([base, iva]),
+        total_credit: sumOf([item.total, withheld]),
         currency_code: item.moneda,
         lines: [
           { account_code: '6015-01', account_name: 'Servicios Tecnológicos y Nube', debit: base, credit: 0 },
-          { account_code: ivaAcc.code, account_name: ivaAcc.name, debit: iva, credit: 0 },
+          ...(isPositive(iva) ? [{ account_code: ivaAcc.code, account_name: ivaAcc.name, debit: iva, credit: 0 }] : []),
+          ...(isPositive(withheld) ? [{ account_code: '2130-01', account_name: 'ISR e IVA retenidos por pagar', debit: 0, credit: withheld }] : []),
           { account_code: '2010-01', account_name: 'Proveedores Nacionales (Control CxP)', debit: 0, credit: item.total },
         ],
       };
       setJournalEntries((prev) => [je, ...prev]);
       setExtraPostedEntries((prev) => [...prev, je]);
-      notify(`CFDI procesado en libro mayor como ${je.entry_number} (${item.metodo_pago} -> ${ivaAcc.code}).`);
+      notify(`CFDI procesado en libro mayor como ${je.entry_number} (${isPositive(iva) ? `${item.metodo_pago} -> ${ivaAcc.code}` : 'sin partida de IVA: el documento no lo traslada o no lo informa'}).`);
     },
     [apiConfig, cfdiPreRegs, journalEntries.length, notify],
   );
@@ -2202,6 +2280,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     reading,
     syncs,
     signOut,
+    asking,
     accessAfter,
     liveSyncing,
     listReads,

@@ -35,6 +35,7 @@ import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } fr
 import type { AccountItem } from '@/types/mnemosine';
 import { centsText, isPositive, minus, sumOf, toCents, typed } from '@/utils/money';
 import { NOT_STATED } from '@/utils/cfdi-pdf';
+import { useRowsGone } from '@/utils/rows-gone';
 
 interface DraftLine {
   account_code: string;
@@ -80,6 +81,14 @@ export const AccountingPage: React.FC = () => {
   ]);
 
   const postableAccounts = useMemo(() => accounts.filter((a) => !a.is_header && a.is_active), [accounts]);
+  useRowsGone(accounts, (was, now) => {
+    if (editAcc?.id === was.id) {
+      setAccountDialog(false);
+      setEditAcc(null);
+      setNewAcc({ code: '', name: '', account_type: 'expense', sat_code: '' });
+    }
+    if (now?.code !== was.code) setDraftLines((prev) => prev.map((l) => (l.account_code === was.code ? { ...l, account_code: '' } : l)));
+  });
   const filteredEntries = useMemo(
     () => journalEntries.filter((e) => matchesPeriodFilter(e.entry_date, periodFilter)),
     [journalEntries, periodFilter],

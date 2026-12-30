@@ -25,6 +25,7 @@ import { BookOpen, Cpu, Lock, Play, Send, SlidersHorizontal, Sparkles } from 'lu
 import { NOT_READ, useApp } from '@/context/AppContext';
 import { SoftLabel, StatWidgetCard } from '@/components/SoftLabel';
 import { activeOf } from '@/utils/states';
+import { useRowsGone } from '@/utils/rows-gone';
 
 export const ProfileAutoRulesPage: React.FC = () => {
   const navigate = useNavigate();
@@ -46,6 +47,10 @@ export const ProfileAutoRulesPage: React.FC = () => {
   const [ivaTreatment, setIvaTreatment] = useState<'PUE' | 'PPD' | 'EXENTO'>('PUE');
 
   const postable = useMemo(() => accounts.filter((a) => !a.is_header), [accounts]);
+
+  useRowsGone(accounts, (was, now) => {
+    if (targetAccount === `${was.code} · ${was.name}` && (now?.code !== was.code || now.name !== was.name)) setTargetAccount('');
+  });
 
   const simulatedMatches = useMemo(() => {
     const p = matchPattern.trim().toLowerCase();

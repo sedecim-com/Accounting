@@ -482,6 +482,8 @@ export const DEMO_CFDI_PRE: CfdiPreRegistration[] = [
     emisor_rfc: 'NAZ170812K19',
     emisor_nombre: 'Nube Azteca S.A. de C.V.',
     fecha: '2026-12-21',
+    subtotal: 0,
+    iva: 0,
     total: 52200,
     moneda: 'MXN',
     metodo_pago: 'PPD',

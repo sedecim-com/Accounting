@@ -35,6 +35,7 @@ import { useDocumentView } from '@/utils/document-view';
 import { isRfc } from '@/services/live-rows';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
 import { isPositive, partOf, sumOf, typed } from '@/utils/money';
+import { useRowsGone } from '@/utils/rows-gone';
 
 /** The tax id of a party, called an RFC only when it is one. */
 const taxIdText = (party: { tax_id: string; tax_id_type?: string | null }): string =>
@@ -70,6 +71,15 @@ export const CommercialPage: React.FC = () => {
   const [diotOp, setDiotOp] = useState('03 - Prestación de Servicios');
   const [selectedParty, setSelectedParty] = useState('');
   const [subtotalStr, setSubtotalStr] = useState('25000');
+
+  /** The customer or the vendor that was chosen: without it, the document would be made for the first of the list. */
+  const endWith = (kind: 'invoice' | 'bill') => (was: { id: string }) => {
+    if (selectedParty !== was.id) return;
+    setSelectedParty('');
+    if (modal === kind) setModal(null);
+  };
+  useRowsGone(customers, endWith('invoice'));
+  useRowsGone(vendors, endWith('bill'));
 
   const filteredInvoices = useMemo(
     () => invoices.filter((i) => matchesPeriodFilter(i.issue_date, periodFilter)),

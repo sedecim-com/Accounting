@@ -29,6 +29,7 @@ import { KnowledgeLinkButton, SoftLabel, StatWidgetCard, formatMoney } from '@/c
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
+import { useRowsGone } from '@/utils/rows-gone';
 
 export const BankingPage: React.FC = () => {
   const navigate = useNavigate();
@@ -40,6 +41,10 @@ export const BankingPage: React.FC = () => {
   const [refCode, setRefCode] = useState('SPEI-99421');
   const [amount, setAmount] = useState('24500');
   const [lineType, setLineType] = useState<'credit' | 'debit'>('debit');
+
+  useRowsGone(bankAccounts, (was, now) => {
+    if (!now && selectedBankAccountId === was.id) setSelectedBankAccountId('');
+  });
 
   const filteredLines = useMemo(
     () => bankLines.filter((l) => matchesPeriodFilter(l.date, periodFilter)),

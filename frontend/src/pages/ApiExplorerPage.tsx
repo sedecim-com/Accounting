@@ -35,7 +35,7 @@ const isRefusal = (result: ApiExecutionResult): boolean => result.status === 401
 export const ApiExplorerPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { apiConfig, accessAfter, liveSyncing, notify, reading, syncs } = useApp();
+  const { apiConfig, accessAfter, asking, liveSyncing, notify, reading, syncs } = useApp();
 
   const [ops, setOps] = useState<OpenApiOperation[]>([]);
   const [query, setQuery] = useState(searchParams.get('search') || '');
@@ -169,11 +169,12 @@ export const ApiExplorerPage: React.FC = () => {
         }
       }
 
-      const res = await executeMnemosineRequest(apiConfig, selected.method, resolvedPath, parsedBody, queryParams, {
+      const asked = asking();
+      const res = await executeMnemosineRequest(asked.config, selected.method, resolvedPath, parsedBody, queryParams, {
         dryRun,
         idempotencyKey: useIdemp && selected.method !== 'GET' ? generateIdempotencyKey() : undefined,
       });
-      const shownIn = accessAfter(apiConfig, reading, resolvedPath, res.status, selected.permissions);
+      const shownIn = accessAfter(asked, resolvedPath, res.status, selected.permissions);
       if (shownIn === null) return;
       show(shownIn, isRefusal(res) ? refusalOf(res, `${apiConfig.baseUrl.replace(/\/$/, '')}${selected.path}`, sent) : res);
     } finally {

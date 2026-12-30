@@ -29,6 +29,7 @@ import { Check, KeyRound, Lock, Play, ShieldAlert, ShieldCheck, X } from 'lucide
 import { NOT_READ, useApp } from '@/context/AppContext';
 import { RiskBadge, SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
 import { draftsUnread } from '@/utils/list-reads';
+import { useRowsGone } from '@/utils/rows-gone';
 
 export const ProfileApproverPage: React.FC = () => {
   const navigate = useNavigate();
@@ -59,6 +60,16 @@ export const ProfileApproverPage: React.FC = () => {
   const pendingAi = aiDrafts.filter((d) => d.status === 'pending_review');
   const totalPending = counted(pendingRules.length + pendingOcr.length + pendingAi.length, 'proposals', 'ocr', 'drafts');
   const pendingAiCount = counted(pendingAi.length, 'drafts');
+
+  /** The document or the draft that is being rejected is no longer there, or is another: nobody rejects it with the words of before. */
+  const endReject = (kind: 'rule' | 'ocr' | 'ai') => (was: { id: string }) => {
+    if (rejectTarget?.kind !== kind || rejectTarget.id !== was.id) return;
+    setRejectTarget(null);
+    setRejectReason('');
+  };
+  useRowsGone(ruleProposals, endReject('rule'));
+  useRowsGone(ocrDocuments, endReject('ocr'));
+  useRowsGone(aiDrafts, endReject('ai'));
 
   const confirmReject = async () => {
     if (!rejectTarget || !rejectReason.trim()) return;
