@@ -1789,6 +1789,8 @@ export class PreRegistrationService {
     userId: string;
     /** The revenue account of every concept with no account of its own. */
     revenueAccountId?: string;
+    /** Why this CFDI is not the sale already typed by hand (MNE-001-1432). */
+    anotherSaleReason?: string;
     dryRun?: boolean;
   }): Promise<IssuedCfdiPosting> {
     try {
@@ -1807,7 +1809,7 @@ export class PreRegistrationService {
 
   private async postIssuedCfdiInTransaction(
     client: pg.PoolClient,
-    opts: { entityId: string; cfdiUuid: string; userId: string; revenueAccountId?: string; dryRun?: boolean }
+    opts: { entityId: string; cfdiUuid: string; userId: string; revenueAccountId?: string; anotherSaleReason?: string; dryRun?: boolean }
   ): Promise<IssuedCfdiPosting> {
     const { entityId, userId } = opts;
     const found = await client.query<Record<string, unknown>>(
@@ -1876,6 +1878,7 @@ export class PreRegistrationService {
       throw new AccountingError('ISSUED_CFDI_DRAFT_IN_REVIEW', { key: 'error.ISSUED_CFDI_DRAFT_IN_REVIEW', params: { uuid } });
     }
     if (creditNote) {
+      if (opts.anotherSaleReason) throw new ValidationError({ key: 'error.ISSUED_CFDI_ANOTHER_SALE_CREDIT_NOTE', params: { uuid } });
       const posted = await postIssuedCreditNote(client, {
         id: preRegistrationId, entityId, xmlDocumentId: String(preReg.xml_document_id),
         documentDate: preReg.document_date as Date, entityRfc: String(preReg.entity_rfc),
@@ -1951,6 +1954,7 @@ export class PreRegistrationService {
         accountId: l.account_id, debit: l.debit_amount, credit: l.credit_amount, description: l.description,
       })),
       door: 'manual',
+      anotherSaleReason: opts.anotherSaleReason,
     });
     const method = decideMetodoPago('issued', { cfdiMetodoPago: preReg.x_metodo_pago });
     const entry = await createJournalEntry(

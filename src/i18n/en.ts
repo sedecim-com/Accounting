@@ -3601,6 +3601,15 @@ export const EN = {
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'CFDI {uuid} is not posted to receivables{reason, select, applies_advance {} other { by hand}}: {reason, select, received {the entity received it; post it with: mnemosine bill inbox run {detail}} document_type {it is a {detail}, not a sale invoice} currency {it is in {detail}, and this path does not convert currencies} advance {it is an advance from a customer, a liability and not a sale} applies_advance {it applies an advance (TipoRelacion 07)} other {its case is {detail}, not a PUE or PPD sale}}. Nothing was posted.',
+  /** `ValidationError` at both doors: a concept with ACuentaTerceros (PorCuentadeTerceros in 3.3) is another party's sale (MNE-001-1430). */
+  'error.ISSUED_CFDI_THIRD_PARTY':
+    'CFDI {uuid} bills concepts on behalf of {parties}{unnamed, select, only {a third party whose RFC the file does not give} too { and of another whose RFC the file does not give} other {}}. Those concepts are their sale: the amount and the VAT are not of the entity (RLIVA art. 35). This version does not split the invoice, so it is not posted to receivables. Record what is yours and what you owe each third party with: mnemosine entry create. That leaves a draft: review it and post it with: mnemosine entry post <number>. Then set the CFDI aside with: mnemosine bill inbox run {id} --action reject --reason "<why>". No invoice is left with this UUID, so the payment complement of this CFDI finds none: record its collection with entry create too. Nothing was posted.',
+  /** `AccountingError('ISSUED_CFDI_TYPED_INVOICE')`: the sale was typed by hand and its CFDI would book it again (MNE-001-1432). */
+  'error.ISSUED_CFDI_TYPED_INVOICE':
+    'CFDI {uuid} ({total} {currency}) looks like a sale already typed by hand, of the same customer, amount and dates: {invoices}. Posting it would record the sale twice. If it is the same sale, {way, select, draft {delete the typed one with: mnemosine invoice delete {invoice} --reason "<why>", and post this CFDI again} opening {it is already in the opening balance: set this CFDI aside with: mnemosine bill inbox run {id} --action reject --reason "<why>"} several {remove that one (a draft with: mnemosine invoice delete <number> --reason "<why>"; another with: mnemosine invoice void <number> --reason "<why>", and if it was collected, first mnemosine receipt unapply) and post this CFDI again; one of the opening balance stays, and this CFDI is set aside with: mnemosine bill inbox run {id} --action reject --reason "<why>"} other {void the typed one with: mnemosine invoice void {invoice} --reason "<why>" (if it was collected, first mnemosine receipt unapply), and post this CFDI again}}. If it is {way, select, several {none of them} other {another sale}}, say why with: mnemosine cfdi post {uuid} --another-sale "<why>" (if it has a draft, reject the draft first). Nothing was posted.',
+  'error.ISSUED_CFDI_TYPED_INVOICE.invoice': '{number} ({status}, {date}, {total}{opening, select, yes {, from the opening balance} other {}})',
+  /** `ValidationError` of `cfdi post`: the reason would be kept nowhere (MNE-001-1432). */
+  'error.ISSUED_CFDI_ANOTHER_SALE_CREDIT_NOTE': 'CFDI {uuid} is a credit note, not a sale: --another-sale says nothing of it. Run it without that option. Nothing was posted.',
   /** `ValidationError` of the receivables core, at both doors: IEPS on a PPD sale is caused on collection, and this entity has no account for the role it waits in (MNE-001-505, #699). */
   'error.ISSUED_CFDI_PPD_IEPS':
     'CFDI {uuid} is a PPD sale that transfers IEPS ({ieps}): that IEPS is caused on collection (LIEPS art. 10) and waits in the role {role} (2181), which has no account on this entity. Add it with: npm run backfill:account-roles -- --aplicar. Nothing was posted.',
@@ -16765,12 +16774,14 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Post a CFDI this entity issued to receivables: the customer invoice with its UUID, and its entry',
   'help.cfdi.post.argument.uuid': 'UUID of a CFDI this entity issued, as cfdi list prints it',
   'help.cfdi.post.option.account': 'revenue account, by code or id, of every concept with no account of its own',
+  'help.cfdi.post.option.another_sale': 'why this CFDI is not the sale already typed by hand with the same month, customer and total; it stays on the invoice',
   'help.cfdi.post.option.json': 'one row: invoice number, status, amount due, entry number and dry_run; for an issued credit note, also its number',
   'cfdi.lookup.same_uuid_twice':
     'CFDI {uuid} is stored {count} times in this entity, under UUIDs that differ only in letter case: {stored}. ' +
     'They are one fiscal folio, so none was picked. Until only one of them is kept, this CFDI cannot be read by its UUID.',
   'cfdi.post.bad_uuid':
     '"{uuid}" is not a CFDI UUID. List the issued CFDI to post with: mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending',
+  'cfdi.post.another_sale_blank': '--another-sale needs the reason in words.',
   'cfdi.post.confirm':
     'Post CFDI {uuid} ({rfc}, {total} {currency}, MetodoPago {method, select, none {missing} other {{method}}}) to receivables? This cannot be undone.',
   'cfdi.post.no_terminal':

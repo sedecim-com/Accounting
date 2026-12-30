@@ -77,6 +77,7 @@ const REFUSAL_EXIT: Record<string, typeof needsHuman> = {
   ISSUED_CFDI_NOT_OPEN: blockedByState,
   CFDI_ALREADY_INVOICED: blockedByState,
   ISSUED_CFDI_SUBSTITUTES_INVOICE: blockedByState,
+  ISSUED_CFDI_TYPED_INVOICE: needsHuman,
 };
 
 interface CommonOpts {
@@ -140,6 +141,8 @@ Examples:
   mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --dry-run
   # Post it, with 4200 as the revenue account of every concept not coded on its own.
   mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --account 4200 --yes
+  # Another sale of the same amount to the same customer, not the invoice typed by hand.
+  mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --another-sale "second visit of the month" --yes
 `,
   explain: `
 Examples:
@@ -376,6 +379,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
   argumentByKey(post, '<uuid>', 'help.cfdi.post.argument.uuid');
   withContext(post);
   optionByKey(post, '--account <code>', 'help.cfdi.post.option.account');
+  optionByKey(post, '--another-sale <reason>', 'help.cfdi.post.option.another_sale');
   optionByKey(post, '--json', 'help.cfdi.post.option.json');
   declareRisk(post, {
     risk: 'irreversible',
@@ -384,9 +388,11 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
     writes: 'invoices + invoice_lines + credit_notes + journal_entries + account_balances + pre_registrations + xml_documents',
   });
   post.addHelpText('after', EJEMPLOS.post);
-  post.action((uuid: string, opts: CommonOpts & { account?: string; yes?: boolean; user?: string }) =>
+  post.action((uuid: string, opts: CommonOpts & { account?: string; anotherSale?: string; yes?: boolean; user?: string }) =>
     run(async () => {
       if (!UUID_RE.test(uuid)) throw usageError({ key: 'cfdi.post.bad_uuid', params: { uuid } });
+      const anotherSaleReason = opts.anotherSale?.trim();
+      if (anotherSaleReason === '') throw usageError({ key: 'cfdi.post.another_sale_blank' });
       bootstrapTenant(opts.tenant);
       const ctx = await requireExplicitEntity(
         { entity: opts.entity },
@@ -415,7 +421,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
       }
 
       const r = await new PreRegistrationService()
-        .postIssuedCfdiByHand({ entityId: ctx.entityId, cfdiUuid: uuid, userId: reviewer.userId, revenueAccountId, dryRun })
+        .postIssuedCfdiByHand({ entityId: ctx.entityId, cfdiUuid: uuid, userId: reviewer.userId, revenueAccountId, anotherSaleReason, dryRun })
         .catch((err: unknown) => {
           const refusal = err instanceof AppError ? REFUSAL_EXIT[err.code] : undefined;
           throw refusal ? refusal((err as AppError).messageKey ?? (err as AppError).message) : err;

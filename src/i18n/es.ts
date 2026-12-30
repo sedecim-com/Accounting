@@ -3240,6 +3240,12 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
+  'error.ISSUED_CFDI_THIRD_PARTY':
+    'El CFDI {uuid} factura conceptos por cuenta de {parties}{unnamed, select, only {un tercero cuyo RFC no dice el archivo} too { y de otro cuyo RFC no dice el archivo} other {}}. Esos conceptos son venta suya: el importe y el IVA no son de la entidad (RLIVA art. 35). Esta versión no reparte la factura, así que no se contabiliza en CxC. Registra lo tuyo y lo que le debes a cada tercero con: mnemosine entry create. Eso deja un borrador: revísalo y contabilízalo con: mnemosine entry post <número>. Después aparta el CFDI con: mnemosine bill inbox run {id} --action reject --reason "<motivo>". No queda una factura con este UUID, así que el complemento de pago de este CFDI no encuentra ninguna: registra su cobro también con entry create. No se posteó nada.',
+  'error.ISSUED_CFDI_TYPED_INVOICE':
+    'El CFDI {uuid} ({total} {currency}) parece ser una venta ya capturada a mano, del mismo cliente, importe y fechas: {invoices}. Contabilizarlo registraría la venta dos veces. Si es la misma venta, {way, select, draft {borra la capturada con: mnemosine invoice delete {invoice} --reason "<motivo>", y contabiliza este CFDI otra vez} opening {ya está en el saldo inicial: aparta este CFDI con: mnemosine bill inbox run {id} --action reject --reason "<motivo>"} several {quita esa (un borrador con: mnemosine invoice delete <número> --reason "<motivo>"; otra con: mnemosine invoice void <número> --reason "<motivo>", y si ya se cobró, antes mnemosine receipt unapply) y contabiliza este CFDI otra vez; una del saldo inicial se queda, y este CFDI se aparta con: mnemosine bill inbox run {id} --action reject --reason "<motivo>"} other {anula la capturada con: mnemosine invoice void {invoice} --reason "<motivo>" (si ya se cobró, antes mnemosine receipt unapply), y contabiliza este CFDI otra vez}}. Si {way, select, several {no es ninguna de ellas} other {es otra venta}}, di por qué con: mnemosine cfdi post {uuid} --another-sale "<motivo>" (si tiene un borrador, antes recházalo). No se posteó nada.',
+  'error.ISSUED_CFDI_TYPED_INVOICE.invoice': '{number} ({status}, {date}, {total}{opening, select, yes {, del saldo inicial} other {}})',
+  'error.ISSUED_CFDI_ANOTHER_SALE_CREDIT_NOTE': 'El CFDI {uuid} es una nota de crédito, no una venta: --another-sale no dice nada de ella. Córrelo sin esa opción. No se posteó nada.',
   'error.ISSUED_CFDI_PPD_IEPS':
     'El CFDI {uuid} es una venta PPD que traslada IEPS ({ieps}): ese IEPS se causa al cobro (LIEPS art. 10) y espera en el rol {role} (2181), que no tiene cuenta en esta entidad. Añádela con: npm run backfill:account-roles -- --aplicar. No se posteó nada.',
   'error.ISSUED_CFDI_NOT_OPEN':
@@ -15440,12 +15446,14 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Contabiliza en CxC un CFDI que emitió esta entidad: la factura de cliente con su UUID y su póliza',
   'help.cfdi.post.argument.uuid': 'UUID de un CFDI que emitió esta entidad, como lo imprime cfdi list',
   'help.cfdi.post.option.account': 'cuenta de ingresos, por código o id, de cada concepto sin cuenta propia',
+  'help.cfdi.post.option.another_sale': 'por qué este CFDI no es la venta ya capturada a mano con el mismo mes, cliente y total; queda en la factura',
   'help.cfdi.post.option.json': 'un renglón: número de factura, estado, saldo por cobrar, número de póliza y dry_run; para una nota de crédito emitida, también su número',
   'cfdi.lookup.same_uuid_twice':
     'El CFDI {uuid} está guardado {count} veces en esta entidad, con UUID que sólo difieren en mayúsculas y minúsculas: {stored}. ' +
     'Son un solo folio fiscal, así que no se escogió ninguno. Mientras no quede sólo uno, este CFDI no se puede leer por su UUID.',
   'cfdi.post.bad_uuid':
     '"{uuid}" no es el UUID de un CFDI. Lista los CFDI emitidos por contabilizar con: mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending',
+  'cfdi.post.another_sale_blank': '--another-sale necesita el motivo con palabras.',
   'cfdi.post.confirm':
     '¿Contabilizar en CxC el CFDI {uuid} ({rfc}, {total} {currency}, MetodoPago {method, select, none {ausente} other {{method}}})? No se puede deshacer.',
   'cfdi.post.no_terminal':

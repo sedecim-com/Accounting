@@ -101,6 +101,8 @@ mnemosine customer list --overdue
 mnemosine customer show "Comercializadora del Norte"
 ```
 
+> **Si timbras fuera, no captures la factura.** Timbra en tu PAC, carga el XML con `mnemosine ingest <archivo>` y regístralo con `mnemosine cfdi post <uuid>`: ese comando crea la factura, con su folio fiscal, y su póliza. Lo mismo con una nota de crédito. Los pasos 2 a 5 son para la factura que se captura a mano. Si ya la capturaste y después cargas su CFDI, `cfdi post` se detiene y la nombra: anula la capturada y repite, o di con `--another-sale "<motivo>"` que es otra venta (MNE-001-1432).
+
 ### 2. Capturar la factura
 
 ```bash
