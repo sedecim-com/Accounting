@@ -65,7 +65,8 @@ export interface RegisterTie {
   balanced: boolean;
 }
 
-/** A posted row the ledger held at `$2`: its entry and the mirrors that undo each other, those dated by then. */
+/** A posted row the ledger held at `$2`: its entry dated by then, and no reversal dated by then. */
+// A reversal undone by then is none: the whole chain is read, each entry at its date.
 const HELD_AT = `ds.is_posted = true AND ${ledgerHoldsEntrySql('ds.journal_entry_id', 'fa.entity_id', 'je.entry_date <= $2::date')}`;
 
 interface Row {
