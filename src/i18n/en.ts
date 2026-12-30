@@ -7005,6 +7005,7 @@ export const EN = {
   // --- El renderizador (`src/cli/kernel/output.ts`) --------------------
   'cli.output.unknown_format': 'Unknown --format "{value}". Use one of: {formats}.',
   'cli.output.unknown_fields': 'Unknown field(s): {unknown}. Available: {available}.',
+  'cli.output.empty_destination': '-o/--output came with an empty destination. Name where to write.',
 
   // --- La salida (`src/cli/kernel/exit.ts`) ----------------------------
   /** El aborto por decisión del usuario, que NO es un fallo. */

@@ -22,6 +22,8 @@ export {
   render,
   emit,
   legible,
+  noteTruncation,
+  refuseEmptyDestination,
   resetOutputTargets,
   resolveFormat,
   fieldNames,

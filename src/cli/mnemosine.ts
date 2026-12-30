@@ -101,6 +101,8 @@ import {
   batchExitCode,
   CliError,
   setErrorOutput,
+  refuseEmptyDestination,
+  noteTruncation,
   machineErrorOutput,
   writeErrorEnvelope,
   ExitCode,
@@ -1313,6 +1315,7 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   // First, before anything here can throw: whether a failure of this leaf is
   // reported as prose or as the machine envelope (MNE-001-698).
   setErrorOutput(actionCommand.opts());
+  refuseEmptyDestination(actionCommand.opts());
   const inquilino = fijarInquilinoDeLaOrden(actionCommand);
 
   // DE DÓNDE SALIÓ EL INQUILINO, dicho cuando importa. El caso peligroso es
@@ -1873,6 +1876,8 @@ sessionsCommand
           );
           console.log(c.dim(`  id: ${s.id}`));
         }
+        // Asked for by name, the table says what it leaves out as every other format does; with no option, the text of before.
+        if (typedOutputOption(cmd)) noteTruncation(sessions.length, sessions[0].total);
       }
       await shutdown(0);
     } catch (err) {

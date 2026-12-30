@@ -53,7 +53,9 @@ vi.mock('../../src/cli/rls-bypass-notice.js', () => ({ noticeRlsBypassOnce: vi.f
 import type { Command } from 'commander';
 import { program, reportError } from '../../src/cli/mnemosine.js';
 import { exitCodeFor } from '../../src/cli/kernel/index.js';
-import { olvidarInquilinoDeLaSesion } from '../../src/ai/context.js';
+import { olvidarInquilinoDeLaSesion, resolveEntity } from '../../src/ai/context.js';
+import { getSession, latestSession } from '../../src/ai/session-store.js';
+import { initDatabase } from '../../src/database/connection.js';
 import { listDrafts } from '../../src/ai/draft-service.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 
@@ -132,6 +134,8 @@ interface Leaf {
   note?: Record<Lang, string>;
   rows: Array<Record<string, unknown>>;
   total?: number;
+  /** The fields its --json had before the envelope, still there. */
+  legacy?: Record<string, unknown>;
   /** The column --quiet prints. */
   id: string;
 }
@@ -242,6 +246,14 @@ Total
       section('chart of accounts (stable)', 200, 50, true), section('volatile block (entity + date)', 41, 11, false),
       sum('tools', 0, 0), sum('cached', 700, 175), sum('uncached', 41, 11), sum('total', 741, 186),
     ],
+    legacy: {
+      sections: [
+        { label: 'role instructions (stable)', chars: 400, tokens: 100, cached: true }, { label: 'docs index (stable)', chars: 100, tokens: 25, cached: true },
+        { label: 'chart of accounts (stable)', chars: 200, tokens: 50, cached: true }, { label: 'volatile block (entity + date)', chars: 41, tokens: 11, cached: false },
+      ],
+      tools: [], toolsTotal: { chars: 0, tokens: 0 },
+      cached: { chars: 700, tokens: 175 }, uncached: { chars: 41, tokens: 11 }, total: { chars: 741, tokens: 186 },
+    },
     id: 'name',
   },
   compact: {
@@ -276,6 +288,7 @@ Ensayo de compactación (estimación sin conexión, ~4 caracteres/token)
     },
     rows: [{ session_id: 's1', title: 'Cierre de noviembre', messages: 40, transcript_tokens: 12345, keep_recent_tokens: 8000,
       drop_messages: 39, drop_tokens: 3900, keep_messages: 1, keep_tokens: 8445 }],
+    legacy: { sessionId: 's1', title: 'Cierre de noviembre', messages: 40, totalTokens: 12345, keepRecentTokens: 8000, plan: { cutIndex: 39, dropTokens: 3900, keepTokens: 8445 } },
     id: 'session_id',
   },
 };
@@ -295,7 +308,7 @@ describe.each(Object.entries(LEAVES))('%s', (_name, leaf) => {
   it('--json prints one document, the envelope of the kernel, and nothing else on stdout', async () => {
     const r = await cli([...leaf.argv, '--json']);
     expect(envelope(r)).toEqual({
-      schema: 1, count: leaf.rows.length, ...(leaf.total === undefined ? {} : { total: leaf.total, truncated: false }), rows: leaf.rows,
+      schema: 1, count: leaf.rows.length, ...(leaf.total === undefined ? {} : { total: leaf.total, truncated: false }), rows: leaf.rows, ...leaf.legacy,
     });
     expect(r.err).toBe(leaf.note?.en ?? '');
     expect(r.code).toBe(0);
@@ -320,7 +333,10 @@ describe.each(Object.entries(LEAVES))('%s', (_name, leaf) => {
     expect(csv[0]).toBe(cols.join(','));
     expect(csv).toHaveLength(leaf.rows.length + 1);
     expect((await cli([...leaf.argv, '--fields'])).out).toBe(`${cols.join('\n')}\n`);
-    expect(envelope(await cli([...leaf.argv, '--fields', leaf.id, '--json'])).rows).toEqual(leaf.rows.map((r) => ({ [leaf.id]: r[leaf.id] })));
+    const picked = envelope(await cli([...leaf.argv, '--fields', leaf.id, '--json']));
+    expect(picked.rows).toEqual(leaf.rows.map((r) => ({ [leaf.id]: r[leaf.id] })));
+    // --fields asks for columns of the rows: what the old shape had stays out.
+    expect(Object.keys(picked).filter((k) => !['schema', 'count', 'total', 'truncated', 'rows'].includes(k))).toEqual([]);
     expect((await cli([...leaf.argv, '-q'])).out).toBe(leaf.rows.map((r) => `${String(r[leaf.id])}\n`).join(''));
   });
 
@@ -331,8 +347,42 @@ describe.each(Object.entries(LEAVES))('%s', (_name, leaf) => {
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({ rows: leaf.rows });
   });
 
+  it.each(LANGS)('-o with an empty destination is a usage error, and what it would have saved is not printed (%s)', async (lang) => {
+    const sentence = { en: '-o/--output came with an empty destination. Name where to write.', es: '-o/--output llegó con el destino vacío. Di dónde escribir.' }[lang];
+    for (const empty of [['-o', ''], ['--output='], ['--output', ''], ['-o', 'x.json', '-o', '']]) {
+      for (const json of [['--json'], ['--format', 'json'], ['--format', 'ndjson']]) {
+        const r = await cli([...leaf.argv, ...json, ...empty], lang);
+        expect(r, [...json, ...empty].join(' ')).toMatchObject({ out: '', code: 2 });
+        expect(JSON.parse(r.err)).toEqual({ schema: 'mnemosine.error/1', exit_code: 2, key: 'cli.output.empty_destination', params: {}, message: sentence, remedy: null });
+      }
+      for (const prose of [[], ['--format', 'table'], ['--format', 'csv'], ['-q'], ['--fields']]) {
+        expect(await cli([...leaf.argv, ...prose, ...empty], lang), [...prose, ...empty].join(' ')).toEqual({ out: '', err: `\n${sentence}\n`, code: 2 });
+      }
+    }
+  });
+
   it('an unknown format is a usage error with nothing on stdout', async () => {
     expect(await cli([...leaf.argv, '--format', 'xml'])).toMatchObject({ out: '', code: 2 });
+  });
+});
+
+describe('an empty destination is refused in every command, before it reads or writes', () => {
+  it.each([
+    ['draft', 'list', '--json', '-o', ''],
+    ['entity', 'list', '--json', '--output='],
+    // Here -o names the deliverable. This one stored the sealed file and wrote it nowhere.
+    ['closing', 'pack', 'generate', '2026-08', '--json', '-o', ''],
+    ['e-accounting', 'catalog', 'generate', '--period', '2026-08', '--json', '--output='],
+    ['diot', 'export', '--period', '2026-08', '--json', '-o', ''],
+    ['sat', 'package', 'download', 'p1', '-o', ''],
+  ])('%s %s %s', async (...argv) => {
+    vi.mocked(resolveEntity).mockClear();
+    vi.mocked(initDatabase).mockClear();
+    const r = await cli(argv);
+    expect({ out: r.out, code: r.code }, r.err).toEqual({ out: '', code: 2 });
+    expect(r.err).toContain('empty destination');
+    expect(resolveEntity).not.toHaveBeenCalled();
+    expect(initDatabase).not.toHaveBeenCalled();
   });
 });
 
@@ -399,6 +449,23 @@ describe('sessions says what it leaves out', () => {
     expect((await cli(['sessions', '--limit', '2'])).err).toBe('');
   });
 
+  it.each(LANGS)('--format table typed says it on stderr, and at the exact limit there is nothing to say (%s)', async (lang) => {
+    const note = { en: 'Showing 100 of 101 rows.', es: 'Se muestran 100 filas de 101.' }[lang];
+    const list = (total: number) => Array.from({ length: 100 }, (_, i) => ({ ...(world.sessions[0] as object), id: `s${i}`, total }));
+    const whole = list(100);
+    const cut = list(101);
+    world.sessions = whole;
+    const text = (await cli(['sessions', '--limit', '500'], lang)).out;
+    expect(await cli(['sessions', '--limit', '500', '--format', 'table'], lang)).toEqual({ out: text, err: '', code: 0 });
+    world.sessions = cut;
+    expect(await cli(['sessions', '--limit', '500'], lang)).toEqual({ out: text, err: '', code: 0 });
+    const table = await cli(['sessions', '--limit', '500', '--format', 'table'], lang);
+    expect(table).toMatchObject({ out: text, code: 0 });
+    expect(table.err).toContain(note);
+    // The same words as the formats that go through the kernel.
+    expect(table.err).toBe((await cli(['sessions', '--limit', '500', '-q'], lang)).err);
+  });
+
   it('nothing else of the stored row leaves', async () => {
     for (const format of FORMATS) {
       const r = await cli(['sessions', '--format', format]);
@@ -442,12 +509,14 @@ describe('prompt-size', () => {
 
 describe('compact', () => {
   it('with nothing to compact, the four figures of the plan are null', async () => {
-    expect(envelope(await cli(['compact', '--json'])).rows).toEqual([{ session_id: 's1', title: 'Cierre de noviembre', messages: 40, transcript_tokens: 12345,
+    const document = envelope(await cli(['compact', '--json']));
+    expect(document).toMatchObject({ plan: null });
+    expect(document.rows).toEqual([{ session_id: 's1', title: 'Cierre de noviembre', messages: 40, transcript_tokens: 12345,
       keep_recent_tokens: 20000, drop_messages: null, drop_tokens: null, keep_messages: null, keep_tokens: null }]);
   });
 
   it.each([
-    [['compact', '--session', 'nope'], 'platform.compact.session_not_found', 'Session not found for this entity.'],
+    [['compact', '--session', S1], 'platform.compact.session_not_found', 'Session not found for this entity.'],
     [['compact'], 'platform.compact.no_sessions', 'No sessions yet for this entity.'],
   ])('%j with no session: exit 3, the sentence as before, and the error envelope with JSON', async (argv, key, sentence) => {
     world.session = null;
@@ -460,6 +529,34 @@ describe('compact', () => {
     const csv = await cli([...argv, '--format', 'csv']);
     expect(csv).toMatchObject({ out: '', code: 3 });
     expect(csv.err).toContain(sentence);
+  });
+});
+
+describe('compact --session: only leaving it out means the latest', () => {
+  beforeEach(() => { vi.mocked(getSession).mockClear(); vi.mocked(latestSession).mockClear(); });
+
+  it.each([['nope'], [''], [' '], [`${S1} `], [S1.slice(0, -1)], [`${S1}\n`]])('%j is a usage error that reads no session', async (id) => {
+    const message = `--session "${id}" is not an identifier: a uuid is expected.`;
+    for (const typed of [['--session', id], [`--session=${id}`]]) {
+      const r = await cli(['compact', ...typed, '--json']);
+      expect(r).toMatchObject({ out: '', code: 2 });
+      expect(JSON.parse(r.err)).toMatchObject({ schema: 'mnemosine.error/1', exit_code: 2, key: 'bank.parse.uuid_invalid', params: { flag: '--session', value: id } });
+      for (const prose of [[], ['--format', 'table'], ['--format', 'csv']]) {
+        expect(await cli(['compact', ...typed, ...prose])).toEqual({ out: '', err: `\n${message}\n`, code: 2 });
+      }
+    }
+    expect(getSession).not.toHaveBeenCalled();
+    expect(latestSession).not.toHaveBeenCalled();
+  });
+
+  it('a well-formed one is asked for by its id, in either case of its letters, and the latest is not', async () => {
+    for (const id of [S1, E_MX.replaceAll('1', 'A')]) {
+      await cli(['compact', '--session', id, '--json']);
+      expect(vi.mocked(getSession).mock.lastCall?.[1]).toBe(id);
+    }
+    expect(latestSession).not.toHaveBeenCalled();
+    await cli(['compact', '--json']);
+    expect(latestSession).toHaveBeenCalledTimes(1);
   });
 });
 

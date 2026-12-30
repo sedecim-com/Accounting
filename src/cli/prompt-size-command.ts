@@ -203,8 +203,9 @@ export function registerPromptSizeCommand(program: Command, deps: PromptSizeDeps
         if (legible(opts)) {
           for (const line of formatPromptBudget(budget, deps.palette)) console.log(line);
         } else {
-          // CONTRACT: the kernel's envelope since MNE-001-699; `--json` used to print the bare budget.
-          render(promptBudgetRows(budget), { ...opts, idField: 'name' });
+          // CONTRACT: the kernel's envelope since MNE-001-699, with the fields of the bare budget `--json` used to print.
+          // Its `total` is {chars, tokens}, the one of before: these rows are never cut, so the envelope has none to give.
+          render(promptBudgetRows(budget), { ...opts, idField: 'name', legacy: { ...budget } });
         }
         await deps.shutdown(0);
       } catch (err) {

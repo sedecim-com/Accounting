@@ -129,6 +129,13 @@ export interface RenderOptions {
    * `--format csv` would answer something different in each language.
    */
   labelled?: Record<string, (value: string, row: Row) => string>;
+  /**
+   * The fields a leaf's --json had before it took the envelope, kept beside
+   * `rows` so that a program that reads them still does (MNE-001-699). Only in
+   * json, and not with --fields, which asks for columns of the rows. A new leaf
+   * has none.
+   */
+  legacy?: Readonly<Record<string, unknown>>;
   stdout?: NodeJS.WriteStream;
   stderr?: NodeJS.WriteStream;
 }
@@ -410,6 +417,16 @@ interface Note {
   text: string;
 }
 
+const truncationNote = (shown: number, total: number): Note => ({
+  tone: 'yellow',
+  text: `${t('cli.output.truncated', { shown, total })}\n`,
+});
+
+/** The note of a list that was cut, for a leaf that prints its own text and not through `render`. */
+export function noteTruncation(shown: number, total: number, err: NodeJS.WriteStream = process.stderr): void {
+  if (total > shown) err.write(palette(err).yellow(truncationNote(shown, total).text));
+}
+
 /**
  * Lo que un renderizado PRODUCE, antes de saber a dónde va.
  *
@@ -456,14 +473,7 @@ function compose(rows: Row[], opts: RenderOptions, p: Palette): Composed {
   }
 
   const truncated = typeof opts.total === 'number' && opts.total > rows.length;
-  const aviso: Note[] = truncated
-    ? [
-        {
-          tone: 'yellow',
-          text: `${t('cli.output.truncated', { shown: rows.length, total: opts.total as number })}\n`,
-        },
-      ]
-    : [];
+  const aviso: Note[] = truncated ? [truncationNote(rows.length, opts.total as number)] : [];
 
   if (opts.quiet) {
     const cols = fieldNames(rows);
@@ -487,6 +497,7 @@ function compose(rows: Row[], opts: RenderOptions, p: Palette): Composed {
             count: rows.length,
             ...(typeof opts.total === 'number' ? { total: opts.total, truncated } : {}),
             rows: rows.map((r) => Object.fromEntries(cols.map((c) => [c, jsonCell(r[c])]))),
+            ...(opts.fields === undefined ? opts.legacy : {}),
           },
           null,
           2
@@ -566,6 +577,17 @@ export function render(rows: Row[], opts: RenderOptions = {}): void {
 const abiertos = new Set<string>();
 
 /**
+ * CONTRACT (MNE-001-699): `-o ""` is a usage error in every command. A script
+ * whose variable came out empty asked for a file, and what it asked to keep in
+ * one must not end on the screen or in a log. The root hook asks first, before
+ * the command reads or writes anything; `emit` asks again, for a caller that
+ * does not come through the root.
+ */
+export function refuseEmptyDestination(opts: { readonly output?: unknown }): void {
+  if (opts.output === '') throw new CliError({ key: 'cli.output.empty_destination' }, ExitCode.USAGE);
+}
+
+/**
  * LA ÚNICA PUERTA POR DONDE SALE UN DATO. La conoce `-o`, y por eso nada que
  * sea dato puede escribirse fuera de aquí.
  *
@@ -574,7 +596,8 @@ const abiertos = new Set<string>();
  * jamás. Con `-o` iban íntegros a stdout y el archivo tampoco existía.
  */
 export function emit(text: string, opts: RenderOptions, out?: NodeJS.WriteStream): void {
-  if (opts.output) {
+  refuseEmptyDestination(opts);
+  if (opts.output !== undefined) {
     // Por ruta RESUELTA: `./x.csv` y `x.csv` son el mismo archivo, y la
     // segunda tabla de un comando no puede truncar a la primera por haberse
     // escrito con otra forma del mismo nombre.

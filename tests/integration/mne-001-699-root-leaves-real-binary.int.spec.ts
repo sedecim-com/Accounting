@@ -169,6 +169,21 @@ describe('with an output option and no -e, a leaf reads the entity `draft list` 
     expect(named[4].out).not.toBe(pinned[4].out);
   }, 400_000);
 
+  it('compact --session: a session that is not there is exit 3, and one that is not an id is a usage error', async () => {
+    const other = (await idsOf(b)).session;
+    for (const [id, code, key] of [
+      ['00000000-0000-4000-8000-000000000000', 3, 'platform.compact.session_not_found'], [other, 3, 'platform.compact.session_not_found'],
+      ['nope', 2, 'bank.parse.uuid_invalid'], ['', 2, 'bank.parse.uuid_invalid'],
+    ] as const) {
+      const r = await inFirm(['compact', '--session', id, '--json']);
+      expect({ out: r.out, code: r.code }, r.err).toEqual({ out: '', code });
+      expect(JSON.parse(lastLine(r.err))).toMatchObject({ exit_code: code, key });
+    }
+    const nowhere = await inFirm(['drafts', '--json', '-o', '']);
+    expect({ out: nowhere.out, code: nowhere.code }).toEqual({ out: '', code: 2 });
+    expect(JSON.parse(lastLine(nowhere.err))).toMatchObject({ key: 'cli.output.empty_destination' });
+  }, 400_000);
+
   it('with the pinned one archived and only the other left, all refuse as `draft list` does', async () => {
     await query(`UPDATE legal_entities SET is_active = false WHERE id = $1 AND tenant_id = $2`, [a.entityId, a.tenantId]);
     const ran = await each();

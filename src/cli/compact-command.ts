@@ -22,6 +22,7 @@ import {
   notFound,
   optionByKey,
   render,
+  usageError,
   withOutput,
   type RenderOptions,
   type Row,
@@ -93,6 +94,8 @@ export interface CompactDeps {
   reportError: (err: unknown) => void;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const fmt = (n: number): string => n.toLocaleString('en-US');
 
 /** Renders the report as plain lines. Pure formatting — no I/O. */
@@ -157,13 +160,17 @@ export function registerCompactCommand(program: Command, deps: CompactDeps): voi
     .action(
       async (opts: RenderOptions & { entity?: string; tenant?: string; session?: string; keep?: string }, cmd: Command) => {
         try {
+          // CONTRACT: only leaving --session out means the latest one; an empty or malformed id is a usage error.
+          if (opts.session !== undefined && !UUID.test(opts.session)) {
+            throw usageError({ key: 'bank.parse.uuid_invalid', params: { flag: '--session', value: opts.session } });
+          }
           bootstrapTenant(opts.tenant);
           const ctx = await entityOfOutput(opts, cmd);
-          const session = opts.session
+          const session = opts.session !== undefined
             ? await getSession(ctx, opts.session)
             : await latestSession(ctx);
           if (!session) {
-            const key = opts.session ? 'platform.compact.session_not_found' : 'platform.compact.no_sessions';
+            const key = opts.session !== undefined ? 'platform.compact.session_not_found' : 'platform.compact.no_sessions';
             // Any other form keeps stdout for data: the catch below reports it on stderr, with the same code.
             if (!legible(opts)) throw notFound({ key });
             console.log(t(key));
@@ -181,8 +188,8 @@ export function registerCompactCommand(program: Command, deps: CompactDeps): voi
           if (legible(opts)) {
             for (const line of formatCompactReport(report, deps.palette)) console.log(line);
           } else {
-            // CONTRACT: the kernel's envelope since MNE-001-699; `--json` used to print the bare report.
-            render([compactReportRow(report)], { ...opts, idField: 'session_id' });
+            // CONTRACT: the kernel's envelope since MNE-001-699, with the fields of the bare report `--json` used to print.
+            render([compactReportRow(report)], { ...opts, idField: 'session_id', legacy: { ...report } });
           }
           await deps.shutdown(0);
         } catch (err) {

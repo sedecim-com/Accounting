@@ -6480,6 +6480,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // --- El renderizador (`src/cli/kernel/output.ts`) --------------------
   'cli.output.unknown_format': 'No existe el --format "{value}". Usa uno de: {formats}.',
   'cli.output.unknown_fields': 'Campos que no existen: {unknown}. Disponibles: {available}.',
+  'cli.output.empty_destination': '-o/--output llegó con el destino vacío. Di dónde escribir.',
 
   // --- La salida (`src/cli/kernel/exit.ts`) ----------------------------
   'cli.exit.aborted': 'Cancelado.',
