@@ -7,9 +7,14 @@ import { filesUnder, misspelledIn, misspellings, readable, trackedFiles } from '
 /**
  * THE PRODUCT HAS ONE NAME (MNE-001-1459), with no alias. A mention spelled another way (a branch opened before, a pasted
  * command) names a command, a variable or a database role that does not exist. Neither this spec nor the script it runs
- * writes or builds an earlier spelling: the rule is the right one.
+ * writes or builds an earlier spelling: the rule is the right one. The wrong ones below are the right one with a letter
+ * left out, so that this file, which is read like every other, has none.
  */
 const ROOT = path.join(__dirname, '..', '..');
+const NAME = 'Mnemosyne';
+const without = (letter: number): string => NAME.slice(0, letter) + NAME.slice(letter + 1);
+const [NO_Y, NO_N, NO_E] = [6, 7, 8].map(without) as [string, string, string];
+const accented = (text: string, o: string): string => text.replace('o', o);
 
 describe('the product has one name', () => {
   it('no path and no file of the tree spells it another way', () => {
@@ -23,29 +28,32 @@ describe('the product has one name', () => {
   });
 
   it('any other ending is found, in any case, joined to other words and with an accent', () => {
-    const others = ['Mnemosina', 'Mnemósine', 'MNEMOSIN_LANG', 'mnemosyn', 'mnemosene'];
+    const others = [
+      NO_Y, NO_N, NO_E, NO_E.toLowerCase(), `${NO_Y.toUpperCase()}_LANG`,
+      accented(NO_N, '\u00f3'), accented(NO_N, 'o\u0301'), accented(NAME, '\u00f3'), accented(NAME, 'o\u0301'),
+    ];
     expect(misspellings(others.join(' / '))).toEqual(others);
-    expect(misspellings('see ~/.mnemosin/.env and @x/mnemosin-cli')).toEqual(['mnemosin', 'mnemosin']);
+    expect(misspellings(`see ~/.${NO_E}/.env and @x/${NO_Y}-cli`)).toEqual([NO_E, NO_Y]);
   });
 
   describe('in a folder that git does not track, as a build is', () => {
     let folder: string;
     beforeAll(() => {
       folder = fs.mkdtempSync(path.join(os.tmpdir(), 'one-name-'));
-      fs.mkdirSync(path.join(folder, '.hidden', 'mnemosin'), { recursive: true });
-      fs.writeFileSync(path.join(folder, '.hidden', 'mnemosin', 'empty'), '');
+      fs.mkdirSync(path.join(folder, '.hidden', NO_Y), { recursive: true });
+      fs.writeFileSync(path.join(folder, '.hidden', NO_Y, 'empty'), '');
       fs.writeFileSync(path.join(folder, 'right.js'), 'const name = "Mnemosyne";\n');
-      fs.writeFileSync(path.join(folder, 'wide.txt'), Buffer.from('\ufeffone\nMnemosina\n', 'utf16le'));
-      fs.symlinkSync('mnemosene', path.join(folder, 'link'));
+      fs.writeFileSync(path.join(folder, 'wide.txt'), Buffer.from(`\ufeffone\n${NO_E}\n`, 'utf16le'));
+      fs.symlinkSync(NO_N, path.join(folder, 'link'));
     });
     afterAll(() => fs.rmSync(folder, { recursive: true, force: true }));
 
     it('it reads hidden folders, paths, links and UTF-16, and says the line', () => {
       const found = misspelledIn(folder, filesUnder(folder).sort());
       expect(found).toEqual([
-        { file: '.hidden/mnemosin/empty', line: 0, written: 'mnemosin' },
-        { file: 'link', line: 1, written: 'mnemosene' },
-        { file: 'wide.txt', line: 2, written: 'Mnemosina' },
+        { file: `.hidden/${NO_Y}/empty`, line: 0, written: NO_Y },
+        { file: 'link', line: 1, written: NO_N },
+        { file: 'wide.txt', line: 2, written: NO_E },
       ]);
     });
 
@@ -55,6 +63,6 @@ describe('the product has one name', () => {
   });
 
   it('a text in UTF-8 is read as it is', () => {
-    expect(readable(Buffer.from('Mnemósine', 'utf8'))).toBe('Mnemósine');
+    expect(readable(Buffer.from('depreciación', 'utf8'))).toBe('depreciación');
   });
 });
