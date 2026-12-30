@@ -13,8 +13,8 @@ import { findLegalParameterAt, isLegalFigure, type LegalParameter } from './lega
 // the southern one (DOF 30-12-2020, its tenth article) grant to sales, services
 // and leases from establishments in the region, with a notice filed with the
 // SAT (corpus: src/ai/docs/mexico-cfdi.md, "Border region at 8 %"). Each region's rate is a
-// row of legal_parameters, and its end a row with value NULL (migration 376):
-// the decree of DOF 31-12-2025 extends both to 31-12-2026 and nothing later.
+// row of legal_parameters, and its end a row with value NULL (migrations 376 and
+// 430): the decree of DOF 28-12-2026 extends both to 31-12-2027 and nothing later.
 //
 // A CFDI at 8 % is judged on its own date:
 //   · a SALE (issued) needs the entity to have declared its region, from a day
