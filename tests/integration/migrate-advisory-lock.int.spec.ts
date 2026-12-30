@@ -20,7 +20,9 @@ import { applyMigrations, MIGRATION_LOCK_NAME } from '../../src/database/migrate
  * The bench is a scratch database and a scratch migrations directory, so the
  * runner's real loop runs without touching the suite's shared database. Every
  * scratch migration draws from a sequence: nextval is NOT rolled back, so its
- * last value counts executions, not commits.
+ * last value counts executions, not commits. The tests share the database, so
+ * each one numbers its files after the ones before it: a run whose last number
+ * is below what is applied is an older copy, and it is refused (MNE-001-1391).
  */
 
 const ADMIN =
@@ -111,7 +113,7 @@ describe('npm run migrate under an advisory lock', () => {
     const holder = await connect();
     await holder.query('CREATE SEQUENCE waiting_runs');
     const dir = migrationsDir('waiting', {
-      '001_count.sql': "SELECT nextval('waiting_runs');",
+      '003_count.sql': "SELECT nextval('waiting_runs');",
     });
     await holder.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [MIGRATION_LOCK_NAME]);
 
@@ -133,7 +135,7 @@ describe('npm run migrate under an advisory lock', () => {
 
   it('a failing migration still releases the lock', async () => {
     const dir = migrationsDir('failing', {
-      '001_boom.sql': 'SELECT 1 / 0;',
+      '004_boom.sql': 'SELECT 1 / 0;',
     });
     const runner = await connect();
     expect(await applyMigrations(runner, { migrationsDir: dir, hardeningPath: null })).toBe(false);
@@ -156,9 +158,86 @@ describe('npm run migrate under an advisory lock', () => {
     // only warns. The migration below drops the lock itself, which is the same
     // state seen from the runner: the unlock finds nothing to release.
     const dir = migrationsDir('not-held', {
-      '001_drop_lock.sql': `SELECT pg_advisory_unlock(hashtextextended('${MIGRATION_LOCK_NAME}', 0));`,
+      '005_drop_lock.sql': `SELECT pg_advisory_unlock(hashtextextended('${MIGRATION_LOCK_NAME}', 0));`,
     });
     const runner = await connect();
     expect(await applyMigrations(runner, { migrationsDir: dir, hardeningPath: null })).toBe(false);
+  });
+});
+
+/**
+ * MNE-001-1378: the last step, the SAT's grouping codes, is inside the same lock.
+ * Loaded after it, a newer version could get in between and this copy would then
+ * write its list over a database it had not compared itself with.
+ */
+describe('the grouping codes are loaded under the same lock', () => {
+  const GATE = 1378;
+  const LOAD = { hardeningPath: null, loadGroupingCodes: true };
+  const free = async (c: pg.Client): Promise<boolean> => {
+    const { rows } = await c.query<{ ok: boolean }>('SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS ok', [MIGRATION_LOCK_NAME]);
+    if (rows[0].ok) await c.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [MIGRATION_LOCK_NAME]);
+    return rows[0].ok;
+  };
+  const count = async (c: pg.Client): Promise<number> =>
+    (await c.query<{ n: number }>('SELECT count(*)::int AS n FROM sat_codigos_agrupadores')).rows[0].n;
+  const until = async (done: () => Promise<boolean>): Promise<void> => {
+    for (let i = 0; i < 200 && !(await done()); i++) await new Promise((r) => setTimeout(r, 25));
+  };
+  /** The table of 063, and a trigger with the body the case gives. */
+  const table = (body: string): string => `
+    DROP TABLE IF EXISTS sat_codigos_agrupadores;
+    CREATE TABLE sat_codigos_agrupadores (codigo varchar(10), nombre varchar(255), nivel smallint, codigo_padre varchar(10),
+      naturaleza char(1), vigente_desde date, vigente_hasta date, PRIMARY KEY (codigo, vigente_desde));
+    CREATE OR REPLACE FUNCTION at_load() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} RETURN NULL; END $$;
+    CREATE TRIGGER at_load BEFORE INSERT ON sat_codigos_agrupadores FOR EACH STATEMENT EXECUTE FUNCTION at_load();`;
+
+  it('another run does not enter until the load ends', async () => {
+    const watcher = await connect();
+    await watcher.query('SELECT pg_advisory_lock($1)', [GATE]);
+    const dir = migrationsDir('list', { '006_list.sql': table(`PERFORM pg_advisory_xact_lock(${GATE});`) });
+    // What a newer version would do as soon as it got the lock: one more file.
+    const newer = migrationsDir('list-newer', {
+      '006_list.sql': 'SELECT 1;',
+      '007_seen.sql': 'CREATE TABLE seen_by_the_second AS SELECT count(*)::int AS n FROM sat_codigos_agrupadores;',
+    });
+    const [a, b] = await Promise.all([connect(), connect()]);
+    const first = applyMigrations(a, { migrationsDir: dir, ...LOAD });
+    let second: Promise<boolean> | undefined;
+    try {
+      // The first run is inside its load, held by the trigger, with no row in yet.
+      await until(async () => (await watcher.query(`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = ${GATE} AND NOT granted`)).rowCount === 1);
+      expect(await count(watcher)).toBe(0);
+      expect(await free(watcher)).toBe(false);
+      second = applyMigrations(b, { migrationsDir: newer, ...LOAD });
+      await new Promise((r) => setTimeout(r, 300));
+      expect((await watcher.query("SELECT to_regclass('seen_by_the_second') AS t")).rows).toEqual([{ t: null }]);
+    } finally {
+      await watcher.query('SELECT pg_advisory_unlock($1)', [GATE]);
+    }
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect((await watcher.query('SELECT n FROM seen_by_the_second')).rows).toEqual([{ n: 1080 }]);
+    expect(await count(watcher)).toBe(1080);
+    expect(await free(watcher)).toBe(true);
+  }, 60_000);
+
+  it('a load that fails is a red run and frees the lock at once, and a run that is red before it loads nothing', async () => {
+    const dir = migrationsDir('list-fails', { '007_seen.sql': 'SELECT 1;', '008_list.sql': table(`RAISE EXCEPTION 'no room';`) });
+    const runner = await connect();
+    expect(await applyMigrations(runner, { migrationsDir: dir, ...LOAD })).toBe(false);
+    // The session of the run is still open: the lock was released, not dropped with it.
+    const other = await connect();
+    expect(await free(other)).toBe(true);
+    expect(await count(other)).toBe(0);
+
+    // Refused for its version, and a migration that fails: the table would take the list now.
+    await other.query('DROP TRIGGER at_load ON sat_codigos_agrupadores');
+    const old = migrationsDir('list-old', { '006_list.sql': 'SELECT 1;' });
+    expect(await applyMigrations(await connect(), { migrationsDir: old, ...LOAD })).toBe(false);
+    expect(await count(other)).toBe(0);
+
+    const broken = migrationsDir('list-broken', { '009_boom.sql': 'SELECT 1 / 0;' });
+    expect(await applyMigrations(await connect(), { migrationsDir: broken, ...LOAD })).toBe(false);
+    expect(await count(other)).toBe(0);
+    expect(await free(other)).toBe(true);
   });
 });

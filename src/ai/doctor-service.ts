@@ -20,7 +20,8 @@ import {
   describeWithholdingPlan,
   needsSync,
 } from '../services/accounting/withholding-accounts.js';
-import { groupingCodesInForce } from '../services/accounting/sat-agrupadores.js';
+import { backInForceCommand, databaseIdentity, unprovenDatabase } from '../database/back-in-force.js';
+import { groupingCodesState } from '../services/accounting/sat-agrupadores.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
 import { getPolicy } from '../services/policy/policy-service.js';
 import { isUnknownPolicyValue } from '../services/policy/policy-hint.js';
@@ -823,18 +824,44 @@ export async function checkLegalParametersInForce(today: string): Promise<CheckR
 /**
  * MNE-001-1378 (#1428) · the SAT's list of grouping codes is loaded. Without it
  * `account map` saves any code with a warning, and the error shows up in the
- * Anexo 24 file. `npm run migrate` loads what is missing.
+ * Anexo 24 file. `npm run migrate` loads what is missing; a code somebody ended it
+ * leaves alone, and only a person can say whether that end is right.
  */
 export async function checkGroupingCodes(today: string): Promise<CheckResult> {
-  const { loaded, listed } = await groupingCodesInForce(today);
-  return loaded === listed
-    ? { ...CHECK_IDENTITIES.groupingCodes, level: 'ok', detail: t('doctor.grouping_codes.ok', { count: loaded }) }
-    : {
-        ...CHECK_IDENTITIES.groupingCodes,
-        level: 'warn',
-        detail: t('doctor.grouping_codes.missing', { loaded, listed }),
-        fix: 'npm run migrate',
-      };
+  const { listed, loaded, missing, ended, others } = await groupingCodesState(today);
+  const few = (codes: string[]) => ({ codes: codes.slice(0, 5).join(', '), more: Math.max(0, codes.length - 5) });
+  const foreign = others.length > 0 ? [t('doctor.grouping_codes.others', { count: others.length, ...few(others) })] : [];
+  if (loaded === listed) {
+    return {
+      ...CHECK_IDENTITIES.groupingCodes,
+      level: 'ok',
+      detail: [t('doctor.grouping_codes.ok', { count: loaded }), ...foreign].join('; '),
+    };
+  }
+  const detail = [
+    // What is in force decides whether a code is checked at all, not how many of the list are there.
+    t('doctor.grouping_codes.in_force', { loaded, listed, checked: loaded + others.length > 0 ? 'yes' : 'no' }),
+    ...(missing.length > 0 ? [t('doctor.grouping_codes.missing', { count: missing.length })] : []),
+    ...(ended.length > 0
+      ? [t('doctor.grouping_codes.ended', { count: ended.length, ...few(ended.map((e) => `${e.code} (${e.until})`)) })]
+      : []),
+    ...foreign,
+  ].join('; ');
+  const back = ended.flatMap((e) => (e.back === null ? [] : [{ code: e.code, back: e.back }]));
+  const notToday = ended.filter((e) => e.back === null).map((e) => e.code);
+  const fixes = missing.length > 0 ? ['npm run migrate'] : [];
+  if (back.length > 0) {
+    // The command names the database it is for: where that cannot be told, there is none to give.
+    const here = await databaseIdentity(query);
+    fixes.push(
+      here.identity === null
+        ? t('doctor.grouping_codes.ended_unproven', { why: unprovenDatabase(here) })
+        : t('doctor.grouping_codes.ended_fix', { command: backInForceCommand(back, here.identity) })
+    );
+  }
+  if (notToday.length > 0) fixes.push(t('doctor.grouping_codes.ended_not_today', { count: notToday.length, ...few(notToday) }));
+  const fix = fixes.join('; ');
+  return { ...CHECK_IDENTITIES.groupingCodes, level: 'warn', detail, ...(fix && { fix }) };
 }
 
 export async function checkLookupTables(): Promise<CheckResult[]> {

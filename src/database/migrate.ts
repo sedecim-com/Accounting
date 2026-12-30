@@ -4,6 +4,8 @@ import pg from 'pg';
 import { config } from '../config/index.js';
 import { loadSatGroupingCodes } from '../services/accounting/load-sat-grouping-codes.js';
 import { logOperatorError } from '../utils/safe-error-log.js';
+import { holdingTheList, migratorArguments, NothingWritten, putBackInForce, type BackInForce } from './back-in-force.js';
+import { newerDatabaseText, newerMigrations, ownMigrations } from './newer-database.js';
 
 // __dirname is available natively under CommonJS output (tsx/node)
 
@@ -114,11 +116,17 @@ export interface MigrationRunOptions {
   migrationsDir: string;
   /** Hardening script re-applied after every run, or null to skip it. */
   hardeningPath: string | null;
+  /** Load the SAT's grouping codes that are missing, once everything else went in. Off unless asked for. */
+  loadGroupingCodes?: boolean;
 }
 
 /**
  * Re-applies the hardening script; false when it failed. Called from the
- * finally of applyMigrations, never from inside its try.
+ * finally of applyMigrations, never from inside its try. The runs without it are
+ * those that did not get to know that the database is not a newer one
+ * (MNE-001-1391): it is, or this copy has no migrations, or the question failed.
+ * These are the policies of this copy, and on a newer database they would be put
+ * over tables it does not know.
  *
  * El endurecimiento corre SIEMPRE — su comentario decía «ALWAYS» y vivía
  * dentro del try, así que un fallo a mitad de la corrida se lo saltaba:
@@ -140,6 +148,25 @@ async function applyHardening(client: pg.ClientBase, rlsPath: string | null): Pr
 }
 
 /**
+ * MNE-001-1378 (#1428): the SAT's list of grouping codes is a fact of the
+ * installation, as the tables are. A new one is born with it, one that has none
+ * or a part of it gets the rest here, and doctor names this command. False when
+ * it failed, with a message of its own: RUN_AGAIN says that the isolation
+ * policies did not run, and here they did.
+ */
+async function loadGroupingCodes(client: pg.ClientBase): Promise<boolean> {
+  try {
+    const codes = await holdingTheList(client, () => loadSatGroupingCodes((sql, params) => client.query(sql, params)));
+    console.log(`SAT grouping codes (Anexo 24): ${codes.listed} listed, ${codes.added} added now.`);
+    return true;
+  } catch (error) {
+    logOperatorError(error, 'Loading the SAT grouping codes failed:');
+    console.error('The migrations and the isolation policies are applied. Run `npm run migrate` again to load the list.');
+    return false;
+  }
+}
+
+/**
  * Applies the pending migrations on `client` and returns true when every
  * step succeeded. It never exits the process: runMigrations below owns that.
  */
@@ -148,6 +175,7 @@ export async function applyMigrations(
   options: MigrationRunOptions
 ): Promise<boolean> {
   let fallo = false;
+  let compatible = false;
   // ============================================================
   // ONE RUNNER AT A TIME PER DATABASE (#373).
   //
@@ -197,10 +225,15 @@ export async function applyMigrations(
       )
     `);
 
+    // Inside the lock, because a newer version may be migrating at this moment.
     const { migrationsDir } = options;
-    const files = fs.readdirSync(migrationsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
+    const files = ownMigrations(migrationsDir);
+    const newer = await newerMigrations((sql, params) => client.query(sql, params), files);
+    if (newer) {
+      console.error(newerDatabaseText(newer));
+      return false;
+    }
+    compatible = true;
 
     assertNumeracionUnica(files);
     assertNextIsMaxPlusOne(files);
@@ -246,11 +279,16 @@ export async function applyMigrations(
     logOperatorError(error, 'Migration failed:');
     fallo = true;
   } finally {
-    if (!(await applyHardening(client, options.hardeningPath))) {
+    if (compatible && !(await applyHardening(client, options.hardeningPath))) {
       console.error(RUN_AGAIN);
       fallo = true;
     }
-    // After the hardening, which also must not interleave with another run.
+    // It failed before it knew whether the database is newer: the policies did not run either.
+    if (fallo && !compatible) console.error(RUN_AGAIN);
+    // Still inside the lock: a newer version that got in here would migrate, and
+    // this copy would write its list over a database it had not compared itself with.
+    if (compatible && !fallo && options.loadGroupingCodes && !(await loadGroupingCodes(client))) fallo = true;
+    // After the hardening and the list, which must not interleave with another run either.
     // If the connection is gone the server already dropped the lock with it.
     // A false here means this session never held it: the lock was taken on
     // another backend, which is what a transaction-mode pooler does, and it
@@ -274,7 +312,8 @@ export async function applyMigrations(
   return !fallo;
 }
 
-async function runMigrations() {
+/** `npm run migrate`, or the one other act this entry knows, which applies no migration (back-in-force.ts). */
+async function runMigrations(backInForce: BackInForce | null) {
   const client = await pool.connect();
   // What a data migration reports with RAISE NOTICE (how many rows it moved,
   // how many it left to a person: 104, 328, 346) reaches whoever runs this,
@@ -291,16 +330,15 @@ async function runMigrations() {
   client.on('error', () => undefined);
   let ok = false;
   try {
-    ok = await applyMigrations(client, {
-      migrationsDir: path.join(__dirname, 'migrations'),
-      hardeningPath: path.join(__dirname, 'rls-policies.sql'),
-    });
-    // MNE-001-1378 (#1428): the SAT's list of grouping codes is a fact of the
-    // installation, as the tables are. A new one is born with it, one that has
-    // none or a part of it gets the rest here, and doctor names this command.
-    if (ok) {
-      const codes = await loadSatGroupingCodes((sql, params) => client.query(sql, params));
-      console.log(`SAT grouping codes (Anexo 24): ${codes.listed} listed, ${codes.added} added now.`);
+    if (backInForce) {
+      console.log(await putBackInForce(client, backInForce, { lockName: MIGRATION_LOCK_NAME }));
+      ok = true;
+    } else {
+      ok = await applyMigrations(client, {
+        migrationsDir: path.join(__dirname, 'migrations'),
+        hardeningPath: path.join(__dirname, 'rls-policies.sql'),
+        loadGroupingCodes: true,
+      });
     }
   } finally {
     client.release();
@@ -330,11 +368,23 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
   // cuenta ante un error de migracion, pero un rechazo del `finally`
   // (pool.end) escapa a su try/catch interno. Sin este backstop seria un
   // unhandled rejection y el proceso saldria en VERDE tras fallar.
-  runMigrations().catch((err) => {
-    // The run never got to applyMigrations' own report: no connection, or it
-    // was lost while waiting for the lock.
-    logOperatorError(err, 'Migration failed:');
-    console.error(RUN_AGAIN);
-    process.exit(1);
-  });
+  let backInForce: BackInForce | null = null;
+  Promise.resolve()
+    .then(() => {
+      backInForce = migratorArguments(process.argv.slice(2));
+      return runMigrations(backInForce);
+    })
+    .catch((err) => {
+      if (err instanceof NothingWritten) {
+        console.error(err.message);
+      } else if (backInForce) {
+        logOperatorError(err, 'Putting the grouping codes back in force failed; `doctor` says how they are now:');
+      } else {
+        // The run never got to applyMigrations' own report: no connection, or it
+        // was lost while waiting for the lock.
+        logOperatorError(err, 'Migration failed:');
+        console.error(RUN_AGAIN);
+      }
+      process.exit(1);
+    });
 }

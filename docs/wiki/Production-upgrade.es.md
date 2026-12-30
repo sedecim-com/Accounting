@@ -1,6 +1,6 @@
 # Actualizar una instalación a una versión nueva
 
-> Gemela en español de [[Production-upgrade]] · source_sha: 8f6dc72d735fcaad093fb23975e3ba58a13ca84f
+> Gemela en español de [[Production-upgrade]] · source_sha: 49ea9c439e0570812fb6aa482ad29cbb6ce27fac
 
 Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. También sirve para una instalación hecha desde el repositorio antes de que hubiera tags. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
 
@@ -112,7 +112,9 @@ npm run migrate
 
 Aplica sólo las migraciones que tu base todavía no tiene, y termina con `All migrations complete.`, `Applying isolation policies...` y los códigos agrupadores del SAT que agregó. Desde entonces no se puede dar a una cuenta un código que no esté entre ellos, salvo que el panel diga que sólo se avise; uno dado antes sigue en su cuenta hasta que lo cambies. Antes toma un candado, así que dos corridas a la vez nunca se mezclan: la segunda dice que está esperando, y sigue cuando termina la primera.
 
-**Si termina de cualquier otra forma, no arranques el programa**: puede decir `Migration failed:` o `Hardening failed:`, o sólo detenerse con un error, como cuando pierde su conexión. Ve a [Si una migración falla a medias](#si-una-migración-falla-a-medias).
+**Si termina de cualquier otra forma, no arranques el programa**: puede decir `Migration failed:` o `Hardening failed:`, o sólo detenerse con un error, como cuando pierde su conexión. Ve a [Si una migración falla a medias](#si-una-migración-falla-a-medias). Un caso es más sencillo: con `Loading the SAT grouping codes failed:` ya entraron todas las migraciones, y basta con volver a correrlo.
+
+**Los códigos agrupadores que tus cuentas ya tienen no cambian.** Si uno no está en la lista, `e-accounting catalog generate` nombra su cuenta al hacer el archivo del Anexo 24, como antes. Corrígelo con `account map set <cuenta> --scheme sat-agrupador --value <código>`.
 
 ## 6. Comprobarlo, y volver a arrancar
 

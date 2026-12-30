@@ -448,8 +448,8 @@ export function construirCatalogoCuentas(entrada: EntradaCatalogo): CatalogoCons
         procedencia: 'coherencia_interna',
         mensaje:
           `El agrupador "${c.codigo_agrupador_sat ?? ''}" de la cuenta "${c.code}" no está en el ` +
-          `c_CodAgrup vigente para este periodo. Presentar un catálogo con un agrupador que la ` +
-          `autoridad no reconoce es un rechazo seguro.`,
+          `c_CodAgrup cargado en esta instalación y vigente para este periodo, aunque el XSD oficial sí ` +
+          `lo tiene: aquí falta o venció para ese día. \`doctor\` dice cómo está la lista.`,
         numCta: c.code,
       });
     } else if (!offOfficialList && c.estado_agrupador === 'sin_catalogo') {

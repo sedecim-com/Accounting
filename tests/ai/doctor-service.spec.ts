@@ -31,6 +31,7 @@ import { runDoctor,
 } from '../../src/ai/doctor-service.js';
 import { approveProjectProfile } from '../../src/ai/providers/config.js';
 import { query, withTenant } from '../../src/database/connection.js';
+import { C_CODAGRUP } from '../../src/services/accounting/sat-agrupadores-catalogo.js';
 import { sqlKeepsMexicanBooks } from '../../src/services/jurisdiction/jurisdiction.js';
 import { sharedCliConsistency, sharedOrphanedCapability } from '../helpers/shared-board.js';
 import { writeApprovedEnv } from '../helpers/folder-env.js';
@@ -38,18 +39,29 @@ import { writeApprovedEnv } from '../helpers/folder-env.js';
 const mockQuery = query as unknown as Mock;
 const mockWithTenant = withTenant as unknown as Mock;
 
+/** The rows of the grouping codes as the check reads them: the whole list in force, but for what the case changes. */
+const groupingRows = (change: (code: string, i: number) => object | null = () => ({})) =>
+  C_CODAGRUP.flatMap(({ codigo: code }, i) => {
+    const over = change(code, i);
+    return over === null ? [] : [{ code, in_force: true, answered: true, until: null, ...over }];
+  });
+const FOREIGN = { code: '999.99', in_force: true, answered: true, until: null };
+
 /** Answers by mentioned table; defensive with missing args. */
 function mockDb(over: Partial<Record<string, unknown[]>> = {}) {
   mockQuery.mockImplementation((sql?: unknown) => {
     const q = typeof sql === 'string' ? sql : '';
     if (q.includes('version()')) return Promise.resolve({ rows: over.version ?? [{ v: 'PostgreSQL 15.17 on x86_64' }] });
+    // MNE-001-1378: which database this is, for the command the check of the grouping codes prints.
+    if (q.includes('quote_ident(current_user)')) return Promise.resolve({ rows: [{ name: 'books', role: 'mnemosine_app' }] });
+    if (q.includes('pg_control_system')) return over.serverId ? Promise.resolve({ rows: over.serverId }) : Promise.reject(Object.assign(new Error('permission denied'), { severity: 'ERROR' }));
     if (q.includes('current_database()')) return Promise.resolve({ rows: over.collation ?? [{ libc: 'en_US.utf8', provider: 'c', locale: null, linguistic: true }] });
     if (q.includes('public.migrations')) return Promise.resolve({ rows: over.migrations ?? [] });
     // MNE-001-328: the law in force today reads legal_entities too; by default every key has its figure.
     if (q.includes('FROM legal_parameters')) return Promise.resolve({ rows: over.legalParameters ?? [] });
     // The reopened periods join legal_entities too, and a row of theirs has a period and an entity.
     // MNE-001-1378: by default the list of the SAT is loaded whole.
-    if (q.includes('sat_codigos_agrupadores')) return Promise.resolve({ rows: over.groupingCodes ?? [{ n: '1080' }] });
+    if (q.includes('sat_codigos_agrupadores')) return Promise.resolve({ rows: over.groupingCodes ?? groupingRows() });
     if (q.includes("a.action = 'reopen'")) return Promise.resolve({ rows: over.reopened ?? [] });
     if (q.includes('legal_entities')) return Promise.resolve({ rows: over.entities ?? [{ n: '1' }] });
     // G3 · las TRES consultas de checkRolAuditor, cada una con su forma. Van
@@ -124,15 +136,75 @@ describe('runDoctor — database', () => {
 });
 
 describe('runDoctor — the SAT grouping codes (MNE-001-1378)', () => {
-  it.each([
-    ['1080', 'ok', 'the 1080 codes of the Anexo 24 are loaded: a code outside them is refused or warned about', undefined],
-    ['0', 'warn', 'the list of the Anexo 24 is empty: any code is saved without being checked', 'npm run migrate'],
-    ['1060', 'warn', '1060 of the 1080 codes of the Anexo 24 are loaded: a valid one can be refused', 'npm run migrate'],
-  ])('with %s of them it is %s, and says what to run', async (n, level, detail, fix) => {
-    mockDb({ groupingCodes: [{ n }] });
+  const UNCHECKED = '0 of the 1080 codes of the Anexo 24 are in force: any code is saved without being checked';
+  const ENDED = { in_force: false, until: '2026-06-30', back_since: '2026-07-01', back_until: null };
+  const checkOf = async (groupingCodes: unknown[], serverId?: unknown[]) => {
+    mockDb({ groupingCodes, serverId });
     const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'SAT grouping codes');
-    expect(c).toMatchObject({ id: 'sat-grouping-codes-loaded', level, detail });
+    expect(c.id).toBe('sat-grouping-codes-loaded');
+    return c;
+  };
+
+  it.each([
+    ['the whole list', groupingRows(), 'ok', 'the 1080 codes of the Anexo 24 are loaded: a code outside them is refused or warned about', undefined],
+    ['no row at all', [], 'warn', `${UNCHECKED}; 1080 are not loaded`, 'npm run migrate'],
+    ['a part of the list', groupingRows((_c, i) => (i < 20 ? null : {})), 'warn',
+      '1060 of the 1080 codes of the Anexo 24 are in force: a valid one can be refused or warned about; 20 are not loaded', 'npm run migrate'],
+    ['only a code that is not on the list', [FOREIGN], 'warn',
+      '0 of the 1080 codes of the Anexo 24 are in force: a valid one can be refused or warned about; 1080 are not loaded; ' +
+        '1 code that is not on the list is in force too, and accepted: 999.99', 'npm run migrate'],
+    ['the whole list and a code that is not on it', [...groupingRows(), FOREIGN], 'ok',
+      'the 1080 codes of the Anexo 24 are loaded: a code outside them is refused or warned about; ' +
+        '1 code that is not on the list is in force too, and accepted: 999.99', undefined],
+  ])('with %s it says what is in force and what to run', async (_what, rows, level, detail, fix) => {
+    const c = await checkOf(rows);
+    expect(c).toMatchObject({ level, detail });
     expect(c.fix).toBe(fix);
+  });
+
+  it('a code that ended is not a missing one: it says when, and does not send the person to a command that leaves it', async () => {
+    const c = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : {})), [{ id: '7123' }]);
+    expect(c).toMatchObject({
+      level: 'warn',
+      detail: '1079 of the 1080 codes of the Anexo 24 are in force: a valid one can be refused or warned about; ' +
+        '1 is loaded and ended on a day already past: 102.01 (2026-06-30)',
+    });
+    expect(c.fix).not.toMatch(/^npm run migrate/);
+    expect(c.fix).toMatch(/: npm run migrate -- --back-in-force 102\.01=2026-07-01\/\.\. --database=books@7123$/);
+    // Nothing a shell could run against a database of its own.
+    expect(c.fix).not.toMatch(/psql|INSERT|_URL/);
+  });
+
+  it.each([
+    ['does not let the role read its identifier', undefined],
+    ['has none', [{ id: null }]],
+    ['says one that is no identifier', [{ id: '0' }]],
+  ])('where the server %s there is no command, and it names the grant that is missing', async (_what, serverId) => {
+    const c = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : {})), serverId);
+    expect(c.level).toBe('warn');
+    expect(c.fix).toContain('GRANT EXECUTE ON FUNCTION pg_control_system() TO mnemosine_app.');
+    expect(c.fix).not.toMatch(/--back-in-force|--database/);
+  });
+
+  it('a code no row can put in force today is not in the command, and it says why', async () => {
+    const today = { ...ENDED, back_since: '9999-01-01' };
+    const one = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : code === '103' ? today : {})), [{ id: '7123' }]);
+    expect(one.fix).toMatch(/ --back-in-force 102\.01=2026-07-01\/\.\. --database=books@7123; the last row of 1 code starts today .*: 103\. Run `doctor` again tomorrow$/);
+    const none = await checkOf(groupingRows((code) => (code === '103' ? today : {})), [{ id: '7123' }]);
+    expect(none.fix).toMatch(/^the last row of 1 code/);
+  });
+
+  it('with the whole list ended nothing is checked, and it does not say that the table is empty', async () => {
+    const c = await checkOf(groupingRows(() => ENDED));
+    expect(c.detail).toContain(`${UNCHECKED}; 1080 are loaded and ended on a day already past: `);
+    expect(c.detail).toMatch(/, and 1075 more$/);
+    expect(c.fix).not.toMatch(/^npm run migrate/);
+  });
+
+  it('with codes missing and codes ended it gives both remedies', async () => {
+    const c = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : code === '000' ? null : {})), [{ id: '7123' }]);
+    expect(c.detail).toContain('; 1 is not loaded; 1 is loaded and ended on a day already past: 102.01 (2026-06-30)');
+    expect(c.fix).toMatch(/^npm run migrate; .*--back-in-force 102\.01=2026-07-01\/\.\. --database=/);
   });
 });
 

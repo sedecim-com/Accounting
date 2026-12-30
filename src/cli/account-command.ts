@@ -822,8 +822,9 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
       const aplicados = resultados.filter((r) => r.resultado === 'aplicado').length;
       const sinCuenta = resultados.filter((r) => r.resultado === 'sin_cuenta');
       const vacios = resultados.filter((r) => r.resultado === 'valor_vacio');
-      // MNE-001-1378: a row refused for a code that is not on the SAT's list. The result says how many there
-      // are and is not marked as a success; each one is named below with the validator's reason.
+      // MNE-001-1378: a row whose code the catalogue in force here did not admit, be it foreign to the SAT's
+      // list or one of it that is missing or ended here. The result says how many there are and is not marked
+      // as a success; each one is named below with the validator's reason.
       const refused = resultados.filter((r) => r.resultado === 'fuera_de_catalogo');
       process.stdout.write(
         `${refused.length > 0 ? deps.palette.yellow('!') : deps.palette.green('✔')} ` +

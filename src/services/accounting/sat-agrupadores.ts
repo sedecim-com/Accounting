@@ -4,7 +4,7 @@ import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import type { PolicyContext } from '../policy/policy-service.js';
 import { SAT_HEADING_GROUPING_CODES } from '../sat/anexo24/minimum-levels.js';
-import { loadSatGroupingCodes } from './load-sat-grouping-codes.js';
+import { groupingCodesStateIn, loadSatGroupingCodes, type GroupingCodesState } from './load-sat-grouping-codes.js';
 import { C_CODAGRUP, VIGENCIA_C_CODAGRUP, rubroDe } from './sat-agrupadores-catalogo.js';
 
 // ============================================================
@@ -36,14 +36,14 @@ export interface ResultadoSiembraAgrupadores {
   ofrecidos: number;
   /** Cuántos se insertaron de verdad en esta corrida. */
   insertados: number;
-  /** Los que ya estaban con esa misma vigencia: la siembra es idempotente. */
+  /** Los que ya tenían un renglón que respetar: la siembra es idempotente. */
   yaEstaban: number;
   vigencia: string;
 }
 
 /**
- * Siembra el c_CodAgrup oficial. Idempotente por (codigo, vigente_desde), que
- * es la llave primaria de la 063: correrla dos veces no duplica ni pisa.
+ * Siembra el c_CodAgrup oficial. Correrla dos veces no duplica ni pisa: la regla
+ * de qué código se agrega es de `loadSatGroupingCodes`.
  *
  * No borra lo que ya hubiera: si alguien cargó el catálogo de otro ejercicio,
  * ese sigue ahí con su propia vigencia, que es justo para lo que la 063 puso
@@ -60,17 +60,8 @@ export async function sembrarCatalogoAgrupadores(
   return { ofrecidos: listed, insertados: added, yaEstaban: listed - added, vigencia };
 }
 
-/** How many codes of the official list are in force on a day, of how many (MNE-001-1378). */
-export async function groupingCodesInForce(date: string): Promise<{ loaded: number; listed: number }> {
-  const r = await query<{ n: string }>(
-    `SELECT count(*)::text AS n FROM unnest($1::varchar[]) AS listed(codigo)
-      WHERE EXISTS (SELECT 1 FROM sat_codigos_agrupadores c
-                     WHERE c.codigo = listed.codigo AND c.vigente_desde <= $2::date
-                       AND (c.vigente_hasta IS NULL OR c.vigente_hasta >= $2::date))`,
-    [C_CODAGRUP.map((a) => a.codigo), date]
-  );
-  return { loaded: Number(r.rows[0]?.n ?? 0), listed: C_CODAGRUP.length };
-}
+/** What `doctor` says of the list, read with the application's connection (MNE-001-1378). */
+export const groupingCodesState = (today: string): Promise<GroupingCodesState> => groupingCodesStateIn(query, today);
 
 /** ¿Hay catálogo cargado que cubra esta fecha? Distinto de «el código no está». */
 export async function hayCatalogoVigente(fecha: string): Promise<boolean> {
