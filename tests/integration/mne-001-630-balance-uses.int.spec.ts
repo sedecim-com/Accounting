@@ -82,14 +82,14 @@ async function cli(flags: Record<string, string>, extra: string[] = [], fx: Fixt
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerFilingBalanceCommand(p, {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.error = e as CliResult['error']; r.err += `${(e as Error).message}\n`; },
     });
     await p.parseAsync([
-      'node', 'mnemosine', 'filing', 'balance', 'record', ...Object.entries(flags).map(([k, v]) => `--${k}=${v}`), ...extra,
+      'node', 'mnemosyne', 'filing', 'balance', 'record', ...Object.entries(flags).map(([k, v]) => `--${k}=${v}`), ...extra,
       '-e', fx.entityId, '-t', fx.tenantId, '-u', email,
     ]);
   } finally {

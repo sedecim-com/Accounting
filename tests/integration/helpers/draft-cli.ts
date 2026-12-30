@@ -16,10 +16,10 @@ import type { Fixture } from './tenant-fixture.js';
 
 export interface CliResult { code: number; out: string; err: string; error?: unknown }
 
-/** Runs `mnemosine draft <argv>` for the entity of the fixture. */
+/** Runs `mnemosyne draft <argv>` for the entity of the fixture. */
 export const draftCli = (f: Fixture, argv: string[]): Promise<CliResult> => familyCli('draft', registerDraftCommand, f, argv);
 
-/** Runs `mnemosine entry <argv>` for the entity of the fixture. */
+/** Runs `mnemosyne entry <argv>` for the entity of the fixture. */
 export const entryCli = (f: Fixture, argv: string[]): Promise<CliResult> => familyCli('entry', registerEntryCommand, f, argv);
 
 async function familyCli(
@@ -36,13 +36,13 @@ async function familyCli(
   try {
     resetDeclarations();
     resetOutputTargets();
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     register(program, {
       palette: plain as never,
       shutdown: (c: number) => { result.code = c; },
       reportError: (e: unknown) => { result.error = e; err.push(`${(e as Error).message}\n`); },
     });
-    await program.parseAsync(['node', 'mnemosine', family, ...argv, '-e', f.entityId, '-t', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', family, ...argv, '-e', f.entityId, '-t', f.tenantId]);
   } catch (e) {
     result.error = e;
     result.code = exitCodeFor(e);

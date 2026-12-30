@@ -28,7 +28,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine annual income-tax record · annual income-tax show
+// mnemosyne annual income-tax record · annual income-tax show
 // — MNE-001-850 (#1422), part 1
 //
 // `record` keeps one item of the year's annual ISR paper with its

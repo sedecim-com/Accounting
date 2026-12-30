@@ -147,14 +147,14 @@ async function cli(argv: string[]): Promise<{ exitCode?: number; err: string }> 
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
     const same = (s: string) => s;
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerReceiptCommand(p, {
       palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same },
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { err.push(`${(e as Error).message}\n`); },
     });
     try {
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
     } catch (e) {
       err.push(`${(e as Error).message}\n`);
       exitCode = exitCodeFor(e);

@@ -42,11 +42,11 @@ afterEach(() => {
 
 function cli(): Command {
   resetDeclarations();
-  const program = new Command('mnemosine').exitOverride();
-  registerEntryCommand(program, { palette, home: '/tmp/mnemosine-tests-no-home', shutdown: () => undefined, reportError: (e: unknown) => { throw e; } } as never);
+  const program = new Command('mnemosyne').exitOverride();
+  registerEntryCommand(program, { palette, home: '/tmp/mnemosyne-tests-no-home', shutdown: () => undefined, reportError: (e: unknown) => { throw e; } } as never);
   return program;
 }
-const run = (argv: string[]) => cli().parseAsync(['node', 'mnemosine', ...argv, '-e', 'E1']);
+const run = (argv: string[]) => cli().parseAsync(['node', 'mnemosyne', ...argv, '-e', 'E1']);
 
 const BANK = 'account=1112;debit=185000.00;currency=USD;foreign-amount=10000.00;exchange-rate=18.50';
 const LOAN = 'account=2510;abono=185000.00;currency=USD;foreign_amount=10000.00;exchange_rate=18.50;description=USD loan';

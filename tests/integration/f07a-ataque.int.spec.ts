@@ -352,7 +352,7 @@ async function cli(...argv: string[]): Promise<{ out: string; err: string; code:
   const spyOut = vi.spyOn(process.stdout, 'write').mockImplementation((s) => { out += String(s); return true; });
   const spyErr = vi.spyOn(process.stderr, 'write').mockImplementation((s) => { err += String(s); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', 'report', ...argv]);
+    await program.parseAsync(['node', 'mnemosyne', 'report', ...argv]);
   } finally {
     spyOut.mockRestore();
     spyErr.mockRestore();
@@ -969,7 +969,7 @@ async function cliCuenta(...argv: string[]): Promise<{ out: string; err: string;
   const spyOut = vi.spyOn(process.stdout, 'write').mockImplementation((s) => { out += String(s); return true; });
   const spyErr = vi.spyOn(process.stderr, 'write').mockImplementation((s) => { err += String(s); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', 'account', ...argv]);
+    await program.parseAsync(['node', 'mnemosyne', 'account', ...argv]);
   } finally {
     spyOut.mockRestore();
     spyErr.mockRestore();

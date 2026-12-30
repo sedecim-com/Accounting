@@ -188,7 +188,7 @@ async function correr(argv: string[]): Promise<{
     return true;
   }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPayrollCommand(p, {
       palette: plain,
       shutdown: (c: number) => {
@@ -202,7 +202,7 @@ async function correr(argv: string[]): Promise<{
       confirm: async () => true,
     });
     await p.parseAsync([
-      'node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', correo,
+      'node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', correo,
     ]);
   } finally {
     process.stdout.write = stdoutOriginal;
@@ -427,7 +427,7 @@ describe('payroll accrue --dry-run · una ficha rota', () => {
     // trabajó. Los otros dos devengan igual, así que la corrida postea Y sale 4.
     //
     // LO QUE ESTA PRUEBA VIGILA es que el ensayo diga lo mismo. Un guion que
-    // mira antes de postear —`if mnemosine payroll accrue --dry-run; then …`—
+    // mira antes de postear —`if mnemosyne payroll accrue --dry-run; then …`—
     // lee el CÓDIGO, no el stderr donde va la advertencia; con un 0 aquí, el
     // guion daba el mes por limpio y la corrida salía 4 medio segundo después.
     await query(

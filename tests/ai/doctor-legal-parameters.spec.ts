@@ -82,7 +82,7 @@ describe('checkLegalParametersInForce', () => {
         'MX test.repealed (repealed since 2020-01-01) and 1 more — what reads them refuses or leaves the figure uncalculated'
     );
     expect(c.fix).toBe(
-      'mnemosine legal-parameter import <file.json> --source <official URL>  (each row with its date of entry; see what is loaded with mnemosine legal-parameter list)'
+      'mnemosyne legal-parameter import <file.json> --source <official URL>  (each row with its date of entry; see what is loaded with mnemosyne legal-parameter list)'
     );
   });
 

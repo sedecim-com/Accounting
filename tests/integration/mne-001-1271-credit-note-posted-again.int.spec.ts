@@ -86,7 +86,7 @@ const refusedBy = (key: string): Row => ({ messageKey: expect.objectContaining({
 
 /** The real leaf `bill inbox run`, answering yes to its question. */
 async function inboxRun(...argv: string[]): Promise<{ out: string; err: string; exitCode?: number; errors: string[] }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const seen = { out: '', err: '', exitCode: undefined as number | undefined, errors: [] as string[] };
   const id = (text: string) => text;
   registerBillCommand(program, {
@@ -98,7 +98,7 @@ async function inboxRun(...argv: string[]): Promise<{ out: string; err: string; 
   const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => { seen.err += String(chunk); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', 'bill', 'inbox', 'run', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
+    await program.parseAsync(['node', 'mnemosyne', 'bill', 'inbox', 'run', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
   } finally {
     stdout.mockRestore();
     stderr.mockRestore();

@@ -41,7 +41,7 @@ import { APPLICATION_CREDIT_DATE } from '../sat/diot/hechos.js';
 // whether that month's IVA return is kept as filed: the complementary return
 // is named, never filed or proposed.
 //
-// THE CORRECTION is ONE draft PER BILL for `mnemosine review`, DR 1135 ·
+// THE CORRECTION is ONE draft PER BILL for `mnemosyne review`, DR 1135 ·
 // CR 1130, only when the panel key `non_deductible_vat_correction` says
 // `draft_correction` (the default `list_only` writes nothing). It is dated the
 // later of the reclassification and the last release; when that day's period
@@ -60,7 +60,7 @@ import { APPLICATION_CREDIT_DATE } from '../sat/diot/hechos.js';
 /** The panel key (ADR-0006), read for each request by `draftNonDeductibleVatCorrection`. */
 export const NON_DEDUCTIBLE_VAT_CORRECTION_POLICY = 'non_deductible_vat_correction';
 /** Who writes these drafts (`ai_drafts.ai_model`) and how each names its bill: both persisted. */
-export const NON_DEDUCTIBLE_VAT_CORRECTION_PRODUCER = 'mnemosine/non-deductible-vat-correction';
+export const NON_DEDUCTIBLE_VAT_CORRECTION_PRODUCER = 'mnemosyne/non-deductible-vat-correction';
 const REFERENCE_PREFIX = 'non-deductible-vat:';
 /** Where a CFDI of a closed period is recorded; read here for a correction whose day is closed or filed. */
 const CLOSED_PERIOD_POLICY = 'cfdi_periodo_cerrado';
@@ -335,7 +335,7 @@ export async function planNonDeductibleVatCorrection(
 }
 
 /**
- * THE DOOR THAT WRITES: a draft per bill for `mnemosine review`, never an
+ * THE DOOR THAT WRITES: a draft per bill for `mnemosyne review`, never an
  * entry, and only under `draft_correction`. The lock on the entity's row
  * serializes two requests; the second finds the first's drafts pending.
  */

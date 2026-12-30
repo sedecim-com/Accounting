@@ -55,13 +55,13 @@ async function run(argv: string[]): Promise<void> {
   process.stdout.write = (() => true) as typeof process.stdout.write;
   process.stderr.write = (() => true) as typeof process.stderr.write;
   try {
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     registerInvoiceCommand(program, {
       palette: { dim: id, bold: id, cyan: id, red: id, green: id, yellow: id },
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { errs.push(e); },
     } as never);
-    await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', 'E1', '--json']);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', 'E1', '--json']);
   } finally {
     process.stdout.write = writeOut;
     process.stderr.write = writeErr;
@@ -75,7 +75,7 @@ const CREATE = [
 const sent = () => (createInvoice.mock.calls[0][0] as { currency_code: string | null }).currency_code;
 
 beforeEach(() => {
-  process.env.MNEMOSINE_ENTITY = 'E1';
+  process.env.MNEMOSYNE_ENTITY = 'E1';
   customerCurrency = 'USD';
   createInvoice.mockReset().mockResolvedValue({
     invoice_number: 'INV-1', total_amount: '1160.00', currency_code: 'USD', due_date: '2026-08-14',

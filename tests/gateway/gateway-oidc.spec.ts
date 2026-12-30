@@ -92,7 +92,7 @@ describe('/auth/login', () => {
   it('sets the sealed login cookie with __Host-, HttpOnly, Secure, SameSite=Lax, Path=/ and ten minutes, and no Domain', async () => {
     const { res } = await beginLogin();
     const line = setCookieLine(res.headers, LOGIN_COOKIE) ?? '';
-    expect(line).toMatch(/^__Host-mnemosine_login=[A-Za-z0-9_-]+; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=600$/);
+    expect(line).toMatch(/^__Host-mnemosyne_login=[A-Za-z0-9_-]+; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=600$/);
     expect(line).not.toMatch(/Domain=/i);
   });
 
@@ -208,7 +208,7 @@ describe('a successful sign-in', () => {
     expect(res.status).toBe(303);
     expect(res.headers.location).toBe('/');
     const line = setCookieLine(res.headers, SESSION_COOKIE) ?? '';
-    expect(line).toMatch(/^__Host-mnemosine_session=[A-Za-z0-9_-]{43}; HttpOnly; Secure; SameSite=Strict; Path=\/; Max-Age=28800$/);
+    expect(line).toMatch(/^__Host-mnemosyne_session=[A-Za-z0-9_-]{43}; HttpOnly; Secure; SameSite=Strict; Path=\/; Max-Age=28800$/);
     expect(line).not.toMatch(/Domain=/i);
     expect(h.gateway.sessions.size).toBe(1);
 
@@ -536,7 +536,7 @@ describe('refresh while the IdP is down', () => {
 
     const pending = h.read('/v1/portfolio', cookie);
     await tokenRequested;
-    const logout = await h.request('POST', '/auth/logout', { cookie, 'x-mnemosine-request': '1', origin: PUBLIC_ORIGIN });
+    const logout = await h.request('POST', '/auth/logout', { cookie, 'x-mnemosyne-request': '1', origin: PUBLIC_ORIGIN });
     expect(logout.status).toBe(200);
     release();
 
@@ -731,14 +731,14 @@ describe('a session without a refresh token', () => {
 describe('/auth/logout', () => {
   it('destroys the session, revokes both tokens, clears the cookie and returns the end-session redirect', async () => {
     const cookie = await h.signIn();
-    const res = await h.request('POST', '/auth/logout', { cookie, 'x-mnemosine-request': '1', origin: PUBLIC_ORIGIN });
+    const res = await h.request('POST', '/auth/logout', { cookie, 'x-mnemosyne-request': '1', origin: PUBLIC_ORIGIN });
     expect(res.status).toBe(200);
     const redirect = new URL((JSON.parse(res.body) as { redirect: string }).redirect);
     expect(`${redirect.origin}${redirect.pathname}`).toBe(`${h.idp.issuer}/logout`);
     expect(redirect.searchParams.get('client_id')).toBe('web-client');
     expect(redirect.searchParams.get('post_logout_redirect_uri')).toBe(`${PUBLIC_ORIGIN}/`);
     expect(setCookieLine(res.headers, SESSION_COOKIE)).toBe(
-      '__Host-mnemosine_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0'
+      '__Host-mnemosyne_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0'
     );
     expect(h.gateway.sessions.size).toBe(0);
     expect(h.idp.revocationCalls.map((c) => c.params.get('token'))).toEqual([
@@ -751,7 +751,7 @@ describe('/auth/logout', () => {
   it('without an end-session endpoint the redirect is /', async () => {
     h.idp.discoveryOverrides.end_session_endpoint = undefined;
     const cookie = await h.signIn();
-    const res = await h.request('POST', '/auth/logout', { cookie, 'x-mnemosine-request': '1', origin: PUBLIC_ORIGIN });
+    const res = await h.request('POST', '/auth/logout', { cookie, 'x-mnemosyne-request': '1', origin: PUBLIC_ORIGIN });
     expect(JSON.parse(res.body)).toEqual({ redirect: '/' });
   });
 });

@@ -80,12 +80,12 @@ BEGIN
        AND new_values ?| ARRAY['secretAccessKey', 'accessKeyId'];
     GET DIAGNOSTICS purged = ROW_COUNT;
 
-    SELECT id INTO author FROM users WHERE tenant_id = t.id AND email = 'system@mnemosine.local';
+    SELECT id INTO author FROM users WHERE tenant_id = t.id AND email = 'system@mnemosyne.local';
     IF NOT FOUND THEN
       -- Not a login: the hash is random and no flow accepts this address.
       INSERT INTO users (tenant_id, email, password_hash, first_name, last_name, is_active, roles)
-      VALUES (t.id, 'system@mnemosine.local', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
-              'Mnemosine', 'Setup', false, '["system"]'::jsonb)
+      VALUES (t.id, 'system@mnemosyne.local', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+              'Mnemosyne', 'Setup', false, '["system"]'::jsonb)
       RETURNING id INTO author;
     END IF;
 

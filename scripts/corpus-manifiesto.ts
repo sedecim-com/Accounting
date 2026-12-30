@@ -189,7 +189,7 @@ export function checkCoverage(m: Manifiesto): Gap[] {
 //
 // read_docs serves a manual whole up to DOC_PART_MAX_CHARS and in parts above
 // it. Several PRs edit the same manual at once and none sees the sum until they
-// merge: on 1 December 2026 mnemosine.md went over twice in one afternoon, and
+// merge: on 1 December 2026 mnemosyne.md went over twice in one afternoon, and
 // the spec that turned red named neither the manual nor its size. Here both are
 // named, and a manual close to its page is said before it gets there.
 // ============================================================
@@ -307,7 +307,7 @@ function main(argv: string[]): number {
     process.stderr.write(
       `A manual no longer fits in one page of read_docs (${over.length}):\n\n` +
         over.map((line) => `  ${line}\n`).join('') +
-        '\nMove part of it to a topic of its own, as us-tax.md was taken out of mnemosine.md. If the agent\n' +
+        '\nMove part of it to a topic of its own, as us-tax.md was taken out of mnemosyne.md. If the agent\n' +
         'should read it in parts, add it to SERVED_IN_PARTS in scripts/corpus-manifiesto.ts.\n'
     );
     return 1;

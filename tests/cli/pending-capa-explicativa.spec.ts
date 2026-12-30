@@ -11,7 +11,7 @@ import { Command } from 'commander';
 // eso se gastaba en `init`: el día uno, cuando `xml_documents` está
 // vacía y el preview degrada a silencio POR DISEÑO.
 //
-// `mnemosine pending -v` es la superficie del resto de la relación, y
+// `mnemosyne pending -v` es la superficie del resto de la relación, y
 // hasta hoy imprimía `impact`, `default_rationale` y las opciones:
 // nunca los tres campos, nunca el preview.
 //
@@ -820,7 +820,7 @@ describe('el código de salida lo dicta el error, no el literal 1', () => {
     const mensaje = errores[0] instanceof Error ? errores[0].message : String(errores[0]);
     expect(mensaje).toContain('There is no pending decision with key "clave-que-no-existe"');
     // El remedio viaja DENTRO del error: `reportError` ya lo imprime.
-    expect(mensaje).toContain('mnemosine pending');
+    expect(mensaje).toContain('mnemosyne pending');
   });
 
   it('un 404 del servicio también sale 3: el mapeo no es un literal suelto', async () => {

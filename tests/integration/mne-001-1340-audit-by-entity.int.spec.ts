@@ -39,7 +39,7 @@ async function cli(argv: string[], tenant: string, env: NodeJS.ProcessEnv = {}):
     resetDeclarations();
     // The binary's preAction hook reads -t into the session before the leaf runs.
     bootstrapTenant(tenant);
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     const deps = {
       palette: plain as never,
       shutdown: (code: number) => { r.code ??= code; },
@@ -50,7 +50,7 @@ async function cli(argv: string[], tenant: string, env: NodeJS.ProcessEnv = {}):
       ...deps, env, readSecret: async () => null,
       stdin: Object.assign(Readable.from([]), { isTTY: false }),
     });
-    await program.parseAsync(['node', 'mnemosine', ...argv, '-t', tenant]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '-t', tenant]);
   } catch (e) {
     r.err += `${(e as Error).message}\n`;
     r.code ??= 1;
@@ -215,7 +215,7 @@ describe('a login is signed by who creates or archives it', () => {
       [tenantId, email]
     )).rows;
   const create = (tenant: string, email: string, ...rest: string[]) =>
-    cli(['user', 'create', '--email', email, '--role', 'viewer', '--json', ...rest], tenant, { MNEMOSINE_USER_PASSWORD: SECRET });
+    cli(['user', 'create', '--email', email, '--role', 'viewer', '--json', ...rest], tenant, { MNEMOSYNE_USER_PASSWORD: SECRET });
 
   it('the row of the creation and the one of the archiving name the administrator', async () => {
     const email = `new-${randomUUID().slice(0, 8)}@example.test`;

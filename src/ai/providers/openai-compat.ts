@@ -103,7 +103,7 @@ export interface OpenAiCompatSessionOptions {
    * bandera manda igual que el operador.
    */
   compaction?: CompactionConfig & Pick<ResolvedCompactionConfig, 'umbralDerivable'>;
-  /** Directorio del mnemosine.config.json para resolver la ventana del perfil. */
+  /** Directorio del mnemosyne.config.json para resolver la ventana del perfil. */
   cwd?: string;
   /** Grounding backstop (see grounding.ts); enabled by default. */
   grounding?: GroundingOptions;

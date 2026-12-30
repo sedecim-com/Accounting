@@ -1,6 +1,6 @@
 # ADR-0006 · Opciones configurables, con la mejor práctica por omisión
 
-> Gemela en español de [`0006-configurable-options-best-practice-default.md`](0006-configurable-options-best-practice-default.md) · source_sha: e7088c2981b7cb939df4ed4d39125d54dc159ba9
+> Gemela en español de [`0006-configurable-options-best-practice-default.md`](0006-configurable-options-best-practice-default.md) · source_sha: 9ff24231cf5929ffc68b97a2a9d3874f3af55700
 
 - **Fecha:** 2026-09-29
 - **Estado:** aceptada por el owner (@vic2099).
@@ -45,7 +45,7 @@ El 2026-09-29, al revisar el PR de retenciones (#478, MNE-001-056), el owner dec
 
 ## Enmienda — 15 dic 2026: contesta el administrador de la entidad
 
-El owner, al leer las preguntas que la revisión de decisiones del 15 dic 2026 le dirigía (#1485, [`docs/auditorias/2026-12-15-decisiones/`](../auditorias/2026-12-15-decisiones/README.md)):
+El owner, al leer las preguntas que la revisión de decisiones del 15 dic 2026 le dirigía (#1485, [docs/auditorias/2026-12-15-decisiones/](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-12-15-decisiones/README.md)):
 
 > «En este caso no es a mi criterio como creador sino al criterio del administrador del sistema que lo configura para la entidad. Establece en el diseño que estas decisiones sean configurables por el usuario administrador.»
 
@@ -63,5 +63,5 @@ El owner, sobre una duda de IVA que se le había dirigido al contador del despac
 1. **Todas las fuentes, en este orden.** La ley; su reglamento; la RMF, sus anexos y los decretos del DOF; los criterios y las guías de llenado del SAT; la jurisprudencia y las tesis de la SCJN, los tribunales colegiados y el TFJA; los criterios de PRODECON; y las NIF, INIF o IFRS cuando la duda es contable. Un artículo leído solo no deja abierta una duda.
 2. **Una fuente que contesta termina la duda.** Se aplica y se cita, sin clave.
 3. **Cuando ninguna contesta, o dos se contradicen, es una clave del panel.** Cada lectura que tiene fuente es una opción, y su texto nombra esa fuente y lo que arriesga. Una lectura sin fuente no se ofrece. La omisión sigue siendo la opción más conservadora.
-4. **La clave la pregunta un wizard.** `mnemosine init` pregunta todas las claves pendientes del panel, y los wizards por capítulo de #1485 las calibran después. Una decisión que sólo vive en un comentario de código, un manual o una nota de versión no cumple esta regla.
+4. **La clave la pregunta un wizard.** `mnemosyne init` pregunta todas las claves pendientes del panel, y los wizards por capítulo de #1485 las calibran después. Una decisión que sólo vive en un comentario de código, un manual o una nota de versión no cumple esta regla.
 5. **Lo que se buscó queda registrado** en el porqué de la clave: las fuentes leídas, con su fecha, y los sitios oficiales que no abrieron.

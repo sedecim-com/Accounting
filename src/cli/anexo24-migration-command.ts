@@ -57,25 +57,25 @@ const EXAMPLES = {
   chartImport: `
 Examples:
   # See what would be created, writing nothing.
-  mnemosine chart import ./migration/catalogo.xml --entity "Sintetica SA" --dry-run
-  mnemosine chart import ./migration/catalogo.xml --entity "Sintetica SA" --yes
+  mnemosyne chart import ./migration/catalogo.xml --entity "Sintetica SA" --dry-run
+  mnemosyne chart import ./migration/catalogo.xml --entity "Sintetica SA" --yes
 `,
   openingImport: `
 Examples:
   # ALWAYS this one first: the opening is posted and the ledger cannot be undone.
-  mnemosine opening-balance import ./migration/balanza-2025-12.xml --subledger ./migration/open-docs.json --dry-run
-  mnemosine opening-balance import ./migration/balanza-2025-12.xml --subledger ./migration/open-docs.json --yes
+  mnemosyne opening-balance import ./migration/balanza-2025-12.xml --subledger ./migration/open-docs.json --dry-run
+  mnemosyne opening-balance import ./migration/balanza-2025-12.xml --subledger ./migration/open-docs.json --yes
   # With the migration's catalog, its memorandum accounts (8xx) get no line in the entry, each one named.
-  mnemosine opening-balance import ./migration/balanza-2025-12.xml --chart ./migration/catalogo.xml --dry-run
+  mnemosyne opening-balance import ./migration/balanza-2025-12.xml --chart ./migration/catalogo.xml --dry-run
   # A dollar bank enters with its dollars too, so the closing revaluation sees the whole balance.
-  mnemosine opening-balance import ./migration/balanza-2025-12.xml --foreign-balances ./migration/dollars.json --dry-run
+  mnemosyne opening-balance import ./migration/balanza-2025-12.xml --foreign-balances ./migration/dollars.json --dry-run
 `,
   openingCheck: `
 Examples:
   # Exits 0 when the ledger equals the source to the peso, 4 when it does not.
-  mnemosine opening-balance check ./migration/balanza-2025-12.xml
+  mnemosyne opening-balance check ./migration/balanza-2025-12.xml
   # With the migration's catalog, its memorandum accounts (8xx) stay out of the footing, each one named.
-  mnemosine opening-balance check ./migration/balanza-2025-12.xml --chart ./migration/catalogo.xml
+  mnemosyne opening-balance check ./migration/balanza-2025-12.xml --chart ./migration/catalogo.xml
 `,
 };
 

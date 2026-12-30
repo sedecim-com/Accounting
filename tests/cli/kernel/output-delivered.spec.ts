@@ -18,7 +18,7 @@ import { outputDelivered, render, toleratesAReaderThatLeaves, type Row } from '.
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const TSX = path.join(ROOT, 'node_modules', '.bin', 'tsx');
-const CLI = path.join(ROOT, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(ROOT, 'src', 'cli', 'mnemosyne.ts');
 
 /** `completion bash | <reader>`: what the reader printed, the exit code of the command and its stderr. */
 function through(reader: string): { out: string; code: string; err: string } {

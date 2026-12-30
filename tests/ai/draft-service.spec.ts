@@ -58,7 +58,7 @@ const mockMatchApproval = matchApproval as unknown as Mock;
 const mockSujeto = sujetoAutenticado as unknown as Mock;
 const mockExige = autenticacionExigida as unknown as Mock;
 
-/** La sesión que `mnemosine login` habría dejado en el llavero. */
+/** La sesión que `mnemosyne login` habría dejado en el llavero. */
 const SESION = {
   subject: 'sub-ana-0001',
   email: 'ana@despacho.mx',
@@ -542,7 +542,7 @@ describe('autoApproveDraftByPolicy', () => {
   });
 
   it("MNE-001-1018: refuses an engine's draft (year-end close, payroll correction) before even matching", async () => {
-    for (const producer of ['mnemosine/income-tax-provision', 'mnemosine/benefit-correction']) {
+    for (const producer of ['mnemosyne/income-tax-provision', 'mnemosyne/benefit-correction']) {
       mockQuery.mockResolvedValueOnce({ rows: [{ ...DRAFT_ROW, ai_model: producer }] });
       await expect(autoApproveDraftByPolicy(CTX, 'draft-1')).rejects.toThrow(
         new RegExp(`produced by ${producer}: no approval policy covers an engine's draft; only a person approves it`)

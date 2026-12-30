@@ -28,7 +28,7 @@ const APPROVAL_FUNCTIONS = [
   'insertarFacturaDePreRegistro',
 ] as const;
 
-const REJECT_DRAFT = '`r` en `mnemosine review`';
+const REJECT_DRAFT = '`r` en `mnemosyne review`';
 
 /**
  * Each refusal those functions raise, and what the manual's passage must say
@@ -38,22 +38,22 @@ const REJECT_DRAFT = '`r` en `mnemosine review`';
 const REASONS: Record<string, readonly string[]> = {
   CFDI_ALREADY_BILLED: [REJECT_DRAFT],
   CFDI_REQUIERE_DECISION: [],
-  'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill': ['`mnemosine bill void <gasto> --reason "..."`'],
-  'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill_through': ['`mnemosine bill void <gasto> --reason "..."`'],
-  'error.CFDI_REQUIERE_DECISION.received_substituted_by': ['`mnemosine bill inbox run <id> --action reject --reason "..."`'],
-  'error.CFDI_REQUIERE_DECISION.received_substituted_through': ['`mnemosine bill inbox run <id> --action reject --reason "..."`'],
+  'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill': ['`mnemosyne bill void <gasto> --reason "..."`'],
+  'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill_through': ['`mnemosyne bill void <gasto> --reason "..."`'],
+  'error.CFDI_REQUIERE_DECISION.received_substituted_by': ['`mnemosyne bill inbox run <id> --action reject --reason "..."`'],
+  'error.CFDI_REQUIERE_DECISION.received_substituted_through': ['`mnemosyne bill inbox run <id> --action reject --reason "..."`'],
   'error.CFDI_REQUIERE_DECISION.received_applies_advance': ['relación `07`'],
   'error.CFDI_REQUIERE_DECISION.received_foreign_currency': ['`received_cfdi_exchange_rate`'],
   'error.CFDI_REQUIERE_DECISION.received_rate_not_stated': ['`document_rate`'],
-  FX_RATE_MISSING: ['`mnemosine fx rate set`'],
+  FX_RATE_MISSING: ['`mnemosyne fx rate set`'],
   'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft': ['`payment create`'],
-  POLICY_VALUE_UNKNOWN: ['`mnemosine pending define <clave>`'],
-  'error.POLICY_VALUE_UNKNOWN': ['`mnemosine pending define <clave>`'],
+  POLICY_VALUE_UNKNOWN: ['`mnemosyne pending define <clave>`'],
+  'error.POLICY_VALUE_UNKNOWN': ['`mnemosyne pending define <clave>`'],
   CFDI_RECONCILIATION_FAILED: ['`cfdi_tolerancia_cuadre`'],
   BILL_LINES_DO_NOT_MATCH_CONCEPTS: ['`lineas_factura_desde = conceptos_cfdi`'],
   CFDI_ISSUED_BY_ENTITY: [REJECT_DRAFT],
-  ProveedorNuevoSinAutorizar: ["`mnemosine vendor create '<razón social>' --tax-id <RFC>`", '`proveedor_desconocido_al_aprobar`'],
-  ValidationError: ["`mnemosine vendor create '<razón social>' --tax-id <RFC>`"],
+  ProveedorNuevoSinAutorizar: ["`mnemosyne vendor create '<razón social>' --tax-id <RFC>`", '`proveedor_desconocido_al_aprobar`'],
+  ValidationError: ["`mnemosyne vendor create '<razón social>' --tax-id <RFC>`"],
 };
 
 function body(source: string, name: string): string {

@@ -28,7 +28,7 @@ let raw: Buffer;
 let key: VaultKey;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-sealed-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-sealed-'));
   raw = crypto.randomBytes(32);
   key = new VaultKey(Buffer.from(raw));
 });
@@ -70,11 +70,11 @@ async function changed(from: string, change: (bytes: Buffer) => Buffer): Promise
 }
 
 function openByTheDocument(bytes: Buffer): Buffer {
-  expect(bytes.toString('ascii', 0, 25)).toBe('MNEMOSINE-SEALED-FILE-V1\n');
+  expect(bytes.toString('ascii', 0, 25)).toBe('MNEMOSYNE-SEALED-FILE-V1\n');
   expect(bytes[25]).toBe(1);
   expect(bytes.toString('hex', 26, 34)).toBe(key.keyId);
   const header = bytes.subarray(0, 66);
-  const fileKey = Buffer.from(crypto.hkdfSync('sha256', raw, bytes.subarray(34, 66), 'mnemosine-sealed-file:v1\0', 32));
+  const fileKey = Buffer.from(crypto.hkdfSync('sha256', raw, bytes.subarray(34, 66), 'mnemosyne-sealed-file:v1\0', 32));
   const parts: Buffer[] = [];
   for (let at = 66, n = 0; at < bytes.byteLength; n++) {
     const end = Math.min(at + 1024 * 1024 + 16, bytes.byteLength);
@@ -136,7 +136,7 @@ describe('a sealed file and its key', () => {
   });
 
   it('a file that is not sealed is told apart, whatever it holds', async () => {
-    for (const content of ['', 'M', 'PGDMP and the rest', '{"mnemosine":"exportacion-logica"}']) {
+    for (const content of ['', 'M', 'PGDMP and the rest', '{"mnemosyne":"exportacion-logica"}']) {
       const file = path.join(dir, 'plain');
       fs.writeFileSync(file, content);
       expect(await SealedFile.open(file)).toBeNull();

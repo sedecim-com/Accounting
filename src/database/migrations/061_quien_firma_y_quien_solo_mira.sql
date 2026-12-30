@@ -30,7 +30,7 @@ COMMENT ON COLUMN bitcoin_anchors.is_simulated IS
 
 -- ── 2. EL AUDITOR QUE SÓLO MIRA: POR QUÉ NO ESTÁ AQUÍ ───────────────────
 --
--- La primera versión de esta migración creaba el rol `mnemosine_auditor` y le
+-- La primera versión de esta migración creaba el rol `mnemosyne_auditor` y le
 -- daba SELECT. Falla, y la falla es correcta:
 --
 --   permission denied to create role
@@ -45,6 +45,6 @@ COMMENT ON COLUMN bitcoin_anchors.is_simulated IS
 -- unas veces está y otras no, sin que nadie lo sepa, es peor que no tenerla.
 --
 -- Así que el rol lo crea quien OPERA el clúster, con `scripts/rol-auditor.sql`,
--- y `mnemosine doctor` comprueba si está puesto y lo dice. Es el patrón que la
+-- y `mnemosyne doctor` comprueba si está puesto y lo dice. Es el patrón que la
 -- 058 estrenó con el sello de las garantías: el sistema no asume sus defensas,
 -- las mira.

@@ -234,7 +234,7 @@ export async function cuentasDelAnticipo(
     if (missing) {
       throw new ValidationError(
         `No account is mapped to the role "${missing}" in this entity, so a deferred-revenue schedule has ` +
-          'nothing to run. Seed the roles with: mnemosine init --section identity'
+          'nothing to run. Seed the roles with: mnemosyne init --section identity'
       );
     }
     if (balance === result) {

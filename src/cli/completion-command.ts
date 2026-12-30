@@ -3,7 +3,7 @@ import type { Palette } from './palette.js';
 import { argumentByKey, describeCommand, exitCodeFor, usageError } from './kernel/index.js';
 
 // ============================================================
-// mnemosine completion
+// mnemosyne completion
 //
 // `completion` was already a reserved word in the closed vocabulary
 // (kernel/vocabulary.ts, OBJECTLESS_COMMANDS) and did not exist. A
@@ -31,7 +31,7 @@ import { argumentByKey, describeCommand, exitCodeFor, usageError } from './kerne
 //
 // stdout carries the script and nothing else — no banner, no courtesy
 // line — because the documented use is a redirect:
-//   mnemosine completion zsh > "${fpath[1]}/_mnemosine"
+//   mnemosyne completion zsh > "${fpath[1]}/_mnemosyne"
 // Anything else goes to stderr, through reportError.
 // ============================================================
 
@@ -361,7 +361,7 @@ export function renderCompletionScript(program: Command, shell?: string): string
     throw usageError(`unknown shell "${shell}". Supported: ${supported}.`);
   }
 
-  const binary = shellWord(program.name()) || 'mnemosine';
+  const binary = shellWord(program.name()) || 'mnemosyne';
   const nodes = collectTree(program);
   return shell === 'bash' ? bashScript(binary, nodes) : zshScript(binary, nodes);
 }

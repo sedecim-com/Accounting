@@ -72,12 +72,12 @@ describe('el redactor conoce cada token del helper, renovados incluidos', () => 
     folder = fs.mkdtempSync(path.join(os.tmpdir(), 'redactor-folder-'));
     perRequest = [];
     vi.spyOn(os, 'homedir').mockReturnValue(home);
-    vi.stubEnv('MNEMOSINE_PROVIDER', '');
+    vi.stubEnv('MNEMOSYNE_PROVIDER', '');
     vi.stubEnv('OPENAI_BASE_URL', '');
     const counter = path.join(home, 'corridas');
-    fs.mkdirSync(path.join(home, '.mnemosine'));
+    fs.mkdirSync(path.join(home, '.mnemosyne'));
     fs.writeFileSync(
-      path.join(home, '.mnemosine', 'config.json'),
+      path.join(home, '.mnemosyne', 'config.json'),
       JSON.stringify({
         providers: {
           boveda: {

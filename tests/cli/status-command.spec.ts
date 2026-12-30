@@ -42,7 +42,7 @@ const okFetch = () =>
 
 function writeConfig(over: Record<string, unknown> = {}) {
   fs.writeFileSync(
-    path.join(tmpDir, 'mnemosine.config.json'),
+    path.join(tmpDir, 'mnemosyne.config.json'),
     JSON.stringify({
       default_provider: 'primary',
       ingest: { auto_post: true, auto_post_max_amount: 999999 },
@@ -77,18 +77,18 @@ function mockDbUp(tenant: string | null = 'tenant-acme') {
 beforeEach(() => {
   mockQuery.mockReset();
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'status-'));
-  // The language also reads ~/.mnemosine/config.json: an empty HOME keeps the
-  // developer's `mnemosine lang` (and, from #655, the pinned entity) out (#652).
+  // The language also reads ~/.mnemosyne/config.json: an empty HOME keeps the
+  // developer's `mnemosyne lang` (and, from #655, the pinned entity) out (#652).
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'status-home-'));
   process.env.HOME = home;
-  delete process.env.MNEMOSINE_PROVIDER;
-  // Las DOS grafías del mismo dial. `MNEMOSINE_LANG` es alias permanente de
-  // `MNEMOSINE_LOCALE` (I6/D10) y desde I6 las dos las lee el mismo resolutor,
+  delete process.env.MNEMOSYNE_PROVIDER;
+  // Las DOS grafías del mismo dial. `MNEMOSYNE_LANG` es alias permanente de
+  // `MNEMOSYNE_LOCALE` (I6/D10) y desde I6 las dos las lee el mismo resolutor,
   // así que borrar sólo una deja la otra decidiendo el idioma del informe. Y
-  // `vitest.config.ts` exporta MNEMOSINE_LOCALE=en-US a la suite entera: sin
+  // `vitest.config.ts` exporta MNEMOSYNE_LOCALE=en-US a la suite entera: sin
   // esta línea, `language` sale 'en' aquí por el entorno de la suite.
-  delete process.env.MNEMOSINE_LANG;
-  delete process.env.MNEMOSINE_LOCALE;
+  delete process.env.MNEMOSYNE_LANG;
+  delete process.env.MNEMOSYNE_LOCALE;
 });
 afterEach(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -180,7 +180,7 @@ describe('buildStatusReport — database and RLS', () => {
     mockDbUp(null);
     const r = await buildStatusReport({ cwd: tmpDir, env, probeOptions: { fetchImpl: okFetch() } });
     expect(r.rls.active).toBe(false);
-    expect(r.rls.detail).toContain('MNEMOSINE_TENANT');
+    expect(r.rls.detail).toContain('MNEMOSYNE_TENANT');
   });
 
   it('captures an unreachable database as a row instead of throwing, without echoing the address', async () => {
@@ -199,7 +199,7 @@ describe('buildStatusReport — database and RLS', () => {
     mockQuery.mockRejectedValue(
       Object.assign(
         new Error(
-          'password authentication failed for user "victor" (postgresql://victor:hunter2@db.internal.corp:5432/mnemosine)'
+          'password authentication failed for user "victor" (postgresql://victor:hunter2@db.internal.corp:5432/mnemosyne)'
         ),
         { code: '28P01' }
       )
@@ -225,7 +225,7 @@ describe('sanitizeDbError — fixed taxonomy, never message text', () => {
     expect(
       sanitizeDbError({ code: 'ENOTFOUND', message: 'getaddrinfo ENOTFOUND db.internal.corp' })
     ).toBe('unreachable (ENOTFOUND)');
-    expect(sanitizeDbError({ code: '3D000', message: 'database "mnemosine" does not exist' })).toBe(
+    expect(sanitizeDbError({ code: '3D000', message: 'database "mnemosyne" does not exist' })).toBe(
       'unreachable (3D000)'
     );
   });
@@ -361,7 +361,7 @@ describe('formatStatus — the readiness answer every surface gives (MNE-001-443
     const r = await buildStatusReport({ cwd: tmpDir, env: {}, probeOptions: { fetchImpl: okFetch() }, resolveProfileFn });
     const row = r.providers[0];
     expect(row.credential).toBe(
-      `api_key_cmd in ${path.join(tmpDir, 'mnemosine.config.json')}, a project file shared by everyone who runs mnemosine in that folder`
+      `api_key_cmd in ${path.join(tmpDir, 'mnemosyne.config.json')}, a project file shared by everyone who runs mnemosyne in that folder`
     );
     // The live probe still runs the helper, as today.
     expect(resolveProfileFn).toHaveBeenCalledTimes(1);
@@ -476,11 +476,11 @@ describe('redaction — the whole output is shareable in a support ticket', () =
   });
 
   it('collapses home paths to ~ (redactHomePath)', () => {
-    expect(redactHomePath('/home/victor/.mnemosine/config.json', '/home/victor')).toBe(
-      '~/.mnemosine/config.json'
+    expect(redactHomePath('/home/victor/.mnemosyne/config.json', '/home/victor')).toBe(
+      '~/.mnemosyne/config.json'
     );
-    expect(redactHomePath('/srv/app/mnemosine.config.json', '/home/victor')).toBe(
-      '/srv/app/mnemosine.config.json'
+    expect(redactHomePath('/srv/app/mnemosyne.config.json', '/home/victor')).toBe(
+      '/srv/app/mnemosyne.config.json'
     );
     expect(redactHomePath(null)).toBeNull();
   });

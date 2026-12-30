@@ -17,7 +17,7 @@ import { argumentByKey, describeCommand, exitCodeFor, notFound, optionByKey } fr
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine skills (alias: habilidades)
+// mnemosyne skills (alias: habilidades)
 // Surface over firm skills and their staged writes:
 //   - list:   visible skills + how many drafts await review;
 //   - drafts: queue review (diff + scan report card, then

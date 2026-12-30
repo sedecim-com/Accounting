@@ -9,7 +9,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
  * Cubre, sin necesidad de un clúster provisionado, la parte de
  * scripts/verify-isolation.sh que se puede afirmar sobre una base recién
  * migrada: las fronteras de RLS y la cobertura de políticas. Lo que queda
- * en el guion —propiedad de las vistas y permisos de mnemosine_app— habla
+ * en el guion —propiedad de las vistas y permisos de mnemosyne_app— habla
  * del entorno provisionado, no del esquema, y sigue siendo trabajo suyo.
  *
  * El truco para probar RLS sin dar de alta un rol con login ni tocar
@@ -23,10 +23,10 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
  *  2. SIN contexto no se ven todas las filas: se ven CERO. Cierre en falso.
  *  3. No se puede escribir en otro inquilino, ni actualizando ni insertando.
  *  4. Un rol dueño o superusuario ignora las políticas — que es justo por
- *     lo que la API tiene que conectarse como mnemosine_app.
+ *     lo que la API tiene que conectarse como mnemosyne_app.
  */
 
-const SONDA = 'mnemosine_rls_probe';
+const SONDA = 'mnemosyne_rls_probe';
 
 let admin: pg.Client;
 let a: Fixture;
@@ -202,7 +202,7 @@ describe('aislamiento por inquilino con RLS', () => {
 
   it('un rol dueño ignora las políticas: por eso la API no se conecta así', async () => {
     // Sin SET ROLE, la misma consulta ve los dos inquilinos. No es un
-    // defecto: es la razón por la que mnemosine_app existe y por la que
+    // defecto: es la razón por la que mnemosyne_app existe y por la que
     // el middleware de contexto no puede ser la única defensa.
     const r = await admin.query<{ tenant_id: string }>('SELECT DISTINCT tenant_id FROM legal_entities');
     const vistos = new Set(r.rows.map((x) => x.tenant_id));

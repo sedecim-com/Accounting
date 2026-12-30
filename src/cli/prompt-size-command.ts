@@ -7,7 +7,7 @@ import { describeCommand, exitCodeFor, optionByKey } from './kernel/index.js';
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine prompt-size (OFFLINE — zero API calls)
+// mnemosyne prompt-size (OFFLINE — zero API calls)
 // Fixed-budget breakdown of everything the agent ships to the
 // model on turn one: system blocks (split into role / docs
 // index / chart of accounts / volatile) and every tool schema.

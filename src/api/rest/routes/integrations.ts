@@ -114,7 +114,7 @@ router.get('/:provider', requirePermission('settings:manage'), asyncHandler(asyn
 // Configure credentials for a provider
 // ============================================================
 
-// Mismo criterio que `mnemosine sat add`, declarado `externo`: lo que entra
+// Mismo criterio que `mnemosyne sat add`, declarado `externo`: lo que entra
 // aqui son credenciales con las que este sistema hablara por el cliente.
 router.put('/:provider', declararRiesgoRuta({ riesgo: 'externo', escribe: 'integration_credentials + el material en la boveda: credenciales del cliente ante un tercero' }), requirePermission('settings:manage'), validateBody(configureProviderSchema), asyncHandler(async (req: Request, res: Response) => {
   const adapter = integrationRegistry.get(req.params.provider);

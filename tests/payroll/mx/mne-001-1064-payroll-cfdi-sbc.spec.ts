@@ -145,7 +145,7 @@ describe('MNE-001-1064 · the payroll CFDI states SalarioBaseCotApor', () => {
       const err = await refusal({ emp_sbc: sbc });
       expect(err.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.cfdi_parties_missing');
       expect(err.details).toEqual({ missing: ['payroll.cfdi.party.employee_sbc'] });
-      expect(err.message).toContain('`mnemosine employee edit E-928 --sbc <amount>`');
+      expect(err.message).toContain('`mnemosyne employee edit E-928 --sbc <amount>`');
       expect(mockStamp).not.toHaveBeenCalled();
     }
   });

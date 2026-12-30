@@ -145,12 +145,12 @@ async function cli(args: string[], confirm?: (q: string) => Promise<boolean>) {
   resetDeclarations();
   let code: number | undefined;
   const errs: unknown[] = [];
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const deps = {
     palette: PALETTE,
     shutdown: (c: number) => { code = c; },
     reportError: (e: unknown) => { errs.push(e); },
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     ...(confirm ? { confirm } : {}),
   };
   registerDepreciationCommand(program, deps);
@@ -160,7 +160,7 @@ async function cli(args: string[], confirm?: (q: string) => Promise<boolean>) {
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { out += String(c); return true; });
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((c: unknown) => { err += String(c); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', ...args]);
+    await program.parseAsync(['node', 'mnemosyne', ...args]);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();
@@ -403,8 +403,8 @@ describe('I8.5 · depreciation post speaks by key', () => {
     const r = await cli([...POST, '--yes']);
     expect(r.err).toContain(
       '  ⚠ AF-2026-00009 Torno was skipped and nothing was posted for it: it depreciates by units of production, ' +
-        'and the production of Periodo 8/2026 cannot be captured yet. Book its charge by hand (mnemosine entry ' +
-        'create), or give it another method (mnemosine asset edit --method); the close counts it under ' +
+        'and the production of Periodo 8/2026 cannot be captured yet. Book its charge by hand (mnemosyne entry ' +
+        'create), or give it another method (mnemosyne asset edit --method); the close counts it under ' +
         '`depreciacion_faltante_al_cierre`.\n'
     );
     expect(r.code).toBe(0);
@@ -412,8 +412,8 @@ describe('I8.5 · depreciation post speaks by key', () => {
     const spanish = await cli([...POST, '--yes']);
     expect(spanish.err).toContain(
       '  ⚠ AF-2026-00009 Torno se omitió y no se contabilizó nada por él: se deprecia por unidades de producción, ' +
-        'y la producción de Periodo 8/2026 todavía no se puede capturar. Registra su cargo a mano (mnemosine ' +
-        'entry create), o dale otro método (mnemosine asset edit --method); el cierre lo cuenta según ' +
+        'y la producción de Periodo 8/2026 todavía no se puede capturar. Registra su cargo a mano (mnemosyne ' +
+        'entry create), o dale otro método (mnemosyne asset edit --method); el cierre lo cuenta según ' +
         '`depreciacion_faltante_al_cierre`.\n'
     );
   });
@@ -563,15 +563,15 @@ describe('MNE-001-880 · asset edit speaks by key', () => {
     const key = 'error.VALIDATION_ERROR.asset.edit_has_posted_months';
     expect(t(key, { asset: 'AF-2026-00007', months: 1, entries: 'DEP-0003', more: 0 }, 'en')).toBe(
       'AF-2026-00007 cannot be edited: it has depreciation posted in 1 month (DEP-0003), computed from the values ' +
-        'you want to change. Reverse those entries first (mnemosine entry reverse <number> --reason "..."): a reversed ' +
+        'you want to change. Reverse those entries first (mnemosyne entry reverse <number> --reason "..."): a reversed ' +
         'month is owed again, and the next run posts it from the corrected values. To take the asset off the ' +
-        'books instead: mnemosine asset dispose. Nothing was changed.'
+        'books instead: mnemosyne asset dispose. Nothing was changed.'
     );
     expect(t(key, { asset: 'AF-2026-00007', months: 8, entries: 'DEP-0003, DEP-0009', more: 6 }, 'es')).toBe(
       'AF-2026-00007 no se puede editar: tiene depreciación contabilizada en 8 meses (DEP-0003, DEP-0009 y 6 más), ' +
-        'calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> ' +
+        'calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosyne entry reverse <numero> ' +
         '--reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores ' +
-        'corregidos. Para sacar el activo de los libros: mnemosine asset dispose. No se cambió nada.'
+        'corregidos. Para sacar el activo de los libros: mnemosyne asset dispose. No se cambió nada.'
     );
   });
 
@@ -611,19 +611,19 @@ describe('MNE-001-880 · asset retire speaks by key', () => {
     expect(vi.mocked(retireAsset).mock.calls.at(-1)).toEqual(['ent-1', 'AF-2026-00007', '2026-08-20', 'Engine seized', 'u-1', { client: undefined }]);
     expect(r.err).toBe(
       'AF-2026-00007 is retired as of 2026-08-20: the monthly run no longer takes it, and its card keeps what was posted. ' +
-        'To bring it back: mnemosine asset retire AF-2026-00007 --undo --reason "...".\n' +
+        'To bring it back: mnemosyne asset retire AF-2026-00007 --undo --reason "...".\n' +
         '  ⚠ 2 months already posted on or after that date stand: Periodo 8/2026 (JE-000031), Periodo 9/2026 (JE-000044). ' +
         'Nothing already posted is changed: reverse by hand what should not have been posted ' +
-        '(mnemosine entry reverse <number> --reason "...").\n'
+        '(mnemosyne entry reverse <number> --reason "...").\n'
     );
     setLanguage('es');
     vi.mocked(retireAsset).mockResolvedValue(retired(['Periodo 8/2026 (JE-000031)']));
     expect((await cli(args)).err).toBe(
       'AF-2026-00007 queda retirado desde el 2026-08-20: la corrida mensual ya no lo toma, y su ficha conserva lo ' +
-        'contabilizado. Para devolverlo al uso: mnemosine asset retire AF-2026-00007 --undo --reason "...".\n' +
+        'contabilizado. Para devolverlo al uso: mnemosyne asset retire AF-2026-00007 --undo --reason "...".\n' +
         '  ⚠ 1 mes ya contabilizado en esa fecha o después se queda como está: Periodo 8/2026 (JE-000031). ' +
         'Lo ya contabilizado no se cambia: reversa a mano lo que no debió contabilizarse ' +
-        '(mnemosine entry reverse <numero> --reason "...").\n'
+        '(mnemosyne entry reverse <numero> --reason "...").\n'
     );
   });
 
@@ -637,7 +637,7 @@ describe('MNE-001-880 · asset retire speaks by key', () => {
       'AF-2026-00007 is in use again (it was retired as of 2026-08-20): the monthly run takes it from the next month it ' +
         'runs. Nothing was posted for the months it skipped.\n' +
         '  ⚠ 2 months have no depreciation for it: Periodo 9/2026, Periodo 10/2026. Catching them up is yours: run each one ' +
-        '(mnemosine depreciation post --period <month>).\n' +
+        '(mnemosyne depreciation post --period <month>).\n' +
         'Dry run: it really was written, and then rolled back.\n'
     );
     setLanguage('es');
@@ -670,7 +670,7 @@ describe('MNE-001-880 · asset retire speaks by key', () => {
         'stops depreciating at once. Run this command on that day. Nothing was changed.'
     );
     expect(t('error.VALIDATION_ERROR.asset.retire_not_active', { asset: 'AF-2026-00007', status: 'inactive' }, 'es')).toBe(
-      'AF-2026-00007 está en estado inactive, no activo: no hay nada que retirar. Para devolverlo al uso: mnemosine asset ' +
+      'AF-2026-00007 está en estado inactive, no activo: no hay nada que retirar. Para devolverlo al uso: mnemosyne asset ' +
         'retire AF-2026-00007 --undo --reason "...". No se cambió nada.'
     );
     expect(t('error.VALIDATION_ERROR.asset.retire_not_active', { asset: 'AF-2026-00007', status: 'disposed' }, 'en')).toBe(
@@ -713,7 +713,7 @@ describe('MNE-001-879 part 2 · asset restore speaks by key', () => {
       'The disposal of AF-2026-00007 is undone: entry JE-000052 is reversed by JE-000061 on 2026-07-10, its cost and its ' +
         'accumulated depreciation are back on the books, and it is active again.\n' +
         '  ⚠ 2 months of its life have no depreciation since the disposal: Periodo 6/2026, Periodo 7/2026. The monthly run ' +
-        'takes them again: run each one (mnemosine depreciation post --period <month>).\n'
+        'takes them again: run each one (mnemosyne depreciation post --period <month>).\n'
     );
     setLanguage('es');
     vi.mocked(restoreDisposedAsset).mockResolvedValue(restored('inactive', []));
@@ -791,12 +791,12 @@ describe('MNE-001-879 part 2 · asset restore speaks by key', () => {
     const p = { entry: 'JE-000052', asset: 'AF-2026-00007' };
     expect(t('error.ASSET_DISPOSAL_NOT_REVERSIBLE', p, 'en')).toBe(
       'Entry JE-000052 disposed of asset AF-2026-00007: reversing or voiding it alone would put the cost back on the books ' +
-        'while the asset stays disposed and the monthly run skips it. Undo the disposal with mnemosine asset restore ' +
+        'while the asset stays disposed and the monthly run skips it. Undo the disposal with mnemosyne asset restore ' +
         'AF-2026-00007 --reason "...": it reverses this entry and gives the asset back its state in one step. Nothing was written.'
     );
     expect(t('error.ASSET_DISPOSAL_NOT_REVERSIBLE', p, 'es')).toBe(
       'La póliza JE-000052 dio de baja el activo AF-2026-00007: reversarla o anularla sola devolvería el costo a los ' +
-        'libros con el activo dado de baja y la corrida mensual saltándolo. Deshaz la baja con mnemosine asset restore ' +
+        'libros con el activo dado de baja y la corrida mensual saltándolo. Deshaz la baja con mnemosyne asset restore ' +
         'AF-2026-00007 --reason "...": reversa esta póliza y le devuelve al activo su estado en un solo paso. No se escribió nada.'
     );
   });
@@ -821,7 +821,7 @@ describe('MNE-001-879 part 3 · asset dispose --proceeds speaks by key', () => {
       { client: undefined, proceeds: '400000.0000', proceedsAccount: '1111' },
     ]);
     expect(r.err).toBe(
-      'The sale of AF-2026-00007 waits in mnemosine review (draft dr-9): it cancels 489000.00 of cost and 61125.00 of ' +
+      'The sale of AF-2026-00007 waits in mnemosyne review (draft dr-9): it cancels 489000.00 of cost and 61125.00 of ' +
         'accumulated depreciation, depreciated through 2026-06-30, charges the 400000.00 received to 1111, and books ' +
         '27875.00 of loss. The VAT of the sale is not in it. Nothing is posted, and the asset keeps depreciating, until a ' +
         'person approves it.\n'
@@ -829,7 +829,7 @@ describe('MNE-001-879 part 3 · asset dispose --proceeds speaks by key', () => {
     setLanguage('es');
     vi.mocked(disposeAsset).mockResolvedValue(draft('457875.00', '1111', '30000.00'));
     expect((await cli(SALE)).err).toBe(
-      'La venta de AF-2026-00007 espera en mnemosine review (borrador dr-9): cancela 489000.00 de costo y 61125.00 de ' +
+      'La venta de AF-2026-00007 espera en mnemosyne review (borrador dr-9): cancela 489000.00 de costo y 61125.00 de ' +
         'depreciación acumulada, depreciado hasta el 2026-06-30, carga los 457875.00 recibidos a 1111, y lleva 30000.00 a ' +
         'utilidad. El IVA de la venta no va en ella. No se contabiliza nada, y el activo se sigue depreciando, hasta que ' +
         'una persona la apruebe.\n'
@@ -840,7 +840,7 @@ describe('MNE-001-879 part 3 · asset dispose --proceeds speaks by key', () => {
     vi.mocked(disposeAsset).mockResolvedValue(draft('0.00', null, '-427875.00'));
     const r = await cli(DISPOSE);
     expect(vi.mocked(disposeAsset).mock.calls.at(-1)?.[5]).toEqual({ client: undefined });
-    expect(r.err).toMatch(/^The disposal of AF-2026-00007 waits in mnemosine review \(draft dr-9\)/);
+    expect(r.err).toMatch(/^The disposal of AF-2026-00007 waits in mnemosyne review \(draft dr-9\)/);
   });
 
   it('asks for both flags, and for an amount, before any connection', async () => {
@@ -895,11 +895,11 @@ describe('MNE-001-879 part 3 · asset dispose --proceeds speaks by key', () => {
     const role = { asset: 'AF-2026-00007', role: 'utilidad_venta_activo' };
     expect(t('error.VALIDATION_ERROR.asset.dispose_no_gain_account', role, 'en')).toBe(
       'No account is mapped to the role utilidad_venta_activo, where the gain on the sale of AF-2026-00007 would go. ' +
-        'Seed it with mnemosine account role seed. Nothing was written.'
+        'Seed it with mnemosyne account role seed. Nothing was written.'
     );
     expect(t('error.VALIDATION_ERROR.asset.dispose_no_gain_account', role, 'es')).toBe(
       'Ninguna cuenta tiene el rol utilidad_venta_activo, a donde iría la utilidad en la venta de AF-2026-00007. ' +
-        'Siémbralo con mnemosine account role seed. No se escribió nada.'
+        'Siémbralo con mnemosyne account role seed. No se escribió nada.'
     );
     const changed = { asset: 'AF-2026-00007', proceeds: '400000.00', account: '1111' };
     expect(t('error.VALIDATION_ERROR.asset.dispose_proceeds_changed', changed, 'en')).toBe(
@@ -933,7 +933,7 @@ describe('MNE-001-1028 part 1 · asset dispose --cfdi-uuid speaks by key', () =>
       'ent-1', 'AF-2026-00007', '2026-06-15', 'Sold to a dealer', 'u-1', { client: undefined, cfdi: UUID, proceedsAccount: '1111' },
     ]);
     expect(r.err).toBe(
-      `The sale of AF-2026-00007 with CFDI ${UUID} waits in mnemosine review (draft dr-9): it cancels 300000.00 of cost and ` +
+      `The sale of AF-2026-00007 with CFDI ${UUID} waits in mnemosyne review (draft dr-9): it cancels 300000.00 of cost and ` +
         '150000.00 of accumulated depreciation, depreciated through 2026-05-31, charges the 208800.00 received to 1111, ' +
         'credits its 28800.00 of VAT to 2120, and books 30000.00 of gain on the price of 180000.00. The CFDI is linked to ' +
         'the draft, so cfdi post will not book it as a second sale. Nothing is posted, and the asset keeps depreciating, ' +
@@ -941,7 +941,7 @@ describe('MNE-001-1028 part 1 · asset dispose --cfdi-uuid speaks by key', () =>
     );
     setLanguage('es');
     expect((await cli(SALE)).err).toBe(
-      `La venta de AF-2026-00007 con el CFDI ${UUID} espera en mnemosine review (borrador dr-9): cancela 300000.00 de ` +
+      `La venta de AF-2026-00007 con el CFDI ${UUID} espera en mnemosyne review (borrador dr-9): cancela 300000.00 de ` +
         'costo y 150000.00 de depreciación acumulada, depreciado hasta el 2026-05-31, carga los 208800.00 recibidos a 1111, ' +
         'abona sus 28800.00 de IVA a 2120, y lleva 30000.00 a utilidad sobre el precio de 180000.00. El CFDI queda ligado ' +
         'al borrador, así que cfdi post no lo registrará como una segunda venta. No se contabiliza nada, y el activo se ' +
@@ -986,7 +986,7 @@ describe('MNE-001-1028 part 1 · asset dispose --cfdi-uuid speaks by key', () =>
     );
     expect(t('error.VALIDATION_ERROR.asset.dispose_cfdi_not_open', { ...p, status: 'draft', draft: 'dr-9' }, 'es')).toBe(
       `El CFDI ${UUID} no puede ser la venta de AF-2026-00007: el borrador dr-9 ya lo toma; apruébalo o recházalo con: ` +
-        'mnemosine review. No se escribió nada.'
+        'mnemosyne review. No se escribió nada.'
     );
     expect(t('error.VALIDATION_ERROR.asset.dispose_cfdi_unsupported', { ...p, reason: 'ppd', detail: 'PPD' }, 'en')).toBe(
       `CFDI ${UUID} cannot be the sale of AF-2026-00007 yet: it is PPD, and its VAT is owed only when it is collected ` +
@@ -1002,7 +1002,7 @@ describe('MNE-001-1028 part 1 · asset dispose --cfdi-uuid speaks by key', () =>
     );
     expect(t('error.VALIDATION_ERROR.asset.dispose_no_vat_account', { asset: 'AF-2026-00007', role: 'iva_trasladado' }, 'es')).toBe(
       'Ninguna cuenta tiene el rol iva_trasladado, a donde iría el IVA de la venta de AF-2026-00007. Siémbralo con ' +
-        'mnemosine account role seed. No se escribió nada.'
+        'mnemosyne account role seed. No se escribió nada.'
     );
     expect(t('error.VALIDATION_ERROR.asset.dispose_vat_changed', { asset: 'AF-2026-00007', vat: '28800.00', account: '2120' }, 'en')).toBe(
       'The approved lines of the sale of AF-2026-00007 do not credit the VAT of its CFDI, 28800.00, to 2120: a correction ' +
@@ -1120,7 +1120,7 @@ describe('MNE-001-917 · asset tax-schedule export speaks by key', () => {
     expect(r.code).toBe(ExitCode.VALIDATION);
     expect(r.err).toContain(
       '  ⚠ AF-2026-00002 is not updated and is not in the total: its tax calendar has no row for 2026-11, 2026-12, so the ' +
-        'deduction of the year is not complete. Run those months (mnemosine depreciation post)'
+        'deduction of the year is not complete. Run those months (mnemosyne depreciation post)'
     );
     setLanguage('es');
     expect((await cli(EXPORT)).err).toContain('  ⚠ AF-2026-00002 no se actualiza y no está en el total: su calendario fiscal no tiene renglón de');
@@ -1181,7 +1181,7 @@ describe('MNE-001-885 part 2 · asset book diff speaks by key', () => {
     const r = await cli(DIFF);
     expect(r.err).toContain(
       '  ⚠ AF-2026-00001: the tax book has no row for 2026-01, 2026-02, which the book book posted, so its column ' +
-        'leaves those months out. The next depreciation run writes them (mnemosine depreciation post, or the close).\n'
+        'leaves those months out. The next depreciation run writes them (mnemosyne depreciation post, or the close).\n'
     );
     expect(r.err).toContain(
       '  ⚠ AF-2026-00009 is not compared: it posted rows on the tax book, which the panel does not post now ' +
@@ -1278,11 +1278,11 @@ describe('MNE-001-1061 · asset sale apply speaks by key', () => {
     const price = { asset: 'AF-2026-00007', cfdi: UUID, price: '45000.00', proceeds: '50000.00' };
     expect(t('error.VALIDATION_ERROR.asset.sale_apply_price_differs', price, 'en')).toBe(
       `CFDI ${UUID} cannot be the sale of AF-2026-00007: its price is 45000.00 and the sale was approved for 50000.00. A ` +
-        'different price is undone with mnemosine asset restore AF-2026-00007 and disposed of again with --cfdi-uuid. Nothing was written.'
+        'different price is undone with mnemosyne asset restore AF-2026-00007 and disposed of again with --cfdi-uuid. Nothing was written.'
     );
     expect(t('error.VALIDATION_ERROR.asset.sale_apply_price_differs', price, 'es')).toBe(
       `El CFDI ${UUID} no puede ser la venta de AF-2026-00007: su precio es 45000.00 y la venta se aprobó por 50000.00. Un ` +
-        'precio distinto se deshace con mnemosine asset restore AF-2026-00007 y se da de baja otra vez con --cfdi-uuid. No se escribió nada.'
+        'precio distinto se deshace con mnemosyne asset restore AF-2026-00007 y se da de baja otra vez con --cfdi-uuid. No se escribió nada.'
     );
     const exempt = { asset: 'AF-2026-00008', cfdi: UUID, treatment: 'exempt_land', vat: '8000.00' };
     expect(t('error.VALIDATION_ERROR.asset.sale_apply_treatment_differs', exempt, 'en')).toContain(

@@ -40,7 +40,7 @@ COMMENT ON COLUMN sat_anexo24_artefactos.sealed_from IS
 
 ALTER TABLE sat_anexo24_artefactos
   ADD COLUMN IF NOT EXISTS last_generated_at TIMESTAMPTZ;
--- One tenant at a time: run as mnemosine_owner, a single UPDATE sees no row under
+-- One tenant at a time: run as mnemosyne_owner, a single UPDATE sees no row under
 -- FORCE ROW LEVEL SECURITY and the NOT NULL below fails (MNE-001-972).
 SET LOCAL row_security = on;
 DO $fill$

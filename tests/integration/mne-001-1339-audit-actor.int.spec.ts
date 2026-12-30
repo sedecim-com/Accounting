@@ -113,14 +113,14 @@ async function audit(argv: string[]): Promise<{ code?: number; out: string; err:
   try {
     resetDeclarations();
     bootstrapTenant(f.tenantId);
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     registerAuditCommand(program, {
       palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same } as never,
       shutdown: (code: number) => { r.code ??= code; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
       home: '/tmp/mne-001-1339-no-home',
     });
-    await program.parseAsync(['node', 'mnemosine', 'audit', ...argv, '-e', f.entityId, '-t', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', 'audit', ...argv, '-e', f.entityId, '-t', f.tenantId]);
   } catch (e) {
     r.err += `${(e as Error).message}\n`;
     r.code ??= 1;

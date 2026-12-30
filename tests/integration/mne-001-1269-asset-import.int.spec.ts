@@ -271,7 +271,7 @@ describe('MNE-001-1269 · the command', () => {
     process.stderr.write = ((c: string) => { err.push(c); return true; }) as typeof process.stderr.write;
     try {
       const plain = (s: string) => s;
-      const program = new Command('mnemosine');
+      const program = new Command('mnemosyne');
       registerAssetCommand(program, {
         palette: { dim: plain, bold: plain, cyan: plain, red: plain, green: plain, yellow: plain },
         shutdown: (c) => { code = c; },

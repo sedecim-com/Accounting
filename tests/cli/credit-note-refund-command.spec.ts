@@ -49,14 +49,14 @@ async function refund(args: string[]): Promise<{ out: string; err: string; error
   let out = '';
   let err = '';
   resetDeclarations();
-  const p = new Command('mnemosine').exitOverride();
-  registerCreditNoteCommand(p, { palette: plain, shutdown: () => undefined, reportError: (e: unknown) => { errors.push(e); }, home: '/tmp/mnemosine-tests-no-home' } as never);
+  const p = new Command('mnemosyne').exitOverride();
+  registerCreditNoteCommand(p, { palette: plain, shutdown: () => undefined, reportError: (e: unknown) => { errors.push(e); }, home: '/tmp/mnemosyne-tests-no-home' } as never);
   const spies = [
     vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { out += String(c); return true; }),
     vi.spyOn(process.stderr, 'write').mockImplementation((c: unknown) => { err += String(c); return true; }),
   ];
   try {
-    await p.parseAsync(['node', 'mnemosine', 'credit-note', 'refund', 'record', 'CN-2026-00007', '--entity', 'ent-1', ...args]);
+    await p.parseAsync(['node', 'mnemosyne', 'credit-note', 'refund', 'record', 'CN-2026-00007', '--entity', 'ent-1', ...args]);
   } catch (e) {
     errors.push(e);
   } finally {

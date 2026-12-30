@@ -40,7 +40,8 @@ beforeAll(async () => {
   app.use('/v1/ai/webhooks', webhooks);
   // Stand in for `authenticate`: it answers 401 before any router runs, so the
   // request never has a `req.route`. That is the shape the audit reproduced
-  // (docs/auditorias/2026-09-01-integral-iii/superficies-no-cli.md, finding 12).
+  // (docs/auditorias/2026-09-01-integral-iii/superficies-no-cli.md, finding 12;
+  // docs/historical-documents.md names the commit where it is read).
   app.use('/v1/private', (_req, res) => {
     res.status(401).json({ errors: [{ code: 'UNAUTHORIZED' }] });
   });

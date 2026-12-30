@@ -28,8 +28,8 @@ afterEach(() => {
 });
 
 describe('the adoption file', () => {
-  it('lives at ~/.mnemosine/adopted-jobs.json', () => {
-    expect(adoptionPath(alice)).toBe(path.join(alice, '.mnemosine', 'adopted-jobs.json'));
+  it('lives at ~/.mnemosyne/adopted-jobs.json', () => {
+    expect(adoptionPath(alice)).toBe(path.join(alice, '.mnemosyne', 'adopted-jobs.json'));
   });
 
   it('no file means nothing adopted', () => {

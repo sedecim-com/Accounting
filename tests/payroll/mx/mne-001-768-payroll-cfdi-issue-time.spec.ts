@@ -151,7 +151,7 @@ describe('MNE-001-768 · Fecha is the local time of the place of issue', () => {
   it.each(['00999', '00000', '4250'])('a postal code the SAT gives no zone (%s) refuses the stamp, naming it and its command', async (code) => {
     const err = await refusal({ entity_postal_code: code });
     expect(err.message).toContain(`"${code}"`);
-    expect(err.message).toContain('mnemosine entity edit EKU9003173C9 --tax-postal-code');
+    expect(err.message).toContain('mnemosyne entity edit EKU9003173C9 --tax-postal-code');
     nothingWasSent();
   });
 });

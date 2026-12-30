@@ -1,7 +1,7 @@
 -- ============================================================
 -- 014: EXTERNAL OPERATIONS OUTBOX (3rd-party accounting systems)
 -- The AI only ENQUEUES writes to external systems
--- (Contalink, etc.); a human executes them with `mnemosine outbox`.
+-- (Contalink, etc.); a human executes them with `mnemosyne outbox`.
 -- Atomic pending→executing claim so that two sessions never execute
 -- the same operation (lesson learned from the double-posting).
 -- ============================================================

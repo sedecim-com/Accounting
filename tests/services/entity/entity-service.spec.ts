@@ -304,7 +304,7 @@ describe('createEntity — regime and fiscal postal code', () => {
     expect(r.warnings).toHaveLength(1);
     expect(r.warnings[0]).toMatch(/tax regime/);
     expect(r.warnings[0]).toMatch(/postal code/);
-    expect(r.warnings[0]).toMatch(/mnemosine entity edit AAA010101AAA --tax-regime/);
+    expect(r.warnings[0]).toMatch(/mnemosyne entity edit AAA010101AAA --tax-regime/);
   });
 
   it('does not ask a US entity for a Mexican regime', async () => {

@@ -100,7 +100,7 @@ describe('el panel es la única puerta al encendido', () => {
     const conArchivoEncendido = await resolverUmbralesConPanel(
       {},
       { tenantId: f.tenantId, entityId: f.entityId },
-      __dirname // sin mnemosine.config.json: el archivo no habla
+      __dirname // sin mnemosyne.config.json: el archivo no habla
     );
     expect(conArchivoEncendido.sombra).toBe(true);
     expect(conArchivoEncendido.autoPost).toBe(false);

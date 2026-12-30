@@ -134,7 +134,7 @@ describe('renderBanner — compact (40-79 cols)', () => {
     const lines = renderBanner(FULL, 60, plain);
     expect(lines.length).toBe(2);
     assertFits(lines, 60);
-    expect(stripAnsi(lines[0])).toContain('mnemosine v0.1.0');
+    expect(stripAnsi(lines[0])).toContain('mnemosyne v0.1.0');
     expect(stripAnsi(lines[1])).toContain('Acme Corporación');
     expect(stripAnsi(lines[1])).toContain('anthropic');
   });
@@ -142,7 +142,7 @@ describe('renderBanner — compact (40-79 cols)', () => {
   it('drops the tagline when it would not fit', () => {
     const lines = renderBanner(MINIMAL, 40, plain);
     assertFits(lines, 40);
-    expect(stripAnsi(lines[0])).toContain('mnemosine v0.1.0');
+    expect(stripAnsi(lines[0])).toContain('mnemosyne v0.1.0');
     expect(lines[0]).not.toContain('remembered');
   });
 

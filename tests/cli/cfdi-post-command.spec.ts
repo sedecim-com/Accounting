@@ -43,7 +43,7 @@ const colour = (s: string) => s;
 const say = (s: unknown) => { out += String(s); return true; };
 function build(confirm?: () => Promise<boolean>) {
   const state: { exitCode?: number; errs: unknown[] } = { errs: [] };
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   installHelpChrome(program);
   registerCfdiCommand(program, {
     palette: { dim: colour, bold: colour, cyan: colour, red: colour, green: colour, yellow: colour } as never,
@@ -54,7 +54,7 @@ function build(confirm?: () => Promise<boolean>) {
 }
 async function run(argv: string[], confirm?: () => Promise<boolean>) {
   const { program, state } = build(confirm);
-  await program.parseAsync(['node', 'mnemosine', 'cfdi', 'post', ...argv]);
+  await program.parseAsync(['node', 'mnemosyne', 'cfdi', 'post', ...argv]);
   return state;
 }
 
@@ -105,7 +105,7 @@ describe('cfdi post, the terminal command of the hand door (MNE-001-418)', () =>
     expect(doorSpy).toHaveBeenCalledWith({ entityId: 'E1', cfdiUuid: UUID, userId: 'U1', revenueAccountId: undefined, dryRun: false });
     expect(out).toMatch(/INV-2026-00001.*JE-2026-000001/);
     expect(out).toContain('2125');
-    expect(out).toContain('mnemosine rep reconcile');
+    expect(out).toContain('mnemosyne rep reconcile');
     out = '';
     cfdiSpy.mockResolvedValue(cfdi(null));
     await run([UUID], () => Promise.resolve(true));
@@ -159,7 +159,7 @@ describe('cfdi post, the terminal command of the hand door (MNE-001-418)', () =>
     expect((await run([UUID, '--yes'])).exitCode).toBe(0);
     const said = { uuid: UUID, rfc: 'SIN060101AB1', invoice: 'INV-2026-00001', entry: 'JE-2026-000001', note: 'CN-2026-00001' };
     expect(out).toContain(t('cfdi.post.posted_credit_note', said));
-    expect(out).toContain('mnemosine credit-note apply CN-2026-00001 --invoice "INV-2026-00001:116.00"');
+    expect(out).toContain('mnemosyne credit-note apply CN-2026-00001 --invoice "INV-2026-00001:116.00"');
     expect(out).not.toContain('rep reconcile');
     out = '';
     await run([UUID, '--dry-run']);

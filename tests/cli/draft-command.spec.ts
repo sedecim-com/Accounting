@@ -61,7 +61,7 @@ const hashOf = (d: DraftRow) => canonicalDraftHash(d.payload, d.origin);
 function program(shutdown: (code: number) => void = () => undefined, reportError: (e: unknown) => void = () => undefined): Command {
   resetDeclarations();
   resetOutputTargets();
-  const p = new Command('mnemosine').exitOverride();
+  const p = new Command('mnemosyne').exitOverride();
   registerDraftCommand(p, { palette: plain as never, shutdown, reportError });
   return p;
 }
@@ -76,7 +76,7 @@ async function run(...argv: string[]): Promise<{ code: number; out: string; err:
   let error: Error | undefined;
   const p = program((c) => { code = c; }, (e) => { error = e as Error; });
   try {
-    await p.parseAsync(['node', 'mnemosine', 'draft', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', 'draft', ...argv]);
   } catch (e) {
     error = e as Error;
     code = exitCodeFor(e);
@@ -215,7 +215,7 @@ describe('draft approve and draft reject (MNE-001-1260)', () => {
     const rent = draft({ origin });
     vi.mocked(listDrafts).mockResolvedValue([
       rent, draft({ id: OTHER, origin, ai_confidence: '0.50' }), draft({ id: ID.replace(/1$/, '3') }),
-      draft({ id: ID.replace(/1$/, '4'), origin, ai_model: 'mnemosine/payroll' }),
+      draft({ id: ID.replace(/1$/, '4'), origin, ai_model: 'mnemosyne/payroll' }),
     ]);
     for (const q of ['vendor=RENTAS SA confidence>=0.9', 'vendor=ren010101aa1 confidence>=0.92 amount<=1160']) {
       const r = await run('approve', '--query', q, '--dry-run', '--json');

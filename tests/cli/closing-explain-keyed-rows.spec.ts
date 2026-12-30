@@ -76,9 +76,9 @@ async function runExplain(argv: string[]) {
   process.stdout.write = ((c: string | Uint8Array) => (out.push(String(c)), true)) as typeof process.stdout.write;
   process.stderr.write = (() => true) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     registerClosingCommand(p, { palette: plain, shutdown: () => undefined, reportError: (e) => { errs.push(e); } });
-    await p.parseAsync(['node', 'mnemosine', 'closing', 'explain', 'ledger-integrity', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', 'closing', 'explain', 'ledger-integrity', ...argv]);
   } finally {
     process.stdout.write = stdout;
     process.stderr.write = stderr;
@@ -114,12 +114,12 @@ describe('closing explain ledger-integrity: a keyed finding keeps its key (MNE-0
     expect(rows[0]).toEqual({
       check: 'year-sweep', referencia: 'JE-2026-000009', detalle: EN,
       detail_key: 'ledger.check.year_sweep.found', detail_params: PARAMS,
-      fix_with: 'mnemosine ledger check --period <YYYY-MM>',
+      fix_with: 'mnemosyne ledger check --period <YYYY-MM>',
     });
     // The json rows are rectangular (the output contract): beside a keyed row, an unkeyed one says null.
     expect(rows[1]).toEqual({
       check: 'audit-trail', referencia: 'JE-2026-000011', detalle: UNKEYED,
-      detail_key: null, detail_params: null, fix_with: 'mnemosine ledger check --period <YYYY-MM>',
+      detail_key: null, detail_params: null, fix_with: 'mnemosyne ledger check --period <YYYY-MM>',
     });
   });
 

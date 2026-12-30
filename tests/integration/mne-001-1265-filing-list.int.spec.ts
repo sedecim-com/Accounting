@@ -42,13 +42,13 @@ async function cli(argv: string[], who = email): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerFilingListCommand(p, {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.error = e as CliError; r.err += `${(e as Error).message}\n`; },
     });
-    await p.parseAsync(['node', 'mnemosine', 'filing', 'list', ...argv, '-t', a.tenantId, '-u', who]);
+    await p.parseAsync(['node', 'mnemosyne', 'filing', 'list', ...argv, '-t', a.tenantId, '-u', who]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;
@@ -110,7 +110,7 @@ const januaryIva = [
   },
 ];
 
-describe('mnemosine filing list', () => {
+describe('mnemosyne filing list', () => {
   it('shows the return in force with its number and date, and the one it replaced', async () => {
     const rows = rowsOf(await cli(['--year', '2027', '--form', 'iva', '-e', a.entityId, '--json']));
     expect(rows).toEqual(januaryIva.map((x) => ({ ...x, entity_id: a.entityId })));

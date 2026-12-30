@@ -6,13 +6,13 @@ import { closeDatabase } from '../../../src/database/connection.js';
  * THE SUITE'S DATABASE, SEEN BY THE ROLE OF THE APPLICATION.
  *
  * The suite connects as a superuser, and a superuser is asked for neither
- * privileges nor policies. These two put `mnemosine_app` in its place: a role
+ * privileges nor policies. These two put `mnemosyne_app` in its place: a role
  * belongs to the cluster, so it is there wherever scripts/provision-roles.sql
  * ran (CI's integration job runs it, and so does scripts/setup.sh), and
  * rls-policies.sql granted it what an installation grants. Without the role
  * they fail: a spec that skipped would say nothing.
  */
-export const APP_ROLE = 'mnemosine_app';
+export const APP_ROLE = 'mnemosyne_app';
 
 /** Runs one statement as the application, with or without a tenant set, and undoes it. */
 export async function asTheApp<T extends pg.QueryResultRow = Record<string, unknown>>(

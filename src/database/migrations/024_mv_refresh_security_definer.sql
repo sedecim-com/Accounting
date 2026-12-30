@@ -3,9 +3,9 @@
 -- The trigger function was owned by the bootstrap superuser and
 -- ran with the CALLER's privileges, but only the owner of a
 -- materialized view may REFRESH it. Under the least-privilege
--- runtime role (mnemosine_app) every posting UPDATE therefore
+-- runtime role (mnemosyne_app) every posting UPDATE therefore
 -- died with "must be owner of materialized view mv_trial_balance".
--- Recreating it here makes the migration role (mnemosine_owner,
+-- Recreating it here makes the migration role (mnemosyne_owner,
 -- who owns both MVs) the function owner, and SECURITY DEFINER
 -- runs the refresh with those rights regardless of caller.
 -- search_path is pinned, as required for SECURITY DEFINER.

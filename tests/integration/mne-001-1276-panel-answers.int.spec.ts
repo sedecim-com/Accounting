@@ -50,7 +50,7 @@ const tenantRow = async (key: string) =>
 
 const plain = { dim: (s: string) => s, bold: (s: string) => s, cyan: (s: string) => s };
 
-/** `mnemosine pending ...`, for real: what it printed, its errors and its exit code. */
+/** `mnemosyne pending ...`, for real: what it printed, its errors and its exit code. */
 async function pending(argv: string[]) {
   let exitCode: number | undefined;
   const errs: unknown[] = [];
@@ -58,7 +58,7 @@ async function pending(argv: string[]) {
   const log = console.log;
   console.log = (...a: unknown[]) => { out.push(a.map(String).join(' ')); };
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     p.exitOverride();
     registerPendingCommands(p, {
       color: plain,
@@ -67,7 +67,7 @@ async function pending(argv: string[]) {
       reportError: (e: unknown) => { errs.push(e); },
       ask: async () => null,
     });
-    await p.parseAsync(['node', 'mnemosine', 'pending', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', 'pending', ...argv]);
   } finally {
     console.log = log;
   }
@@ -160,7 +160,7 @@ describe('answers stored before the check', () => {
     for (const [key, run] of engines) {
       const refusal = await run().then(() => null, (e: unknown) => e as Error & { code?: string });
       expect(refusal?.code, `${key}: ${refusal?.message}`).toBe('POLICY_VALUE_UNKNOWN');
-      expect(refusal?.message, key).toContain(`mnemosine pending reopen ${key}`);
+      expect(refusal?.message, key).toContain(`mnemosyne pending reopen ${key}`);
       expect(refusal?.message, key).toContain(`"${OLD[key]}"`);
     }
     const period = await query<{ status: string }>('SELECT status FROM fiscal_periods WHERE id = $1', [mx.periodos[12]]);
@@ -178,7 +178,7 @@ describe('answers stored before the check', () => {
     const doctor = await checkPolicyAnswers(mine());
     expect(doctor.level).toBe('warn');
     for (const [key, value] of Object.entries(OLD)) expect(doctor.detail).toContain(`"${value}" is not one of the options of "${key}"`);
-    expect(doctor.fix).toContain('mnemosine pending reopen');
+    expect(doctor.fix).toContain('mnemosyne pending reopen');
     expect((await query('SELECT * FROM policy_decisions WHERE tenant_id = $1 ORDER BY id', [mx.tenantId])).rows).toEqual(before.rows);
   });
 
@@ -197,13 +197,13 @@ describe('answers stored before the check', () => {
     const said: string[] = [];
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((t) => { said.push(String(t)); return true; });
     try {
-      const p = new Command('mnemosine');
+      const p = new Command('mnemosyne');
       registerFxCommand(p, {
         palette: { ...plain, red: plain.dim, green: plain.dim, yellow: plain.dim },
         shutdown: () => undefined,
         reportError: (e: unknown) => { errs.push(e); },
       });
-      await p.parseAsync(['node', 'mnemosine', 'fx', 'rate', 'list', '--entity', us.entityId]);
+      await p.parseAsync(['node', 'mnemosyne', 'fx', 'rate', 'list', '--entity', us.entityId]);
     } finally {
       stderr.mockRestore();
     }

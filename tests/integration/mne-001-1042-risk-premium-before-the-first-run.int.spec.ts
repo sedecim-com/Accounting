@@ -112,13 +112,13 @@ describe('doctor and the close name the entity whose next pay run has no work-ri
     expect(r.detail).toContain('Nómina 1042');
     expect(r.detail).toContain(REGISTRATION);
     expect(r.detail).toContain('2026-12-01');
-    expect(r.fix).toContain(`mnemosine entity risk-premium add ${await taxIdOf(f)}`);
+    expect(r.fix).toContain(`mnemosyne entity risk-premium add ${await taxIdOf(f)}`);
 
     const b = await box(f);
     expect(b).toMatchObject({ is_complete: false, severity: 'warning' });
     expect(b?.details).toContain('Nómina 1042');
     expect(b?.details).toContain('2026-12-01');
-    expect(b?.details).toContain(`mnemosine entity risk-premium add ${await taxIdOf(f)}`);
+    expect(b?.details).toContain(`mnemosyne entity risk-premium add ${await taxIdOf(f)}`);
     // It warns and never blocks: the books of the month do not depend on it.
     const status = await getPeriodCloseStatus(f.periodos[11], f.entityId);
     expect(status.blocking_issues.join('\n')).not.toContain('premium');
@@ -129,7 +129,7 @@ describe('doctor and the close name the entity whose next pay run has no work-ri
       entity: 'Nómina 1042', tax_id: await taxIdOf(f), registration: REGISTRATION,
       missing_on: '2026-12-01', period_start: '2026-12-01', period_end: '2026-12-15',
     }]);
-    expect(explained.remedio).toContain('mnemosine entity risk-premium add');
+    expect(explained.remedio).toContain('mnemosyne entity risk-premium add');
     expect(await premiums()).toBe(before);
 
     // The same day the run itself refuses on.
@@ -169,7 +169,7 @@ describe('doctor and the close name the entity whose next pay run has no work-ri
     const r = await check();
     expect(r.level).toBe('warn');
     expect(r.detail).toContain('Sin registro 1042');
-    expect(r.fix).toContain(`mnemosine entity edit ${await taxIdOf(f)} --imss-registration`);
+    expect(r.fix).toContain(`mnemosyne entity edit ${await taxIdOf(f)} --imss-registration`);
     expect((await box(f))?.details).toContain('--imss-registration');
     // With no schedule the day looked at is today.
     await register(f);

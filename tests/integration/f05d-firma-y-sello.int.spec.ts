@@ -311,7 +311,7 @@ describe('sonda: la contabilización', () => {
     // conciliación bancaria y sellarlo no significaría nada.
     expect(contra?.is_reconciled).toBe(false);
 
-    // 4. EL BORRADOR SE CIERRA. Si se quedara pendiente, `mnemosine review`
+    // 4. EL BORRADOR SE CIERRA. Si se quedara pendiente, `mnemosyne review`
     //    postearía la misma comisión una segunda vez.
     const draft = await query<{ status: string; journal_entry_id: string | null }>(
       `SELECT d.status, d.journal_entry_id
@@ -414,7 +414,7 @@ describe('sonda: lo que no se contabiliza', () => {
 /**
  * EL SEGUNDO MES, QUE ES DONDE VIVEN LOS DOS CASOS QUE MÁS PUEDEN DOLER: la
  * política en `alertar` —que deja pasar y ANOTA, en vez de bloquear— y el
- * borrador que un humano ya aprobó por `mnemosine review` antes de que la
+ * borrador que un humano ya aprobó por `mnemosyne review` antes de que la
  * sesión se contabilizara. Ése es el camino MÁS natural del despacho (revisar
  * los pendientes antes de cerrar el mes), y sin la rama de adopción cada
  * comisión quedaría contabilizada dos veces.
@@ -507,7 +507,7 @@ describe('sonda: alertar, y el borrador que alguien ya aprobó', () => {
   });
 
   it('el borrador que el revisor ya aprobó se ADOPTA, no se postea otra vez', async () => {
-    // El revisor pasa por `mnemosine review` entre la firma y la
+    // El revisor pasa por `mnemosyne review` entre la firma y la
     // contabilización: su asiento YA existe.
     const ctxAgente = await resolveEntity(f.entityId);
     const correo = (

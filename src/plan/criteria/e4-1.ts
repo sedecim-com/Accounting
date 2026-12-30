@@ -91,7 +91,7 @@ export const E4_1: Criterio[] = [
     enunciado: 'La orden de embargo tiene escritor, y el escritor tiene puerta',
     mutantes: [
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: 'registerGarnishmentCommand(program, { palette: c, shutdown, reportError });',
         // The call is DELETED, not commented out. `sinComentarios` is a
         // declared approximation and over this file it left the commented
@@ -127,7 +127,7 @@ export const E4_1: Criterio[] = [
     evaluar: () => {
       const service = 'src/services/payroll/common/garnishment-service.ts';
       const leaf = 'src/cli/garnishment-command.ts';
-      const root = 'src/cli/mnemosine.ts';
+      const root = 'src/cli/mnemosyne.ts';
       for (const f of [service, leaf, root]) {
         if (!existe(f)) return falla(`desapareció ${f}`);
       }
@@ -195,7 +195,7 @@ export const E4_1: Criterio[] = [
       }
       if (!codigoDe(root).includes('registerGarnishmentCommand(program')) {
         return falla(
-          'mnemosine.ts dejó de registrar la familia `garnishment`: la hoja existe y el binario no la publica, así que el escritor sigue sin ser alcanzable'
+          'mnemosyne.ts dejó de registrar la familia `garnishment`: la hoja existe y el binario no la publica, así que el escritor sigue sin ser alcanzable'
         );
       }
 

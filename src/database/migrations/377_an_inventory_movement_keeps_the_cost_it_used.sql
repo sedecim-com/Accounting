@@ -34,7 +34,7 @@
 -- a recost or reversal on the same item as the movement it names. The table is
 -- in the append_only arrays of rls-policies.sql and scripts/provision-roles.sql
 -- under the owner's delegation of 10 Dec 2026 for new tables (#1464, Q2), so
--- mnemosine_app keeps SELECT and INSERT only. `created_by` has no foreign key,
+-- mnemosyne_app keeps SELECT and INSERT only. `created_by` has no foreign key,
 -- as audit_log.user_id: an append-only row cannot be set to NULL.
 --
 -- CONTRACT: schema, compatible. One new table; new nullable columns and new
@@ -131,7 +131,7 @@ CREATE INDEX idx_inventory_movements_corrects
     ON inventory_movements (corrects_movement_id) WHERE corrects_movement_id IS NOT NULL;
 
 -- The layer cache and its consumption point at the movement that made them, on the same item.
--- NOT VALID: as mnemosine_owner, checking the rows already there needs a tenant and
+-- NOT VALID: as mnemosyne_owner, checking the rows already there needs a tenant and
 -- fails (MNE-001-972). Both tables are empty here, and every new row is checked.
 ALTER TABLE inventory_layers
     ADD CONSTRAINT fk_inventory_layers_receipt FOREIGN KEY (receipt_movement_id, item_id)

@@ -20,7 +20,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine w2 reconcile — MNE-001-982 (#1084), part 2 of 2
+// mnemosyne w2 reconcile — MNE-001-982 (#1084), part 2 of 2
 //
 // The W-3 of a year, the total of its live W-2s, against the four Forms 941
 // stored for that year, line by line with each difference (reconcileW3 in

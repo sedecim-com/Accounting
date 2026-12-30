@@ -8,7 +8,7 @@ vi.mock('../../../src/database/connection.js', () => ({
 }));
 
 import { OpenAiCompatSession } from '../../../src/ai/providers/openai-compat.js';
-import { MnemosineAgent } from '../../../src/ai/agent.js';
+import { MnemosyneAgent } from '../../../src/ai/agent.js';
 import { groundingNudge } from '../../../src/ai/grounding.js';
 import { query } from '../../../src/database/connection.js';
 import type { AgentContext } from '../../../src/ai/context.js';
@@ -16,7 +16,7 @@ import type { ResolvedProfile } from '../../../src/ai/providers/types.js';
 import type OpenAI from 'openai';
 import type Anthropic from '@anthropic-ai/sdk';
 
-/** vitest.config.ts pins MNEMOSINE_LOCALE=en-US: the person's choice, above CTX's entity. */
+/** vitest.config.ts pins MNEMOSYNE_LOCALE=en-US: the person's choice, above CTX's entity. */
 const NUDGE = groundingNudge('en');
 
 const mockQuery = query as unknown as Mock;
@@ -43,7 +43,7 @@ const PROFILE: ResolvedProfile = {
 // Long enough to look substantive to the guard (> 240 chars).
 const FROM_MEMORY =
   'Para timbrar un CFDI el sistema expone el endpoint /v1/invoices/:id/stamp con failover ' +
-  'multi-PAC; primero corres mnemosine ingest y luego apruebas con mnemosine review. '.repeat(3);
+  'multi-PAC; primero corres mnemosyne ingest y luego apruebas con mnemosyne review. '.repeat(3);
 const CORRECTED = 'Checking the documentation: el flujo real es este.';
 
 function assistantMessage(content: string | null, toolCalls?: Array<{ id: string; name: string; args: string }>) {
@@ -136,7 +136,7 @@ describe('grounding gate — OpenAiCompatSession', () => {
 
   it('reset() re-arms the guard for the wiped conversation (/new)', async () => {
     const { client, create } = fakeClient([
-      assistantMessage(null, [{ id: 'c1', name: 'read_docs', args: '{"topic":"mnemosine"}' }]),
+      assistantMessage(null, [{ id: 'c1', name: 'read_docs', args: '{"topic":"mnemosyne"}' }]),
       assistantMessage('El doc dice X.'),
       assistantMessage(FROM_MEMORY), // after /new: docs are gone from context
       assistantMessage(CORRECTED),
@@ -196,7 +196,7 @@ describe('grounding gate — OpenAiCompatSession', () => {
 
   it('a read_docs earlier in the session exempts later tool-less turns', async () => {
     const { client, create } = fakeClient([
-      assistantMessage(null, [{ id: 'c1', name: 'read_docs', args: '{"topic":"mnemosine"}' }]),
+      assistantMessage(null, [{ id: 'c1', name: 'read_docs', args: '{"topic":"mnemosyne"}' }]),
       assistantMessage('El doc dice X.'),
       assistantMessage(FROM_MEMORY), // follow-up turn, no tools
     ]);
@@ -208,7 +208,7 @@ describe('grounding gate — OpenAiCompatSession', () => {
   });
 });
 
-describe('grounding gate — MnemosineAgent (Anthropic runner)', () => {
+describe('grounding gate — MnemosyneAgent (Anthropic runner)', () => {
   function fakeAnthropicClient(texts: string[]) {
     const toolRunnerCalls: Array<{ messages: Array<{ role: string; content: unknown }> }> = [];
     let call = 0;
@@ -238,7 +238,7 @@ describe('grounding gate — MnemosineAgent (Anthropic runner)', () => {
 
   it('bounces a substantive tool-less answer and returns the corrected one', async () => {
     const { client, toolRunnerCalls } = fakeAnthropicClient([FROM_MEMORY, CORRECTED]);
-    const agent = new MnemosineAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
+    const agent = new MnemosyneAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
     const answer = await agent.runTurn('¿cómo timbro un CFDI?');
 
     expect(toolRunnerCalls).toHaveLength(2);
@@ -253,7 +253,7 @@ describe('grounding gate — MnemosineAgent (Anthropic runner)', () => {
 
   it('does not nudge short answers and never nudges twice', async () => {
     const { client, toolRunnerCalls } = fakeAnthropicClient(['hola', FROM_MEMORY, FROM_MEMORY]);
-    const agent = new MnemosineAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
+    const agent = new MnemosyneAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
     await agent.runTurn('hola'); // short → no nudge
     expect(toolRunnerCalls).toHaveLength(1);
     await agent.runTurn('¿cómo timbro?'); // long from-memory → nudge (2 calls)
@@ -264,7 +264,7 @@ describe('grounding gate — MnemosineAgent (Anthropic runner)', () => {
 
   it('can be disabled via options', async () => {
     const { client, toolRunnerCalls } = fakeAnthropicClient([FROM_MEMORY]);
-    const agent = new MnemosineAgent(
+    const agent = new MnemosyneAgent(
       client,
       CTX,
       [{ type: 'text', text: 'sistema' }],
@@ -324,7 +324,7 @@ describe('grounding gate — MnemosineAgent (Anthropic runner)', () => {
 
   it('a SUCCESSFUL tool in the runner history counts as grounding (no nudge)', async () => {
     const { client, toolRunnerCalls } = fakeClientWithTurns([toolTurn(FROM_MEMORY, false)]);
-    const agent = new MnemosineAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
+    const agent = new MnemosyneAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
     const answer = await agent.runTurn('¿qué cuenta uso?');
     expect(toolRunnerCalls).toHaveLength(1); // grounded by the tool — no nudge
     expect(answer).toBe(FROM_MEMORY);
@@ -335,7 +335,7 @@ describe('grounding gate — MnemosineAgent (Anthropic runner)', () => {
       toolTurn(FROM_MEMORY, true),
       [{ role: 'assistant', content: [{ type: 'text', text: CORRECTED }] }],
     ]);
-    const agent = new MnemosineAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
+    const agent = new MnemosyneAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
     const answer = await agent.runTurn('¿qué cuenta uso?');
     expect(toolRunnerCalls).toHaveLength(2); // failed tool grounded nothing
     expect(answer).toBe(CORRECTED);
@@ -361,7 +361,7 @@ describe('grounding gate — MnemosineAgent (Anthropic runner)', () => {
         },
       },
     } as unknown as Anthropic;
-    const agent = new MnemosineAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
+    const agent = new MnemosyneAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
     const answer = await agent.runTurn('¿cómo timbro un CFDI?');
     expect(answer).toBe(FROM_MEMORY); // completed turn not retro-failed
   });
@@ -372,7 +372,7 @@ describe('grounding gate — MnemosineAgent (Anthropic runner)', () => {
       [{ role: 'assistant', content: [{ type: 'text', text: FROM_MEMORY }] }],
       [{ role: 'assistant', content: [{ type: 'text', text: CORRECTED }] }],
     ]);
-    const agent = new MnemosineAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
+    const agent = new MnemosyneAgent(client, CTX, [{ type: 'text', text: 'sistema' }]);
     await agent.runTurn('lee el doc');
     agent.reset();
     const answer = await agent.runTurn('¿cómo timbro un CFDI?');
@@ -394,7 +394,7 @@ describe("the nudge speaks the session's language, in both runners", () => {
     mockQuery.mockReset();
     empty = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-'));
     vi.stubEnv('HOME', empty);
-    vi.stubEnv('MNEMOSINE_LANG', '');
+    vi.stubEnv('MNEMOSYNE_LANG', '');
     vi.spyOn(process, 'cwd').mockReturnValue(empty);
   });
   afterEach(() => {
@@ -422,7 +422,7 @@ describe("the nudge speaks the session's language, in both runners", () => {
       };
     };
     const anthropic = { beta: { messages: { toolRunner } } } as unknown as Anthropic;
-    await new MnemosineAgent(anthropic, ctx, [{ type: 'text', text: 'sistema' }]).runTurn('¿cómo timbro un CFDI?');
+    await new MnemosyneAgent(anthropic, ctx, [{ type: 'text', text: 'sistema' }]).runTurn('¿cómo timbro un CFDI?');
     return [JSON.stringify(openai.create.mock.calls[1]), JSON.stringify(sent[1])];
   }
 
@@ -432,8 +432,8 @@ describe("the nudge speaks the session's language, in both runners", () => {
     { locale: '', ctx: CTX, line: '(sin datos del sistema)' },
     { locale: '', ctx: US, line: '(no system data)' },
     { locale: '', ctx: { ...CTX, entityName: 'MX configured en-US', language: 'en-US' }, line: '(no system data)' },
-  ])('MNEMOSINE_LOCALE «$locale», entity $ctx.entityName: $line', async ({ locale, ctx, line }) => {
-    vi.stubEnv('MNEMOSINE_LOCALE', locale);
+  ])('MNEMOSYNE_LOCALE «$locale», entity $ctx.entityName: $line', async ({ locale, ctx, line }) => {
+    vi.stubEnv('MNEMOSYNE_LOCALE', locale);
     const nudges = await nudgesOf(ctx);
     expect(nudges).toHaveLength(2);
     for (const nudge of nudges) expect(nudge).toContain(line);

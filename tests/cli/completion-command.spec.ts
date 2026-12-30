@@ -9,10 +9,10 @@ import {
   renderCompletionScript,
   COMPLETION_SHELLS,
 } from '../../src/cli/completion-command.js';
-import { program as shippedProgram } from '../../src/cli/mnemosine.js';
+import { program as shippedProgram } from '../../src/cli/mnemosyne.js';
 
 // ============================================================
-// `mnemosine completion bash|zsh`
+// `mnemosyne completion bash|zsh`
 //
 // FOUR batteries, because the piece has four ways of being wrong and no
 // single fixture sees all of them.
@@ -37,7 +37,7 @@ import { program as shippedProgram } from '../../src/cli/mnemosine.js';
 // ============================================================
 
 /** The payload. Distinctive so the assertions cannot match it by accident. */
-const PAYLOAD = '$(touch /tmp/mnemosine-pwned)';
+const PAYLOAD = '$(touch /tmp/mnemosyne-pwned)';
 const HOSTILE_NAME = "ev'il";
 const HOSTILE_ALIAS = `x${PAYLOAD}`;
 /**
@@ -51,7 +51,7 @@ const HOSTILE_ALIAS = `x${PAYLOAD}`;
  *
  * It goes in as an ALIAS and not as a name because `.command()` splits
  * its argument on whitespace: commander would read `$(touch` as the
- * command name and `/tmp/mnemosine-pwned)` as an argument declaration.
+ * command name and `/tmp/mnemosyne-pwned)` as an argument declaration.
  */
 const HOSTILE_MULTIQUOTE = `a'b'c${PAYLOAD}`;
 
@@ -61,7 +61,7 @@ const DECOMPOSED = COMPOSED.normalize('NFD');
 
 function syntheticProgram(): Command {
   const program = new Command();
-  program.name('mnemosine').exitOverride().option('-e, --entity <idOrName>', 'Legal entity');
+  program.name('mnemosyne').exitOverride().option('-e, --entity <idOrName>', 'Legal entity');
 
   const memory = program.command('memory').alias('memoria').description('Memory');
   memory.command('teach').aliases([DECOMPOSED, 'ensena']).description('Teach');
@@ -201,7 +201,7 @@ describe.each(COMPLETION_SHELLS)('completion %s — a hostile name cannot inject
 
   it('leaves no byte of the payload where the shell would expand it', () => {
     const exposed = unquotedRegions(script);
-    expect(exposed).not.toContain('mnemosine-pwned');
+    expect(exposed).not.toContain('mnemosyne-pwned');
     expect(exposed).not.toContain('touch');
     expect(exposed).not.toContain(HOSTILE_NAME);
     expect(exposed).not.toContain(HOSTILE_MULTIQUOTE);
@@ -246,7 +246,7 @@ function consumerBody(script: string, opener: string): string {
 
 describe('completion bash — the consumer may not re-expand the word list', () => {
   const code = shellCode(renderCompletionScript(syntheticProgram(), 'bash'));
-  const body = consumerBody(code, '_mnemosine_complete() {');
+  const body = consumerBody(code, '_mnemosyne_complete() {');
 
   it('never reaches for compgen -W, which expands the list it is handed', () => {
     expect(code).not.toMatch(/compgen\s+-W/);
@@ -332,7 +332,7 @@ describe.runIf(BASH_AVAILABLE)('completion bash — sourced into a real bash', (
       // shield the payload from `compgen -W` and hide the very bug this
       // case exists to catch — while still passing.
       const program = new Command();
-      program.name('mnemosine').exitOverride();
+      program.name('mnemosyne').exitOverride();
       program.command('memory').alias('memoria');
       program.command('quoted').alias(hostile);
 
@@ -341,9 +341,9 @@ describe.runIf(BASH_AVAILABLE)('completion bash — sourced into a real bash', (
 
       const harness = [
         `source ${JSON.stringify(scriptPath)}`,
-        'COMP_WORDS=(mnemosine "")',
+        'COMP_WORDS=(mnemosyne "")',
         'COMP_CWORD=1',
-        '_mnemosine_complete',
+        '_mnemosyne_complete',
         'printf "%s\\n" "${COMPREPLY[@]}"',
       ].join('\n');
 
@@ -386,7 +386,7 @@ describe.runIf(BASH_AVAILABLE)('completion bash — sourced into a real bash', (
 //
 // The program is imported, never spawned — the same door
 // scripts/generate-cli-reference.ts and tests/cli/codigos-de-salida.spec.ts
-// use. mnemosine.ts only runs itself when `require.main === module`.
+// use. mnemosyne.ts only runs itself when `require.main === module`.
 // ============================================================
 
 interface WalkedNode {
@@ -422,7 +422,7 @@ function walkShippedTree(): WalkedNode[] {
  * joins its spellings with `|` and is checked separately.
  */
 function armKeys(script: string, table: string): string[] {
-  const opener = `_mnemosine_${table}() {`;
+  const opener = `_mnemosyne_${table}() {`;
   const start = script.indexOf(opener);
   expect(start, `${opener} is missing from the script`).toBeGreaterThanOrEqual(0);
   const end = script.indexOf('\n}\n', start);
@@ -513,7 +513,7 @@ describe('completion — the tree is read when the command RUNS', () => {
     // does not exist yet: `completion` is registered among fifty families
     // and cannot know which of them come after it.
     const program = new Command();
-    program.name('mnemosine').exitOverride();
+    program.name('mnemosyne').exitOverride();
     registerCompletionCommand(program, { shutdown: () => undefined, reportError: () => undefined });
     program.command('bank').alias('banco');
 
@@ -522,7 +522,7 @@ describe('completion — the tree is read when the command RUNS', () => {
 
   it('registers its own Spanish alias, the one the registry assigns', () => {
     const program = new Command();
-    program.name('mnemosine').exitOverride();
+    program.name('mnemosyne').exitOverride();
     registerCompletionCommand(program, { shutdown: () => undefined, reportError: () => undefined });
 
     const completion = program.commands.find((cmd) => cmd.name() === 'completion');
@@ -553,7 +553,7 @@ describe('completion — the exit-code contract', () => {
         errors.push(err);
       },
     });
-    await program.parseAsync(['node', 'mnemosine', 'completion', ...argv]);
+    await program.parseAsync(['node', 'mnemosyne', 'completion', ...argv]);
     return { codes, errors };
   }
 
@@ -579,6 +579,6 @@ describe('completion — the exit-code contract', () => {
     expect(errors).toEqual([]);
     expect(codes).toEqual([0]);
     expect(stdoutSpy).toHaveBeenCalledTimes(1);
-    expect(String(stdoutSpy.mock.calls[0][0])).toMatch(/^#compdef mnemosine\n/);
+    expect(String(stdoutSpy.mock.calls[0][0])).toMatch(/^#compdef mnemosyne\n/);
   });
 });

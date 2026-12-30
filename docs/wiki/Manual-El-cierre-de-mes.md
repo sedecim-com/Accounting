@@ -2,19 +2,19 @@
 
 Cerrar un mes es una sola pregunta hecha en voz alta: ¿está todo lo del periodo dentro de los libros, y cuadran? El comando responde esa pregunta primero y cierra después, en dos actos separados a propósito.
 
-Recuerda la convención: `mnemosine <algo>` se teclea como `npm run mnemosine -- <algo>`.
+Recuerda la convención: `mnemosyne <algo>` se teclea como `npm run mnemosyne -- <algo>`.
 
 ---
 
 ## El recorrido, de un vistazo
 
 ```bash
-mnemosine close --list                     # qué periodos se pueden cerrar
-mnemosine close --check                    # la lista de verificación, sin cerrar
+mnemosyne close --list                     # qué periodos se pueden cerrar
+mnemosyne close --check                    # la lista de verificación, sin cerrar
 # ...resolver lo que aparezca...
-mnemosine close --dry-run                  # el veredicto sin escribir
-mnemosine close --reason "Cierre agosto"   # cierre suave, reversible por diseño
-mnemosine close --hard --reason "..."      # sello definitivo, un paso aparte
+mnemosyne close --dry-run                  # el veredicto sin escribir
+mnemosyne close --reason "Cierre agosto"   # cierre suave, reversible por diseño
+mnemosyne close --hard --reason "..."      # sello definitivo, un paso aparte
 ```
 
 El valor por omisión del periodo es siempre **el más viejo abierto**, nunca «el mes en curso». No es una preferencia: un periodo no se puede cerrar mientras uno anterior siga abierto, así que el más viejo es el único que de verdad estorba.
@@ -26,13 +26,13 @@ El valor por omisión del periodo es siempre **el más viejo abierto**, nunca «
 Los nombres de periodo se **guardan en inglés** —`August 2026`— porque se acuñan al crear el ejercicio y no se traducen al mostrarlos ([`fiscal-calendar-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/fiscal-calendar-service.ts)). Por eso lo más seguro es nombrar el mes por su fecha: `close --period` acepta `2026-08`, el uuid del periodo o un fragmento **inequívoco** del nombre, igual que `period show` (#327):
 
 ```bash
-mnemosine close --period 2026-08      # funciona, y es la forma recomendada
-mnemosine close --period "August 2026" # funciona
-mnemosine close --period August       # funciona si sólo un periodo se llama así
-mnemosine close --period agosto       # NO encuentra nada: el nombre está en inglés
+mnemosyne close --period 2026-08      # funciona, y es la forma recomendada
+mnemosyne close --period "August 2026" # funciona
+mnemosyne close --period August       # funciona si sólo un periodo se llama así
+mnemosyne close --period agosto       # NO encuentra nada: el nombre está en inglés
 ```
 
-Si no encuentra, el comando enumera los que se pueden cerrar. Si el mes existe pero ya está cerrado en duro o bloqueado, lo dice por su estado en vez de contestar «no encontrado». Y si fijaste una entidad con `entity use`, `close` y `closing` la respetan: `-e` gana, luego `MNEMOSINE_ENTITY`, luego la entidad fijada. No todos los comandos lo hacen todavía (`drafts` y `review`, por ejemplo, aún no leen la entidad fijada): en una firma con varias entidades, pásales `-e`. Las banderas `--period` caen en dos familias:
+Si no encuentra, el comando enumera los que se pueden cerrar. Si el mes existe pero ya está cerrado en duro o bloqueado, lo dice por su estado en vez de contestar «no encontrado». Y si fijaste una entidad con `entity use`, `close` y `closing` la respetan: `-e` gana, luego `MNEMOSYNE_ENTITY`, luego la entidad fijada. No todos los comandos lo hacen todavía (`drafts` y `review`, por ejemplo, aún no leen la entidad fijada): en una firma con varias entidades, pásales `-e`. Las banderas `--period` caen en dos familias:
 
 | Familia | Banderas | Qué acepta |
 |---|---|---|
@@ -46,11 +46,11 @@ Una advertencia sobre esa tabla, comprobada corriendo:
 Para ver qué hay:
 
 ```bash
-mnemosine close --list
+mnemosyne close --list
 ```
 
 ```bash
-mnemosine period list
+mnemosyne period list
 ```
 
 ---
@@ -58,7 +58,7 @@ mnemosine period list
 ## La lista de verificación
 
 ```bash
-mnemosine close --period 2026-08 --check
+mnemosyne close --period 2026-08 --check
 ```
 
 `--check` nunca cierra. Imprime la lista con `✔` y `✘`, después lo que bloquea y lo que sólo avisa, y termina diciendo si el periodo está listo. Sale con **1** cuando no puede cerrar, para que un `cron` pueda actuar sobre eso.
@@ -71,18 +71,18 @@ Abajo van las partidas que todo mes encuentra, en el orden en que salen ([`perio
 
 Cuenta las pólizas del periodo en `draft` o `pending_approval`. Es el bloqueador número uno de todo cierre, y casi siempre son borradores viejos que nadie revisó.
 
-Junto a ellas, los borradores de la IA que siguen en revisión con fecha dentro del periodo también bloquean: son operaciones de ese mes (RCFF art. 33 apartado B fr. I) y, sellado el mes, ya no tendrían dónde contabilizarse. El rechazo los nombra por su id. Lo aplica el motor, así que se niega igual por `mnemosine close` que por `POST /v1/fiscal-periods/:id/soft-close` y `/hard-close`.
+Junto a ellas, los borradores de la IA que siguen en revisión con fecha dentro del periodo también bloquean: son operaciones de ese mes (RCFF art. 33 apartado B fr. I) y, sellado el mes, ya no tendrían dónde contabilizarse. El rechazo los nombra por su id. Lo aplica el motor, así que se niega igual por `mnemosyne close` que por `POST /v1/fiscal-periods/:id/soft-close` y `/hard-close`.
 
 ```bash
-mnemosine ledger stale-draft list --days 7 --period 2026-08
+mnemosyne ledger stale-draft list --days 7 --period 2026-08
 ```
 
 ```bash
-mnemosine draft list
+mnemosyne draft list
 ```
 
 ```bash
-mnemosine review
+mnemosyne review
 ```
 
 `review` abre la cola de borradores de la IA uno por uno: `[a]` aprueba **y contabiliza** en un solo acto, `[e]` corrige y después pide aprobar, `[r]` rechaza pidiendo el motivo, ENTER pasa al siguiente y lo deja pendiente, `[q]` sale. Una respuesta que no entiende no decide nada: lo dice y vuelve a preguntar. La cola no se puede filtrar ni ordenar; si son cientos, conviene trabajarla en varias sesiones y volver a correr `stale-draft list` al final para ver qué quedó.
@@ -90,15 +90,15 @@ mnemosine review
 Si la póliza no es de la IA sino tuya:
 
 ```bash
-mnemosine entry list -s draft --period 2026-08
+mnemosyne entry list -s draft --period 2026-08
 ```
 
 ```bash
-mnemosine entry check --entry JE-2026-0455 --strict
+mnemosyne entry check --entry JE-2026-0455 --strict
 ```
 
 ```bash
-mnemosine entry post JE-2026-0455
+mnemosyne entry post JE-2026-0455
 ```
 
 ### 2. `Bank reconciliations complete` — **bloquea o avisa, según el panel**
@@ -108,7 +108,7 @@ Cuenta las cuentas bancarias activas sin una sesión `balanced`, `approved` o `p
 **Con cero cuentas bancarias dadas de alta la partida no sale en verde**: dice «0 cuentas bancarias registradas: no se pudo comprobar». Nada que revisar no es lo mismo que revisado y bien. Las cuentas se dan de alta con `bank account create` y la sesión del mes se cierra con `bank reconciliation close`, que sólo la pasa a `balanced` si la aritmética de verdad cuadra. El recorrido completo está en [[Manual-Bancos-y-conciliacion]].
 
 ```bash
-mnemosine bank reconciliation list --status in_progress
+mnemosyne bank reconciliation list --status in_progress
 ```
 
 ### 3. `All invoices reviewed` — avisa
@@ -116,11 +116,11 @@ mnemosine bank reconciliation list --status in_progress
 Facturas de cliente con fecha dentro del periodo y estado `draft`: capturadas y nunca contabilizadas. Su ingreso y su IVA no están en los libros.
 
 ```bash
-mnemosine invoice list -s draft --period 2026-08
+mnemosyne invoice list -s draft --period 2026-08
 ```
 
 ```bash
-mnemosine invoice issue F-2026-0091
+mnemosyne invoice issue F-2026-0091
 ```
 
 ### 4. `Depreciation calculated and posted` — **bloquea o avisa, según el panel**
@@ -130,11 +130,11 @@ Activos fijos activos sin depreciación contabilizada del periodo.
 Con el registro vacío la partida tampoco sale en verde: dice «0 activos fijos registrados: no se pudo comprobar», y si las cuentas de activo fijo sí traen saldo te pide registrarlos con `asset create` (o todos a la vez, si vienen de la balanza de apertura, con `asset import`: ver [[Manual-Primer-cliente]], Paso 6). Con activos registrados, la depreciación del mes se calcula, se mira y después se contabiliza, una póliza por activo:
 
 ```bash
-mnemosine asset create "Camioneta Nissan NP300 2026" --category "Equipo de Transporte" \
+mnemosyne asset create "Camioneta Nissan NP300 2026" --category "Equipo de Transporte" \
   --cost 489000.00 --acquired 2026-07-08 --capitalized yes --dry-run
-mnemosine depreciation run --period 2026-08
-mnemosine depreciation post --period 2026-08 --dry-run
-mnemosine depreciation post --period 2026-08
+mnemosyne depreciation run --period 2026-08
+mnemosyne depreciation post --period 2026-08 --dry-run
+mnemosyne depreciation post --period 2026-08
 ```
 
 `--capitalized yes` dice que el costo **ya** está cargado en la cuenta de activo —porque el CFDI se capitalizó al ingerirlo— y entonces `asset create` no escribe póliza: una segunda duplicaría el activo. Si `asset create` te dice que la entidad no tiene clases de activo, siémbralas una vez con `asset category seed`. Una clase que la siembra no trae —una licencia de software, una mejora a un local arrendado— se da de alta con `asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150`, y la corrida la amortiza como a las demás. Un terreno no se deprecia: su clase se crea con `--non-depreciable` y sin vida (`asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140`), y la corrida y esta partida lo dejan fuera. La severidad de esta partida la fija la política `depreciacion_faltante_al_cierre`.
@@ -144,7 +144,7 @@ Una póliza de depreciación reversada o anulada (`entry reverse`, `entry void`)
 Un activo mal capturado se corrige con `asset edit` mientras no tenga depreciación contabilizada: costo, desecho, vida, métodos, fechas y cuentas, siempre con `--reason`, y la bitácora guarda el valor anterior, el nuevo y el motivo.
 
 ```bash
-mnemosine asset edit AF-2026-00007 --cost 489000.00 --reason "Costo mal tecleado; la factura dice 489,000.00" --dry-run
+mnemosyne asset edit AF-2026-00007 --cost 489000.00 --reason "Costo mal tecleado; la factura dice 489,000.00" --dry-run
 ```
 
 Si ya tiene meses contabilizados se niega y nombra sus pólizas: reversa esas pólizas, corrige el activo y vuelve a contabilizar esos meses con `depreciation post`. Lo ya contabilizado nunca se cambia. Si corriges la fecha de adquisición, el inicio de la depreciación la sigue, salvo que des `--in-service`. Un activo por unidades de producción, que la corrida omite, sale de ahí con `asset edit <activo> --method straight_line --reason "..."`.
@@ -152,16 +152,16 @@ Si ya tiene meses contabilizados se niega y nombra sus pólizas: reversa esas p�
 Un activo que ya no debe depreciarse y sigue en la empresa (parado, fuera de servicio) se retira con `asset retire`: queda inactivo, la corrida deja de tomarlo y esta partida lo nombra como retirado sin dejarla abierta. Si todos los activos registrados están fuera de uso (retirados o totalmente depreciados) la partida sale completa y los nombra; sólo el registro vacío sigue diciendo «no se pudo comprobar».
 
 ```bash
-mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Motor desbielado; se conserva para refacciones"
-mnemosine asset retire AF-2026-00007 --undo --reason "Motor reconstruido"
+mnemosyne asset retire AF-2026-00007 --effective 2026-08-20 --reason "Motor desbielado; se conserva para refacciones"
+mnemosyne asset retire AF-2026-00007 --undo --reason "Motor reconstruido"
 ```
 
 La fecha no puede ser posterior a hoy ni anterior a la entrada en servicio, y queda en la bitácora con el motivo. Los meses ya contabilizados se quedan como están: el comando los nombra y, si alguno no debió contabilizarse, lo reversas tú. `--undo` sólo devuelve un activo retirado con este comando; no contabiliza los meses que se saltó, los nombra para que los corras con `depreciation post`. Retirar no es vender ni desechar: no saca el costo de libros.
 
-Un activo que sale de la empresa sin que recibas nada por él (desecho, donación, siniestro) se da de baja con `asset dispose`, esté en uso o ya retirado. No contabiliza nada: deja en `mnemosine review` una póliza borrador que abona el costo, carga la depreciación acumulada y lleva a la cuenta 6330 «Pérdida en Baja de Activo Fijo» lo que faltaba depreciar. El activo se sigue depreciando hasta que una persona aprueba el borrador; al aprobarlo queda dado de baja, la corrida deja de tomarlo y esta partida lo nombra. Si antes se deprecia el mes de la baja lo decide la política `asset_disposal_month_depreciation` (por omisión, hasta el mes anterior).
+Un activo que sale de la empresa sin que recibas nada por él (desecho, donación, siniestro) se da de baja con `asset dispose`, esté en uso o ya retirado. No contabiliza nada: deja en `mnemosyne review` una póliza borrador que abona el costo, carga la depreciación acumulada y lleva a la cuenta 6330 «Pérdida en Baja de Activo Fijo» lo que faltaba depreciar. El activo se sigue depreciando hasta que una persona aprueba el borrador; al aprobarlo queda dado de baja, la corrida deja de tomarlo y esta partida lo nombra. Si antes se deprecia el mes de la baja lo decide la política `asset_disposal_month_depreciation` (por omisión, hasta el mes anterior).
 
 ```bash
-mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run
+mnemosyne asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run
 ```
 
 Un mes ya contabilizado después del que permite la política se niega y se nombra su póliza: la reversas tú y vuelves a dar de baja.
@@ -169,15 +169,15 @@ Un mes ya contabilizado después del que permite la política se niega y se nomb
 Si lo vendiste, la misma orden lleva el precio sin IVA (`--proceeds`) y la cuenta a la que se carga (`--proceeds-account`: el banco donde se cobró, o una cuenta por cobrar que no sea la de clientes). El borrador carga ese importe y lleva la diferencia contra el valor en libros a 4330 «Utilidad en Venta de Activo Fijo» o a 6330. Así el IVA de la venta no va en la póliza, y por eso en libros mexicanos `--proceeds` pide su tratamiento con `--vat-treatment`: la venta de un bien usado por una empresa causa IVA (LIVA art. 9o. fr. IV), así que sólo van sin IVA el suelo (`exempt_land`, fr. I) y las construcciones destinadas a casa habitación (`exempt_housing`, fr. II); una venta gravada cuyo CFDI todavía no tienes es `cfdi_to_follow`, y el papel de trabajo del IVA de su mes la nombra, con su IVA pendiente, como hallazgo bloqueante hasta que se ligue un CFDI a la baja. Sin tratamiento se niega. Si ya tienes el CFDI que emitiste por la venta, da su UUID con `--cfdi-uuid` en lugar de `--proceeds`: el precio y el IVA salen del CFDI, el borrador carga el total cobrado, abona el IVA a 2120 «IVA Trasladado» y queda ligado al CFDI, así que `cfdi post` ya no lo registra como una segunda venta en 4100. El papel de trabajo del IVA cuenta ese IVA en el mes de la baja; si el CFDI tiene fecha de otro mes, lo dice en un aviso, y tú revisas en qué mes se cobró. Se niega un CFDI PPD (su IVA se causa al cobrarse y la baja no tiene factura cuyo cobro lo libere), uno en otra moneda y uno con retenciones, IEPS o impuestos locales. Cuando llega el CFDI de una venta que ya aprobaste con `--proceeds`, lígalo con `asset sale apply` (MNE-001-1061): su precio debe ser el importe aprobado, su IVA se contabiliza con cargo a la cuenta del importe y abono a 2120 con la fecha de la venta, y el CFDI queda cerrado como esa venta, así que `cfdi post` lo niega nombrando el activo y el papel del IVA deja de esperarlo. Un precio distinto se corrige con `asset restore` y otra baja con `--cfdi-uuid`; al deshacerla, `asset restore` reversa también ese IVA y el CFDI vuelve a quedar abierto.
 
 ```bash
-mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --vat-treatment cfdi_to_follow --reason "Vendida a una agencia" --dry-run
-mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Vendida a una agencia" --dry-run
-mnemosine asset sale apply AF-2026-00007 --cfdi-uuid <uuid> --reason "Se emitió la factura de la venta" --dry-run
+mnemosyne asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --vat-treatment cfdi_to_follow --reason "Vendida a una agencia" --dry-run
+mnemosyne asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Vendida a una agencia" --dry-run
+mnemosyne asset sale apply AF-2026-00007 --cfdi-uuid <uuid> --reason "Se emitió la factura de la venta" --dry-run
 ```
 
  La póliza de una baja aprobada no se reversa ni se anula sola: `entry reverse` y `entry void` la rechazan nombrando el activo. Si la baja estuvo mal, se deshace con `asset restore`: reversa la póliza en un mes abierto y devuelve el activo al estado que tenía, con su costo y su depreciación acumulada, en un solo paso; si fue una venta, también deshace su importe y su utilidad o pérdida. Nombra los meses que quedaron sin depreciación desde la baja, para que los corras con `depreciation post`; si uno de ellos ya está cerrado, se niega y lo nombra.
 
 ```bash
-mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación" --dry-run
+mnemosyne asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación" --dry-run
 ```
 
 Un aviso que todavía no se entera: cuando la ingesta capitaliza un CFDI como activo fijo, el aviso que viaja con el documento dice que el sistema no registra el activo ni calcula su depreciación. La segunda mitad ya no es cierta —el camino es `asset create` y `depreciation post`, arriba—; la primera sí: la ingesta no da de alta el activo en el registro, eso lo haces tú.
@@ -186,24 +186,24 @@ Un aviso que todavía no se entera: cuando la ingesta capitaliza un CFDI como ac
 
 Hace dos preguntas. La primera suma cargos menos abonos sobre los saldos del periodo y exige que la diferencia no pase de un centavo; como cada póliza cuadra antes de postearse, sólo falla si alguien escribió esa tabla por fuera del sistema.
 
-La segunda es la que muerde: que el **saldo inicial** de cada cuenta de balance sea el que da el mayor, es decir, la suma de todo lo posteado en los periodos anteriores. Se pregunta cuando el periodo anterior está cerrado en duro, que es cuando el arrastre ya puso una cifra. Si reabriste un mes, lo corregiste y lo volviste a cerrar sólo en suave, el arrastre no llegó a los meses siguientes y éstos abren con la cifra vieja: la casilla sale ✘ con la cuenta, lo arrastrado y lo que dice el mayor, y `mnemosine closing explain trial-balance` las lista todas. El remedio es sellar el mes corregido, `mnemosine close --period "<mes>" --hard`: su arrastre baja en cascada.
+La segunda es la que muerde: que el **saldo inicial** de cada cuenta de balance sea el que da el mayor, es decir, la suma de todo lo posteado en los periodos anteriores. Se pregunta cuando el periodo anterior está cerrado en duro, que es cuando el arrastre ya puso una cifra. Si reabriste un mes, lo corregiste y lo volviste a cerrar sólo en suave, el arrastre no llegó a los meses siguientes y éstos abren con la cifra vieja: la casilla sale ✘ con la cuenta, lo arrastrado y lo que dice el mayor, y `mnemosyne closing explain trial-balance` las lista todas. El remedio es sellar el mes corregido, `mnemosyne close --period "<mes>" --hard`: su arrastre baja en cascada.
 
 Si la suma descuadra, el primer sospechoso no es el mayor sino las vistas de reporte, que se refrescan por separado:
 
 ```bash
-mnemosine report view show
+mnemosyne report view show
 ```
 
 Dice si cada vista sigue de acuerdo con el mayor y por cuánto difiere. Si no lo está:
 
 ```bash
-mnemosine report view sync
+mnemosyne report view sync
 ```
 
 Y si el descuadre es real, las verificaciones de integridad del mayor lo localizan:
 
 ```bash
-mnemosine ledger check --period 2026-08
+mnemosyne ledger check --period 2026-08
 ```
 
 Corre las verificaciones bloqueantes (`balance`, `audit-trail`, `continuity`) y sale con **código 4** si encuentra algo. Ese 4 significa «encontré problemas», nunca «no pude mirar»: si la base no responde, sale 1, 2, 3 u 8, jamás 4. Es lo que permite meter la verificación en un `cron` sin que una caída de red se disfrace de balanza descuadrada.
@@ -213,11 +213,11 @@ Corre las verificaciones bloqueantes (`balance`, `audit-trail`, `continuity`) y 
 REP que llegaron, no se pudieron ligar a un pago y quedaron aparcados esperando decisión.
 
 ```bash
-mnemosine rep reconcile --dry-run
+mnemosyne rep reconcile --dry-run
 ```
 
 ```bash
-mnemosine rep reconcile
+mnemosyne rep reconcile
 ```
 
 Es seguro repetirlo: los ya resueltos se saltan. Reintenta hasta cincuenta por corrida salvo que le des `-n`.
@@ -241,15 +241,15 @@ Es seguro repetirlo: los ya resueltos se saltan. Reintenta hasta cincuenta por c
 Para ver exactamente los pagos que la casilla contó:
 
 ```bash
-mnemosine closing explain rep-missing --period "August 2026"
+mnemosyne closing explain rep-missing --period "August 2026"
 ```
 
 ```bash
-mnemosine rep missing list --direction received
+mnemosyne rep missing list --direction received
 ```
 
 ```bash
-mnemosine rep missing list --direction issued
+mnemosyne rep missing list --direction issued
 ```
 
 Los valores de esta bandera son ingleses (`received`, `issued`), a diferencia de los de `cfdi list --direction`, que son españoles. `rep missing list` no se limita al periodo: lista todo lo pendiente de la entidad, con la misma regla que la casilla. Enseña 50 renglones como máximo y dice cuántos hay en total; con `--all` los enseña todos, y con `--offset 50` los siguientes.
@@ -257,11 +257,11 @@ Los valores de esta bandera son ingleses (`received`, `issued`), a diferencia de
 Si bloquea o sólo avisa lo decide el despacho, con dos claves del panel de criterios. Las dos vienen en `avisar` por omisión:
 
 ```bash
-mnemosine pending -v
+mnemosyne pending -v
 ```
 
 ```bash
-mnemosine pending define rep_faltante_recibido bloquear -n "No cerramos con IVA acreditado sin su REP"
+mnemosyne pending define rep_faltante_recibido bloquear -n "No cerramos con IVA acreditado sin su REP"
 ```
 
 | Clave | Qué decide |
@@ -286,37 +286,37 @@ La LIVA causa y acredita el impuesto **cuando el dinero se mueve**. En una factu
 **1. Reintentar los aparcados.** Un REP que quedó en revisión suele desbloquearse solo cuando la factura o el pago que le faltaba ya se capturó.
 
 ```bash
-mnemosine rep reconcile
+mnemosyne rep reconcile
 ```
 
 **2. Listar lo que sigue sin comprobante, de los dos lados.**
 
 ```bash
-mnemosine rep missing list --direction received --min-amount 1000
+mnemosyne rep missing list --direction received --min-amount 1000
 ```
 
 ```bash
-mnemosine rep missing list --direction issued
+mnemosyne rep missing list --direction issued
 ```
 
 **3. Comprobar el saldo de las dos cuentas de aparcado.** Ojo: no se cuadran contra la lista de faltantes. Un pago ya registrado liberó su IVA aunque le falte el REP; lo que queda en la 1135 es el IVA de las facturas de proveedor **todavía sin pagar**, PUE o PPD, y en la 2125 el de las facturas PPD **todavía sin cobrar**.
 
 ```bash
-mnemosine ledger balance show --account 1135 --as-of 2026-08-31
+mnemosyne ledger balance show --account 1135 --as-of 2026-08-31
 ```
 
 ```bash
-mnemosine ledger balance show --account 2125 --as-of 2026-08-31
+mnemosyne ledger balance show --account 2125 --as-of 2026-08-31
 ```
 
 ```bash
-mnemosine ledger auxiliary show --account 1135 --period 2026-08 \
+mnemosyne ledger auxiliary show --account 1135 --period 2026-08 \
   --format csv -o iva-pendiente-agosto.csv
 ```
 
 El saldo de la 1135 al cierre **es** el IVA que no vas a acreditar este mes: el de los gastos, PUE o PPD, que aún no pagas. Si no coincide con el IVA de esas facturas pendientes de pago, hay algo mal capturado, y conviene encontrarlo antes de firmar la declaración, no después.
 
-Una causa frecuente de descuadre, con remedio: la entidad no tiene sembrada la capa de roles semánticos. En ese caso el motor se detiene con un mensaje explícito en vez de liberar cero en silencio, y el remedio es `mnemosine account role seed`.
+Una causa frecuente de descuadre, con remedio: la entidad no tiene sembrada la capa de roles semánticos. En ese caso el motor se detiene con un mensaje explícito en vez de liberar cero en silencio, y el remedio es `mnemosyne account role seed`.
 
 Cuando el asiento tomó una suposición, la lleva escrita: busca `· MetodoPago missing: PPD assumed` en la descripción de la póliza con `entry show`.
 
@@ -327,11 +327,11 @@ Cuando el asiento tomó una suposición, la lleva escrita: busca `· MetodoPago 
 Cuando la lista está en verde:
 
 ```bash
-mnemosine close --period 2026-08 --dry-run
+mnemosyne close --period 2026-08 --dry-run
 ```
 
 ```bash
-mnemosine close --period 2026-08 --reason "Cierre mensual de agosto"
+mnemosyne close --period 2026-08 --reason "Cierre mensual de agosto"
 ```
 
 El periodo pasa a `soft_close`. El `--reason` no es decorativo: queda en la bitácora de auditoría junto con quién cerró y cuándo, dentro de la misma transacción del cierre. Antes esa transacción y el renglón de auditoría eran dos operaciones distintas, y si la segunda fallaba el periodo quedaba cerrado sin constancia de quién lo cerró.
@@ -345,7 +345,7 @@ Sin terminal el comando no asume tu consentimiento: se niega y te dice que vuelv
 ## El cierre duro
 
 ```bash
-mnemosine close --period 2026-08 --hard --reason "Cierre definitivo de agosto"
+mnemosyne close --period 2026-08 --hard --reason "Cierre definitivo de agosto"
 ```
 
 Es un segundo acto deliberado, y exige que el periodo ya esté en `soft_close`. Hace tres cosas:
@@ -357,7 +357,7 @@ Es un segundo acto deliberado, y exige que el periodo ya esté en `soft_close`. 
 **El último periodo del ejercicio es el 13, no diciembre.** Cada ejercicio trae un periodo de ajustes de cierre («Year-end adjustments 2026», el periodo 13) que empieza el 31 de diciembre. Cerrar diciembre en duro no genera los asientos de cierre; cerrar el 13 sí. Como los dos empiezan en diciembre, `close --period 2026-12` **se niega** y enumera ambos con su id: nombra el que quieres por su nombre completo o su id.
 
 ```bash
-mnemosine close --period "Year-end adjustments 2026" --hard --reason "Cierre anual 2026" --dry-run
+mnemosyne close --period "Year-end adjustments 2026" --hard --reason "Cierre anual 2026" --dry-run
 ```
 
 Cuatro advertencias sobre el cierre anual:
@@ -365,27 +365,27 @@ Cuatro advertencias sobre el cierre anual:
 **El sello anual espera a los meses.** Sellar el último periodo barre el resultado con lo que esté contabilizado en ese momento, y un mes que no está en cierre duro todavía recibe pólizas: un ingreso o un gasto que llegue después quedaría fuera del resultado ya barrido. Por eso, por omisión, el cierre duro del periodo 13 **se niega** mientras otro periodo del ejercicio esté en cierre suave, abierto o futuro, y nombra cada uno con su estado. El cierre suave del periodo 13 no se detiene: ahí la casilla `year-months-sealed` sólo avisa que el sello se va a negar. Para verlos:
 
 ```bash
-mnemosine closing explain year-months-sealed --period "Year-end adjustments 2026"
+mnemosyne closing explain year-months-sealed --period "Year-end adjustments 2026"
 ```
 
 Ciérralos en duro, el más antiguo primero, y vuelve a sellar. El despacho que prefiere sellar el ejercicio con meses sin sello lo declara en el panel, y entonces el sello pasa y la casilla queda como aviso con los nombres:
 
 ```bash
-mnemosine pending define year_seal_with_unsealed_months accept_unsealed
+mnemosyne pending define year_seal_with_unsealed_months accept_unsealed
 ```
 
 **Lo que se contabiliza en un ejercicio ya sellado se nombra, y el periodo siguiente espera.** Un mes en cierre suave (cuando el despacho sella así) o uno reabierto después del sello todavía recibe pólizas, y nada las barre. La verificación `year-sweep` del mayor nombra cada póliza de ingresos o de gastos contabilizada en el ejercicio después de su barrido, con su periodo, su fecha, el periodo que selló y las cuentas que ya no cuadran con el barrido. Mientras exista, el cierre de los periodos posteriores al ejercicio se niega (la casilla `ledger-integrity`); los meses del mismo ejercicio sí se pueden cerrar. Una póliza y su reversa no cuentan, porque juntas no cambian el resultado.
 
 ```bash
-mnemosine ledger check --check year-sweep
+mnemosyne ledger check --check year-sweep
 ```
 
 Hay dos salidas: cerrar el periodo 13 otra vez, para que barra lo que llegó tarde (cómo se trata el primer barrido lo dice `cierre_recierre_de_periodo_reabierto`), o reversar la póliza dentro del mismo ejercicio.
 
 ```bash
-mnemosine period reopen "Year-end adjustments 2026" --force --reason "Barrer la póliza tardía"
-mnemosine close --period "Year-end adjustments 2026"
-mnemosine close --period "Year-end adjustments 2026" --hard
+mnemosyne period reopen "Year-end adjustments 2026" --force --reason "Barrer la póliza tardía"
+mnemosyne close --period "Year-end adjustments 2026"
+mnemosyne close --period "Year-end adjustments 2026" --hard
 ```
 
 **A dónde va el resultado lo decide el panel.** Por omisión, a la 3300 «Resultado del Ejercicio», y una reclasificación posterior, cuando la asamblea lo aprueba, lo lleva a la 3200 «Resultado de Ejercicios Anteriores»; la otra opción de `destino_del_resultado_del_ejercicio` lo manda directo a la 3200. En una entidad de Estados Unidos el valor por omisión es el inverso: directo a la 3200, porque no tiene asamblea que esperar; la respuesta del despacho, si la hay, manda sobre ambos. Si la política pide 3300 y el catálogo no la tiene, se usa la 3200 y el cierre lo dice. La cuenta se resuelve por **código** y tiene que estar marcada como cuenta de sistema. Nunca a la 3100: es Capital Social, y NIF C-11 sólo lo mueve por actos corporativos formales.
@@ -393,7 +393,7 @@ mnemosine close --period "Year-end adjustments 2026" --hard
 **Si faltan la 3900 o la 3200, el barrido no se puede hacer, y el cierre lo dice.** Sin cuentas puente no se emite ningún asiento de cierre, y entonces se comprueba si alguna cuenta de resultados conserva saldo. Si la hay, por omisión el cierre duro se revierte entero, el periodo sigue abierto y el error nombra cada cuenta con su saldo; la política `severidad_resultado_sin_barrer` puede bajarlo a un aviso. Con el catálogo sembrado por el sistema las dos existen y están marcadas; con un catálogo importado del sistema anterior, puede que no. **Compruébalo antes del cierre anual en duro:**
 
 ```bash
-mnemosine account list --type equity
+mnemosyne account list --type equity
 ```
 
 Si no están, o no están marcadas como cuentas de sistema, dales de alta o márcalas antes de cerrar: el cierre duro del periodo 13 se va a detener hasta que el resultado se pueda barrer. Si el panel lo dejó en aviso, el cierre termina y el balance de enero arrastra ingresos y gastos del año anterior.
@@ -401,10 +401,10 @@ Si no están, o no están marcadas como cuentas de sistema, dales de alta o már
 **Si lo que queda es una fracción de centavo, el cierre lo dice y nombra la salida.** El barrido asienta centavos enteros, así que una cuenta de resultados con una fracción registrada antes a cuatro decimales (por ejemplo, 100.0001) conserva esa fracción y el cierre duro se detiene igual que con cualquier otro saldo. Cuando todo lo que queda es menor que la unidad mínima de la moneda, el error lo dice y nombra los dos comandos que la quitan: `ledger subcent list` muestra cada cuenta con fracción, y `ledger subcent correct` deja una póliza de ajuste en borrador. Una persona la revisa y la aplica con `entry post`, y entonces el cierre pasa. Si alguna cuenta conserva un centavo o más, el error es el de siempre.
 
 ```bash
-mnemosine ledger subcent list
-mnemosine ledger subcent correct
-mnemosine entry post <póliza>
-mnemosine close --period "Year-end adjustments 2026" --hard
+mnemosyne ledger subcent list
+mnemosyne ledger subcent correct
+mnemosyne entry post <póliza>
+mnemosyne close --period "Year-end adjustments 2026" --hard
 ```
 
 ---
@@ -414,14 +414,14 @@ mnemosine close --period "Year-end adjustments 2026" --hard
 Al terminar un cierre suave, el sistema imprime:
 
 ```
-  El cierre suave es reversible. Para sellarlo: mnemosine close --hard
+  El cierre suave es reversible. Para sellarlo: mnemosyne close --hard
 ```
 
 Y es cierto: `period reopen` reabre un periodo cerrado para que la corrección caiga en el mes al que pertenece. Exige `--reason`, y la bitácora guarda quién, por qué y el estado anterior. Mira primero la transición con `--dry-run`, que no escribe ni registra nada:
 
 ```bash
-mnemosine period reopen 2026-07 --dry-run
-mnemosine period reopen "July 2026" --reason "Llegó un CFDI de CFE con fecha de julio"
+mnemosyne period reopen 2026-07 --dry-run
+mnemosyne period reopen "July 2026" --reason "Llegó un CFDI de CFE con fecha de julio"
 ```
 
 | Estado | ¿Se reabre? |
@@ -432,14 +432,14 @@ mnemosine period reopen "July 2026" --reason "Llegó un CFDI de CFE con fecha de
 | `locked` | **Nunca**, ni con `--force`. Su información ya salió del sistema |
 
 ```bash
-mnemosine period reopen "December 2026" --force --reason "Ajuste pedido por el auditor externo"
+mnemosyne period reopen "December 2026" --force --reason "Ajuste pedido por el auditor externo"
 ```
 
 **Después de reabrir un periodo en duro, no basta con el cierre suave.** El arrastre de saldos que hizo el cierre duro sigue con las cifras de antes: si el periodo se queda en `soft_close`, todos los meses siguientes abren con el saldo viejo, y la comprobación de la cadena no lo ve porque sólo lee cierres duros. Corrige, y luego:
 
 ```bash
-mnemosine close --period "December 2026"
-mnemosine close --period "December 2026" --hard
+mnemosyne close --period "December 2026"
+mnemosyne close --period "December 2026" --hard
 ```
 
 Y regenera todo lo que salió de ese periodo antes de reabrirlo: estados financieros, balanza, XML del Anexo 24 y DIOT.
@@ -447,7 +447,7 @@ Y regenera todo lo que salió de ese periodo antes de reabrirlo: estados financi
 **Cuando el periodo está `locked`.** La corrección que pertenece a ese mes no se puede registrar en él. Se registra en el periodo abierto más próximo, con una descripción que diga a qué mes corresponde, y se anota en el papel de trabajo:
 
 ```bash
-mnemosine entry create \
+mnemosyne entry create \
   --date 2026-10-05 --type correction \
   --description "Corrección de IVA acreditable de marzo 2026 (periodo cerrado)" \
   --reference "Ajuste marzo" \
@@ -465,40 +465,40 @@ Cierra en suave con confianza; piénsatelo dos veces antes del duro, y mucho má
 Los de la familia `report`; el flujo de efectivo sale de `cashflow`, más abajo. Todos aceptan `--format csv|md|json` y `-o <archivo>`, y el archivo se escribe de verdad.
 
 ```bash
-mnemosine report trial-balance show --period 2026-08 --level 4 --exclude-zero \
+mnemosyne report trial-balance show --period 2026-08 --level 4 --exclude-zero \
   --format csv -o balanza-2026-08.csv
 ```
 
 ```bash
-mnemosine report balance-sheet show --as-of 2026-08-31 -o balance.md --format md
+mnemosyne report balance-sheet show --as-of 2026-08-31 -o balance.md --format md
 ```
 
 ```bash
-mnemosine report income-statement show --period 2026-08 -o resultados.md --format md
+mnemosyne report income-statement show --period 2026-08 -o resultados.md --format md
 ```
 
 ```bash
-mnemosine report general-ledger show --account 1120 --period 2026-08
+mnemosyne report general-ledger show --account 1120 --period 2026-08
 ```
 
 ```bash
-mnemosine report aged-receivable show --as-of 2026-08-31
+mnemosyne report aged-receivable show --as-of 2026-08-31
 ```
 
 ```bash
-mnemosine report aged-payable show --as-of 2026-08-31
+mnemosyne report aged-payable show --as-of 2026-08-31
 ```
 
 Y el respaldo de pólizas, con sus renglones y sin tope de página:
 
 ```bash
-mnemosine entry export --period 2026-08 --format csv -o polizas-2026-08.csv
+mnemosyne entry export --period 2026-08 --format csv -o polizas-2026-08.csv
 ```
 
 Más el auxiliar por cuenta, que es la forma que pide el auxiliar XC del SAT:
 
 ```bash
-mnemosine ledger auxiliary show --account 1120 --period 2026-08 \
+mnemosyne ledger auxiliary show --account 1120 --period 2026-08 \
   --format csv -o auxiliar-clientes-agosto.csv
 ```
 
@@ -509,14 +509,14 @@ Dos notas de lectura. En la balanza, la fila de totales sale por el flujo de dia
 Se generan desde aquí, y ninguno se presenta desde aquí: enviar por el Buzón Tributario o capturar en el portal son actos tuyos, fuera del sistema. Por omisión tampoco se sellan: `e-accounting catalog seal` y `e-accounting balance seal` sólo sellan si la política `efirma_sellado_contabilidad_electronica` está en `sellar_con_custodia`.
 
 ```bash
-mnemosine e-accounting catalog generate --period 2026-08 --dry-run
-mnemosine e-accounting balance check --period 2026-08
-mnemosine e-accounting balance generate --period 2026-08 --dry-run
-mnemosine diot generate --period 2026-08
-mnemosine diot check --period 2026-08 --strict
-mnemosine diot export --period 2026-08 -o diot-2026-08.txt
-mnemosine cashflow generate --period 2026-08
-mnemosine cashflow reconcile --period 2026-08
+mnemosyne e-accounting catalog generate --period 2026-08 --dry-run
+mnemosyne e-accounting balance check --period 2026-08
+mnemosyne e-accounting balance generate --period 2026-08 --dry-run
+mnemosyne diot generate --period 2026-08
+mnemosyne diot check --period 2026-08 --strict
+mnemosyne diot export --period 2026-08 -o diot-2026-08.txt
+mnemosyne cashflow generate --period 2026-08
+mnemosyne cashflow reconcile --period 2026-08
 ```
 
 - **Anexo 24.** `e-accounting` arma el catálogo (CtaCatalogo 1.3) y la balanza (BCE 1.3, normal, complementaria con `--type C --modified <fecha>`, o de cierre con `--closing`). Las pólizas y los auxiliares, que el SAT pide sólo por requerimiento o trámite, salen con `e-accounting voucher generate` y `e-accounting subledger generate`.
@@ -529,7 +529,7 @@ mnemosine cashflow reconcile --period 2026-08
 Antes del catálogo XML va la compuerta de cobertura del agrupador, que sale con código 4 si quedan cuentas sin mapear:
 
 ```bash
-mnemosine account map check --scheme sat-agrupador --strict
+mnemosyne account map check --scheme sat-agrupador --strict
 ```
 
 ---
@@ -537,42 +537,42 @@ mnemosine account map check --scheme sat-agrupador --strict
 ## Una lista para pegar en la pared
 
 ```bash
-mnemosine entity use <RFC>
-mnemosine close --list
-mnemosine close --period 2026-08 --check
+mnemosyne entity use <RFC>
+mnemosyne close --list
+mnemosyne close --period 2026-08 --check
 
 # 1 · pólizas sin contabilizar (BLOQUEA)
-mnemosine ledger stale-draft list --days 7 --period 2026-08
-mnemosine draft list
-mnemosine review
-mnemosine entry list -s draft --period 2026-08
+mnemosyne ledger stale-draft list --days 7 --period 2026-08
+mnemosyne draft list
+mnemosyne review
+mnemosyne entry list -s draft --period 2026-08
 
 # 3 · facturas de cliente en borrador
-mnemosine invoice list -s draft --period 2026-08
+mnemosyne invoice list -s draft --period 2026-08
 
 # 6 y 7 · el barrido del IVA de los REP
-mnemosine rep reconcile
-mnemosine rep missing list --direction received
-mnemosine rep missing list --direction issued
-mnemosine ledger balance show --account 1135 --as-of 2026-08-31
-mnemosine ledger balance show --account 2125 --as-of 2026-08-31
+mnemosyne rep reconcile
+mnemosyne rep missing list --direction received
+mnemosyne rep missing list --direction issued
+mnemosyne ledger balance show --account 1135 --as-of 2026-08-31
+mnemosyne ledger balance show --account 2125 --as-of 2026-08-31
 
 # 5 · la balanza cuadra (BLOQUEA)
-mnemosine report view show
-mnemosine report view sync
-mnemosine ledger check --period 2026-08
+mnemosyne report view show
+mnemosyne report view sync
+mnemosyne ledger check --period 2026-08
 
 # 2 · la conciliación del banco (BLOQUEA por omisión)
-mnemosine bank reconciliation list --status in_progress
+mnemosyne bank reconciliation list --status in_progress
 
 # cerrar
-mnemosine close --period 2026-08 --dry-run
-mnemosine close --period 2026-08 --reason "Cierre mensual de agosto"
+mnemosyne close --period 2026-08 --dry-run
+mnemosyne close --period 2026-08 --reason "Cierre mensual de agosto"
 
 # reportes
-mnemosine report trial-balance show --period 2026-08 --format csv -o balanza-2026-08.csv
-mnemosine report income-statement show --period 2026-08 --format md -o resultados-2026-08.md
-mnemosine entry export --period 2026-08 --format csv -o polizas-2026-08.csv
+mnemosyne report trial-balance show --period 2026-08 --format csv -o balanza-2026-08.csv
+mnemosyne report income-statement show --period 2026-08 --format md -o resultados-2026-08.md
+mnemosyne entry export --period 2026-08 --format csv -o polizas-2026-08.csv
 ```
 
 ---

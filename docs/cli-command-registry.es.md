@@ -1,6 +1,6 @@
-# REGISTRY — los diccionarios vinculantes del árbol de comandos de mnemosine
+# REGISTRY — los diccionarios vinculantes del árbol de comandos de mnemosyne
 
-> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: 8e05b09bb59a77efa69ecec9d073a42ab0211c5b
+> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: e4d8fc527004d222ee31e9cc6e58e393ea00f64d
 
 **Estado: vinculante.** Este archivo prevalece sobre los once archivos de sección. Donde una sección discrepe de
 este archivo, la sección está mal y debe reescribirse. Donde este archivo calle, gobierna `research/cli-ux.md`
@@ -13,7 +13,7 @@ PARTE III (R1–R12) y §II.4/§II.7. (3) este archivo. (4) los archivos de secc
 
 **Tres invariantes globales que este archivo existe para garantizar:**
 
-1. **Forma.** `mnemosine <noun> <verb> [<qualifier>] [args] [--flags]`, profundidad ≤ 3. El **último
+1. **Forma.** `mnemosyne <noun> <verb> [<qualifier>] [args] [--flags]`, profundidad ≤ 3. El **último
    token antes de los argumentos es siempre un verbo de §1**. No hay comandos que terminen en sustantivo. No hay
    excepción para los comandos de «consulta»; la excepción en prosa de `bank.md` queda tachada.
 2. **Biyección.** El mapa de verbos inglés→español es una biyección: un verbo en inglés, exactamente una
@@ -124,7 +124,7 @@ exactamente eso, y todo uso de `pull`/`push` en el catálogo era una descarga o 
 | `install` **EXT** | `instalar` | Añadir un componente externo al entorno local. Fijado por `platform.md`. | `skill`, `completion`, `daemon`, `integration` |
 | `start` **EXT** / `stop` **EXT** | `iniciar` / `detener` | Comenzar / detener un proceso local de larga duración. | `daemon`, `job`, `watch`, `session` |
 | `answer` **EXT** | `responder` | Dar la respuesta humana a una duda abierta, acuñando un precedente. Fijado por `platform.md`. | `question`, `pending`, `pbc` |
-| `review` **EXT** | `revisar` | **Abrir la cola interactiva de aprobación humana.** Sólo a nivel raíz (`mnemosine review`), fijado por el repositorio distribuido. Ningún subcomando puede usar este verbo: eso liberó a `revisar` de los seis verbos en inglés que cargaba. | sólo raíz |
+| `review` **EXT** | `revisar` | **Abrir la cola interactiva de aprobación humana.** Sólo a nivel raíz (`mnemosyne review`), fijado por el repositorio distribuido. Ningún subcomando puede usar este verbo: eso liberó a `revisar` de los seis verbos en inglés que cargaba. | sólo raíz |
 | `compact` **EXT** | `compactar` | Reducir una sesión o un almacén conservando el significado. Fijado por el repositorio (`compact\|compactar`). | `session`, `memory`, `log`, `prompt-size` |
 | `upgrade` **EXT** | `actualizar` | Llevar la instalación a una versión más nueva. Fijado por el repositorio (`upgrade\|actualizar`). | sólo raíz |
 
@@ -317,7 +317,7 @@ y `disclosure tie-out` pasan todos a `tie-out check --scope <subledger>`·`amarr
 `integration`·`integracion` `active \| inactive \| error \| expired \| revoked` (007:22) ·
 `ai-provider`·(sin alias) (**antes `provider`·`proveedor`, que chocaba con el proveedor de CxP; término técnico, sin alias, precedente `chat`/`sat`/`doctor`**) ·
 `secret`·`secreto` · `vault`·`boveda` · `config`·`configuracion` · `profile`·`perfil` (**separado de `config`, que tenía dos alias**) ·
-`alias`·`alias` · `completion`·`completado` · `doc`·`doc` · `schema`·`esquema` (**`mnemosine explain <noun>` pasa a `schema show <noun>`; `explain` es sólo derivación**) ·
+`alias`·`alias` · `completion`·`completado` · `doc`·`doc` · `schema`·`esquema` (**`mnemosyne explain <noun>` pasa a `schema show <noun>`; `explain` es sólo derivación**) ·
 `log`·`bitacora` · `audit`·`auditoria` (**platform lo posee; el `audit log` de close-controls muere en favor de `audit list --actor`**) ·
 `backup`·`respaldo` (**platform lo posee; los sustantivos `backup`, `archive` y `restore` de close-controls mueren**) ·
 `inbox`·`bandeja` (**antes `buzon`, ahora libre del buzón fiscal**) · `outbox`·`envio` (**singular**) ·
@@ -367,10 +367,10 @@ un solo lugar, con una prueba, y en ningún otro sitio.
 **Fallo sobre banderas cortas.** El repositorio distribuido fija las formas cortas y el repositorio gana. Donde el propio repositorio
 fija una bandera corta a dos nombres largos, gana el uso de mayor frecuencia y a nivel raíz:
 
-- `-p` = `--provider` (mnemosine.ts:538, :560, :1072, :1179). **`-p, --period` en close-command.ts:75 pierde y debe quitarse**; `--period` no tiene forma corta en ninguna parte.
-- `-n` = `--limit` (mnemosine.ts:896, sat-commands.ts:205, webhooks-command.ts:158). **`-n, --note` en pending-command.ts:194 y :250 pierde su forma corta**; **`-n, --dry-run` de §II.4 queda anulado**: `--dry-run` no tiene forma corta.
-- `-l` = `--list` (mnemosine.ts:1276, :1417, close-command.ts:76). **`-l, --limit` de §II.4 queda anulado.**
-- `-s` = `--status` (mnemosine.ts:957). `-s, --session` pierde su forma corta.
+- `-p` = `--provider` (mnemosyne.ts:538, :560, :1072, :1179). **`-p, --period` en close-command.ts:75 pierde y debe quitarse**; `--period` no tiene forma corta en ninguna parte.
+- `-n` = `--limit` (mnemosyne.ts:896, sat-commands.ts:205, webhooks-command.ts:158). **`-n, --note` en pending-command.ts:194 y :250 pierde su forma corta**; **`-n, --dry-run` de §II.4 queda anulado**: `--dry-run` no tiene forma corta.
+- `-l` = `--list` (mnemosyne.ts:1276, :1417, close-command.ts:76). **`-l, --limit` de §II.4 queda anulado.**
+- `-s` = `--status` (mnemosyne.ts:957). `-s, --session` pierde su forma corta.
 - `-b, --search` (memory-command.ts:70) se hereda sólo en `memory list`, obsoleto bajo R9; `--search` no tiene forma corta en otros lugares.
 - `-T, --tenant <uuid>` se funde en `-t, --tenant`.
 - `-f` nunca se asigna. Ni `--force`, ni `--file`.
@@ -478,7 +478,7 @@ esquemas por archivo. Se publica **una vez**, en el preámbulo del catálogo, y 
 ### 4.1 La convención de diagnóstico — decidida una sola vez
 
 **Un comando `check` que encuentra problemas sale con `4`, no con `0`.** Los hallazgos también van en la carga;
-el código de salida no los sustituye, es lo que permite que `mnemosine ledger check` entre en CI
+el código de salida no los sustituye, es lo que permite que `mnemosyne ledger check` entre en CI
 y en un ejecutor de `jobs` sin cambios (el truco de `git diff --exit-code`, nombrado en `cli-ux.md:759`).
 
 - limpio → `0`
@@ -548,7 +548,7 @@ Cada choque entre archivos, su resolución y la reescritura exacta, dirigida al 
 | 29 | `doctor --scope` frente a `<family> check` frente a `<family> doctor` | `doctor --scope <family>` para la salud del sistema; `<noun> check` para las invariantes del dominio | **assets-inventory.md:135, :215**: eliminar `asset doctor` / `inventory doctor`; fundir en `asset check` / `inventory check`. **bank.md:192**: `doctor --check bank.*` → `doctor --scope bank`. **fiscal-mx.md:129**: → `doctor --scope fiscal-mx` |
 | 30 | 24 filas son un comando con un argumento | colapsar | **ledger.md:183-191** → `tie-out check --scope <subledger>`·`amarre verificar` (una fila, poseída por report.md); eliminar `ledger tieout`, **close-controls.md:81** `close tie`, **close-controls.md:236** `tieout build`, **report.md:198** `disclosure tie-out`. **payroll.md:261-269** → `payroll export <report>`·`nomina exportar` con los nueve nombres como argumento enumerado |
 | 31 | ~155 filas que terminan en sustantivo, legalizadas en prosa por bank.md:50 | tachado | **bank.md:50**: eliminar el párrafo de la excepción. Toda fila que termina en sustantivo en bank (25), ar (8), assets-inventory (18), ledger (24), report (17), fiscal-mx (28), close-controls (16), payroll (18) recibe su verbo añadido: `list` para un conjunto, `show` para un objeto |
-| 32 | `explain` significa a la vez derivación e introspección de esquema | `explain` = sólo derivación | **platform.md:220**: `mnemosine explain <noun>` → `mnemosine schema show <noun>`·`esquema ver`, con `--states` |
+| 32 | `explain` significa a la vez derivación e introspección de esquema | `explain` = sólo derivación | **platform.md:220**: `mnemosyne explain <noun>` → `mnemosyne schema show <noun>`·`esquema ver`, con `--states` |
 | 33 | `dr`, `pbc`, `je`, `recon`, `grni`, `rep`, `na`: abreviaturas | la lista permitida de R2 se amplía a exactamente `cfdi, sat, rfc, iva, isr, isn, diot, gl, ap, ar, fx, imss, ptu, sbc, ssn, sui, pac, rep, pbc, grni, kpi, utp, fbar, xbrl, sod, w2, w3, w4, w8, w9, efw2, inpc` | **close-controls.md**: `dr`→`continuity`·`continuidad`; `recon`→`reconciliation`; `close task na`→`closing task dismiss --reason not-applicable`; `requerimientos`→`pbc` |
 | 34 | Morfología de los alias en español: infinitivos frente a imperativos conjugados, singular frente a plural | infinitivos, sin acento, una palabra; sustantivos en singular | **tests/cli/bilingual-matrix.spec.ts:57-64**: `memory {add\|agregar, correct\|corregir, archive\|archivar, restore\|restaurar}` (un precedente es un registro maestro, así que `memory retire` sigue plegándose en `archive`; sólo `asset retire` conserva `retire`, ver §1.3); se quitan `enseña`, `ensena`, `corrige`, `retira`, `restaura` bajo R9. `pending define\|definir` → `pending create\|crear` (esto libera `definir`, que cubría dos verbos en inglés). Los alias plurales de **TOP_LEVEL** (`entidades`, `borradores`, `tareas`, `sesiones`, `dudas`, `envios`, `habilidades`, `ganchos`, `aprobaciones`, `proveedores`, `pendientes`) pasan a singular, y los plurales se quedan como alias R9 con advertencia en stderr |
 | 35 | Español coloquial e inconsistente para la recuperación externa | `download`·`descargar` para un artefacto, `sync`·`sincronizar` para un catálogo o flujo | **platform.md:162**: `inbox pull`·`buzon jalar` → `inbox sync`·`bandeja sincronizar`. **ap.md:126**: eliminar (duplicado de `cfdi status sync` de fiscal-mx.md:98). **ap.md:125**: eliminar (`sat download` es un sustantivo en fiscal-mx). **fiscal-mx.md:79, :174**, **ledger.md:155**, **bank.md:38, :67**: `fetch`→`download`·`descargar` |
@@ -560,9 +560,9 @@ Cada choque entre archivos, su resolución y la reescritura exacta, dirigida al 
 | 41 | los sustantivos `archivo`/`restauracion` chocan con los verbos `archive`/`restore` | ganan los verbos | **close-controls.md**: eliminar los sustantivos `archive` y `restore`; sus filas pasan a `backup create\|list\|verify\|restore`·`respaldo …` en platform.md |
 | 42 | `config`·`configuracion` y `config`·`perfil`: un sustantivo, dos alias | separar el sustantivo | **platform.md**: `config`·`configuracion` y un `profile`·`perfil` aparte |
 | 43 | `writeoff` / `write-off` / `writedown`; `carryforward` / `carry-forward`; `desechar` en dos verbos | una grafía cada uno | **ap.md:145, :160**: `writeoff`→`write-off`. **assets-inventory.md:205-206**: `inventory writedown`→`inventory write-down`, ambas filas con alias sobre el sustantivo (`inventario castigo aplicar` / `inventario castigo reversar`). **ledger.md:136**: `carryforward`→`carry-forward`. **assets-inventory.md:115**: `asset write-off`·`activo desechar` → `activo castigar`, dejando `desechar` para `inventory scrap` |
-| 44 | Dos válvulas de escape comodín (R10) | ambas eliminadas | **platform.md:29**: eliminar `entity run --entity-query -- <subcommand...>`; el abanico es `--all-entities [--entity-query <expr>]` en cualquier comando. **platform.md:219**: eliminar `mnemosine api <method> <path>`: una válvula REST sin compuertas deja alcanzable todo endpoint del backend sin aparecer en el catálogo, que es justo lo contrario del sentido de una superficie auditada |
+| 44 | Dos válvulas de escape comodín (R10) | ambas eliminadas | **platform.md:29**: eliminar `entity run --entity-query -- <subcommand...>`; el abanico es `--all-entities [--entity-query <expr>]` en cualquier comando. **platform.md:219**: eliminar `mnemosyne api <method> <path>`: una válvula REST sin compuertas deja alcanzable todo endpoint del backend sin aparecer en el catálogo, que es justo lo contrario del sentido de una superficie auditada |
 | 45 | Sin maestro de dimensiones, 27 comandos dependen de uno | ledger.md posee `dimension`·`dimension` | **ledger.md**: añadir `dimension create <type> <code>`·`dimension crear`, `dimension list [type]`·`dimension listar`, `dimension archive <type> <code>`·`dimension archivar`, `dimension policy set`·`dimension politica fijar` (la lente de completitud propuso `define`/`retire`/`definir`: `define` queda fuera de §1 —`create`— y `retire` está en §1 sólo para `asset retire`, así que una dimensión usa `archive`). Corregir la celda de Backend de las seis filas autobloqueadas para que nombre `dimension create` como prerrequisito declarado |
-| 46 | `mnemosine ingest` lleva marcas de IA opuestas en dos archivos | una fila por invocación | **fiscal-mx.md:94**: riesgo `irreversible`, IA `✗`, eliminar `--auto-post`/`--no-auto-post`; platform.md:160 es la fila canónica |
+| 46 | `mnemosyne ingest` lleva marcas de IA opuestas en dos archivos | una fila por invocación | **fiscal-mx.md:94**: riesgo `irreversible`, IA `✗`, eliminar `--auto-post`/`--no-auto-post`; platform.md:160 es la fila canónica |
 | 47 | `ask` es `✗` en platform.md:96 y `✓` en report.md:213; `job run`/`job run-due` son `✓` | todo comando que abre una sesión de agente es `✗` | **report.md:213**: IA `✗`. **platform.md:145-146**: IA `✗`. **platform.md:9** regla (e) ampliada para nombrar `chat`, `ask`, `job run`, `job run-due`, `inbox watch` |
 | 48 | La etiqueta de IA y el peldaño discrepan en 12 comandos y no tienen un hogar legible por máquina | una sección dueña por comando; la etiqueta viaja en el catálogo generado | **platform.md:231**: `doc export --format json` emite `agent: read\|draft\|never` junto al peldaño. Añadir la prueba tests/cli/catalog-consistency.spec.ts que afirme que cada invocación canónica corresponde a exactamente un par `(riesgo, IA)`. `period *` y `year *` pertenecen a **ledger.md** (eliminar close-controls.md:33-36, :39-41) |
 | 49 | Los valores de `--status` difieren por archivo para el mismo objeto | el CHECK del esquema es la máquina de estados (§2) | toda sección: reescribir las listas de valores de `--status` para que coincidan con §2, y eliminar cualquier estado inventado que no esté en el CHECK, salvo que la fila proponga explícitamente ampliarlo y lo diga |

@@ -22,7 +22,7 @@ export const DOC_TOPICS = {
   'mexico-cfdi': 'CFDI 4.0 (PUE/PPD, VAT), multi-PAC stamping, XML ingestion',
   payroll: 'Mexico payroll (ISR/IMSS/payroll CFDI/SUA) and USA (FICA/SUTA/W-2/941/NACHA)',
   reports: 'the 7 reports: which to use and how to interpret signs',
-  mnemosine: 'your own flow: drafts/review, questions/precedents, ingestion, limits',
+  mnemosyne: 'your own flow: drafts/review, questions/precedents, ingestion, limits',
   'us-tax': 'United States federal tax law applied to a US entity, quoted from the IRS: de minimis safe harbor (capitalization line), MACRS depreciation and asset classes (Pub. 946), exchange rates; and the CCPA wage garnishment limits, quoted from the DOL',
   playbooks: 'how to GUIDE each process: new company, migration, daily flow, month end — diagnose-first protocol',
   system: 'overview: multi-tenant, webhooks, integrations, blockchain, audit',
@@ -30,7 +30,7 @@ export const DOC_TOPICS = {
   'nif-marco': 'Mexican FRS conceptual framework (NIF A-1 Marco Conceptual de las Normas de Información Financiera): the 8 basic postulates (postulados básicos), definitions of asset/liability/income (elementos básicos de los estados financieros), going-concern uncertainties (NIF A-2 Incertidumbres sobre negocio en marcha, 2026) — the basis of every entry',
   'nif-registro': 'Mexican FRS Series B/C/D and their guidance (Orientaciones a las NIF, ONIF) applied: how each transaction is recorded — revenue (NIF D-1 Ingresos por contratos con clientes), inventories (NIF C-4 Inventarios), PP&E (NIF C-6 Propiedades, planta y equipo), provisions (NIF C-9 Provisiones, contingencias y compromisos), payroll (NIF D-3 Beneficios a los empleados), foreign currency (NIF B-15 Conversión de monedas extranjeras)',
   'nif-validaciones': 'what the system validates automatically, which standard (NIF, Normas de Información Financiera) backs each rule, and what requires human judgement',
-  'cli-reference': 'EXACT surface of the mnemosine binary (auto-generated): every command, flag and alias — quote verbatim; served in PARTS (part 1 maps them)',
+  'cli-reference': 'EXACT surface of the mnemosyne binary (auto-generated): every command, flag and alias — quote verbatim; served in PARTS (part 1 maps them)',
   'identity-access': 'OIDC login, tenant isolation (RLS) symptoms and fixes, database roles, reviewer attribution, SAT credentials',
   connectivity: 'database hosting (presets/TLS/SSH tunnel), doctor, the 12 model providers and their config',
   'niif-indice': 'IFRS master index: every standard in force (NIIF, NIC, CINIIF, SIC) with its status, effective dates 2025-2029, suppletory application (supletoriedad, NIF A-1 capítulo 90), and how to update the corpus',
@@ -56,12 +56,12 @@ const DOCS_DIR = path.join(__dirname, '..', 'docs');
 // (tools/index.ts). Cuatro docs pasan de ese tope, y cli-reference.md
 // lo pasa por veintiocho veces: de sus 297.710 caracteres el agente
 // recibía 32.000 — el 10,7 %, 40 de 283 encabezados — con el corte a
-// media línea de encabezado («## `mnemosine approvals` (alias: ») y
+// media línea de encabezado («## `mnemosyne approvals` (alias: ») y
 // con la orden, en la cabecera del propio documento, de no inventar
 // ninguna bandera que no aparezca ahí. Lo que no se le entrega, para
 // él no existe, y no puede saber que le falta.
 //
-// Se pagina en vez de partir el archivo por familias porque `mnemosine
+// Se pagina en vez de partir el archivo por familias porque `mnemosyne
 // bank` sola pesa 59.641 caracteres: partir por familia dejaría a la
 // familia mayor igual de truncada, no arreglaría los tres docs niif-*
 // que también pasan el tope, y metería 57 líneas nuevas en el índice

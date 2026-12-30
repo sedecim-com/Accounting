@@ -170,7 +170,7 @@ export async function destinationLinesOfBills(
 }
 
 /** Who writes the close draft of the proportion (`ai_drafts.ai_model`, persisted); see `iva-proration-close.ts`. */
-export const IVA_PRORATION_CLOSE_PRODUCER = 'mnemosine/iva-proration-close';
+export const IVA_PRORATION_CLOSE_PRODUCER = 'mnemosyne/iva-proration-close';
 
 /**
  * What the posted close drafts of the proportion dated in the range took out

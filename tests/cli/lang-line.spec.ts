@@ -5,7 +5,7 @@ import { DEFAULT_LOCALE, LOCALE_ENV_VAR, LOCALE_FLAG, languageOfLocale, type Loc
 import { LANGUAGES } from '../../src/i18n/index.js';
 
 // ============================================================
-// `mnemosine lang` SAYS WHICH LANGUAGE, FOR WHAT, AND WHO DECIDED (MNE-001-469 · #653)
+// `mnemosyne lang` SAYS WHICH LANGUAGE, FOR WHAT, AND WHO DECIDED (MNE-001-469 · #653)
 //
 // The first line of `lang` is rendered from `describeLocale`'s decision: the
 // language in effect, the fact that it is the CLI's AND the agent's (the CLI
@@ -22,23 +22,23 @@ const DECISIONS: Readonly<Record<LocaleSourceKind, LocaleDecision>> = {
   'user-config': {
     locale: 'es-MX',
     kind: 'user-config',
-    label: `locale in ${HOME}/.mnemosine/config.json`,
+    label: `locale in ${HOME}/.mnemosyne/config.json`,
     raw: 'es-MX',
-    file: `${HOME}/.mnemosine/config.json`,
+    file: `${HOME}/.mnemosyne/config.json`,
   },
   'project-config': {
     locale: 'en-US',
     kind: 'project-config',
-    label: 'locale in /srv/books/mnemosine.config.json',
+    label: 'locale in /srv/books/mnemosyne.config.json',
     raw: 'en-US',
-    file: '/srv/books/mnemosine.config.json',
+    file: '/srv/books/mnemosyne.config.json',
   },
   'legacy-config': {
     locale: 'es-MX',
     kind: 'legacy-config',
-    label: 'language in /srv/books/mnemosine.config.json',
+    label: 'language in /srv/books/mnemosyne.config.json',
     raw: 'es',
-    file: '/srv/books/mnemosine.config.json',
+    file: '/srv/books/mnemosyne.config.json',
   },
   entity: { locale: 'en-US', kind: 'entity', label: 'Acme US', raw: 'en-US' },
   default: { locale: 'es-MX', kind: 'default', label: null, raw: null },
@@ -46,13 +46,13 @@ const DECISIONS: Readonly<Record<LocaleSourceKind, LocaleDecision>> = {
 
 const ENGLISH: Readonly<Record<LocaleSourceKind, string>> = {
   flag: 'Language: English (en-US), for the CLI and the agent. Decided by the --locale flag of this run.',
-  env: 'Language: English (en-US), for the CLI and the agent. Decided by MNEMOSINE_LOCALE=en in the environment.',
+  env: 'Language: English (en-US), for the CLI and the agent. Decided by MNEMOSYNE_LOCALE=en in the environment.',
   'user-config':
-    'Language: Spanish (es-MX), for the CLI and the agent. Decided by your own choice, saved in ~/.mnemosine/config.json.',
+    'Language: Spanish (es-MX), for the CLI and the agent. Decided by your own choice, saved in ~/.mnemosyne/config.json.',
   'project-config':
-    "Language: English (en-US), for the CLI and the agent. Decided by this folder's /srv/books/mnemosine.config.json.",
+    "Language: English (en-US), for the CLI and the agent. Decided by this folder's /srv/books/mnemosyne.config.json.",
   'legacy-config':
-    'Language: Spanish (es-MX), for the CLI and the agent. Decided by the legacy "language" key in /srv/books/mnemosine.config.json.',
+    'Language: Spanish (es-MX), for the CLI and the agent. Decided by the legacy "language" key in /srv/books/mnemosyne.config.json.',
   entity: 'Language: English (en-US), for the CLI and the agent. Decided by the language of the entity Acme US.',
   default:
     'Language: Spanish (es-MX), for the CLI and the agent. Decided by the system default: nothing else chose one.',
@@ -60,13 +60,13 @@ const ENGLISH: Readonly<Record<LocaleSourceKind, string>> = {
 
 const SPANISH: Readonly<Record<LocaleSourceKind, string>> = {
   flag: 'Idioma: inglés (en-US), el del CLI y el del agente. Lo decide la bandera --locale de esta ejecución.',
-  env: 'Idioma: inglés (en-US), el del CLI y el del agente. Lo decide MNEMOSINE_LOCALE=en en el entorno.',
+  env: 'Idioma: inglés (en-US), el del CLI y el del agente. Lo decide MNEMOSYNE_LOCALE=en en el entorno.',
   'user-config':
-    'Idioma: español (es-MX), el del CLI y el del agente. Lo decide tu propia elección, guardada en ~/.mnemosine/config.json.',
+    'Idioma: español (es-MX), el del CLI y el del agente. Lo decide tu propia elección, guardada en ~/.mnemosyne/config.json.',
   'project-config':
-    'Idioma: inglés (en-US), el del CLI y el del agente. Lo decide el /srv/books/mnemosine.config.json de esta carpeta.',
+    'Idioma: inglés (en-US), el del CLI y el del agente. Lo decide el /srv/books/mnemosyne.config.json de esta carpeta.',
   'legacy-config':
-    'Idioma: español (es-MX), el del CLI y el del agente. Lo decide la clave antigua «language» en /srv/books/mnemosine.config.json.',
+    'Idioma: español (es-MX), el del CLI y el del agente. Lo decide la clave antigua «language» en /srv/books/mnemosyne.config.json.',
   entity: 'Idioma: inglés (en-US), el del CLI y el del agente. Lo decide el idioma de la entidad Acme US.',
   default:
     'Idioma: español (es-MX), el del CLI y el del agente. Lo decide el valor por omisión del sistema: nada más eligió uno.',
@@ -92,10 +92,10 @@ describe('the first line of `lang` names the language, says it is the CLI and th
 
 describe('a path under HOME is shown from ~', () => {
   it('collapses the home directory, and only a whole directory of it', () => {
-    expect(shownPath(`${HOME}/.mnemosine/config.json`, HOME)).toBe('~/.mnemosine/config.json');
-    expect(shownPath('/srv/books/mnemosine.config.json', HOME)).toBe('/srv/books/mnemosine.config.json');
+    expect(shownPath(`${HOME}/.mnemosyne/config.json`, HOME)).toBe('~/.mnemosyne/config.json');
+    expect(shownPath('/srv/books/mnemosyne.config.json', HOME)).toBe('/srv/books/mnemosyne.config.json');
     // A sibling whose name starts with the home's is not under it.
-    expect(shownPath(`${HOME}2/.mnemosine/config.json`, HOME)).toBe(`${HOME}2/.mnemosine/config.json`);
+    expect(shownPath(`${HOME}2/.mnemosyne/config.json`, HOME)).toBe(`${HOME}2/.mnemosyne/config.json`);
   });
 });
 
@@ -103,17 +103,17 @@ describe('a path under HOME is shown from ~', () => {
 // written in that language, from that language's catalog.
 describe('the first run offers the other language, in that language', () => {
   it('under English it offers Spanish, in Spanish', () => {
-    expect(otherLanguageOffer('en')).toBe('Para usar Mnemosine en español: mnemosine idioma es');
+    expect(otherLanguageOffer('en')).toBe('Para usar Mnemosyne en español: mnemosyne idioma es');
   });
 
   it('under Spanish it offers English, in English', () => {
-    expect(otherLanguageOffer('es')).toBe('To use Mnemosine in English: mnemosine lang en');
+    expect(otherLanguageOffer('es')).toBe('To use Mnemosyne in English: mnemosyne lang en');
   });
 
   it('under the default it offers the language the default is not, so #657 edits nothing here', () => {
     const OFFER: Readonly<Record<(typeof LANGUAGES)[number], string>> = {
-      es: 'Para usar Mnemosine en español: mnemosine idioma es',
-      en: 'To use Mnemosine in English: mnemosine lang en',
+      es: 'Para usar Mnemosyne en español: mnemosyne idioma es',
+      en: 'To use Mnemosyne in English: mnemosyne lang en',
     };
     const current = languageOfLocale(DEFAULT_LOCALE);
     const other = LANGUAGES.find((l) => l !== current)!;

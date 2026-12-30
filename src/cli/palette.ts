@@ -1,7 +1,7 @@
 // ============================================================
 // PALETTE
 // Hand-rolled ANSI colors, extracted from the inline helper in
-// mnemosine.ts so every CLI surface shares one gate
+// mnemosyne.ts so every CLI surface shares one gate
 // (src/utils/color.ts, which the logger reads too):
 //   - color only on a real terminal (stream.isTTY === true);
 //   - honor NO_COLOR (https://no-color.org);

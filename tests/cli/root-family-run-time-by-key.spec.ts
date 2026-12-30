@@ -73,7 +73,7 @@ vi.mock('node:readline/promises', async (o) => ({ ...(await o<Record<string, unk
 import OpenAI from 'openai';
 import Anthropic from '@anthropic-ai/sdk';
 import type { Command } from 'commander';
-import { fijarInquilinoDeLaOrden, freshRescueIntro, inquilinoPedido, makeAskUser, program, renderBrokenFlow, repairCommandFor, reportError } from '../../src/cli/mnemosine.js';
+import { fijarInquilinoDeLaOrden, freshRescueIntro, inquilinoPedido, makeAskUser, program, renderBrokenFlow, repairCommandFor, reportError } from '../../src/cli/mnemosyne.js';
 import { renderBanner } from '../../src/cli/banner.js';
 import { listeningMismatch, registerWebCommand } from '../../src/cli/web-command.js';
 import { writeTraceCompletion } from '../../src/cli/trace-completion-output.js';
@@ -88,7 +88,7 @@ import { englishUserStrings } from '../../scripts/language/lanes/cli-strings.js'
 const plain = palette({ isTTY: false } as NodeJS.WriteStream);
 const U1 = '11111111-1111-4111-8111-111111111111';
 const U2 = '22222222-2222-4222-8222-222222222222';
-afterEach(() => { resetLanguage(); delete process.env.MNEMOSINE_TENANT; olvidarInquilinoDeLaSesion(); });
+afterEach(() => { resetLanguage(); delete process.env.MNEMOSYNE_TENANT; olvidarInquilinoDeLaSesion(); });
 
 /** Everything written while `f` runs, under es unless the test names another language. */
 async function es(f: () => unknown, language: 'es' | 'en' = 'es'): Promise<string> {
@@ -108,7 +108,7 @@ const run = (...argv: string[]) => async () => {
   const all = (c: Command): Command[] => [c, ...c.commands.flatMap(all)];
   for (const c of all(program)) for (const o of c.options) c.setOptionValue(o.attributeName(), o.defaultValue);
   olvidarInquilinoDeLaSesion();
-  await program.parseAsync(['node', 'mnemosine', ...argv]).catch((err: unknown) => reportError(err));
+  await program.parseAsync(['node', 'mnemosyne', ...argv]).catch((err: unknown) => reportError(err));
 };
 const fake = (root?: string, leaf?: string) => ({ optsWithGlobals: () => ({ tenant: root }), opts: () => ({ tenant: leaf }) }) as unknown as Command;
 const refusal = (f: () => unknown): CliError => { try { f(); } catch (e) { return e as CliError; } throw new Error('no refusal'); };
@@ -121,7 +121,7 @@ describe('under es-MX, the shared helpers of the root speak Spanish', () => {
       reportError(new Anthropic.AuthenticationError(401, undefined, 'bad', new Headers()));
       reportError(new OpenAI.InternalServerError(500, undefined, 'boom', new Headers()));
     });
-    expect(out).toContain('El proveedor rechazó la credencial (401).\nRevisa la variable de entorno que nombra api_key_env en el perfil (mnemosine providers).');
+    expect(out).toContain('El proveedor rechazó la credencial (401).\nRevisa la variable de entorno que nombra api_key_env en el perfil (mnemosyne providers).');
     expect(out).toContain('No se pudo conectar con el endpoint del proveedor.\nSi es un modelo local (ollama, hermes-agent), revisa que el servidor esté corriendo.');
     expect(out).toContain('Error de autenticación con la API de Anthropic.');
     expect(out).toContain('Error de la API del proveedor (500): 500 boom');
@@ -133,16 +133,16 @@ describe('under es-MX, the shared helpers of the root speak Spanish', () => {
     const askUser = makeAskUser(() => iface);
     world.answers = ['sí', 'yes'];
     const out = await es(() => askUser({ question: '¿Se deduce?' }));
-    expect(out).toContain('❓ El agente pregunta:\n¿Se deduce?\n  (número de opción o texto libre; vacío = dejarla pendiente para `mnemosine question answer`)\nrespuesta> ');
+    expect(out).toContain('❓ El agente pregunta:\n¿Se deduce?\n  (número de opción o texto libre; vacío = dejarla pendiente para `mnemosyne question answer`)\nrespuesta> ');
     expect(out).toContain('Quedó pendiente: no se registró nada como precedente.');
   });
 
   it('the repair of a dead database, the broken startup and the rescue', async () => {
     setLanguage('es');
-    expect(repairCommandFor('sin conexión con la base de datos: ECONNREFUSED')).toBe('mnemosine doctor   (y revisa DATABASE_URL en .env)');
-    expect(freshRescueIntro([], plain)[0]).toBe('Bienvenido. Mnemosine es un contador con IA que mantiene tu contabilidad auditable: él propone, tú apruebas.');
+    expect(repairCommandFor('sin conexión con la base de datos: ECONNREFUSED')).toBe('mnemosyne doctor   (y revisa DATABASE_URL en .env)');
+    expect(freshRescueIntro([], plain)[0]).toBe('Bienvenido. Mnemosyne es un contador con IA que mantiene tu contabilidad auditable: él propone, tú apruebas.');
     const broken = await es(() => renderBrokenFlow({ state: 'broken', reasons: ['el proveedor de IA no está configurado'] }));
-    expect(broken).toBe('Algo necesita atención antes de poder conversar:\n  · el proveedor de IA no está configurado\n      → mnemosine init --section ai\n');
+    expect(broken).toBe('Algo necesita atención antes de poder conversar:\n  · el proveedor de IA no está configurado\n      → mnemosyne init --section ai\n');
   });
 });
 
@@ -154,16 +154,16 @@ describe('under es-MX, the tenant of the invocation speaks Spanish', () => {
     expect(both.localized()).toBe('--tenant dice A y -t dice B. Elige uno: son la misma bandera y dos inquilinos distintos.');
     const bad = refusal(() => fijarInquilinoDeLaOrden(fake(undefined, 'basura')));
     expect(bad.exitCode).toBe(ExitCode.USAGE);
-    expect(bad.localized()).toBe('El inquilino debe ser un UUID; --tenant trae "basura".\n  → mnemosine entity list --tenant <uuid>   (el id que imprimió `mnemosine init`)');
+    expect(bad.localized()).toBe('El inquilino debe ser un UUID; --tenant trae "basura".\n  → mnemosyne entity list --tenant <uuid>   (el id que imprimió `mnemosyne init`)');
   });
 
   it('the verbose lines, the tunnel, and a tenant that is missing or inactive', async () => {
     expect(await es(run('zz-probe', '-v'))).toContain('  sin contexto de inquilino: toda consulta acotada por RLS devolverá cero filas\n  Túnel SSH establecido');
-    process.env.MNEMOSINE_TENANT = U2;
-    expect(await es(run('zz-probe', '-t', U1))).toContain(`  inquilino ${U1} (--tenant); se ignora MNEMOSINE_TENANT=${U2}`);
+    process.env.MNEMOSYNE_TENANT = U2;
+    expect(await es(run('zz-probe', '-t', U1))).toContain(`  inquilino ${U1} (--tenant); se ignora MNEMOSYNE_TENANT=${U2}`);
     world.estado = 'inexistente';
-    expect(await es(run('zz-probe'))).toContain(`No hay ningún inquilino con id ${U2}. Nada sería visible bajo él, y un informe vacío no es lo mismo que una contabilidad vacía. (viene de MNEMOSINE_TENANT)`);
-    expect(await es(run('zz-probe', '-t', U1))).toContain('\n  → revisa el id que imprimió `mnemosine init`, o MNEMOSINE_TENANT en .env');
+    expect(await es(run('zz-probe'))).toContain(`No hay ningún inquilino con id ${U2}. Nada sería visible bajo él, y un informe vacío no es lo mismo que una contabilidad vacía. (viene de MNEMOSYNE_TENANT)`);
+    expect(await es(run('zz-probe', '-t', U1))).toContain('\n  → revisa el id que imprimió `mnemosyne init`, o MNEMOSYNE_TENANT en .env');
     world.estado = 'inactivo';
     expect(await es(run('zz-probe'))).toContain(`El inquilino ${U2} existe pero no está activo. Sus datos siguen donde están; reactívalo antes de operar sobre él.`);
     world.estado = 'activo';
@@ -172,16 +172,16 @@ describe('under es-MX, the tenant of the invocation speaks Spanish', () => {
   it('entities: the old name, and no entities with and without a tenant', async () => {
     world.currentTenant = U1;
     const none = await es(run('entities'));
-    expect(none).toContain('`mnemosine entities` ahora es `mnemosine entity list`; el nombre anterior sigue funcionando.\nNo hay entidades activas en este inquilino.');
+    expect(none).toContain('`mnemosyne entities` ahora es `mnemosyne entity list`; el nombre anterior sigue funcionando.\nNo hay entidades activas en este inquilino.');
     world.currentTenant = undefined;
-    expect(await es(run('entities'))).toContain('No hay entidades visibles. Si la base aplica aislamiento por inquilino, indica uno con --tenant <uuid> o MNEMOSINE_TENANT.');
+    expect(await es(run('entities'))).toContain('No hay entidades visibles. Si la base aplica aislamiento por inquilino, indica uno con --tenant <uuid> o MNEMOSYNE_TENANT.');
   });
 });
 
 describe('under es-MX, chat speaks Spanish', () => {
   it('not configured without a terminal; the commands line, /provider, /new, /compact, /help and the goodbye', async () => {
     world.sessionFails = 1;
-    expect(await es(run('chat'))).toContain('Sin configurar. Corre: mnemosine init\n[exit 1]');
+    expect(await es(run('chat'))).toContain('Sin configurar. Corre: mnemosyne init\n[exit 1]');
     world.answers = ['/provider', '/new', '/compact', '/compact', '/help', null];
     world.compact = [{ droppedMessages: 1, dropTokens: 3400, keepTokens: 900 }, null];
     const out = await es(run('chat'));
@@ -191,7 +191,7 @@ describe('under es-MX, chat speaks Spanish', () => {
     expect(out).toContain('Compactado: se resumió 1 mensaje antiguo (~3400 tokens); se conservaron ~900 tokens intactos.');
     expect(out).toContain('No hay nada que compactar.');
     expect(out).toContain('Pregunta sobre tu contabilidad en lenguaje natural. Ejemplos:\n  ¿Cómo va la balanza de comprobación?');
-    expect(out).toContain('  /compact           ← resume los turnos antiguos para liberar contexto\n  mnemosine usage · status · jobs   ← más herramientas fuera del chat\n');
+    expect(out).toContain('  /compact           ← resume los turnos antiguos para liberar contexto\n  mnemosyne usage · status · jobs   ← más herramientas fuera del chat\n');
     expect(out).toContain('tú> Hasta luego.');
   });
 
@@ -230,7 +230,7 @@ describe('under es-MX, sessions, drafts and the review helpers speak Spanish', (
     expect(out).toContain('Sigo sin entender; se sale del editor con lo corregido hasta ahora.');
     expect(out).toContain('  Precedente que esto podría sembrar, para que la IA deje de repetirlo:\n    cuando: ');
     expect(out).toContain('    entonces: otra cuenta\n  ¿Lo siembro como criterio firme, atribuido a ti? [s/N] ');
-    expect(out).toContain('  ✔ Criterio sembrado por revisor@example.test; revísalo con: mnemosine memory');
+    expect(out).toContain('  ✔ Criterio sembrado por revisor@example.test; revísalo con: mnemosyne memory');
   });
 });
 
@@ -260,7 +260,7 @@ describe('under es-MX, review and ingest speak Spanish (MNE-001-801)', () => {
     world.answers = ['x', 'x', '', 'e', '', 'n', 'e', 'd', 'Renta nov', '', 'n', 'a', 'a', 'r', 'otra cuenta', 'n', 'r', 'x', null];
     const out = await es(run('review', '--yes', '--idempotency-key', 'k1'));
     expect(out).toContain('  --idempotency-key no aplica a la cola interactiva: cada aprobación queda atada al contenido exacto que se revisó (hash), y el estado del borrador niega una repetición.\n');
-    expect(out).toContain('\nmnemosine review · Entidad Sintetica SA · 8 pendientes · revisor: revisor@example.test\n');
+    expect(out).toContain('\nmnemosyne review · Entidad Sintetica SA · 8 pendientes · revisor: revisor@example.test\n');
     expect(out).toContain('No entendí «x»; las teclas están arriba.\nNo se hizo nada con este borrador; se pasa al siguiente.\n');
     expect(out).toContain('Se saltó: el borrador sigue pendiente.\n');
     expect(out).toContain('No cambió nada: se contabilizaría tal como lo propuso el modelo.\n¿Apruebo y contabilizo ESTA versión? [s/N] ');
@@ -283,15 +283,15 @@ describe('under es-MX, review and ingest speak Spanish (MNE-001-801)', () => {
   it('ingest: the dry run, a run without a provider, and one with auto-post', async () => {
     const dry = await es(run('ingest', '--dry-run', 'a.xml', 'b.xml'));
     expect(dry).toContain('a.xml  would_process · received · tipo I · 116.00\n');
-    expect(dry).toContain('\nmnemosine ingest --dry-run · Entidad Sintetica SA · 2 archivos\n');
+    expect(dry).toContain('\nmnemosyne ingest --dry-run · Entidad Sintetica SA · 2 archivos\n');
     expect(dry).toContain('\n(ensayo: no se escribió nada ni se llamó a nada externo. Las reglas del despacho, la clasificación de la IA y el plan del asiento se deciden en la corrida real.)\n');
     world.noProvider = true;
     world.report = { results: [], counts: { auto_post: 1, rules: 0, draft: 1, blocked: 2, duplicate: 1, invalid: 0, error: 1 }, toCode: 0, issuedToCode: 0, toInbox: 0 };
     const out = await es(run('ingest', '--yes', '--idempotency-key', 'k', 'a.xml'));
     expect(out).toContain('  --idempotency-key no aplica al lote: cada CFDI se deduplica por su propio UUID/hash.\n');
     expect(out).toContain('Aviso: no credential for anthropic\n  Sólo corre la capa determinista.\n');
-    expect(out).toContain('\nmnemosine ingest · Entidad Sintetica SA · 1 archivo · sin proveedor de modelo · sin auto-posteo (todo a borrador)\n');
-    expect(out).toContain('\nResumen: 1 auto-posteado, 0 por reglas, 1 borrador, 2 bloqueados, 1 duplicado, 1 con errores\nRevisa los borradores con: mnemosine review\nContesta las preguntas con: mnemosine question answer\n');
+    expect(out).toContain('\nmnemosyne ingest · Entidad Sintetica SA · 1 archivo · sin proveedor de modelo · sin auto-posteo (todo a borrador)\n');
+    expect(out).toContain('\nResumen: 1 auto-posteado, 0 por reglas, 1 borrador, 2 bloqueados, 1 duplicado, 1 con errores\nRevisa los borradores con: mnemosyne review\nContesta las preguntas con: mnemosyne question answer\n');
     world.noProvider = false;
     world.thresholds = { autoPost: true, minConfidence: 0.9, maxAmount: 5000 };
     expect(await es(run('ingest', '--yes', 'a.xml', 'b.xml'))).toContain(' · 2 archivos · anthropic · m1 · auto-posteo ≥0.9 hasta 5000\n');
@@ -321,7 +321,7 @@ describe('under es-MX, onboard and the outbox speak Spanish (MNE-001-1149)', () 
     world.onboarded = { accountsCreated: 1, draftId: 'dr-9' };
     world.diff = { differences: [], only_remote: [], matched_equal: 43 };
     const dry = await es(onboard('--dry-run'));
-    expect(dry).toContain('\nmnemosine onboard · Entidad Sintetica SA ← contalink · corte 2026-10-31\nLeyendo la balanza de comprobación remota…\n');
+    expect(dry).toContain('\nmnemosyne onboard · Entidad Sintetica SA ← contalink · corte 2026-10-31\nLeyendo la balanza de comprobación remota…\n');
     expect(dry).toContain('\nCuentas remotas: 43 · ya existen: 1 · por crear: 42\n');
     expect(dry).toContain('asset/debit  ⚠ tipo inferido con poca confianza\n');
     expect(dry).toContain('  … y 2 más\n\nSaldo inicial: 1 línea · cargos 100.00 · abonos 90.00\n');
@@ -352,7 +352,7 @@ describe('under es-MX, onboard and the outbox speak Spanish (MNE-001-1149)', () 
     world.diff = { differences: [{}, {}], only_remote: [{}], matched_equal: 40 };
     expect(await es(onboard('--yes', '--post'))).toContain('⚠ Verificación: 2 diferencias, 1 sólo en el remoto — revísalas con external_diff_trial_balance en el chat.\n');
     world.onboarded = { accountsCreated: 1, draftId: 'dr-9' };
-    expect(await es(onboard('--yes'))).toContain('\n✔ Se creó 1 cuenta.\n✔ Saldo inicial en el borrador dr-9 — apruébalo con: mnemosine review\n');
+    expect(await es(onboard('--yes'))).toContain('\n✔ Se creó 1 cuenta.\n✔ Saldo inicial en el borrador dr-9 — apruébalo con: mnemosyne review\n');
   });
 
   it('outbox: an unknown status, the key that does not apply, an empty queue and missing ids', async () => {
@@ -363,7 +363,7 @@ describe('under es-MX, onboard and the outbox speak Spanish (MNE-001-1149)', () 
     expect(empty).toContain('  --idempotency-key no aplica aquí: cada operación se toma de forma atómica y queda atada al contenido exacto que se revisó (hash); su estado niega una repetición.\n');
     expect(empty).toContain('No hay operaciones externas pendientes.\n[exit 0]');
     world.ops = { pending: [op(U1)] };
-    expect(await es(run('outbox', 'run', U2))).toContain(`No están pendientes (o no existen) en la bandeja de esta entidad: ${U2}. Mira la cola con: mnemosine outbox list`);
+    expect(await es(run('outbox', 'run', U2))).toContain(`No están pendientes (o no existen) en la bandeja de esta entidad: ${U2}. Mira la cola con: mnemosyne outbox list`);
   });
 
   it('outbox run with ids: the dry run, without --live, without a terminal, a skip, and the run', async () => {
@@ -380,7 +380,7 @@ describe('under es-MX, onboard and the outbox speak Spanish (MNE-001-1149)', () 
     world.verdicts = ['ok', 'credential', 'fails'];
     const out = await es(run('outbox', 'run', '--live', '--yes', U1, U2, U3));
     expect(out).toContain('✔ Ejecutada. Respuesta: {"ok":true}\n');
-    expect(out).toContain('No se envió nada; la operación volvió a pendiente. Haz lo que dice el mensaje de arriba (una llave se registra con mnemosine init --section import) y vuelve a correrla; se sigue.\n');
+    expect(out).toContain('No se envió nada; la operación volvió a pendiente. Haz lo que dice el mensaje de arriba (una llave se registra con mnemosyne init --section import) y vuelve a correrla; se sigue.\n');
     expect(out).toContain('La operación se queda como está (revisa outbox list --status failed); se sigue.\n');
     expect(out).toContain('\nListo: 1 ejecutada, 2 fallidas.\n');
   });
@@ -395,7 +395,7 @@ describe('under es-MX, onboard and the outbox speak Spanish (MNE-001-1149)', () 
     world.verdicts = ['ok', 'ok', 'fails', 'ok', 'fails'];
     world.answers = ['f', 'p', 'f', 'e', 'r', 'motivo', 'r', 'motivo'];
     const out = await es(run('outbox', 'run'));
-    expect(out).toContain('\nmnemosine outbox run · Entidad Sintetica SA · 3 pendientes · ejecuta: revisor@example.test\nAVISO: ejecutar ESCRIBE en el sistema externo (Contalink, etc.).\n');
+    expect(out).toContain('\nmnemosyne outbox run · Entidad Sintetica SA · 3 pendientes · ejecuta: revisor@example.test\nAVISO: ejecutar ESCRIBE en el sistema externo (Contalink, etc.).\n');
     expect(out).toContain('Sin --live, [e] ejecutar está desactivado (no existe un endpoint de pruebas; el efecto real se pide a propósito). Aún puedes rechazar y saltar; vuelve a correr con --live para ejecutar.\n');
     expect(out).toContain('\n[f] marcar fallida (la escritura pudo llegar)  [p] devolver a pendiente (la escritura NO llegó)  [s] saltar > ✘ Marcada como fallida. Verifica en el sistema externo si la escritura llegó.\n');
     expect(out).toContain('↩ Volvió a la cola de pendientes (vuelve a correr outbox run para revisarla otra vez).\n');
@@ -421,8 +421,8 @@ describe('under es-MX, question, login and the notes of the kernel speak Spanish
   it('the two old one-leaf names say what replaced them', async () => {
     world.ops = {};
     world.questions = [];
-    expect(await es(run('outbox', '--list'))).toContain('  ⚠ obsoleto: `mnemosine outbox` se partió en `outbox list` y `outbox run`; este atajo va a desaparecer.\n');
-    expect(await es(run('questions'))).toContain('  ⚠ obsoleto: `mnemosine questions` se partió en `question list` y `question answer`; este atajo va a desaparecer.\nNo hay preguntas pendientes.\n[exit 0]');
+    expect(await es(run('outbox', '--list'))).toContain('  ⚠ obsoleto: `mnemosyne outbox` se partió en `outbox list` y `outbox run`; este atajo va a desaparecer.\n');
+    expect(await es(run('questions'))).toContain('  ⚠ obsoleto: `mnemosyne questions` se partió en `question list` y `question answer`; este atajo va a desaparecer.\nNo hay preguntas pendientes.\n[exit 0]');
   });
 
   it('question list: an unknown status, no rows and a cut page', async () => {
@@ -438,7 +438,7 @@ describe('under es-MX, question, login and the notes of the kernel speak Spanish
     world.questions = [q('q1'), q('q2', ['6130', '5201']), q('q3'), q('q4'), q('q5')];
     world.answers = ['sí', 'va a 6130', '5', '2', 'no', 'no', '', 'd'];
     const out = await es(run('question', 'answer'));
-    expect(out).toContain('\nmnemosine question answer · Entidad Sintetica SA · 5 pendientes · responde: revisor@example.test\n');
+    expect(out).toContain('\nmnemosyne question answer · Entidad Sintetica SA · 5 pendientes · responde: revisor@example.test\n');
     expect(out).toContain('\n─── Pregunta 1/5 ───  (2026-11-01)\n¿Qué cuenta lleva q1?\nid: q1\n' + MENU);
     expect(out).toContain(`«sí» es un sí o un no a secas, y aquí también hay un menú: no puedo distinguirlo de una tecla. ${BARE}el criterio en palabras (p. ej. «sí, se deduce al 100%»); ENTER deja la pregunta pendiente.\n${MENU}`);
     expect(out).toContain('✔ Respondida y guardada como precedente: va a 6130\n');
@@ -452,8 +452,8 @@ describe('under es-MX, question, login and the notes of the kernel speak Spanish
 
   it('question answer <id>: no answer, no such question, a bare yes and a saved one', async () => {
     world.questions = [q('q1', ['6130', '5201'])];
-    expect(await es(run('question', 'answer', 'q1'))).toContain('question answer <id> necesita la respuesta: mnemosine question answer <id> "<texto o número de opción>"');
-    expect(await es(run('question', 'answer', 'q9', 'x'))).toContain('No hay ninguna pregunta pendiente con id q9. Míralas con: mnemosine question list');
+    expect(await es(run('question', 'answer', 'q1'))).toContain('question answer <id> necesita la respuesta: mnemosyne question answer <id> "<texto o número de opción>"');
+    expect(await es(run('question', 'answer', 'q9', 'x'))).toContain('No hay ninguna pregunta pendiente con id q9. Míralas con: mnemosyne question list');
     expect(await es(run('question', 'answer', 'q1', 'sí'))).toContain(`«sí» es un sí o un no a secas. ${BARE}el número de una opción (1-2), o el criterio en palabras (p. ej.`);
     expect(await es(run('question', 'answer', 'q1', '2'))).toContain('✔ Respondida y guardada como precedente: 5201\n[exit 0]');
   });
@@ -474,7 +474,7 @@ describe('under es-MX, question, login and the notes of the kernel speak Spanish
     expect(await es(run('logout'))).toContain('Sesión cerrada.\n');
     const whoami = async (token: unknown) => { world.token = token; return es(run('whoami')); };
     const min = (n: number) => Date.now() + n * 60_000;
-    expect(await whoami(null)).toContain('No hay sesión. Usa `mnemosine login`.\n');
+    expect(await whoami(null)).toContain('No hay sesión. Usa `mnemosyne login`.\n');
     expect(await whoami({ issuer: 'https://id.example.test', expiresAt: min(42) })).toContain('Proveedor: https://id.example.test\nSirve 42 min más.\n');
     expect(await whoami({ issuer: 'i', expiresAt: min(42), refreshToken: 'r' })).toContain('Sirve 42 min más (renovable).\n');
     expect(await whoami({ issuer: 'i', expiresAt: min(-1), refreshToken: 'r' })).toContain('Vencida. Se renovará en el próximo uso.\n');
@@ -491,8 +491,8 @@ describe('under es-MX, the banner, web start and the trace speak Spanish', () =>
     expect(wide).toContain('entidad   Entidad Sintetica SA');
     expect(wide).toContain('proveedor anthropic · m1');
     expect(wide).toContain('pendiente 1 borrador · 2 dudas · 3 escrituras en cola');
-    expect(wide).toContain('chat: sólo escribe · /help para los comandos · mnemosine status para una revisión');
-    expect(renderBanner(info, 60, plain)).toEqual(['mnemosine v0.1.0 — Tu contabilidad, recordada.', 'Entidad Sintetica SA · anthropic · m1']);
+    expect(wide).toContain('chat: sólo escribe · /help para los comandos · mnemosyne status para una revisión');
+    expect(renderBanner(info, 60, plain)).toEqual(['mnemosyne v0.1.0 — Tu contabilidad, recordada.', 'Entidad Sintetica SA · anthropic · m1']);
   });
 
   it('web start: the listening mismatch and the refusal keep exit 2', async () => {
@@ -500,14 +500,14 @@ describe('under es-MX, the banner, web start and the trace speak Spanish', () =>
     const m = listeningMismatch({ publicOrigin: 'http://127.0.0.1:8080' } as never, { port: 8081 } as never);
     expect(new CliError(m as never).localized()).toBe('el navegador llega al gateway en http://127.0.0.1:8080, donde esta corrida no escucha (--port 8081 frente a http://127.0.0.1:8080). Pasa --public-origin con la dirección que abre el navegador, define GATEWAY_PUBLIC_ORIGIN o quita la bandera.');
     resetDeclarations();
-    const web = new (await import('commander')).Command('mnemosine').exitOverride();
+    const web = new (await import('commander')).Command('mnemosyne').exitOverride();
     let said = '';
     registerWebCommand(web, {
       shutdown: async (code) => { said += `[exit ${code}]`; return undefined as never; },
       reportError: (e) => { said += (e as CliError).localized(); },
       loadGateway: async () => ({ readConfig: () => ({ publicOrigin: 'http://127.0.0.1:8080' }) as never, configProblems: () => ['GATEWAY_API_URL is required'], missingAssets: () => undefined, start: async () => { throw new Error('no'); } }),
     });
-    await web.parseAsync(['node', 'mnemosine', 'web', 'start']);
+    await web.parseAsync(['node', 'mnemosyne', 'web', 'start']);
     expect(said).toBe('el gateway web se niega a arrancar:\n  - GATEWAY_API_URL is required[exit 2]');
   });
 
@@ -520,6 +520,6 @@ describe('under es-MX, the banner, web start and the trace speak Spanish', () =>
 describe('the lane', () => {
   const lane = (rel: string) => englishUserStrings(fs.readFileSync(path.resolve(rel), 'utf8'), rel);
   it('counts nothing in the root and in what it hands its texts to', () => {
-    for (const f of ['mnemosine', 'banner', 'web-command', 'trace-completion-output', 'kernel/output']) expect(lane(`src/cli/${f}.ts`), f).toEqual([]);
+    for (const f of ['mnemosyne', 'banner', 'web-command', 'trace-completion-output', 'kernel/output']) expect(lane(`src/cli/${f}.ts`), f).toEqual([]);
   });
 });

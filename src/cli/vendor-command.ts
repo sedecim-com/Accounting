@@ -42,11 +42,11 @@ import { addRecordImportLeaf, type RecordImportDeps } from './record-import-comm
 import { maskedTin, readTin, registerVendorTaxFormLeaves, type VendorTaxFormIo } from './vendor-1099-command.js';
 
 // ============================================================
-// mnemosine vendor
+// mnemosyne vendor
 // The vendor master from the terminal, on services/ap/
 // vendor-service.ts — the same path the REST API takes.
 //
-// NAME COLLISION, DELIBERATELY NOT RESOLVED HERE: `mnemosine
+// NAME COLLISION, DELIBERATELY NOT RESOLVED HERE: `mnemosyne
 // providers`·`proveedores` already exists and lists AI MODEL
 // providers. This family owns `vendor`·`proveedor` (singular,
 // never a plural alias) for the commercial vendor. Renaming the
@@ -164,41 +164,41 @@ const EJEMPLOS = {
   list: `
 Examples:
   # Vendors with no tax id on file — the DIOT and 1099 blockers.
-  mnemosine vendor list --no-tax-id
+  mnemosyne vendor list --no-tax-id
   # Archived vendors, as CSV.
-  mnemosine vendor list --inactive --format csv
+  mnemosyne vendor list --inactive --format csv
 `,
   show: `
 Examples:
   # Show the identity, the terms, the currency and the flags of a vendor.
-  mnemosine vendor show "Papeleria del Centro"
+  mnemosyne vendor show "Papeleria del Centro"
   # Add the activity section to what it shows.
-  mnemosine vendor show "Papeleria del Centro" --include activity
+  mnemosyne vendor show "Papeleria del Centro" --include activity
 `,
   create: `
 Examples:
   # A Mexican vendor, with its RFC, terms and default expense account.
-  mnemosine vendor create "Papeleria del Centro SA de CV" --tax-id PCE180412TF4 --terms "Net 30" --currency MXN --default-account 6100
+  mnemosyne vendor create "Papeleria del Centro SA de CV" --tax-id PCE180412TF4 --terms "Net 30" --currency MXN --default-account 6100
   # A US vendor flagged for an information return.
-  mnemosine vendor create "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --currency USD --1099
+  mnemosyne vendor create "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --currency USD --1099
   # A foreign supplier of a Mexican entity, declared in the DIOT as type 05.
-  mnemosine vendor create "Northwind Supplies LLC" --diot-party-type 05 --diot-operation-type 07 --foreign-tax-id 12-3456789 --country USA
+  mnemosyne vendor create "Northwind Supplies LLC" --diot-party-type 05 --diot-operation-type 07 --foreign-tax-id 12-3456789 --country USA
 `,
   edit: `
 Examples:
   # Contact data, with the reason that lands in the audit row.
-  mnemosine vendor edit "Papeleria del Centro" --email cobranza@papeleriadelcentro.mx --reason "Aviso de cambio del proveedor"
+  mnemosyne vendor edit "Papeleria del Centro" --email cobranza@papeleriadelcentro.mx --reason "Aviso de cambio del proveedor"
   # Change who to talk to and how to reach them.
-  mnemosine vendor edit "Papeleria del Centro" --contact "Laura Zepeda" --phone "5555123344"
+  mnemosyne vendor edit "Papeleria del Centro" --contact "Laura Zepeda" --phone "5555123344"
   # The DIOT identity of a foreign supplier resident in a jurisdiction the catalogue lists as ZZZ.
-  mnemosine vendor edit "Offshore Supplies Ltd" --diot-party-type 05 --diot-operation-type 03 --foreign-tax-id 998877 --country ZZZ --other-jurisdiction "Isla Sintetica"
+  mnemosyne vendor edit "Offshore Supplies Ltd" --diot-party-type 05 --diot-operation-type 03 --foreign-tax-id 998877 --country ZZZ --other-jurisdiction "Isla Sintetica"
 `,
   termsSet: `
 Examples:
   # Early-payment terms a due date can actually be computed from.
-  mnemosine vendor terms set "Papeleria del Centro" --terms "2/10 Net 30" --reason "Renegociacion de julio"
+  mnemosyne vendor terms set "Papeleria del Centro" --terms "2/10 Net 30" --reason "Renegociacion de julio"
   # Settle in dollars from now on.
-  mnemosine vendor terms set "Northwind Supplies LLC" --terms "Net 45" --currency USD --reason "Contrato 2026"
+  mnemosyne vendor terms set "Northwind Supplies LLC" --terms "Net 45" --currency USD --reason "Contrato 2026"
 `,
 } as const;
 

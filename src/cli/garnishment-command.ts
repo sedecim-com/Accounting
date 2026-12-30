@@ -34,7 +34,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine garnishment · embargo
+// mnemosyne garnishment · embargo
 //
 // THREE LEAVES, and each one is required by the next.
 //
@@ -87,7 +87,7 @@ import {
 // Spanish identifier, a Spanish filename or a Spanish user-facing string
 // written here fails `--check` («un archivo nuevo no nace con deuda»). Help
 // prose stays English in place, as `src/cli/payroll-isn-command.ts` does:
-// `src/i18n/en.ts` scopes `help.<familia>.<hoja>.*` to the leaves mnemosine.ts
+// `src/i18n/en.ts` scopes `help.<familia>.<hoja>.*` to the leaves mnemosyne.ts
 // registers on its own, and a family with its own file adopting those keys is
 // another tranche's work. The Spanish ALIASES are not prose — they come from
 // the closed verb list — and they are here.
@@ -195,38 +195,38 @@ Examples:
   # A support order at 25 % of DISPOSABLE earnings. Both cap answers are
   # required and neither has a default: unanswered, the CCPA ceiling silently
   # becomes 60 % of disposable earnings instead of 50 %.
-  mnemosine garnishment record E-1042 --type child_support --percent-disposable 25 --supports-second-family yes --arrears-12wk no --court "Travis County District Court" --case 2026-DF-004417 --payee "Texas SDU" --start 2026-08-01
+  mnemosyne garnishment record E-1042 --type child_support --percent-disposable 25 --supports-second-family yes --arrears-12wk no --court "Travis County District Court" --case 2026-DF-004417 --payee "Texas SDU" --start 2026-08-01
   # A federal levy. It takes no amount flag — what it withholds is disposable
   # earnings minus the Pub 1494 exemption — and it refuses to be filed without
   # that exemption, because the absent figure is read as zero.
-  mnemosine garnishment record E-1042 --type tax_levy_federal --exempt-amount 462.50 --court "IRS ACS" --case "LEVY-668-W" --start 2026-08-01
+  mnemosyne garnishment record E-1042 --type tax_levy_federal --exempt-amount 462.50 --court "IRS ACS" --case "LEVY-668-W" --start 2026-08-01
   # Rehearse the real path and undo it: same refusals, same boundary, and it
   # prints the cascade the order would be joining. Nothing is written.
-  mnemosine garnishment record E-1042 --type creditor --percent-disposable 15 --court "JP Precinct 3" --start 2026-08-01 --dry-run
+  mnemosyne garnishment record E-1042 --type creditor --percent-disposable 15 --court "JP Precinct 3" --start 2026-08-01 --dry-run
   # A Mexican maintenance order at 20 % of the perceptions less the ISR and the
   # IMSS («previas deducciones de ley»); --percent-gross is the total of the
   # perceptions, --amount a fixed amount per pay period. It takes no CCPA flag.
-  mnemosine garnishment record MX-0007 --type pension_alimenticia --percent-disposable 20 --court "Juzgado Primero de lo Familiar" --case 1234/2026 --start 2026-10-01
+  mnemosyne garnishment record MX-0007 --type pension_alimenticia --percent-disposable 20 --court "Juzgado Primero de lo Familiar" --case 1234/2026 --start 2026-10-01
 `,
   list: `
 Examples:
   # Every live order of the entity, in the sequence money is actually taken:
   # statutory rank first, then priority, then start date.
-  mnemosine garnishment list
+  mnemosyne garnishment list
   # One worker, history included, so an archived order is visible too.
-  mnemosine garnishment list E-1042 --all
+  mnemosyne garnishment list E-1042 --all
   # Just the levies, as JSON for a reconciliation script.
-  mnemosine garnishment list --type tax_levy_federal --json
+  mnemosyne garnishment list --type tax_levy_federal --json
 `,
   archive: `
 Examples:
   # Stop the withholding. This clears is_active, which is the only thing the
   # engine filters on; --reason is required because archiving is an undo.
-  mnemosine garnishment archive 7c1f0c6e-8b44-4a51-9a0a-2f1d9d0a51b3 --reason "order revoked, court notice 2026-09-12"
+  mnemosyne garnishment archive 7c1f0c6e-8b44-4a51-9a0a-2f1d9d0a51b3 --reason "order revoked, court notice 2026-09-12"
   # Same halt, recording the date the court set it aside. --as-of writes
   # end_date for the record: on its own it would stop nothing, because no
   # query in the system decides anything off that column.
-  mnemosine garnishment archive 7c1f0c6e-8b44-4a51-9a0a-2f1d9d0a51b3 --as-of 2026-09-12 --reason "balance satisfied"
+  mnemosyne garnishment archive 7c1f0c6e-8b44-4a51-9a0a-2f1d9d0a51b3 --as-of 2026-09-12 --reason "balance satisfied"
 `,
 } as const;
 

@@ -21,7 +21,7 @@ import * as path from 'node:path';
 
 const ROOT = path.join(__dirname, '..', '..');
 const TSX = path.join(ROOT, 'node_modules', '.bin', 'tsx');
-const CLI = path.join(ROOT, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(ROOT, 'src', 'cli', 'mnemosyne.ts');
 const DEAD_DATABASE = 'postgresql://127.0.0.1:1/unreachable';
 
 interface Envelope {
@@ -37,9 +37,9 @@ function run(args: string[], locale = 'en-US'): { status: number; stdout: string
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-698-'));
   try {
     const env = { ...process.env };
-    delete env.MNEMOSINE_TENANT;
-    delete env.MNEMOSINE_ENTITY;
-    delete env.MNEMOSINE_LANG;
+    delete env.MNEMOSYNE_TENANT;
+    delete env.MNEMOSYNE_ENTITY;
+    delete env.MNEMOSYNE_LANG;
     const r = spawnSync(TSX, [CLI, ...args], {
       encoding: 'utf-8',
       cwd: ROOT,
@@ -49,8 +49,8 @@ function run(args: string[], locale = 'en-US'): { status: number; stdout: string
         ...env,
         HOME: home,
         DATABASE_URL: DEAD_DATABASE,
-        MNEMOSINE_NO_BANNER: '1',
-        MNEMOSINE_LOCALE: locale,
+        MNEMOSYNE_NO_BANNER: '1',
+        MNEMOSYNE_LOCALE: locale,
         NO_COLOR: '1',
       },
     });
@@ -73,7 +73,7 @@ describe('MNE-001-698 · usage: the leaf refuses what was typed', () => {
     expect(r.status, r.stderr).toBe(2);
     expect(r.stdout).toBe('');
     expect(envelopeOf(r.stderr)).toEqual({
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 2,
       key: 'platform.usage.since_invalid',
       params: { value: '7w' },
@@ -96,14 +96,14 @@ describe('MNE-001-698 · an internal error: the database does not answer', () =>
     expect(r.status, r.stderr).toBe(1);
     expect(r.stdout).toBe('');
     expect(envelopeOf(r.stderr)).toEqual({
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 1,
       key: 'cli.error.internal',
       params: {},
       message:
         'The command failed on an internal error (database, network or system); ' +
         'its details are not part of a machine error.',
-      remedy: 'mnemosine doctor   (and check DATABASE_URL in .env)',
+      remedy: 'mnemosyne doctor   (and check DATABASE_URL in .env)',
     });
     // The host, the port and the driver's own words stay out of it.
     expect(r.stderr).not.toContain('127.0.0.1');
@@ -127,7 +127,7 @@ describe('MNE-001-698 · an internal error: the database does not answer', () =>
     expect(r.status).toBe(1);
     expect(r.stdout).toBe('');
     expect(r.stderr).toBe(
-      '\nconnect ECONNREFUSED 127.0.0.1:1\n  → mnemosine doctor   (and check DATABASE_URL in .env)\n'
+      '\nconnect ECONNREFUSED 127.0.0.1:1\n  → mnemosyne doctor   (and check DATABASE_URL in .env)\n'
     );
   }, 120_000);
 });

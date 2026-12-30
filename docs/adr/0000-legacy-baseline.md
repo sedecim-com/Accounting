@@ -6,7 +6,7 @@
 
 ## De dónde viene
 
-El repositorio nació como `accounting-core`: un servidor REST, y hasta T14b también GraphQL, con la contabilidad de partida doble sobre PostgreSQL. Encima creció el producto actual, **mnemosine**, un agente contable que se usa desde la terminal. El motor sigue ahí y es el que el agente opera, pero el producto es el CLI (`README.md`). Por eso el repo se llama `Accounting`, el paquete `accounting-core` y el binario `mnemosine`.
+El repositorio nació como `accounting-core`: un servidor REST, y hasta T14b también GraphQL, con la contabilidad de partida doble sobre PostgreSQL. Encima creció el producto actual, **mnemosyne**, un agente contable que se usa desde la terminal. El motor sigue ahí y es el que el agente opera, pero el producto es el CLI (`README.md`). Por eso el repo se llama `Accounting`, el paquete `accounting-core` y el binario `mnemosyne`.
 
 ## Decisiones de construcción que ya están tomadas
 

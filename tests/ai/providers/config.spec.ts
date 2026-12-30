@@ -23,14 +23,14 @@ import type { AgentContext } from '../../../src/ai/context.js';
 let tmpDir: string;
 
 beforeEach(() => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-test-'));
-  delete process.env.MNEMOSINE_PROVIDER;
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-test-'));
+  delete process.env.MNEMOSYNE_PROVIDER;
   delete process.env.NOUS_API_KEY;
 });
 
 afterEach(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
-  delete process.env.MNEMOSINE_PROVIDER;
+  delete process.env.MNEMOSYNE_PROVIDER;
   delete process.env.NOUS_API_KEY;
 });
 
@@ -41,7 +41,7 @@ describe('BUILTIN_PROFILES', () => {
     );
     expect(BUILTIN_PROFILES.hermes.base_url).toBe('https://inference-api.nousresearch.com/v1');
     expect(BUILTIN_PROFILES['hermes-agent'].base_url).toBe('http://127.0.0.1:8642/v1');
-    // hermes-agent runs its own tools server-side: mnemosine must not declare tools
+    // hermes-agent runs its own tools server-side: mnemosyne must not declare tools
     expect(BUILTIN_PROFILES['hermes-agent'].tools).toBe(false);
   });
 
@@ -162,7 +162,7 @@ describe('api_key_cmd (credential helper)', () => {
   let home: string;
   const writeProfile = (extra: Record<string, unknown>) => {
     fs.writeFileSync(
-      path.join(tmpDir, 'mnemosine.config.json'),
+      path.join(tmpDir, 'mnemosyne.config.json'),
       JSON.stringify({
         providers: {
           sub: {
@@ -176,7 +176,7 @@ describe('api_key_cmd (credential helper)', () => {
   };
 
   beforeEach(() => {
-    home = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-home-'));
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-home-'));
     vi.spyOn(os, 'homedir').mockReturnValue(home);
   });
   afterEach(() => {
@@ -229,7 +229,7 @@ describe('resolveIngestThresholds', () => {
 });
 
 describe('compaction config (auto-compaction ON by default)', () => {
-  const configPath = () => path.join(tmpDir, 'mnemosine.config.json');
+  const configPath = () => path.join(tmpDir, 'mnemosyne.config.json');
   const quarantineFiles = () =>
     fs.readdirSync(tmpDir).filter((f) => f.includes('.rejected-'));
 
@@ -284,13 +284,13 @@ describe('resolveProfile', () => {
 
   it('honors precedence: flag > env > config default', () => {
     fs.writeFileSync(
-      path.join(tmpDir, 'mnemosine.config.json'),
+      path.join(tmpDir, 'mnemosyne.config.json'),
       JSON.stringify({ default_provider: 'ollama' })
     );
     expect(resolveProfile(undefined, undefined, tmpDir).name).toBe('ollama');
 
     process.env.HERMES_AGENT_KEY = 'test-key';
-    process.env.MNEMOSINE_PROVIDER = 'hermes-agent';
+    process.env.MNEMOSYNE_PROVIDER = 'hermes-agent';
     expect(resolveProfile(undefined, undefined, tmpDir).name).toBe('hermes-agent');
     delete process.env.HERMES_AGENT_KEY;
 
@@ -304,7 +304,7 @@ describe('resolveProfile', () => {
 
   it('merges file profiles over builtins and accepts new ones', () => {
     fs.writeFileSync(
-      path.join(tmpDir, 'mnemosine.config.json'),
+      path.join(tmpDir, 'mnemosyne.config.json'),
       JSON.stringify({
         providers: {
           ollama: { type: 'openai-compatible', model: 'gemma4:26b', base_url: 'http://localhost:11434/v1' },
@@ -337,7 +337,7 @@ describe('resolveProfile', () => {
 
   it('rejects a malformed config file with a useful message', () => {
     fs.writeFileSync(
-      path.join(tmpDir, 'mnemosine.config.json'),
+      path.join(tmpDir, 'mnemosyne.config.json'),
       JSON.stringify({ providers: { bad: { type: 'wat', model: '' } } })
     );
     expect(() => listProfiles(tmpDir)).toThrow(/Invalid configuration/);
@@ -345,7 +345,7 @@ describe('resolveProfile', () => {
 });
 
 describe('strict schema + quarantine (fail closed on invalid config)', () => {
-  const configPath = () => path.join(tmpDir, 'mnemosine.config.json');
+  const configPath = () => path.join(tmpDir, 'mnemosyne.config.json');
   const quarantineFiles = () =>
     fs.readdirSync(tmpDir).filter((f) => f.includes('.rejected-'));
 
@@ -377,7 +377,7 @@ describe('strict schema + quarantine (fail closed on invalid config)', () => {
     }
     const copies = quarantineFiles();
     expect(copies).toHaveLength(1);
-    expect(copies[0]).toMatch(/^mnemosine\.config\.json\.rejected-/);
+    expect(copies[0]).toMatch(/^mnemosyne\.config\.json\.rejected-/);
     // The copy preserves the rejected content byte-for-byte
     expect(fs.readFileSync(path.join(tmpDir, copies[0]), 'utf-8')).toBe(original);
     // and the error tells the user where it went
@@ -418,7 +418,7 @@ describe('strict schema + quarantine (fail closed on invalid config)', () => {
 
 describe('models: the model a person chose for a profile (MNE-001-441)', () => {
   const write = (cfg: unknown) =>
-    fs.writeFileSync(path.join(tmpDir, 'mnemosine.config.json'), JSON.stringify(cfg));
+    fs.writeFileSync(path.join(tmpDir, 'mnemosyne.config.json'), JSON.stringify(cfg));
 
   it('--model wins over models.<profile>, which wins over the profile\'s own model', () => {
     write({ models: { ollama: 'gemma4:26b' } });
@@ -466,7 +466,7 @@ describe('models: the model a person chose for a profile (MNE-001-441)', () => {
 });
 
 describe('writeConfigPatch (secrets never land in the config file)', () => {
-  const configPath = () => path.join(tmpDir, 'mnemosine.config.json');
+  const configPath = () => path.join(tmpDir, 'mnemosyne.config.json');
 
   it('refuses values with well-known credential prefixes regardless of key name', () => {
     for (const secret of ['sk-ant-abc123', 'ghp_abcdef', 'xoxb-1234', 'AKIAIOSFODNN7', 'eyJhbGciOi']) {
@@ -533,7 +533,7 @@ describe('writeConfigPatch (secrets never land in the config file)', () => {
 });
 
 describe('MNE-001-445 · more key shapes are refused, and profile names are not key shapes', () => {
-  const configPath = () => path.join(tmpDir, 'mnemosine.config.json');
+  const configPath = () => path.join(tmpDir, 'mnemosyne.config.json');
   const sub = (extra: Record<string, unknown>) => ({
     providers: { sub: { type: 'openai-compatible', model: 'x', ...extra } },
   });
@@ -614,19 +614,19 @@ describe('MNE-001-445 · resolveProfile never sends one of the installation\'s o
   });
 
   function configPath(): string {
-    return path.join(tmpDir, 'mnemosine.config.json');
+    return path.join(tmpDir, 'mnemosyne.config.json');
   }
 });
 
 describe('setLanguage (writes to the config file that currently WINS)', () => {
-  const projectFile = () => path.join(tmpDir, 'mnemosine.config.json');
-  const userFile = () => path.join(os.homedir(), '.mnemosine', 'config.json');
+  const projectFile = () => path.join(tmpDir, 'mnemosyne.config.json');
+  const userFile = () => path.join(os.homedir(), '.mnemosyne', 'config.json');
 
   // A fake, empty HOME for every test in this block: the layering itself is
-  // under test, and the developer's real ~/.mnemosine must never be touched.
+  // under test, and the developer's real ~/.mnemosyne must never be touched.
   let home: string;
   beforeEach(() => {
-    home = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-home-'));
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-home-'));
     vi.spyOn(os, 'homedir').mockReturnValue(home);
   });
   afterEach(() => {
@@ -635,8 +635,8 @@ describe('setLanguage (writes to the config file that currently WINS)', () => {
   });
 
   it('updates a user-level config IN PLACE instead of shadowing it with a new project file', () => {
-    // Only ~/.mnemosine/config.json exists → it is the active config and must
-    // stay so: creating ./mnemosine.config.json would silently shadow it all.
+    // Only ~/.mnemosyne/config.json exists → it is the active config and must
+    // stay so: creating ./mnemosyne.config.json would silently shadow it all.
     fs.mkdirSync(path.dirname(userFile()), { recursive: true });
     fs.writeFileSync(userFile(), JSON.stringify({ default_provider: 'ollama' }));
 
@@ -674,7 +674,7 @@ describe('setLanguage (writes to the config file that currently WINS)', () => {
 });
 
 describe('failover chains (config field + resolveFailoverChain)', () => {
-  const configPath = () => path.join(tmpDir, 'mnemosine.config.json');
+  const configPath = () => path.join(tmpDir, 'mnemosyne.config.json');
   const writeProviders = (providers: Record<string, unknown>, defaultProvider?: string) =>
     fs.writeFileSync(configPath(), JSON.stringify({
       ...(defaultProvider ? { default_provider: defaultProvider } : {}),
@@ -769,7 +769,7 @@ describe('failover chains (config field + resolveFailoverChain)', () => {
 });
 
 describe('createLlmSessionWithFailover (session-level failover factory)', () => {
-  const configPath = () => path.join(tmpDir, 'mnemosine.config.json');
+  const configPath = () => path.join(tmpDir, 'mnemosyne.config.json');
   const writeProviders = (providers: Record<string, unknown>) =>
     fs.writeFileSync(configPath(), JSON.stringify({ providers }));
   const p = (extra: Record<string, unknown> = {}) => ({

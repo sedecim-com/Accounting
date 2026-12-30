@@ -28,7 +28,7 @@ import { destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER } from './credit-
 // and received credit notes have no bill line to go to: their share is named
 // (`notAllocated`) and stays in 1130.
 //
-// THE DRAFT is ONE per entity and month for `mnemosine review`, as the
+// THE DRAFT is ONE per entity and month for `mnemosyne review`, as the
 // corrections of `split-meal-overcredit.ts`: the system never posts it and
 // reopens nothing; the month's period must be open. Once posted, the paper's
 // tie-out of 1130 names its entry (`prorationClosesOfRange`).
@@ -163,7 +163,7 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
 }
 
 /**
- * THE DOOR THAT WRITES: one draft for `mnemosine review`, never an entry. The
+ * THE DOOR THAT WRITES: one draft for `mnemosyne review`, never an entry. The
  * lock on the entity's row serializes two requests; the second finds the
  * first's draft and is refused.
  */

@@ -24,7 +24,7 @@ const CTX: AgentContext = {
   entityId: 'entity-1', entityName: 'Demo', tenantId: 'tenant-a',
   currency: 'MXN', country: 'MX', accountingStandard: 'mx_nif', taxId: 'XAXX010101000',
 };
-const SET = ['MNEMOSINE_PROVIDER', 'NVIDIA_API_KEY'] as const;
+const SET = ['MNEMOSYNE_PROVIDER', 'NVIDIA_API_KEY'] as const;
 const BEFORE = Object.fromEntries(SET.map((k) => [k, process.env[k]]));
 let home: string;
 let cwd: string;
@@ -44,7 +44,7 @@ beforeEach(() => {
   cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'trial-cwd-'));
   // os.homedir() is what the config readers call; the real home is never read.
   homedir = vi.spyOn(os, 'homedir').mockReturnValue(home);
-  delete process.env.MNEMOSINE_PROVIDER;
+  delete process.env.MNEMOSYNE_PROVIDER;
   process.env.NVIDIA_API_KEY = 'clave-falsa-de-prueba';
 });
 afterEach(() => {
@@ -73,13 +73,13 @@ describe('the hosted endpoint is recognised by its host, not by a substring', ()
 describe('an unattended session never opens on it, however its profile was chosen', () => {
   const chosen: Array<[string, () => void]> = [
     ['--provider nvidia', () => {}],
-    ['MNEMOSINE_PROVIDER', () => { process.env.MNEMOSINE_PROVIDER = 'nvidia'; }],
+    ['MNEMOSYNE_PROVIDER', () => { process.env.MNEMOSYNE_PROVIDER = 'nvidia'; }],
     ['a default_provider in the user file', () => {
-      fs.mkdirSync(path.join(home, '.mnemosine'));
-      fs.writeFileSync(path.join(home, '.mnemosine', 'config.json'), JSON.stringify({ default_provider: 'nvidia' }));
+      fs.mkdirSync(path.join(home, '.mnemosyne'));
+      fs.writeFileSync(path.join(home, '.mnemosyne', 'config.json'), JSON.stringify({ default_provider: 'nvidia' }));
     }],
     ['a profile of a project file on that host', () => {
-      fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), JSON.stringify({
+      fs.writeFileSync(path.join(cwd, 'mnemosyne.config.json'), JSON.stringify({
         default_provider: 'mio',
         providers: { mio: { type: 'openai-compatible', model: 'm', base_url: 'https://integrate.api.nvidia.com/v1', api_key_env: 'NVIDIA_API_KEY' } },
       }));

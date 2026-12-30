@@ -10,7 +10,7 @@ import { resetLanguage, setLanguage, t } from '../../../src/i18n/index.js';
 // `Command.description()` and `Option.description`, and its baseline assumes
 // that text is the English source. Today that holds for one reason only:
 // `describeCommand` / `describeOption` store `t(key, params, 'en')` and
-// translate at RENDER time. docs/auditorias/I7.md listed it as open debt —
+// translate at RENDER time. Audit I7 (docs/historical-documents.md) listed it as open debt —
 // "if someone stores the translated text, it breaks and no test says so" —
 // and the Witness review of #228 asked for this same direct assertion.
 //
@@ -44,7 +44,7 @@ describe('kernel/help stores the English source and translates only the render',
   });
 
   it('the help screen renders that same key in Spanish, chrome included', () => {
-    const root = new Command('mnemosine');
+    const root = new Command('mnemosyne');
     installHelpChrome(root);
     // `root.command(...)`, not `addCommand(new Command(...))`: only the former
     // runs `copyInheritedSettings`, which is how every real leaf receives the

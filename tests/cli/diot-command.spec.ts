@@ -459,7 +459,7 @@ async function correr(argv: string[], extra: Partial<DiotCommandDeps> = {}) {
     return true;
   }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     registerDiotCommand(p, {
       palette: plain,
       shutdown: (c: number) => {
@@ -470,7 +470,7 @@ async function correr(argv: string[], extra: Partial<DiotCommandDeps> = {}) {
       },
       ...extra,
     });
-    await p.parseAsync(['node', 'mnemosine', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv]);
   } finally {
     process.stdout.write = stdoutOriginal;
     process.stderr.write = stderrOriginal;
@@ -1049,10 +1049,10 @@ describe('I8.7 · diot speaks by key (MNE-001-226)', () => {
     const old = await correr(['diot', 'export', '--period', '2024-12', '--layout', 'sat', ...E]);
     const err = old.errs[0] as Error & { localized: (l: 'es') => string };
     expect(err.message).toMatch(
-      /\n\nMeanwhile: `mnemosine diot export --period 2024-12 --layout working-paper` produces the reconciliation by third party to capture in the portal\.$/
+      /\n\nMeanwhile: `mnemosyne diot export --period 2024-12 --layout working-paper` produces the reconciliation by third party to capture in the portal\.$/
     );
     expect(err.localized('es')).toMatch(
-      /\n\nMientras tanto: `mnemosine diot export --period 2024-12 --layout working-paper` produce la conciliación por tercero para capturar en el portal\.$/
+      /\n\nMientras tanto: `mnemosyne diot export --period 2024-12 --layout working-paper` produce la conciliación por tercero para capturar en el portal\.$/
     );
   });
 

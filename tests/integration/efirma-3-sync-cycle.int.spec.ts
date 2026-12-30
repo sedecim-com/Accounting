@@ -429,7 +429,7 @@ describe('what stops a run', () => {
 });
 
 describe('no secret leaves the vault', () => {
-  const ROLE = 'mnemosine_sync_export_probe';
+  const ROLE = 'mnemosyne_sync_export_probe';
   let admin: pg.Client;
   let dir: string;
   let backupKey: BackupKeyForTests;

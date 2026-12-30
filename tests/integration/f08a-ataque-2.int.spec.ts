@@ -465,7 +465,7 @@ describe('6 · `isn rate set` contra la tabla de verdad', () => {
         stdout.push(String(chunk));
         return true;
       });
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPayrollIsnCommands(p, {
       palette: {
         dim: (s: string) => s, bold: (s: string) => s, cyan: (s: string) => s,
@@ -487,7 +487,7 @@ describe('6 · `isn rate set` contra la tabla de verdad', () => {
           }),
     });
     try {
-      await p.parseAsync(['node', 'mnemosine', ...argv]);
+      await p.parseAsync(['node', 'mnemosyne', ...argv]);
     } finally {
       espia.mockRestore();
     }

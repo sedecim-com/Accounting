@@ -35,7 +35,7 @@ Esto se aplica igual a Claude Code, Codex, Grok Build, o cualquier ejecutor bara
 - **Mientras iteras:** sólo las pruebas de lo que tocas, `npx vitest run <ruta>`. La suite completa, una vez, antes del PR.
 - **Una compuerta suelta:** `scripts/verify.sh --only <typecheck|typecheck-tests|lint|icu|unit|plan|catalog|corpus|history|openapi|ux|language|repo-map|manifest|build|integration|restore>`. Un nombre desconocido sale con código 2 sin correr nada.
 - **El programa construido:** la compuerta `build` corre `scripts/smoke-dist.sh` (MNE-001-970). Construye `dist` en limpio y arranca el binario que instala un despacho: `--version`, `--help`, y `doctor` y `account list` contra una base propia que crea y borra. Necesita Postgres, como la integración; tarda cerca de un minuto.
-- **Lo que no corre en local** (aislamiento con el rol `mnemosine_app`, eval con llave de proveedor, el lint de asuntos que lee el evento del PR) sale como `SKIP` con su motivo; el resumen nunca dice que pasó todo.
+- **Lo que no corre en local** (aislamiento con el rol `mnemosyne_app`, eval con llave de proveedor, el lint de asuntos que lee el evento del PR) sale como `SKIP` con su motivo; el resumen nunca dice que pasó todo.
 - **Mutantes de un criterio:** `npm run mutantes`.
 
 ## Límites

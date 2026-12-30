@@ -99,7 +99,7 @@ const iso = (at: Date | string): string => new Date(at).toISOString();
 function reviewedBy(who: string, notes: string | null): ReviewedBy {
   if (notes?.startsWith('auto-post by threshold')) return 'threshold';
   if (who.startsWith('policy:')) return 'policy';
-  return /^(system:|mnemosine\/|recon:)/.test(who) ? 'system' : 'person';
+  return /^(system:|mnemosyne\/|recon:)/.test(who) ? 'system' : 'person';
 }
 
 /**

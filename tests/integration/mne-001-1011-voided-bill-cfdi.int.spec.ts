@@ -91,7 +91,7 @@ const refusedBy = (key: string): Row => ({ messageKey: expect.objectContaining({
 
 /** The real leaf `bill inbox run`, answering yes to its question. */
 async function inboxRun(...argv: string[]): Promise<{ out: string; exitCode?: number; errors: string[] }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[] };
   const id = (text: string) => text;
   registerBillCommand(program, {
@@ -104,7 +104,7 @@ async function inboxRun(...argv: string[]): Promise<{ out: string; exitCode?: nu
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   try {
     await program.parseAsync([
-      'node', 'mnemosine', 'bill', 'inbox', 'run', ...argv, '--yes', '--entity', f.entityId, '--tenant', f.tenantId, '--user', email,
+      'node', 'mnemosyne', 'bill', 'inbox', 'run', ...argv, '--yes', '--entity', f.entityId, '--tenant', f.tenantId, '--user', email,
     ]);
   } finally {
     stdout.mockRestore();
@@ -148,7 +148,7 @@ describe('voiding an inbox bill: its CFDI stops reading as completed', () => {
     const after = await pre(b.preId);
     expect(after).toMatchObject({ status: 'draft', valid: 'needs_review', bill: b.billId, doc: 'pending' });
     expect(after.error).toContain(`Its bill ${b.billNumber} was voided (${VOID_REASON})`);
-    expect(after.error).toContain(`mnemosine bill inbox run ${b.preId} --reason`);
+    expect(after.error).toContain(`mnemosyne bill inbox run ${b.preId} --reason`);
     expect(await audits(b.preId)).toEqual([
       { reason: VOID_REASON, was: 'completed', now: 'draft', voided: b.billNumber, bill: null },
     ]);

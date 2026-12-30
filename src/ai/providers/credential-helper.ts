@@ -56,7 +56,7 @@ export class CredentialHelperError extends Error {
   constructor(profile: string, failure: HelperFailure) {
     super(
       `Provider "${profile}": ${describeFailure(failure)}. ` +
-        'Run the helper yourself to see why; mnemosine never prints its command or its output.'
+        'Run the helper yourself to see why; mnemosyne never prints its command or its output.'
     );
     this.name = 'CredentialHelperError';
     this.profile = profile;
@@ -147,7 +147,7 @@ export interface RenewingHelperKeyOptions {
 
 /**
  * The credential of an OpenAI-compatible profile whose helper lives in the
- * person's own `~/.mnemosine/config.json`, handed to the `openai` SDK as its
+ * person's own `~/.mnemosyne/config.json`, handed to the `openai` SDK as its
  * async `apiKey`: the SDK calls `apiKey()` each time it builds a request's
  * auth header (node_modules/openai/client.js, bearerAuth → _callApiKey).
  *

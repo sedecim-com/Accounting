@@ -46,13 +46,13 @@ import * as tn from '../../src/services/tenant/tenant-service.js';
 
 const m = (f: unknown) => vi.mocked(f as (...a: unknown[]) => unknown);
 const pass = (s: string) => s, palette = { dim: pass, bold: pass, cyan: pass, red: pass, green: pass, yellow: pass };
-const HOME = path.join(os.tmpdir(), 'mnemosine-808-spec-home');
+const HOME = path.join(os.tmpdir(), 'mnemosyne-808-spec-home');
 const MX = 'America/Mexico_City';
 afterEach(() => { resetLanguage(); });
 
 function build(): Command {
   resetDeclarations();
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const deps = { palette, home: HOME, shutdown: async (c: number) => { throw new Error(`exit ${c}`); },
     reportError: (e: unknown) => { const l = (e as { localized?: () => string }).localized; if (l) process.stderr.write(l.call(e)); } };
   for (const register of [registerMemoryCommand, registerEntityCommand, registerSkillsCommand, registerApprovalsCommand, registerTenantCommand]) register(program, deps as never);
@@ -68,7 +68,7 @@ async function raw(...argv: string[]): Promise<string> {
   const w = (c: unknown) => { out += String(c); return true; };
   const spies = [vi.spyOn(process.stdout, 'write').mockImplementation(w), vi.spyOn(process.stderr, 'write').mockImplementation(w),
     vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => { out += `${a.join(' ')}\n`; })];
-  await build().parseAsync(['node', 'mnemosine', ...argv]).catch(() => undefined);
+  await build().parseAsync(['node', 'mnemosyne', ...argv]).catch(() => undefined);
   for (const s of spies) s.mockRestore();
   return out;
 }
@@ -79,7 +79,7 @@ describe('under es-MX, memory speaks Spanish', () => {
     setLanguage('es');
     const empty = renderMemory([], { active: 0, retired: 0, taught: 0 }, palette, MX).join('\n');
     expect(empty).toContain('Memoria del despacho');
-    expect(empty).toContain('Se crean al contestar preguntas (mnemosine question answer) o directamente:');
+    expect(empty).toContain('Se crean al contestar preguntas (mnemosyne question answer) o directamente:');
     expect(renderMemory([entry('m2', 'b', false) as never], { active: 1, retired: 2, taught: 1 }, palette, MX).join('\n'))
       .toContain('b [retirado]');
     expect(renderMemory([entry('m1', 'a') as never], { active: 1, retired: 2, taught: 1 }, palette, MX).join('\n'))
@@ -91,9 +91,9 @@ describe('under es-MX, memory speaks Spanish', () => {
     expect(fight).toContain('Precedentes en conflicto');
     expect(fight).toContain('k1  (tema · E)');
     expect(fight).toContain('k2  (misma pregunta · E)');
-    expect(fight).toContain('→ mnemosine memory retire m1 --reason "perdió frente a un precedente en conflicto"');
+    expect(fight).toContain('→ mnemosyne memory retire m1 --reason "perdió frente a un precedente en conflicto"');
     expect(fight).toContain('2 decisiones con criterios que se contradicen, de 1 precedente activo.');
-    expect(fight).toContain('(mnemosine memory correct <id> "<la respuesta que vale>").');
+    expect(fight).toContain('(mnemosyne memory correct <id> "<la respuesta que vale>").');
     expect(renderDigestCoverage({ hidden: 1, active: 41, visible: 40, maxEntries: 40 } as never, palette).join('\n'))
       .toContain('⚠ 1 de 41 precedentes activos queda fuera del resumen de la sesión (lleva 40, máximo 40): la IA sólo lo ve si lo busca.');
     m(mem.listMemory).mockResolvedValue([]);
@@ -119,9 +119,9 @@ describe('under es-MX, entity, user and tenant speak Spanish', () => {
     m(mw.minimumWageZoneOf).mockResolvedValue({ zone: 'general', declaredBy: null });
     m(ec.resolveActiveEntity).mockResolvedValue({ ctx: CTX, source: 'stored' });
     const table = await es('entity', 'show');
-    expect(table).toContain('general (sin declarar) fijada con `mnemosine entity use`');
-    expect(await es('entity', 'show', '--json')).toContain('"selected_because": "pinned with `mnemosine entity use`"');
-    expect(await es('entity', 'show', '--format', 'csv')).toContain(',general (not declared),pinned with `mnemosine entity use`');
+    expect(table).toContain('general (sin declarar) fijada con `mnemosyne entity use`');
+    expect(await es('entity', 'show', '--json')).toContain('"selected_because": "pinned with `mnemosyne entity use`"');
+    expect(await es('entity', 'show', '--format', 'csv')).toContain(',general (not declared),pinned with `mnemosyne entity use`');
     m(ec.useEntity).mockResolvedValue({ ctx: CTX, file: '/x/state.json' });
     const use = await es('entity', 'use', 'ESI010101AA1');
     expect(use).toContain('✔ Entidad activa: Entidad Sintetica SA (ESI010101AA1, MX, MXN)');
@@ -143,7 +143,7 @@ describe('under es-MX, entity, user and tenant speak Spanish', () => {
     expect(createUs).not.toContain('LISR');
     expect(create).toContain('! el grupo de nómina cash_payroll necesita la cuenta 1111, que este catálogo no tiene: asígnala antes de la primera corrida de nómina');
     expect(create).toContain('atribuida a la cuenta de sistema del despacho (no había usuario en sesión)');
-    expect(create).toContain('fíjala con: mnemosine entity use ESI010101AA1');
+    expect(create).toContain('fíjala con: mnemosyne entity use ESI010101AA1');
     m(ec.resolveActiveEntity).mockResolvedValue({ ctx: CTX, source: 'flag' });
     m(ent.updateEntityTaxProfile).mockResolvedValue({ tax_regime: '626', tax_postal_code: null });
     m(mw.setEntityMinimumWageZone).mockResolvedValue({ minimum_wage_zone: 'general' });
@@ -181,8 +181,8 @@ describe('under es-MX, entity, user and tenant speak Spanish', () => {
       expect(await es('entity', 'archive', 'e9', '--reason', 'baja')).not.toContain('fijación');
       expect(ec.cachedEntityLocale(HOME)).toBeNull();
 
-      vi.stubEnv('MNEMOSINE_LOCALE', '');
-      vi.stubEnv('MNEMOSINE_LANG', '');
+      vi.stubEnv('MNEMOSYNE_LOCALE', '');
+      vi.stubEnv('MNEMOSYNE_LANG', '');
       const other = DEFAULT_LOCALE === 'es-MX' ? 'en-US' : 'es-MX';
       m(ec.useEntity).mockImplementation(async () => {
         ec.writeState({ entityId: 'e1', entityName: 'X', entityLanguage: { entityId: 'e1', entityName: 'X', tag: other } }, HOME);
@@ -190,7 +190,7 @@ describe('under es-MX, entity, user and tenant speak Spanish', () => {
       });
       const name = other === 'en-US' ? 'inglés' : 'español';
       expect(await es('entity', 'use', 'e1')).toContain(
-        `los siguientes comandos saldrán en ${name} (${other}), el idioma de esta entidad; para fijar un solo idioma con todas: mnemosine lang ${DEFAULT_LOCALE}`
+        `los siguientes comandos saldrán en ${name} (${other}), el idioma de esta entidad; para fijar un solo idioma con todas: mnemosyne lang ${DEFAULT_LOCALE}`
       );
     } finally {
       vi.unstubAllEnvs();
@@ -212,14 +212,14 @@ describe('under es-MX, entity, user and tenant speak Spanish', () => {
       const e = await readPassword(o, d as never).catch((x: { localized: () => string }) => x);
       return `${prompt}|${(e as { localized: () => string }).localized()}`;
     };
-    expect(await refusal({ passwordStdin: true }, { MNEMOSINE_USER_PASSWORD: 'x' }, false)).toContain('--password-stdin y MNEMOSINE_USER_PASSWORD están definidos a la vez; usa uno.');
+    expect(await refusal({ passwordStdin: true }, { MNEMOSYNE_USER_PASSWORD: 'x' }, false)).toContain('--password-stdin y MNEMOSYNE_USER_PASSWORD están definidos a la vez; usa uno.');
     expect(await refusal({ passwordStdin: true }, {}, true)).toContain('--password-stdin espera una tubería; en una terminal, córrelo sin esa opción y la contraseña se pide oculta.');
     expect(await refusal({}, {}, true)).toBe('  Contraseña: |Cancelado; no se creó nada.');
-    expect(await refusal({}, {}, false)).toContain('Sin contraseña: pásala por una tubería con --password-stdin o define MNEMOSINE_USER_PASSWORD. Nunca se acepta como argumento');
+    expect(await refusal({}, {}, false)).toContain('Sin contraseña: pásala por una tubería con --password-stdin o define MNEMOSYNE_USER_PASSWORD. Nunca se acepta como argumento');
     m(tn.createTenant).mockResolvedValue({ tenantId: 't9', name: 'Despacho X', subdomain: 'x' });
     const tenant = await raw('tenant', 'create', 'Despacho X');
     expect(tenant).toContain('  despacho  t9\n');
-    expect(tenant).toContain('  sigue     mnemosine entity create <name> --tax-id <rfc> -t t9');
+    expect(tenant).toContain('  sigue     mnemosyne entity create <name> --tax-id <rfc> -t t9');
   });
 });
 
@@ -240,7 +240,7 @@ describe('under es-MX, skills and approvals speak Spanish', () => {
     const list = await es('skills', 'list');
     expect(list).toContain('a [inválida]');
     expect(list).toContain('b [restringida]');
-    expect(list).toContain('1 cambio preparado espera revisión: mnemosine skills drafts');
+    expect(list).toContain('1 cambio preparado espera revisión: mnemosyne skills drafts');
     const tty = process.stdin.isTTY;
     (process.stdin as { isTTY?: boolean }).isTTY = false;
     const queue = await es('skills', 'drafts');
@@ -259,7 +259,7 @@ describe('under es-MX, skills and approvals speak Spanish', () => {
     expect(grant).toContain('patrón: {"max_amount":"5000"}');
     expect(grant).toContain("Aviso: una política 'always' sigue activa hasta que se revoca. Lo que puede autorizar tiene un tope de 5,000 que fija el piso (FLOOR_MAX_AUTO_POST = 50,000); nada puede subir ese límite.");
     // MNE-001-1018: a draft-scope grant says what it never covers.
-    expect(grant).toContain('Ninguna política cubre un borrador que producen los motores de Mnemosine (cierre del ejercicio, correcciones, corridas de nómina, saldos iniciales...): sólo una persona lo aprueba en mnemosine review.');
+    expect(grant).toContain('Ninguna política cubre un borrador que producen los motores de Mnemosyne (cierre del ejercicio, correcciones, corridas de nómina, saldos iniciales...): sólo una persona lo aprueba en mnemosyne review.');
     expect(await es('approvals', 'grant', '--scope', 'external_op', '--mode', 'once', '--provider', 'pac')).not.toContain('Ninguna política cubre');
     expect(await es('approvals', 'revoke', 'ap-1')).toContain('Política de aprobación ap-1 revocada.');
   });

@@ -15,7 +15,7 @@ import { logOperatorError } from '../src/utils/safe-error-log.js';
 // With --month it shows the close draft that would move the month's
 // non-creditable VAT out of iva_acreditable to its expenses, and writes
 // nothing. With --draft and a reason it writes that ONE draft for
-// `mnemosine review`. It never posts: a person reviews and posts it there.
+// `mnemosyne review`. It never posts: a person reviews and posts it there.
 //
 //   npm run close:iva-proration -- --tenant <uuid> --entity <uuid> --month 2026-05
 //   npm run close:iva-proration -- --tenant <uuid> --entity <uuid> --month 2026-05 --draft --reason "<why>"
@@ -49,12 +49,12 @@ async function main(): Promise<void> {
   const scope = { tenantId, entityId };
   if (!process.argv.includes('--draft')) {
     printPlan(await planIvaProrationClose(scope, month));
-    console.log(`\n${'─'.repeat(72)}\nDry run: nothing was written. To write this draft for mnemosine review: --draft --reason "<why>".`);
+    console.log(`\n${'─'.repeat(72)}\nDry run: nothing was written. To write this draft for mnemosyne review: --draft --reason "<why>".`);
     return;
   }
   const { draftId, plan } = await draftIvaProrationClose(scope, { month, reason: arg('reason') ?? '' });
   printPlan(plan);
-  console.log(`\n${'─'.repeat(72)}\nDraft ${draftId} awaits mnemosine review. Nothing was posted: a person reviews it and posts it there.`);
+  console.log(`\n${'─'.repeat(72)}\nDraft ${draftId} awaits mnemosyne review. Nothing was posted: a person reviews it and posts it there.`);
 }
 
 main()

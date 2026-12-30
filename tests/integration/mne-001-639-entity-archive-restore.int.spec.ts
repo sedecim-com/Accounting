@@ -106,7 +106,7 @@ describe('the service', () => {
 
 describe('the commands', () => {
   async function run(...argv: string[]): Promise<{ out: string; error: unknown }> {
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     let error: unknown;
     let out = '';
     const plain = (s: string) => s;

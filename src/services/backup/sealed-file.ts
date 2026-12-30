@@ -10,7 +10,7 @@ import { syncDir, type VaultKey } from '../vault/key-file.js';
 // Layout; integers are big-endian:
 //
 //   header, 66 bytes
-//     25  magic     "MNEMOSINE-SEALED-FILE-V1\n" (format and version)
+//     25  magic     "MNEMOSYNE-SEALED-FILE-V1\n" (format and version)
 //      1  content   what is inside, see CONTENT
 //      8  key id    of the key that seals (VaultKey.keyId); public
 //     32  salt      random, new for every file
@@ -19,7 +19,7 @@ import { syncDir, type VaultKey } from '../vault/key-file.js';
 //     the last one holds what is left, 0 bytes only when there is no content
 //
 // Cipher: AES-256-GCM. The key of a file is not the operator's, but
-//   HKDF-SHA256(key, salt, "mnemosine-sealed-file:v1\0"), 32 bytes.
+//   HKDF-SHA256(key, salt, "mnemosyne-sealed-file:v1\0"), 32 bytes.
 // Nonce of a block: 7 zero bytes, its number (4 bytes, from 0) and 1 if it is
 //   the last or 0 if not. Associated data of a block: the header, then the nonce.
 //
@@ -37,9 +37,9 @@ import { syncDir, type VaultKey } from '../vault/key-file.js';
 // the 32-byte file of `vault key create`; key-file.ts reads and checks it.
 // ============================================================
 
-const MAGIC_START = 'MNEMOSINE-SEALED-FILE-';
+const MAGIC_START = 'MNEMOSYNE-SEALED-FILE-';
 const MAGIC = Buffer.from(`${MAGIC_START}V1\n`, 'ascii');
-const HKDF_INFO = Buffer.from('mnemosine-sealed-file:v1\0', 'ascii');
+const HKDF_INFO = Buffer.from('mnemosyne-sealed-file:v1\0', 'ascii');
 const CONTENT_AT = MAGIC.byteLength;
 const KEY_ID_AT = CONTENT_AT + 1;
 const SALT_AT = KEY_ID_AT + 8;
@@ -50,7 +50,7 @@ export const TAG_BYTES = 16;
 const CIPHER = 'aes-256-gcm';
 
 /** What a manifest calls this format. */
-export const SEALED_FILE_ALGORITHM = 'AES-256-GCM (mnemosine-sealed-file:v1)';
+export const SEALED_FILE_ALGORITHM = 'AES-256-GCM (mnemosyne-sealed-file:v1)';
 
 /** The content byte of the header: one kind of file never passes for another. */
 const CONTENT = { backup: 1, export: 2 } as const;

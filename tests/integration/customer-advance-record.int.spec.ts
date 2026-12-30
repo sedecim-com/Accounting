@@ -63,9 +63,9 @@ async function bankLeaf(argv: string[]): Promise<string> {
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerBankCommand(program, { palette: plain as never, shutdown: () => undefined, reportError: (e: unknown) => { throw e; } });
-    await program.parseAsync(['node', 'mnemosine', 'bank', ...argv, '-e', mx.entityId, '-t', mx.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', 'bank', ...argv, '-e', mx.entityId, '-t', mx.tenantId]);
   } finally {
     process.stdout.write = stdout;
   }

@@ -143,7 +143,7 @@ describe('MNE-001-130 · a posted session still answers to the fiscal period', (
     try {
       await expect(
         reopenSession(scope(), sessionId, { reason: 'wrong fee' }, { userId: f.userId })
-      ).rejects.toThrow(/mnemosine period reopen "Periodo 8\/2026"/);
+      ).rejects.toThrow(/mnemosyne period reopen "Periodo 8\/2026"/);
     } finally {
       await query(`UPDATE fiscal_periods SET status = 'open' WHERE id = $1`, [f.periodos[8]]);
     }

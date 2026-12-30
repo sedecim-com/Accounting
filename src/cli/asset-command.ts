@@ -59,7 +59,7 @@ import { isRealCalendarDate } from '../utils/calendar-date.js';
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine asset · activo
+// mnemosyne asset · activo
 //
 // `asset create` opens the module: before it there was not a single
 // `INSERT INTO fixed_assets` in the repository. `asset category seed` (#322)
@@ -83,7 +83,7 @@ import { t } from '../i18n/index.js';
 // CUATRO DECISIONES QUE NO SON DE ESTILO.
 //
 // LA PRIMERA · EL ALTA NO POSTEA, Y POR ESO NO ES IRREVERSIBLE. El catálogo
-// promete que deja «el asiento de capitalización como borrador en `mnemosine
+// promete que deja «el asiento de capitalización como borrador en `mnemosyne
 // review`»; el servicio se niega a producirlo y tiene razón: cuando el costo
 // viene de un CFDI capitalizado YA ESTÁ CARGADO a la cuenta de activo
 // (cfdi-posting-plan.ts manda el rol `activo_fijo` a la 1210), de modo que un
@@ -347,24 +347,24 @@ Examples:
   # Rehearse the REAL path and undo it: the three accounts get resolved against
   # this entity's chart, the folio series is checked and the panel policies are
   # read, then the transaction is rolled back. Nothing is left behind.
-  mnemosine asset create "Camioneta Nissan NP300 2026" --category "Equipo de Transporte" --cost 489000.00 --acquired 2026-07-08 --capitalized yes --dry-run
+  mnemosyne asset create "Camioneta Nissan NP300 2026" --category "Equipo de Transporte" --cost 489000.00 --acquired 2026-07-08 --capitalized yes --dry-run
   # The cost is ALREADY charged to the asset account, because the CFDI was
   # capitalised: --capitalized yes, and the entry it sits in when it is known.
   # No journal entry is written here — a second one would double the asset.
-  mnemosine asset create "Camioneta Nissan NP300 2026" --category "Equipo de Transporte" --cost 489000.00 --acquired 2026-07-08 --capitalized yes --source-entry 3c9a71e8-52d4-4f0b-9c17-8ab6d2540f31 --serial 3N6AD33A9SK812004
+  mnemosyne asset create "Camioneta Nissan NP300 2026" --category "Equipo de Transporte" --cost 489000.00 --acquired 2026-07-08 --capitalized yes --source-entry 3c9a71e8-52d4-4f0b-9c17-8ab6d2540f31 --serial 3N6AD33A9SK812004
   # Not in the ledger yet: the register takes the asset and says in yellow the
   # exact amount still to be posted, because the credit side (bank, payables or
   # capital) is not something the register can guess.
-  mnemosine asset create "Servidor Dell PowerEdge T360" --category "Equipo de Cómputo" --cost 62500.00 --acquired 2026-07-15 --capitalized no --life-years 4 --salvage 6250.00
+  mnemosyne asset create "Servidor Dell PowerEdge T360" --category "Equipo de Cómputo" --cost 62500.00 --acquired 2026-07-15 --capitalized no --life-years 4 --salvage 6250.00
   # Bought before this system: its opening balance already carries 72,000.00 of
   # accumulated depreciation. Recorded, not posted; the run depreciates the rest.
-  mnemosine asset create "Torno CNC" --category "Maquinaria y Equipo" --cost 240000.00 --acquired 2024-01-15 --capitalized yes --opening-accumulated 72000.00
+  mnemosyne asset create "Torno CNC" --category "Maquinaria y Equipo" --cost 240000.00 --acquired 2024-01-15 --capitalized yes --opening-accumulated 72000.00
 `,
   categorySeed: `
 Examples:
   # An entity created before the seeding existed: give it the six classes.
   # Running it again creates nothing and overwrites no class you adjusted.
-  mnemosine asset category seed --entity "Comercializadora del Bajío"
+  mnemosyne asset category seed --entity "Comercializadora del Bajío"
 `,
 } as const;
 
@@ -706,7 +706,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   );
 
   // ---- asset dispose (MNE-001-879, parts 1 and 3; MNE-001-1028) ---------
-  // Leaves a draft in `mnemosine review` that takes the asset off the books,
+  // Leaves a draft in `mnemosyne review` that takes the asset off the books,
   // with no proceeds or sold (`--proceeds`, or `--cfdi-uuid` with its VAT, with
   // `--proceeds-account`); the approval leaves it `disposed`. Posts nothing.
   // Decision review #1505: on Mexican books `--proceeds` declares its
@@ -726,7 +726,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   declareRisk(dispose, {
     risk: 'escritura',
     agent: false,
-    writes: 'ai_drafts (one journal entry draft for mnemosine review); fixed_assets.status → disposed only when a person approves it',
+    writes: 'ai_drafts (one journal entry draft for mnemosyne review); fixed_assets.status → disposed only when a person approves it',
   });
   dispose.addHelpText('after', () => `\n${t('help.asset.dispose.footer')}\n`);
   dispose.action((reference: string, opts: DisposeOpts, cmd: Command) =>

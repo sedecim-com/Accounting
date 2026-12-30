@@ -68,7 +68,7 @@ async function uncoded(rfc: string, name: string): Promise<string> {
 }
 
 async function cli(...argv: string[]): Promise<{ exitCode?: number; errors: string[] }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   const errors: string[] = [];
   const id = (s: string) => s;
@@ -80,7 +80,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; errors: stri
   };
   registerBillCommand(program, deps);
   registerApCommand(program, deps);
-  await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+  await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
   return { exitCode, errors };
 }
 

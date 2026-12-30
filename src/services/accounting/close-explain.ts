@@ -89,51 +89,51 @@ const REMEDY_KEYS = {
 export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
   'previous-period-closed': textIn({ key: REMEDY_KEYS['previous-period-closed'] }, 'en'),
   'entries-posted': textIn({ key: REMEDY_KEYS['entries-posted'] }, 'en'),
-  'bank-reconciled': 'mnemosine bank reconciliation run <account> --period <YYYY-MM>',
-  'bank-variance-frozen': 'mnemosine bank reconciliation status <session>',
-  'bank-items-overdue': 'mnemosine bank reconciling-item assign <session> <item> --expected <YYYY-MM-DD>',
-  'bank-lines-unexplained': 'mnemosine bank reconciliation run <account> --period <YYYY-MM>',
-  'invoices-reviewed': 'mnemosine invoice issue <invoice_number>',
-  'fees-without-withholding': 'mnemosine cfdi explain <uuid>  (and ask the vendor for a substitute CFDI with the withholding)',
-  'depreciation-posted': 'mnemosine depreciation run --period <YYYY-MM>',
-  'prepaid-amortized': 'mnemosine prepaid run --period <YYYY-MM>',
+  'bank-reconciled': 'mnemosyne bank reconciliation run <account> --period <YYYY-MM>',
+  'bank-variance-frozen': 'mnemosyne bank reconciliation status <session>',
+  'bank-items-overdue': 'mnemosyne bank reconciling-item assign <session> <item> --expected <YYYY-MM-DD>',
+  'bank-lines-unexplained': 'mnemosyne bank reconciliation run <account> --period <YYYY-MM>',
+  'invoices-reviewed': 'mnemosyne invoice issue <invoice_number>',
+  'fees-without-withholding': 'mnemosyne cfdi explain <uuid>  (and ask the vendor for a substitute CFDI with the withholding)',
+  'depreciation-posted': 'mnemosyne depreciation run --period <YYYY-MM>',
+  'prepaid-amortized': 'mnemosyne prepaid run --period <YYYY-MM>',
   'benefits-accrued':
-    'mnemosine payroll accrue --period <YYYY-MM>  (or answer the policy benefit_accrual_missing_at_close with mnemosine pending)',
+    'mnemosyne payroll accrue --period <YYYY-MM>  (or answer the policy benefit_accrual_missing_at_close with mnemosyne pending)',
   'fx-revalued':
-    'mnemosine closing fx revalue <period>  (or answer the policy fx_revaluation_missing_at_close with mnemosine pending)',
+    'mnemosyne closing fx revalue <period>  (or answer the policy fx_revaluation_missing_at_close with mnemosyne pending)',
   'deferred-revenue-recognized':
-    'mnemosine deferred-revenue run --period <YYYY-MM>  (a balance apart from its schedules: deferred-revenue create, or reverse the entry)',
+    'mnemosyne deferred-revenue run --period <YYYY-MM>  (a balance apart from its schedules: deferred-revenue create, or reverse the entry)',
   'trial-balance':
-    'mnemosine close --period <period> --hard  (re-seals the earlier month whose correction the carry did not reach; ' +
-    'a cache that does not foot is named by mnemosine ledger check --check balance)',
-  'ledger-integrity': 'mnemosine ledger check --period <YYYY-MM>',
-  'rep-parked': 'mnemosine rep reconcile',
-  'rep-missing': 'mnemosine rep missing list',
-  'sat-agrupador-missing': 'mnemosine account map set <code> --scheme sat-agrupador --value <c_CodAgrup>',
+    'mnemosyne close --period <period> --hard  (re-seals the earlier month whose correction the carry did not reach; ' +
+    'a cache that does not foot is named by mnemosyne ledger check --check balance)',
+  'ledger-integrity': 'mnemosyne ledger check --period <YYYY-MM>',
+  'rep-parked': 'mnemosyne rep reconcile',
+  'rep-missing': 'mnemosyne rep missing list',
+  'sat-agrupador-missing': 'mnemosyne account map set <code> --scheme sat-agrupador --value <c_CodAgrup>',
   'ar-subledger-delta':
-    'mnemosine ar reconcile --as-of <period end>  (lists the manual entries on the control account)',
-  'ap-subledger-delta': 'mnemosine ap reconcile --as-of <period end> --explain  (splits the delta into named items)',
+    'mnemosyne ar reconcile --as-of <period end>  (lists the manual entries on the control account)',
+  'ap-subledger-delta': 'mnemosyne ap reconcile --as-of <period end> --explain  (splits the delta into named items)',
   'inventory-subledger-delta':
-    'mnemosine inventory reconcile --as-of <period end>  (names each entry that explains the difference; or answer the policy ' +
-    'inventory_subledger_difference_at_close with mnemosine pending)',
+    'mnemosyne inventory reconcile --as-of <period end>  (names each entry that explains the difference; or answer the policy ' +
+    'inventory_subledger_difference_at_close with mnemosyne pending)',
   'asset-register-delta':
-    'mnemosine asset reconcile --as-of <period end>  (then asset create for an asset the register lacks, ' +
+    'mnemosyne asset reconcile --as-of <period end>  (then asset create for an asset the register lacks, ' +
     'or the entry that brings the ledger to the register)',
-  'withholding-accounts-layout': 'mnemosine account role sync --dry-run  (then without --dry-run to apply it)',
+  'withholding-accounts-layout': 'mnemosyne account role sync --dry-run  (then without --dry-run to apply it)',
   'risk-premium-missing':
-    'mnemosine entity risk-premium add <entity> --kind <kind> --since <date> --premium <percent> --source <document>  ' +
-    '(with no registration, first: mnemosine entity edit <entity> --imss-registration <number>)',
-  'sat-census-missing': 'mnemosine sat download reconcile --period <YYYY-MM>',
+    'mnemosyne entity risk-premium add <entity> --kind <kind> --since <date> --premium <percent> --source <document>  ' +
+    '(with no registration, first: mnemosyne entity edit <entity> --imss-registration <number>)',
+  'sat-census-missing': 'mnemosyne sat download reconcile --period <YYYY-MM>',
   'year-months-sealed':
-    'mnemosine close --period <period> --hard  (each period listed, oldest first; or answer the policy ' +
-    'year_seal_with_unsealed_months with mnemosine pending)',
+    'mnemosyne close --period <period> --hard  (each period listed, oldest first; or answer the policy ' +
+    'year_seal_with_unsealed_months with mnemosyne pending)',
   'year-months-revalued-accrued':
-    'mnemosine period reopen <period>, then closing fx revalue <period> or payroll accrue --period <YYYY-MM>  ' +
-    '(or answer fx_revaluation_missing_at_close or benefit_accrual_missing_at_close with mnemosine pending)',
+    'mnemosyne period reopen <period>, then closing fx revalue <period> or payroll accrue --period <YYYY-MM>  ' +
+    '(or answer fx_revaluation_missing_at_close or benefit_accrual_missing_at_close with mnemosyne pending)',
   'year-attestations-signed':
-    'mnemosine closing attestation record <kind> <year> --text <statement>  (or answer the policy year_seal_attestations with mnemosine pending)',
+    'mnemosyne closing attestation record <kind> <year> --text <statement>  (or answer the policy year_seal_attestations with mnemosyne pending)',
   'inventory-outflow-recorded':
-    'mnemosine annual inventory close --year <year> --counted <amount> --source <text>  (then approve its draft in mnemosine review)',
+    'mnemosyne annual inventory close --year <year> --counted <amount> --source <text>  (then approve its draft in mnemosyne review)',
 };
 
 export interface OpcionesDeExplicacion {

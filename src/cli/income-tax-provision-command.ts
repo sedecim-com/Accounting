@@ -19,11 +19,11 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine annual income-tax close — MNE-001-300 (#111, option (b)), part 1
+// mnemosyne annual income-tax close — MNE-001-300 (#111, option (b)), part 1
 //
 // The accountant types the fiscal result of the year and the provisional
 // payments made, with their source; the leaf proposes the year's current
-// income tax as a draft for `mnemosine review`
+// income tax as a draft for `mnemosyne review`
 // (src/services/accruals/income-tax-provision.ts) and posts nothing. Every
 // flag is refused here, in words, before any query.
 // ============================================================

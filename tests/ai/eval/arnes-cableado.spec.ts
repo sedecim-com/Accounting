@@ -530,12 +530,12 @@ describe('el arnés mide la superficie que se EMBARCA, no una más ancha', () =>
     // Y la hoja que SE EMBARCA usa esa misma constante. Se localiza por lo que
     // HACE —la función que abre la sesión y además llama a ingestCfdiFiles—,
     // no por el número de línea ni por un comentario.
-    const cli = fuenteDe('src', 'cli', 'mnemosine.ts');
+    const cli = fuenteDe('src', 'cli', 'mnemosyne.ts');
     const hojasDeIngesta = llamadasA(cli, 'createLlmSession').filter((l) => {
       const fn = funcionQueContiene(l);
       return fn !== undefined && contieneLlamadaA(fn, 'ingestCfdiFiles');
     });
-    expect(hojasDeIngesta.length, 'no encuentro la hoja de `mnemosine ingest` en el CLI').toBe(1);
+    expect(hojasDeIngesta.length, 'no encuentro la hoja de `mnemosyne ingest` en el CLI').toBe(1);
     expect(superficieDeLaSesion(hojasDeIngesta[0], cli)).toBe('SUPERFICIE_INGESTA');
   });
 
@@ -981,7 +981,7 @@ describe('el muestreo está declarado, perfil por perfil', () => {
   });
 
   it('un perfil del usuario no hereda una garantía que nadie estableció', () => {
-    // mnemosine.config.json no tiene dónde declarar reproducibilidad. Devolver
+    // mnemosyne.config.json no tiene dónde declarar reproducibilidad. Devolver
     // `null` es lo honesto: el arnés lo trata como «sin garantía» y lo dice, en
     // vez de suponerle la postura del perfil de fábrica que reemplaza.
     expect(reproducibilidadDe('un-perfil-que-el-usuario-definio')).toBeNull();

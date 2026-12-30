@@ -2,7 +2,7 @@
 
 Esta página es el trabajo cotidiano sobre una empresa que ya está dada de alta. Si todavía no lo está, empieza por [[Manual-Primer-cliente]]. Si no has leído las convenciones —cómo se teclea, qué es una entidad, y qué se contesta a las confirmaciones—, están en [[Manual-de-usuario]].
 
-Recuerda la forma de invocación: donde dice `mnemosine algo`, tecleas `npm run mnemosine -- algo`. Los bloques ya vienen bien.
+Recuerda la forma de invocación: donde dice `mnemosyne algo`, tecleas `npm run mnemosyne -- algo`. Los bloques ya vienen bien.
 
 ---
 
@@ -11,22 +11,22 @@ Recuerda la forma de invocación: donde dice `mnemosine algo`, tecleas `npm run 
 Es el primer comando de cada sesión de trabajo. Cuesta dos segundos y evita el error más caro que se puede cometer en un despacho, que es capturar en los libros del cliente equivocado.
 
 ```bash
-npm run mnemosine -- entity show
+npm run mnemosyne -- entity show
 ```
 
 ```bash
-npm run mnemosine -- entity use ACO850101AB1
+npm run mnemosyne -- entity use ACO850101AB1
 ```
 
 Y para ver qué tienes pendiente en esa empresa:
 
 ```bash
-npm run mnemosine -- pending
+npm run mnemosyne -- pending
 ```
 
 Con más de una empresa dada de alta, `pending`, `ingest`, `question`, `memory`, `drafts`, `review`, `usage` y los comandos `sat` no leen la entidad fijada: se niegan y piden `-e <RFC>`.
 
-**Aviso sobre el trabajo de despacho:** el panel de pendientes es **por entidad**. La vista que te dice de un vistazo, para tus cuarenta clientes, a cuáles les falta revisar borradores y a cuáles cerrar el mes es el tablero del navegador (`mnemosine web start`), que necesita la API y un proveedor de identidad configurados. En la terminal, se recorren uno por uno.
+**Aviso sobre el trabajo de despacho:** el panel de pendientes es **por entidad**. La vista que te dice de un vistazo, para tus cuarenta clientes, a cuáles les falta revisar borradores y a cuáles cerrar el mes es el tablero del navegador (`mnemosyne web start`), que necesita la API y un proveedor de identidad configurados. En la terminal, se recorren uno por uno.
 
 ---
 
@@ -44,7 +44,7 @@ En ese camino los XML tienen que quedar **sueltos**: sin `--kind`, `ingest` reci
 El otro camino es pedirlos desde aquí con la e.firma guardada:
 
 ```bash
-npm run mnemosine -- sat download create --since 2026-08-01 --until 2026-08-31 --direction received --kind xml --live
+npm run mnemosyne -- sat download create --since 2026-08-01 --until 2026-08-31 --direction received --kind xml --live
 ```
 
 Con el id que te devuelve, `sat download check <id> --live` pregunta si ya está listo y `sat package download <id> --import --live` baja los paquetes y los ingiere. El SAT acepta sólo dos solicitudes de XML del mismo periodo, de por vida; sin `--live` ves lo que haría, sin gastarlas.
@@ -54,7 +54,7 @@ Con el id que te devuelve, `sat download check <id> --live` pregunta si ya está
 ### Paso 1: la marcha seca
 
 ```bash
-npm run mnemosine -- ingest ./cfdis/2026-08/*.xml --dry-run
+npm run mnemosyne -- ingest ./cfdis/2026-08/*.xml --dry-run
 ```
 
 **Qué vas a ver.** Cuántos archivos encontró, cuáles ya están en el espejo (duplicados) y cuáles son ilegibles. Y una nota honesta que conviene leer: el simulacro **sólo** corre la capa determinista. Las reglas del despacho, la clasificación de la IA y el plan de póliza se deciden en la corrida de verdad. Es un simulacro que declara su propio alcance, cosa poco común.
@@ -64,7 +64,7 @@ npm run mnemosine -- ingest ./cfdis/2026-08/*.xml --dry-run
 ### Paso 2: la ingesta de verdad
 
 ```bash
-npm run mnemosine -- ingest ./cfdis/2026-08/*.xml
+npm run mnemosyne -- ingest ./cfdis/2026-08/*.xml
 ```
 
 **Qué hace, en tres capas y por orden de confianza:**
@@ -73,7 +73,7 @@ npm run mnemosine -- ingest ./cfdis/2026-08/*.xml
 2. **Clasificación por IA.** Lo que las reglas no cubren se clasifica y se propone como **borrador**.
 3. **Umbrales de auto-posteo.** Apagados por omisión. Todo se queda en borrador salvo que el panel lo autorice con la política `ingest_auto_post`; `--auto-post` por sí solo no lo enciende.
 
-**No lo enciendas hasta haber revisado a mano varios meses.** El sistema tiene forma de medir si el agente merece esa confianza (`mnemosine ai stats`), y el modo correcto es mirar esos números antes, no después.
+**No lo enciendas hasta haber revisado a mano varios meses.** El sistema tiene forma de medir si el agente merece esa confianza (`mnemosyne ai stats`), y el modo correcto es mirar esos números antes, no después.
 
 **Qué vas a ver.** Una línea de progreso por archivo y, al final, un resumen:
 
@@ -86,7 +86,7 @@ Resumen: 0 auto-posteados, 12 por reglas, 143 borradores, 9 bloqueados, 4 duplic
 - *«bloqueados»* significa que el agente levantó una pregunta y no puede seguir sin respuesta: ve a la tarea 2.
 - *«con errores»* son XML que no se pudieron leer. Revísalos a mano.
 - Con muchos archivos el progreso no dice en cuál va —sólo el nombre del archivo en curso—, así que no hay forma de estimar cuánto falta. Si lo interrumpes con Ctrl-C, lo ya procesado queda hecho y el resto intacto; se puede volver a correr sobre la misma carpeta, porque la detección de duplicados lo cubre.
-- El costo de tokens de la corrida se calcula y se guarda, pero **no se imprime**. Para verlo: `npm run mnemosine -- usage`.
+- El costo de tokens de la corrida se calcula y se guarda, pero **no se imprime**. Para verlo: `npm run mnemosyne -- usage`.
 
 ---
 
@@ -95,19 +95,19 @@ Resumen: 0 auto-posteados, 12 por reglas, 143 borradores, 9 bloqueados, 4 duplic
 **Qué quieres lograr.** Desbloquear los documentos que el agente no supo clasificar, y de paso enseñarle el criterio del despacho: **una pregunta contestada queda como precedente** y entra en el contexto de todas las sesiones futuras. Es el mecanismo de aprendizaje del sistema, y es el que más rinde.
 
 ```bash
-npm run mnemosine -- question list
+npm run mnemosyne -- question list
 ```
 
 Para contestar recorriendo la cola de forma interactiva:
 
 ```bash
-npm run mnemosine -- question answer
+npm run mnemosyne -- question answer
 ```
 
 O una en concreto, por su identificador:
 
 ```bash
-npm run mnemosine -- question answer <id> "Los servicios de CFE van a 5140 Energía eléctrica"
+npm run mnemosyne -- question answer <id> "Los servicios de CFE van a 5140 Energía eléctrica"
 ```
 
 Si la pregunta trae opciones numeradas, puedes contestar con el número.
@@ -115,11 +115,11 @@ Si la pregunta trae opciones numeradas, puedes contestar con el número.
 Y si quieres sembrar un criterio sin esperar a que el agente pregunte:
 
 ```bash
-npm run mnemosine -- memory teach "facturas de Telmex" "van a 6130 Servicios de comunicación"
+npm run mnemosyne -- memory teach "facturas de Telmex" "van a 6130 Servicios de comunicación"
 ```
 
 ```bash
-npm run mnemosine -- memory
+npm run mnemosyne -- memory
 ```
 
 `memory` lista los precedentes vigentes, que puedes corregir (`memory correct`), retirar (`memory retire`) o reactivar (`memory restore`). Los precedentes son tuyos: el agente los usa, tú los controlas.
@@ -135,7 +135,7 @@ npm run mnemosine -- memory
 Mira cuántos son y de qué estado:
 
 ```bash
-npm run mnemosine -- draft list
+npm run mnemosyne -- draft list
 ```
 
 **Qué vas a ver.** Un renglón por borrador: identificador, estado, fecha, descripción, número de renglones, total, confianza de la IA y el UUID del CFDI. Con `draft show <id>` ves uno completo, con su razonamiento.
@@ -145,7 +145,7 @@ npm run mnemosine -- draft list
 Una preparación que sí ayuda mucho: **antes de entrar a la cola, abre una segunda terminal** con el espejo de CFDI. Dentro de la revisión no vas a poder consultar nada.
 
 ```bash
-npm run mnemosine -- cfdi list --since 2026-08-01 --until 2026-08-31 --direction recibido
+npm run mnemosyne -- cfdi list --since 2026-08-01 --until 2026-08-31 --direction recibido
 ```
 
 **`cfdi list --period` no filtra nada, así que aquí va con fechas.** El comando declara la bandera —se la da el juego de banderas de tiempo— pero su acción nunca la lee (la llamada a `listCfdis` recibe `since` y `until`, jamás `period`). Un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`, y sale con 0: no avisa de que no filtró. `--since`/`--until` sí funcionan.
@@ -155,7 +155,7 @@ Atención al idioma de esa bandera: en `cfdi list` los valores de `--direction` 
 ### La cola
 
 ```bash
-npm run mnemosine -- review
+npm run mnemosyne -- review
 ```
 
 **Qué vas a ver.** Un borrador a la vez, así:
@@ -200,7 +200,7 @@ Y debajo, el prompt:
 2. **Que cuadre.** La última línea trae los totales de cargos y abonos.
 3. **Las retenciones.** Si el proveedor retuvo ISR o IVA, el asiento debe traer esos renglones. Ésa es la revisión que más se le escapa a la IA, y el número de confianza no la cubre.
 4. **El razonamiento.** Si el modelo dice que adivinó, lo dice ahí.
-5. **La confianza, con reservas.** `confianza de la IA: 0.86` es autorreporte del modelo, no una probabilidad medida. No hay leyenda en pantalla que te diga qué significa 0.86 en tu despacho. Lo que sí lo dice es `mnemosine ai stats`, que calcula la aprobación real por bucket de confianza; vale la pena correrlo una vez al mes y calibrar tu propio umbral.
+5. **La confianza, con reservas.** `confianza de la IA: 0.86` es autorreporte del modelo, no una probabilidad medida. No hay leyenda en pantalla que te diga qué significa 0.86 en tu despacho. Lo que sí lo dice es `mnemosyne ai stats`, que calcula la aprobación real por bucket de confianza; vale la pena correrlo una vez al mes y calibrar tu propio umbral.
 
 ### Lo que la cola no te deja hacer
 
@@ -221,19 +221,19 @@ Una cosa sí está resuelta y es la que más importa: **la aprobación está ama
 ### Después de la cola
 
 ```bash
-npm run mnemosine -- cfdi explain 3F2A9C7E-1234-5678-9ABC-DEF012345678
+npm run mnemosyne -- cfdi explain 3F2A9C7E-1234-5678-9ABC-DEF012345678
 ```
 
 Este comando es el mejor rastro de auditoría del sistema y no tiene equivalente en CONTPAQi ni en Aspel: explica **por qué** un CFDI se registró como se registró —el caso, los hechos y las decisiones que el clasificador dejó anotadas—. Es material de papel de trabajo para cuando alguien pregunte.
 
 ```bash
-npm run mnemosine -- cfdi show 3F2A9C7E-1234-5678-9ABC-DEF012345678
+npm run mnemosyne -- cfdi show 3F2A9C7E-1234-5678-9ABC-DEF012345678
 ```
 
 Y para revalidar el estatus de los CFDI contra el SAT, empezando por los más viejos de consultar:
 
 ```bash
-npm run mnemosine -- cfdi status sync --limit 200 --live
+npm run mnemosyne -- cfdi status sync --limit 200 --live
 ```
 
 ---
@@ -257,7 +257,7 @@ La coma de `bill` y el `tax=` a secas siguen valiendo hasta la versión 2.0.0, c
 ### Una factura de proveedor
 
 ```bash
-npm run mnemosine -- bill create "Papelería del Centro" \
+npm run mnemosyne -- bill create "Papelería del Centro" \
   --vendor-invoice-number A-1234 \
   --bill-date 2026-08-10 \
   --terms "Net 30 PPD" \
@@ -273,18 +273,18 @@ Sea PUE o PPD, el IVA acreditable se aparca en la cuenta de IVA pendiente de acr
 Revisa antes de aprobar, y recodifica si hace falta:
 
 ```bash
-npm run mnemosine -- bill show F-0001 --no-lines
-npm run mnemosine -- bill show F-0001
+npm run mnemosyne -- bill show F-0001 --no-lines
+npm run mnemosyne -- bill show F-0001
 ```
 
 ```bash
-npm run mnemosine -- bill line set F-0001 --line 1 --account 5110
+npm run mnemosyne -- bill line set F-0001 --line 1 --account 5110
 ```
 
 Y reconoce el pasivo en el mayor:
 
 ```bash
-npm run mnemosine -- bill approve F-0001
+npm run mnemosyne -- bill approve F-0001
 ```
 
 **Qué vas a ver.** Una confirmación con el número de la factura, su importe y su moneda. Contesta `y`.
@@ -294,7 +294,7 @@ npm run mnemosine -- bill approve F-0001
 ### Una factura de cliente
 
 ```bash
-npm run mnemosine -- invoice create \
+npm run mnemosyne -- invoice create \
   --customer "Comercializadora del Norte" \
   --date 2026-08-31 \
   --terms "Net 30" \
@@ -307,30 +307,30 @@ En una entidad mexicana la factura dice cómo se paga, y de eso depende el mes e
 En una entidad mexicana cada renglón dice su IVA. Si la venta no lleva 16 %, escribe en lugar de `tax-rate=16` una de estas: `vat=0` (tasa 0 %), `vat=exento` (exenta) o `vat=no_objeto` (no objeto del impuesto). Sin ninguna, la factura no se crea y el mensaje dice qué agregar.
 
 ```bash
-npm run mnemosine -- invoice show F-2026-0088
+npm run mnemosyne -- invoice show F-2026-0088
 ```
 
 ```bash
-npm run mnemosine -- invoice issue F-2026-0088
+npm run mnemosyne -- invoice issue F-2026-0088
 ```
 
 **Qué hace `issue`.** Contabiliza: cargo a clientes, abono a ingresos y abono al IVA que corresponda según el método de pago (si es PPD, al IVA trasladado no cobrado; si es PUE, al trasladado). **No timbra y no manda nada.**
 
-**El alias español de este comando es `emitir`, y eso es engañoso.** En México «emitir una factura» quiere decir timbrarla ante el PAC. `mnemosine factura emitir` no timbra. Si le dices al cliente que ya se le facturó porque este comando terminó bien, el cliente no va a poder deducir: el CFDI nunca se generó.
+**El alias español de este comando es `emitir`, y eso es engañoso.** En México «emitir una factura» quiere decir timbrarla ante el PAC. `mnemosyne factura emitir` no timbra. Si le dices al cliente que ya se le facturó porque este comando terminó bien, el cliente no va a poder deducir: el CFDI nunca se generó.
 
-**Lo que hay que hacer fuera:** timbrar en el portal del PAC, con los mismos datos, y verificar que el folio, la fecha y el importe coincidan con lo que quedó en el mayor. No hay amarre automático entre el documento de mnemosine y el CFDI timbrado fuera.
+**Lo que hay que hacer fuera:** timbrar en el portal del PAC, con los mismos datos, y verificar que el folio, la fecha y el importe coincidan con lo que quedó en el mayor. No hay amarre automático entre el documento de mnemosyne y el CFDI timbrado fuera.
 
 Para anular una factura local:
 
 ```bash
-npm run mnemosine -- invoice void F-2026-0088 --reason "error en el importe"
+npm run mnemosyne -- invoice void F-2026-0088 --reason "error en el importe"
 ```
 
 Se niega si ya está timbrada o pagada. Si el CFDI ya se timbró, el camino correcto es cancelarlo en el PAC, dejar que el sistema lea la cancelación y después anular la factura. `entry reverse` no sirve aquí: rechaza el asiento de un documento.
 
 ```bash
-npm run mnemosine -- cfdi status sync --live
-npm run mnemosine -- invoice void F-2026-0088 --reason "CFDI cancelado, acuse 0000123456"
+npm run mnemosyne -- cfdi status sync --live
+npm run mnemosyne -- invoice void F-2026-0088 --reason "CFDI cancelado, acuse 0000123456"
 ```
 
 ### Una póliza manual
@@ -338,7 +338,7 @@ npm run mnemosine -- invoice void F-2026-0088 --reason "CFDI cancelado, acuse 00
 Para todo lo que no viene de un documento: comisiones bancarias, depreciación, ajustes, provisiones.
 
 ```bash
-npm run mnemosine -- entry create \
+npm run mnemosyne -- entry create \
   --date 2026-08-31 \
   --type adjusting \
   --description "Comisiones bancarias agosto" \
@@ -353,9 +353,9 @@ Los tipos disponibles en `--type` son `standard`, `adjusting` y `correction`. **
 Después, siempre los mismos tres pasos:
 
 ```bash
-npm run mnemosine -- entry check --entry P-2026-0107 --strict
-npm run mnemosine -- entry preview P-2026-0107
-npm run mnemosine -- entry post P-2026-0107
+npm run mnemosyne -- entry check --entry P-2026-0107 --strict
+npm run mnemosyne -- entry preview P-2026-0107
+npm run mnemosyne -- entry post P-2026-0107
 ```
 
 **Ojo con `--dry-run` de `entry create`:** la ayuda dice que valida y muestra la póliza sin escribir, y es cierto, pero **no funciona sin base de datos**. No sirve para ensayar la sintaxis en frío.
@@ -364,12 +364,12 @@ npm run mnemosine -- entry post P-2026-0107
 
 ## Tarea 5 · Registrar cobros y pagos
 
-**Qué quieres lograr.** Registrar dinero que **ya se movió** —mnemosine no paga ni cobra, no habla con ningún banco— y, con eso, reclasificar el IVA que estaba aparcado por ser PPD.
+**Qué quieres lograr.** Registrar dinero que **ya se movió** —mnemosyne no paga ni cobra, no habla con ningún banco— y, con eso, reclasificar el IVA que estaba aparcado por ser PPD.
 
 ### Un pago a proveedor
 
 ```bash
-npm run mnemosine -- payment create F-0001 \
+npm run mnemosyne -- payment create F-0001 \
   --amount 1160.00 \
   --date 2026-09-09 \
   --method spei \
@@ -383,7 +383,7 @@ npm run mnemosine -- payment create F-0001 \
 ### Un cobro de cliente
 
 ```bash
-npm run mnemosine -- receipt record F-2026-0088 \
+npm run mnemosyne -- receipt record F-2026-0088 \
   --amount 11600.00 \
   --date 2026-09-15 \
   --method spei \
@@ -392,22 +392,22 @@ npm run mnemosine -- receipt record F-2026-0088 \
 
 Registra el cobro y reconoce el IVA trasladado que estaba en la cuenta de no cobrado.
 
-**Lo que falta hacer fuera:** si la factura era PPD, **hay que emitir el REP** (complemento de pago) en el portal del PAC. Es una obligación fiscal con su propio plazo, y mnemosine no lo emite.
+**Lo que falta hacer fuera:** si la factura era PPD, **hay que emitir el REP** (complemento de pago) en el portal del PAC. Es una obligación fiscal con su propio plazo, y mnemosyne no lo emite.
 
 ### Los REP
 
 ```bash
-npm run mnemosine -- rep missing list --direction received
+npm run mnemosyne -- rep missing list --direction received
 ```
 Pagos PPD a proveedores cuyo REP no ha llegado. El pago ya acreditó su IVA (pasó a la 1130); el REP es el comprobante que respalda ese acreditamiento.
 
 ```bash
-npm run mnemosine -- rep missing list --direction issued
+npm run mnemosyne -- rep missing list --direction issued
 ```
 Cobros nuestros sin REP emitido. Ésta es tu lista de pendientes con el PAC.
 
 ```bash
-npm run mnemosine -- rep reconcile
+npm run mnemosyne -- rep reconcile
 ```
 Reintenta los REP que llegaron y se quedaron apartados para revisión. Es seguro repetirlo: lo ya resuelto se salta.
 
@@ -420,13 +420,13 @@ Acuérdate del cambio de idioma: aquí `--direction` es `received`/`issued`, y e
 ### La balanza
 
 ```bash
-npm run mnemosine -- report trial-balance show --period 2026-08
+npm run mnemosyne -- report trial-balance show --period 2026-08
 ```
 
 Con menos detalle y sin cuentas en ceros:
 
 ```bash
-npm run mnemosine -- report trial-balance show --period 2026-08 --level 4 --exclude-zero
+npm run mnemosyne -- report trial-balance show --period 2026-08 --level 4 --exclude-zero
 ```
 
 `--period` acepta varias formas: `2026-08`, `2026-Q3`, `FY2026`, `2026`, y rangos como `2026-01..2026-06`.
@@ -438,11 +438,11 @@ Una cosa que sí está bien y conviene saber: **los totales del pie se calculan 
 ### Los otros cinco reportes
 
 ```bash
-npm run mnemosine -- report balance-sheet show --as-of 2026-08-31
-npm run mnemosine -- report income-statement show --period 2026-08
-npm run mnemosine -- report general-ledger show --account 1120 --period 2026-08
-npm run mnemosine -- report aged-receivable show --as-of 2026-08-31
-npm run mnemosine -- report aged-payable show --as-of 2026-08-31
+npm run mnemosyne -- report balance-sheet show --as-of 2026-08-31
+npm run mnemosyne -- report income-statement show --period 2026-08
+npm run mnemosyne -- report general-ledger show --account 1120 --period 2026-08
+npm run mnemosyne -- report aged-receivable show --as-of 2026-08-31
+npm run mnemosyne -- report aged-payable show --as-of 2026-08-31
 ```
 
 El estado de flujos de efectivo (NIF B-2) no está en la familia `report`: sale con `cashflow generate --period 2026-08`, y `cashflow reconcile` lo amarra contra el efectivo real.
@@ -456,7 +456,7 @@ El de cambios en el capital contable (NIF B-4) tampoco: sale con `statement equi
 Saldo inicial, cada movimiento y saldo final. Es la forma que pide el SAT:
 
 ```bash
-npm run mnemosine -- ledger auxiliary show --account 1120 --period 2026-08
+npm run mnemosyne -- ledger auxiliary show --account 1120 --period 2026-08
 ```
 
 **El periodo va como en todos lados:** `2026-08`, el uuid o un fragmento inequívoco del nombre, que se guarda en inglés (#327). La tabla de las familias de `--period` está en [[Manual-El-cierre-de-mes]].
@@ -464,28 +464,28 @@ npm run mnemosine -- ledger auxiliary show --account 1120 --period 2026-08
 **Cuidado con el volumen:** este comando **no tiene límite por omisión**. Sobre la chequera de un cliente con cuatro mil movimientos vuelca cuatro mil renglones a la terminal. Ponle `-n`:
 
 ```bash
-npm run mnemosine -- ledger auxiliary show --account 1120 --period 2026-08 -n 100
+npm run mnemosyne -- ledger auxiliary show --account 1120 --period 2026-08 -n 100
 ```
 
 ### El saldo de una cuenta por periodo
 
 ```bash
-npm run mnemosine -- account balance show 1120
+npm run mnemosyne -- account balance show 1120
 ```
 
 ### Las pólizas del mes
 
 ```bash
-npm run mnemosine -- entry list --period 2026-08
-npm run mnemosine -- entry list --account 5100 --period 2026-08
-npm run mnemosine -- entry list --min-amount 100000 --period 2026-08
-npm run mnemosine -- entry list "renta" --period 2026-08
+npm run mnemosyne -- entry list --period 2026-08
+npm run mnemosyne -- entry list --account 5100 --period 2026-08
+npm run mnemosyne -- entry list --min-amount 100000 --period 2026-08
+npm run mnemosyne -- entry list "renta" --period 2026-08
 ```
 
 ### Lo que está atorado
 
 ```bash
-npm run mnemosine -- ledger stale-draft list --days 7 --period 2026-08
+npm run mnemosyne -- ledger stale-draft list --days 7 --period 2026-08
 ```
 
 Pólizas en borrador que llevan demasiado tiempo sin contabilizar. Es el bloqueador número uno de cualquier cierre.
@@ -495,9 +495,9 @@ Pólizas en borrador que llevan demasiado tiempo sin contabilizar. Es el bloquea
 ### Exportar para el cliente
 
 ```bash
-npm run mnemosine -- report trial-balance show --period 2026-08 --format csv -o balanza-2026-08.csv
-npm run mnemosine -- report income-statement show --period 2026-08 --format csv -o resultados-2026-08.csv
-npm run mnemosine -- entry export --period 2026-08 --format csv -o polizas-2026-08.csv
+npm run mnemosyne -- report trial-balance show --period 2026-08 --format csv -o balanza-2026-08.csv
+npm run mnemosyne -- report income-statement show --period 2026-08 --format csv -o resultados-2026-08.csv
+npm run mnemosyne -- entry export --period 2026-08 --format csv -o polizas-2026-08.csv
 ```
 
 Los formatos son `table`, `json`, `ndjson`, `csv`, `tsv` y `md`. `entry export` saca las pólizas **con sus renglones** y sin tope de página, que es lo que quiere un auditor.
@@ -509,7 +509,7 @@ En CSV los importes salen sin separador de miles y con punto decimal, que es lo 
 ### Qué le falta al mes para cerrar
 
 ```bash
-npm run mnemosine -- close --period 2026-08 --check
+npm run mnemosyne -- close --period 2026-08 --check
 ```
 
 `close --period` acepta `2026-08`, el uuid o un fragmento inequívoco del nombre guardado —que se acuña en inglés—, igual que `period show` (#327). Si no encuentra, te enumera los que se pueden cerrar. Las familias de `--period`, con lo que acepta cada una, están en [[Manual-El-cierre-de-mes]].
@@ -524,8 +524,8 @@ Sólo revisa; nunca cierra. Recorre la lista de verificación del cierre —pól
 Y antes de cerrar, dos comprobaciones que sí valen:
 
 ```bash
-npm run mnemosine -- ledger check --period 2026-08
-npm run mnemosine -- report view show
+npm run mnemosyne -- ledger check --period 2026-08
+npm run mnemosyne -- report view show
 ```
 
 La primera corre las verificaciones de integridad del mayor. La segunda dice si las vistas de reportes siguen de acuerdo con el mayor; si no, se reconstruyen con `report view sync`.
@@ -533,8 +533,8 @@ La primera corre las verificaciones de integridad del mayor. La segunda dice si 
 **Si vas a cerrar**, hazlo con la vista previa primero y con un motivo escrito:
 
 ```bash
-npm run mnemosine -- close --period 2026-08 --dry-run
-npm run mnemosine -- close --period 2026-08 --reason "cierre mensual agosto"
+npm run mnemosyne -- close --period 2026-08 --dry-run
+npm run mnemosyne -- close --period 2026-08 --reason "cierre mensual agosto"
 ```
 
 La compuerta de `close` sólo acepta la respuesta completa: `s`, `si`, `sí`, `y` o `yes`. Para cancelar escribe `n`. Un cierre suave se deshace con `period reopen <periodo> --reason "..."`; uno duro pide además `--force`, y uno bloqueado no se reabre nunca (ver [[Manual-El-cierre-de-mes]]).
@@ -558,7 +558,7 @@ La regla del sistema, que es la regla del oficio: **una póliza contabilizada no
 | Renglón mal codificado en una factura **no aprobada** | `bill line set <factura> --line <n> --account <cuenta>` |
 
 ```bash
-npm run mnemosine -- entry reverse P-2026-0107 --reason "la comisión correspondía a la cuenta 5920"
+npm run mnemosyne -- entry reverse P-2026-0107 --reason "la comisión correspondía a la cuenta 5920"
 ```
 
 `--reason` es obligatorio en todas las correcciones y queda en la bitácora de auditoría. Escríbelo pensando en quien lo va a leer dentro de dos años, no en salir del paso.
@@ -570,7 +570,7 @@ Un detalle que el sistema resuelve bien: si intentas reversar una póliza que ya
 ## Tarea 8 · Cuánto está costando el agente
 
 ```bash
-npm run mnemosine -- usage
+npm run mnemosyne -- usage
 ```
 
 **Qué vas a ver.** El consumo de tokens y el costo estimado por modelo, con dos honestidades bien puestas: dice explícitamente que son **estimaciones locales, no facturación**, y arrastra la fecha de la tabla de precios que usó. Los modelos cuyo precio no conoce salen marcados como «sin precio» en vez de descartarse en silencio.
@@ -586,43 +586,43 @@ Puesto junto, así se ve un mes de trabajo sobre un cliente:
 **Cuando llegan los CFDI (una o dos veces al mes)**
 
 ```bash
-npm run mnemosine -- entity use ACO850101AB1
-npm run mnemosine -- ingest ./cfdis/2026-08/*.xml --dry-run
-npm run mnemosine -- ingest ./cfdis/2026-08/*.xml
-npm run mnemosine -- question answer
-npm run mnemosine -- review
+npm run mnemosyne -- entity use ACO850101AB1
+npm run mnemosyne -- ingest ./cfdis/2026-08/*.xml --dry-run
+npm run mnemosyne -- ingest ./cfdis/2026-08/*.xml
+npm run mnemosyne -- question answer
+npm run mnemosyne -- review
 ```
 
 **Conforme pasan las cosas**
 
 ```bash
-npm run mnemosine -- bill create ...      # lo que no llegó por CFDI
-npm run mnemosine -- bill approve ...
-npm run mnemosine -- payment create ...   # dinero que ya salió
-npm run mnemosine -- receipt record ...   # dinero que ya entró
-npm run mnemosine -- entry create ...     # comisiones, ajustes, depreciación
-npm run mnemosine -- entry post ...
+npm run mnemosyne -- bill create ...      # lo que no llegó por CFDI
+npm run mnemosyne -- bill approve ...
+npm run mnemosyne -- payment create ...   # dinero que ya salió
+npm run mnemosyne -- receipt record ...   # dinero que ya entró
+npm run mnemosyne -- entry create ...     # comisiones, ajustes, depreciación
+npm run mnemosyne -- entry post ...
 ```
 
 **Antes de cerrar**
 
 ```bash
-npm run mnemosine -- ledger stale-draft list --days 7 --period 2026-08
-npm run mnemosine -- rep missing list --direction received
-npm run mnemosine -- rep reconcile
-npm run mnemosine -- ledger check --period 2026-08
-npm run mnemosine -- close --period 2026-08 --check
+npm run mnemosyne -- ledger stale-draft list --days 7 --period 2026-08
+npm run mnemosyne -- rep missing list --direction received
+npm run mnemosyne -- rep reconcile
+npm run mnemosyne -- ledger check --period 2026-08
+npm run mnemosyne -- close --period 2026-08 --check
 ```
 
 **Para entregar**
 
 ```bash
-npm run mnemosine -- report trial-balance show --period 2026-08 --format csv -o balanza.csv
-npm run mnemosine -- report balance-sheet show --as-of 2026-08-31 --format csv -o balance.csv
-npm run mnemosine -- report income-statement show --period 2026-08 --format csv -o resultados.csv
+npm run mnemosyne -- report trial-balance show --period 2026-08 --format csv -o balanza.csv
+npm run mnemosyne -- report balance-sheet show --as-of 2026-08-31 --format csv -o balance.csv
+npm run mnemosyne -- report income-statement show --period 2026-08 --format csv -o resultados.csv
 ```
 
-Y lo que sigue haciéndose fuera de mnemosine, sin excepción:
+Y lo que sigue haciéndose fuera de mnemosyne, sin excepción:
 
 - comparar tu primera descarga masiva con lo que muestra el portal del SAT: `sat download` existe, y sólo se ha probado contra un simulador;
 - timbrar, cancelar ante el SAT y emitir los REP, en el portal del PAC;
@@ -631,9 +631,9 @@ Y lo que sigue haciéndose fuera de mnemosine, sin excepción:
 La conciliación del banco, en cambio, se hace aquí con `bank reconciliation` ([[Manual-Bancos-y-conciliacion]]), y los archivos del SAT se generan aquí con `e-accounting` y `diot` ([[Manual-El-cierre-de-mes]]): lo que queda de tu lado es presentarlos, y sellar los del Anexo 24 si tu despacho no guarda la e.firma aquí.
 
 ```bash
-npm run mnemosine -- bank reconciliation run "BBVA Operativa MXN" --period 2026-08 --dry-run
-npm run mnemosine -- e-accounting balance generate --period 2026-08 --dry-run
-npm run mnemosine -- diot generate --period 2026-08
+npm run mnemosyne -- bank reconciliation run "BBVA Operativa MXN" --period 2026-08 --dry-run
+npm run mnemosyne -- e-accounting balance generate --period 2026-08 --dry-run
+npm run mnemosyne -- diot generate --period 2026-08
 ```
 
 ---
@@ -641,7 +641,7 @@ npm run mnemosine -- diot generate --period 2026-08
 Si un comando falla y el mensaje no se entiende, la respuesta casi siempre es la misma línea:
 
 ```bash
-npm run mnemosine -- doctor
+npm run mnemosyne -- doctor
 ```
 
 Y si el mensaje menciona `role`, `connection` o `postgres`, es la base de datos, aunque el texto te hable de la entidad activa. Los fallos frecuentes y su remedio están en [[Solucion-de-problemas]].

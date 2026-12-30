@@ -15,7 +15,7 @@ import pg from 'pg';
  *
  * ── LA POBLACIÓN, QUE NO ES LA QUE PARECE ───────────────────────────────
  *
- * Reproducido con el `migrate.ts` VIEJO de verdad, como `mnemosine_owner`
+ * Reproducido con el `migrate.ts` VIEJO de verdad, como `mnemosyne_owner`
  * (NOBYPASSRLS, sujeto a FORCE RLS) y con las políticas aplicadas:
  *   · con filas en `bank_transactions`, la 051 vieja ABORTA con 23502 y no se
  *     registra, así que la reparada corre sola en la siguiente actualización:
@@ -342,7 +342,7 @@ describe('la 072 sobre una instalación que registró la 051 vieja', () => {
 });
 
 describe('el hueco visto desde el diagnóstico, bajo RLS y con dos despachos', () => {
-  // WIT-02. `doctor` corre con el pool de la aplicación, como `mnemosine_app`,
+  // WIT-02. `doctor` corre con el pool de la aplicación, como `mnemosyne_app`,
   // que NO ignora la RLS. Sin `app.current_tenant` la consulta del hueco no
   // falla: devuelve CERO FILAS — y un cero por filtrado se leería como «no
   // falta ninguna línea», que es justo el daño que el diagnóstico existe para

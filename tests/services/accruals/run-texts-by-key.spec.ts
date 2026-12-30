@@ -170,8 +170,8 @@ describe('MNE-001-733 · the convention of deferred revenue', () => {
     books({ policy: { deferred_revenue_recognition_convention: 'a_ojo' } });
     const frame = 'The policy `deferred_revenue_recognition_convention` is "a_ojo", none of proporcional_dias, meses_completos. Correct it with ';
     expect(await invalid(() => criteriosDeAnticipo('ten-1', 'ent-1', 'deferred_revenue'))).toEqual({
-      en: `${frame}\`mnemosine pending reopen deferred_revenue_recognition_convention\` (if it was already defined) and then \`mnemosine pending define deferred_revenue_recognition_convention\` before creating the schedule.`,
-      es: `${frame}\`mnemosine pending reopen deferred_revenue_recognition_convention\` (si ya estaba definida) y luego \`mnemosine pending define deferred_revenue_recognition_convention\` before creating the schedule.`,
+      en: `${frame}\`mnemosyne pending reopen deferred_revenue_recognition_convention\` (if it was already defined) and then \`mnemosyne pending define deferred_revenue_recognition_convention\` before creating the schedule.`,
+      es: `${frame}\`mnemosyne pending reopen deferred_revenue_recognition_convention\` (si ya estaba definida) y luego \`mnemosyne pending define deferred_revenue_recognition_convention\` before creating the schedule.`,
     });
   });
 });

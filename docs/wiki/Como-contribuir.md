@@ -85,7 +85,7 @@ Un módulo que hoy está al 0 % no puede mover la puerta en ninguna de las dos
 suites.
 
 **El job de aislamiento existe porque corriendo como superusuario la RLS no
-filtra nada.** Conecta como `mnemosine_app` a propósito: con cualquier otro rol,
+filtra nada.** Conecta como `mnemosyne_app` a propósito: con cualquier otro rol,
 una política ausente jamás se detectaría. Si tocas RLS, alcances o migraciones,
 reprodúcelo en local antes de abrir el PR — está en [[Pruebas-y-CI]].
 

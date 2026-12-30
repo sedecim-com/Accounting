@@ -4,7 +4,7 @@ import { Command } from 'commander';
 import { buildCommandManifest, CommandManifestError } from '../../../src/cli/command-manifest.js';
 import { auditLocality, LOCALITY_BASELINE } from '../../../src/cli/kernel/locality-baseline.js';
 import { declareRisk, localityOf, riskOf, type RiskDeclaration } from '../../../src/cli/kernel/risk.js';
-import { program as shippedProgram } from '../../../src/cli/mnemosine.js';
+import { program as shippedProgram } from '../../../src/cli/mnemosyne.js';
 
 // ============================================================
 // LOCALITY IN THE DECLARATION (MNE-001-694, #952 stage 1)
@@ -16,7 +16,7 @@ import { program as shippedProgram } from '../../../src/cli/mnemosine.js';
 // ============================================================
 
 function tree(): Command {
-  return new Command('mnemosine');
+  return new Command('mnemosyne');
 }
 
 function leaf(parent: Command, name: string, decl: RiskDeclaration | null): Command {

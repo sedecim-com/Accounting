@@ -17,9 +17,9 @@ import { tickCredentialLine } from './provider-readiness.js';
 import { assertDefaultNotOnTrial } from '../ai/providers/trial-endpoint.js';
 
 // ============================================================
-// mnemosine jobs — persisted scheduled agent tasks.
+// mnemosyne jobs — persisted scheduled agent tasks.
 // `jobs run-due` is the tick entry point: an external scheduler
-// (cron/launchd) calls `mnemosine jobs run-due` and the runner
+// (cron/launchd) calls `mnemosyne jobs run-due` and the runner
 // claims due jobs atomically, gates them deterministically and
 // wakes an isolated agent session only when there is work.
 // All agent output lands as reviewable drafts/questions.
@@ -48,43 +48,43 @@ interface CommonOpts {
 const ADOPT_EXAMPLES = `
 Examples:
   # Adopt a job of this entity: with "jobs": { "run_due": "adopted" } in
-  # ~/.mnemosine/config.json, your jobs run-due runs only the jobs you adopted.
-  mnemosine jobs adopt 00000000-0000-4000-8000-000000000001
+  # ~/.mnemosyne/config.json, your jobs run-due runs only the jobs you adopted.
+  mnemosyne jobs adopt 00000000-0000-4000-8000-000000000001
   # The jobs you adopted here, and the value of jobs.run_due.
-  mnemosine jobs adopt --list
+  mnemosyne jobs adopt --list
 `;
 
 const UNADOPT_EXAMPLES = `
 Examples:
   # Stop adopting a job: with jobs.run_due set to "adopted", your tick no longer runs it.
-  mnemosine jobs unadopt 00000000-0000-4000-8000-000000000001
+  mnemosyne jobs unadopt 00000000-0000-4000-8000-000000000001
 `;
 
 const CREATE_EXAMPLES = `
 Examples:
   # A nightly close check at 02:00; it is adopted for you as it is created.
-  mnemosine jobs create --name nightly-close --kind close_verification --schedule "0 2 * * *"
+  mnemosyne jobs create --name nightly-close --kind close_verification --schedule "0 2 * * *"
 `;
 
 const ENABLE_EXAMPLES = `
 Examples:
   # Re-enable a job its failure limit disabled.
-  mnemosine jobs enable 00000000-0000-4000-8000-000000000001
+  mnemosyne jobs enable 00000000-0000-4000-8000-000000000001
 `;
 
 const DISABLE_EXAMPLES = `
 Examples:
   # Stop a job's runs and keep its configuration.
-  mnemosine jobs disable 00000000-0000-4000-8000-000000000001
+  mnemosyne jobs disable 00000000-0000-4000-8000-000000000001
 `;
 
 const RUN_DUE_EXAMPLES = `
 Examples:
   # What this tick would run, and skip, claiming nothing.
-  mnemosine jobs run-due --dry-run
+  mnemosyne jobs run-due --dry-run
   # The tick for cron/launchd, with the reads against the client's external system.
-  mnemosine jobs run-due --live
-Which due jobs it runs on your credential is jobs.run_due in ~/.mnemosine/config.json:
+  mnemosyne jobs run-due --live
+Which due jobs it runs on your credential is jobs.run_due in ~/.mnemosyne/config.json:
 "adopted" (only the jobs you adopted) or "all" (every due job of the entity).
 `;
 
@@ -232,7 +232,7 @@ export function registerJobsCommand(program: Command, deps: JobsDeps): void {
   const adopt = withKeyedCommon(describeCommand(jobs.command('adopt').alias('adoptar'), 'help.jobs.adopt.description'));
   argumentByKey(adopt, '[jobId]', 'help.jobs.adopt.argument.job_id');
   optionByKey(adopt, '--list', 'help.jobs.adopt.option.list');
-  declareRisk(adopt, { risk: 'escritura', agent: false, writes: "~/.mnemosine/adopted-jobs.json, the operator's own (never the database)" });
+  declareRisk(adopt, { risk: 'escritura', agent: false, writes: "~/.mnemosyne/adopted-jobs.json, the operator's own (never the database)" });
   adopt.addHelpText('after', ADOPT_EXAMPLES);
   adopt.action(async (jobId: string | undefined, opts: CommonOpts & { list?: boolean }) => {
     try {
@@ -266,7 +266,7 @@ export function registerJobsCommand(program: Command, deps: JobsDeps): void {
 
   const unadopt = withKeyedCommon(describeCommand(jobs.command('unadopt').alias('desadoptar'), 'help.jobs.unadopt.description'));
   argumentByKey(unadopt, '<jobId>', 'help.jobs.unadopt.argument.job_id');
-  declareRisk(unadopt, { risk: 'escritura', agent: false, writes: "~/.mnemosine/adopted-jobs.json, the operator's own (never the database)" });
+  declareRisk(unadopt, { risk: 'escritura', agent: false, writes: "~/.mnemosyne/adopted-jobs.json, the operator's own (never the database)" });
   unadopt.addHelpText('after', UNADOPT_EXAMPLES);
   unadopt.action(async (jobId: string, opts: CommonOpts) => {
     try {
@@ -331,10 +331,10 @@ export function registerJobsCommand(program: Command, deps: JobsDeps): void {
   runDue.action(run(async (ctx, opts: { dryRun?: boolean; live?: boolean; idempotencyKey?: string }) => {
       const { dryRun, live } = gateMutation(runDue, opts);
       // Which due jobs this tick spends its operator's credential on
-      // (MNE-001-453, #646), from their own ~/.mnemosine/config.json.
+      // (MNE-001-453, #646), from their own ~/.mnemosyne/config.json.
       const setting = readRunDueScope();
       if (setting.projectCarriesKey) {
-        process.stderr.write(`${t('platform.jobs.run_due.project_key_ignored', { file: 'mnemosine.config.json' })}\n`);
+        process.stderr.write(`${t('platform.jobs.run_due.project_key_ignored', { file: 'mnemosyne.config.json' })}\n`);
       }
       let adopted: ReadonlySet<string> = new Set();
       try {

@@ -38,7 +38,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine payslip · recibo — MNE-001-070 (#306, part 4/4)
+// mnemosyne payslip · recibo — MNE-001-070 (#306, part 4/4)
 //
 //   payslip list --run <id> · recibo listar — the paychecks of a run
 //   payslip show <id>       · recibo ver    — one paycheck with its lines
@@ -176,19 +176,19 @@ function minimumWageIsrNotMeasuredText(
 const LIST_EXAMPLES = `
 Examples:
   # The paychecks of a run, by employee number; no tax identifier is printed.
-  mnemosine payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
+  mnemosyne payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
   # Only the paychecks whose CFDI is still to stamp, twenty at a time.
-  mnemosine payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --status pending -n 20
+  mnemosyne payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --status pending -n 20
   # As JSON, to pick the id of one paycheck.
-  mnemosine payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --json
+  mnemosyne payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --json
 `;
 
 const SHOW_EXAMPLES = `
 Examples:
   # One paycheck: the totals, then every earning, deduction and tax line.
-  mnemosine payslip show 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b
+  mnemosyne payslip show 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b
   # For a shared screen: RFC, CURP and NSS hidden entirely.
-  mnemosine payslip show 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b --redacted
+  mnemosyne payslip show 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b --redacted
 `;
 
 export function registerPayslipCommand(program: Command, deps: PayslipCommandDeps): void {

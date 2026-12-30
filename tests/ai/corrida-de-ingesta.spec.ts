@@ -11,7 +11,7 @@ vi.mock('../../src/database/connection.js', async (importOriginal) => {
 
 // ─── el arnés de las DOS hojas de clasificación por lotes ───
 //
-// `mnemosine ingest` y `mnemosine init` corren el MISMO pipeline sobre una
+// `mnemosyne ingest` y `mnemosyne init` corren el MISMO pipeline sobre una
 // carpeta entera. Lo que estas pruebas afirman no se puede afirmar leyendo el
 // fuente —el defecto que vienen a cerrar es justamente un guardián que leía el
 // fuente—, así que las hojas se EJECUTAN con la fábrica de sesiones doblada y
@@ -116,7 +116,7 @@ import {
 import { buildTools } from '../../src/ai/tools/index.js';
 import { SUPERFICIE_INGESTA } from '../../src/ai/tools/superficie.js';
 import { query } from '../../src/database/connection.js';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import { ImportSection, defaultCreateSession } from '../../src/cli/init/s5-import.js';
 import type { AgentContext } from '../../src/ai/context.js';
 import type { SectionContext } from '../../src/cli/init/section.js';
@@ -124,7 +124,7 @@ import type { SectionContext } from '../../src/cli/init/section.js';
 /**
  * A7·3 — MIL QUINIENTOS ASIENTOS Y CERO FILAS DE CORRIDA.
  *
- * Dos defectos del mismo camino, `mnemosine ingest`:
+ * Dos defectos del mismo camino, `mnemosyne ingest`:
  *
  *  (A) La fila de ai_ingest_runs se abría DESPUÉS del bucle, con los
  *      contadores ya finales. Una corrida de 2 000 CFDI que muere en el
@@ -275,8 +275,8 @@ describe('la superficie de la ingesta es una lista NOMBRADA, no «todas»', () =
 // completa en verde.
 //
 // Así que las dos hojas se EJECUTAN y se mira el array que la fábrica de
-// sesiones recibió de verdad. Y son DOS: `mnemosine ingest` y la carpeta que
-// `mnemosine init` ingiere en el alta corren el mismo pipeline de
+// sesiones recibió de verdad. Y son DOS: `mnemosyne ingest` y la carpeta que
+// `mnemosyne init` ingiere en el alta corren el mismo pipeline de
 // clasificación por lotes, así que la lista tiene que viajar por los dos o el
 // recorte es una propiedad de un camino y una coincidencia del otro.
 // ============================================================
@@ -288,7 +288,7 @@ class SalidaSimulada extends Error {
 }
 
 /**
- * Ejecuta la HOJA REAL de `mnemosine ingest`. `shutdown()` termina en
+ * Ejecuta la HOJA REAL de `mnemosyne ingest`. `shutdown()` termina en
  * `process.exit`, que en un worker de vitest mataría la corrida entera: se
  * dobla por una excepción que este arnés reconoce y se traga.
  */
@@ -304,7 +304,7 @@ async function correrHojaDeIngesta(archivos: string[] = ['/facturas/a.xml']): Pr
     vi.spyOn(console, 'error').mockImplementation(() => undefined),
   ];
   try {
-    await program.parseAsync(['node', 'mnemosine', 'ingest', ...archivos]);
+    await program.parseAsync(['node', 'mnemosyne', 'ingest', ...archivos]);
   } catch (err) {
     if (!(err instanceof SalidaSimulada)) throw err;
   } finally {
@@ -340,7 +340,7 @@ function afirmarRecorteDeIngesta(viajaron: readonly string[]): void {
 }
 
 describe('la lista recortada VIAJA a las dos hojas que clasifican por lotes', () => {
-  it('`mnemosine ingest` construye su sesión con la lista, y con grounding apagado', async () => {
+  it('`mnemosyne ingest` construye su sesión con la lista, y con grounding apagado', async () => {
     await correrHojaDeIngesta();
     expect(sesiones.llamadas).toHaveLength(1);
     afirmarRecorteDeIngesta(herramientasQueViajaron(0));
@@ -478,7 +478,7 @@ describe('el CIERRE que la hoja de ingest entrega decide qué se escribe', () =>
 // B3 · LA CARPETA DEL ALTA TAMBIÉN DEJA FILA
 //
 // src/cli/init/s5-import.ts no nombraba `ai_ingest_runs` ni una vez: una
-// carpeta ingerida desde `mnemosine init` producía documentos, borradores y
+// carpeta ingerida desde `mnemosyne init` producía documentos, borradores y
 // asientos, y CERO filas de corrida. A7·3 arregló la instancia (la hoja de
 // `ingest`); la clase son los dos caminos.
 // ============================================================

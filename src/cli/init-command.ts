@@ -12,7 +12,7 @@ import { yesNoPrompt } from './kernel/confirmacion.js';
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine init
+// mnemosyne init
 // Wizard idempotente por secciones: detecta lo configurado, solo
 // pregunta lo que falta, prueba en vivo y cierra con doctor.
 // ============================================================
@@ -198,7 +198,7 @@ function defaultPalette(): InitCliDeps['palette'] {
  * chat itself: `rescue: true` means the bare-run entry flow invoked it and
  * will honor `offerChat`/`seedMessage`; via the `init` command the chat is a
  * sibling command, so a "yes" prints the receipt (`Open the chat with:
- * mnemosine`) instead of offering a launch.
+ * mnemosyne`) instead of offering a launch.
  */
 export async function runInitWizard(
   opts: InitWizardOptions,
@@ -268,7 +268,7 @@ export async function runInitWizard(
 
     console.log('');
     if (report.worst === 'fail') {
-      console.log(t('init.wizard.unresolved', { command: 'mnemosine init' }));
+      console.log(t('init.wizard.unresolved', { command: 'mnemosyne init' }));
       console.log('');
       return { completed: false, offerChat: false };
     }
@@ -289,18 +289,18 @@ export async function runInitWizard(
         }
         // init command mode: chat is a sibling command, not launchable from
         // inside this action — hand over the receipt instead.
-        console.log(t('init.wizard.open_chat_with', { command: 'mnemosine' }));
+        console.log(t('init.wizard.open_chat_with', { command: 'mnemosyne' }));
         console.log('');
         return { completed: true, offerChat: false };
       }
     }
 
     console.log(t('init.wizard.ready'));
-    console.log(c.dim(`  mnemosine chat      ${t('init.wizard.try.chat')}`));
-    console.log(c.dim(`  mnemosine review    ${t('init.wizard.try.review')}`));
-    console.log(c.dim(`  mnemosine status    ${t('init.wizard.try.status')}`));
-    console.log(c.dim(`  mnemosine pending   ${t('init.wizard.try.pending')}`));
-    console.log(c.dim(`  mnemosine doctor    ${t('init.wizard.try.doctor')}`));
+    console.log(c.dim(`  mnemosyne chat      ${t('init.wizard.try.chat')}`));
+    console.log(c.dim(`  mnemosyne review    ${t('init.wizard.try.review')}`));
+    console.log(c.dim(`  mnemosyne status    ${t('init.wizard.try.status')}`));
+    console.log(c.dim(`  mnemosyne pending   ${t('init.wizard.try.pending')}`));
+    console.log(c.dim(`  mnemosyne doctor    ${t('init.wizard.try.doctor')}`));
     console.log('');
     return { completed: true, offerChat: false };
   } finally {
@@ -310,7 +310,7 @@ export async function runInitWizard(
 
 export function registerInitCommand(program: Command, deps: InitCliDeps): void {
   const init = describeCommand(program.command('init').alias('configurar'), 'help.init.description')
-    .addHelpText('after', '\n.env: ./.env wins over ~/.mnemosine/.env. With neither, init asks (default ./.env in a checkout,\n~/.mnemosine/.env elsewhere); without a terminal it applies the same rule.');
+    .addHelpText('after', '\n.env: ./.env wins over ~/.mnemosyne/.env. With neither, init asks (default ./.env in a checkout,\n~/.mnemosyne/.env elsewhere); without a terminal it applies the same rule.');
   optionByKey(init, '--status', 'help.init.option.status');
   optionByKey(init, '--section <id>', 'help.init.option.section');
   optionByKey(init, '-y, --yes', 'help.init.option.yes');

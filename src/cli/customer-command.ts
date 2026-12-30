@@ -46,7 +46,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine customer · cliente
+// mnemosyne customer · cliente
 // The AR master file from the terminal, on top of
 // services/ar/customer-service.ts — the same path the REST API takes.
 //
@@ -152,65 +152,65 @@ const EJEMPLOS = {
   list: `
 Examples:
   # Customers with something past due.
-  mnemosine customer list --overdue
+  mnemosyne customer list --overdue
   # Those owing more than 100,000, as CSV.
-  mnemosine customer list --balance-gt 100000 --format csv
+  mnemosyne customer list --balance-gt 100000 --format csv
 `,
   show: `
 Examples:
   # Profile, tax id, credit, balance and open documents.
-  mnemosine customer show "Grupo Alameda"
+  mnemosyne customer show "Grupo Alameda"
   # The balance as it stood at the close date. A date RANGE belongs to invoice list.
-  mnemosine customer show "Grupo Alameda" --as-of 2026-07-31
+  mnemosyne customer show "Grupo Alameda" --as-of 2026-07-31
 `,
   create: `
 Examples:
   # A company: RFC of a persona moral (3 letters), terms and billing currency.
-  mnemosine customer create --name "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --terms "Net 30" --currency MXN --email cobranza@grupoalameda.mx
+  mnemosyne customer create --name "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --terms "Net 30" --currency MXN --email cobranza@grupoalameda.mx
   # An individual: given and family name, and a persona fisica RFC (4 letters).
-  mnemosine customer create --first-name "Maria" --last-name "Robledo Cruz" --tax-id ROCM850214J78 --tax-id-type rfc
+  mnemosyne customer create --first-name "Maria" --last-name "Robledo Cruz" --tax-id ROCM850214J78 --tax-id-type rfc
 `,
   edit: `
 Examples:
   # Commercial and contact data. The tax profile is NOT edited here.
-  mnemosine customer edit "Grupo Alameda" --email pagos@grupoalameda.mx --terms "Net 45" --reason "2026 commercial agreement"
+  mnemosyne customer edit "Grupo Alameda" --email pagos@grupoalameda.mx --terms "Net 45" --reason "2026 commercial agreement"
   # Leave a note on the customer file.
-  mnemosine customer edit "Grupo Alameda" --notes "Requires a purchase order on every invoice"
+  mnemosyne customer edit "Grupo Alameda" --notes "Requires a purchase order on every invoice"
 `,
   archive: `
 Examples:
   # Deactivate a customer. It is an undo verb, so --reason is required.
-  mnemosine customer archive "Grupo Alameda" --reason "Customer inactive since 2025"
+  mnemosyne customer archive "Grupo Alameda" --reason "Customer inactive since 2025"
   # Archive one that still shows a balance: --force overrides the check, never the reason.
-  mnemosine customer archive "Grupo Alameda" --force --reason "Uncollectible balance already written off"
+  mnemosyne customer archive "Grupo Alameda" --force --reason "Uncollectible balance already written off"
 `,
   restore: `
 Examples:
   # Put an archived customer back in service.
-  mnemosine customer restore "Grupo Alameda"
+  mnemosyne customer restore "Grupo Alameda"
   # With the justification that lands in the audit trail.
-  mnemosine customer restore "Grupo Alameda" --reason "Reactivated with the 2026 contract"
+  mnemosyne customer restore "Grupo Alameda" --reason "Reactivated with the 2026 contract"
 `,
   taxShow: `
 Examples:
   # The fiscal profile, and what is missing before this customer can be stamped.
-  mnemosine customer tax show "Grupo Alameda"
+  mnemosyne customer tax show "Grupo Alameda"
   # As JSON, for a pre-billing gate.
-  mnemosine customer tax show "Grupo Alameda" --json
+  mnemosyne customer tax show "Grupo Alameda" --json
 `,
   taxSet: `
 Examples:
   # The four fields CFDI 4.0 stamps against, validated against the SAT catalogs.
-  mnemosine customer tax set "Grupo Alameda" --rfc GAL150623QK8 --tax-regime 601 --postal-code 06600 --uso-cfdi G03 --reason "Tax status certificate of July"
+  mnemosyne customer tax set "Grupo Alameda" --rfc GAL150623QK8 --tax-regime 601 --postal-code 06600 --uso-cfdi G03 --reason "Tax status certificate of July"
   # Only the default UsoCFDI.
-  mnemosine customer tax set "Grupo Alameda" --uso-cfdi G01 --reason "Customer request"
+  mnemosyne customer tax set "Grupo Alameda" --uso-cfdi G01 --reason "Customer request"
 `,
   taxList: `
 Examples:
   # The whole pre-billing control, as CSV.
-  mnemosine customer tax list --format csv
+  mnemosyne customer tax list --format csv
   # Only the customers that could NOT be stamped today.
-  mnemosine customer tax list --missing
+  mnemosyne customer tax list --missing
 `,
 } as const;
 

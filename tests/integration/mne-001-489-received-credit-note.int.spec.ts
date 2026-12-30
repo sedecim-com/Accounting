@@ -99,16 +99,16 @@ async function pay(billId: string, amount: string, date: string, onAccount = fal
   return (await entriesOf(entry!.id))[0].lines.filter((line) => /^113[05] /.test(line));
 }
 
-/** `mnemosine bill inbox run <id> --yes`, as the terminal runs it: its exit code. */
+/** `mnemosyne bill inbox run <id> --yes`, as the terminal runs it: its exit code. */
 async function inboxRun(id: string): Promise<number | undefined> {
   let exitCode: number | undefined;
   const same = (s: string) => s;
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerBillCommand(program, {
     palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same } as never,
     shutdown: (code: number) => { exitCode = code; }, reportError: () => undefined, confirm: () => Promise.resolve(true),
   });
-  await program.parseAsync(['node', 'mnemosine', 'bill', 'inbox', 'run', id, '--yes', '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
+  await program.parseAsync(['node', 'mnemosyne', 'bill', 'inbox', 'run', id, '--yes', '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
   return exitCode;
 }
 

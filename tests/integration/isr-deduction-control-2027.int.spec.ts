@@ -153,7 +153,7 @@ describe('the 2027 payment of a company above 50 million pesos (decree of DOF 13
     expect(missing.blockedBy).toEqual(['ISR-WP-NO-ACCUMULABLE-INCOME']);
     const finding = missing.findings.find((h) => h.codigo === 'ISR-WP-NO-ACCUMULABLE-INCOME');
     expect(finding?.mensaje).toMatchObject({ key: 'isr_workpaper.finding.no_accumulable_income_filed', params: { year: 2026 } });
-    expect(textIn(finding!.mensaje, 'en')).toContain('`mnemosine annual figure record --kind accumulable_income --year 2026`');
+    expect(textIn(finding!.mensaje, 'en')).toContain('`mnemosyne annual figure record --kind accumulable_income --year 2026`');
     expect(textIn(finding!.mensaje, 'es')).toContain('No están capturados los ingresos acumulables de la declaración de 2026');
   });
 });

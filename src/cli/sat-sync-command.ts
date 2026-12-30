@@ -16,7 +16,7 @@ import { exitForSat, positiveInt, type Gate, type RunIo } from './sat-download-c
 import type { SatCommandDeps } from './sat-commands.js';
 
 // ============================================================
-// `mnemosine sat download sync` (MNE-001-430, #441)
+// `mnemosyne sat download sync` (MNE-001-430, #441)
 //
 // The leaf a firm's cron calls: src/services/sat-download/sync.ts for one
 // entity, or for each entity of the firm with an active credential. It handles
@@ -107,7 +107,7 @@ function report(target: Target, run: SyncResult, io: SyncIo): void {
     if (run.toFetch[direction] === 0) continue;
     io.log(io.dim(`  ${t('fiscal_mx.sat.sync.fetch', {
       direction, count: run.toFetch[direction],
-      command: `mnemosine sat download create --since ${run.window.from} --until ${run.window.to} ` +
+      command: `mnemosyne sat download create --since ${run.window.from} --until ${run.window.to} ` +
         `--direction ${direction} --kind xml --entity ${target.entityId}`,
     })}`));
   }

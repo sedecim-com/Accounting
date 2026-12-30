@@ -108,7 +108,7 @@ async function runCli(fx: Fixture, argv: string[]): Promise<{ exitCode?: number;
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const plain = {
       dim: (s: string) => s, bold: (s: string) => s, cyan: (s: string) => s,
       red: (s: string) => s, green: (s: string) => s, yellow: (s: string) => s,
@@ -122,7 +122,7 @@ async function runCli(fx: Fixture, argv: string[]): Promise<{ exitCode?: number;
     registerPaymentCommands(p, deps);
     try {
       const email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [fx.userId])).rows[0].email;
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '--user', email, '-y']);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '--user', email, '-y']);
     } catch (e) {
       err.push(`${(e as Error).message}\n`);
       exitCode = 1;

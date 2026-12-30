@@ -61,10 +61,10 @@ async function invoiceCreate(f: Fixture, customerNumber: string, method: string[
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerInvoiceCommand(program, { palette: plain as never, shutdown: () => undefined, reportError: (e: unknown) => { throw e; } });
     await program.parseAsync([
-      'node', 'mnemosine', 'invoice', 'create', '--customer', customerNumber,
+      'node', 'mnemosyne', 'invoice', 'create', '--customer', customerNumber,
       '--date', '2026-08-15', '--due-date', '2026-08-15', ...method,
       '--line', 'account=4100;price=100.5;tax-rate=16',
       '--user', await emailOf(f), '--json', '-e', f.entityId, '-t', f.tenantId,

@@ -625,7 +625,7 @@ export async function createVendor(
   // autor. Un proveedor es a DÓNDE va el dinero —la cuenta de gasto por
   // omisión y, con `vendor bank set`, la cuenta bancaria de destino—: darlo
   // de alta sin dejar quién lo hizo es el hueco que el argumento de venta de
-  // mnemosine no puede permitirse.
+  // mnemosyne no puede permitirse.
   const diot = checkedDiotIdentity({}, input as unknown as Record<string, unknown>);
   const classed = classedTaxId(input.tax_id, input.tax_id_type);
   const tax = taxIdColumns(classed?.taxId ?? (input.tax_id || null), classed?.taxIdType ?? (input.tax_id_type || null));

@@ -56,13 +56,13 @@ async function cli(argv: string[], fx: Fixture = f): Promise<CliResult> {
   const out = vi.spyOn(process.stdout, 'write').mockImplementation((c) => { r.out += String(c); return true; });
   const err = vi.spyOn(process.stderr, 'write').mockImplementation((c) => { r.err += String(c); return true; });
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPtuCommand(p, {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
     });
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
   } finally {
     out.mockRestore();
     err.mockRestore();

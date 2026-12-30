@@ -69,7 +69,7 @@ async function register(name: string, cost: string, months?: number): Promise<As
 async function stored(draftId: string): Promise<DraftPayload> {
   return (await query<{ payload: DraftPayload }>(
     `SELECT payload FROM ai_drafts WHERE id = $1 AND entity_id = $2 AND status = 'pending_review'
-        AND ai_model = 'mnemosine/asset-disposal'`,
+        AND ai_model = 'mnemosyne/asset-disposal'`,
     [draftId, f.entityId]
   )).rows[0].payload;
 }
@@ -97,7 +97,7 @@ const card = async (id: string) =>
   )).rows[0];
 const drafts = async () =>
   (await query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM ai_drafts WHERE entity_id = $1 AND ai_model = 'mnemosine/asset-disposal'`,
+    `SELECT count(*)::int AS n FROM ai_drafts WHERE entity_id = $1 AND ai_model = 'mnemosyne/asset-disposal'`,
     [f.entityId]
   )).rows[0].n;
 const refusal = async (act: Promise<unknown>) => ((await act.catch((e: unknown) => e)) as AppError).messageKey;

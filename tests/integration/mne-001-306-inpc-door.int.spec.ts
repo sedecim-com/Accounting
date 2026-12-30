@@ -53,13 +53,13 @@ async function cli(argv: string[]): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerInpcCommand(p, {
       palette: plain,
       shutdown: (c: number) => { exitCode ??= c; },
       reportError: (e: unknown) => { errs.push(e); },
     });
-    await p.parseAsync(['node', 'mnemosine', 'inpc', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', 'inpc', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;
@@ -119,7 +119,7 @@ describe('the INPC door of the provisional ISR', () => {
     const paper = await august();
     expect(paper.blockedBy).toEqual(['ISR-WP-LOSSES-NOT-UPDATED']);
     const finding = paper.findings.find((h) => h.codigo === 'ISR-WP-LOSSES-NOT-UPDATED');
-    expect(finding?.mensaje).toContain('`mnemosine inpc import --file');
+    expect(finding?.mensaje).toContain('`mnemosyne inpc import --file');
 
     const check = await cli(['check', '--since', '2025-12', '--until', '2026-06', '--json']);
     expect(check.exitCode, check.err).toBe(4);

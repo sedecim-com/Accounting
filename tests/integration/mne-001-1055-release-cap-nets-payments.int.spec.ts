@@ -18,7 +18,7 @@ import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 // EARLIER PAYMENTS, FOR EVERY BILL, NOT ONLY A SPLIT MEAL.
 //
 // The bill here is not a split meal: a received PPD CFDI of 10,000.00 +
-// 1,600.00 approved through the draft door (`mnemosine review`) under
+// 1,600.00 approved through the draft door (`mnemosyne review`) under
 // `cfdi_tolerancia_cuadre` = 1.00, with the entry DR 6100 10,001.00 · DR 1135
 // 1,599.00 · CR 2110 11,600.00: every figure within the tolerance, so it posts,
 // and the header keeps the CFDI's 1,600.00 while 1135 holds 1,599.00.
@@ -82,7 +82,7 @@ async function vendor(rfc: string): Promise<string> {
 }
 
 /**
- * The act `mnemosine review` runs when a person approves the draft of a
+ * The act `mnemosyne review` runs when a person approves the draft of a
  * received CFDI (approveDraft, draft-service.ts): the bill is born from the
  * XML, the approved entry posts with the bill as its source, and the bill is
  * linked to it, in one transaction.

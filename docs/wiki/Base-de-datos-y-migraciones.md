@@ -1,6 +1,6 @@
 # Base de datos y migraciones: lo que corre después de cada migración, y por qué
 
-Esta página cubre cómo evoluciona el esquema de mnemosine: cómo se numeran las migraciones, qué hace el runner, por qué las políticas de aislamiento se vuelven a aplicar cada vez, quién es el dueño de las vistas materializadas, y una trampa que puede costar caro. Lo que hay dentro del esquema —qué tabla guarda qué— se recorre desde [[Arquitectura]] y [[Aislamiento-multi-inquilino]].
+Esta página cubre cómo evoluciona el esquema de mnemosyne: cómo se numeran las migraciones, qué hace el runner, por qué las políticas de aislamiento se vuelven a aplicar cada vez, quién es el dueño de las vistas materializadas, y una trampa que puede costar caro. Lo que hay dentro del esquema —qué tabla guarda qué— se recorre desde [[Arquitectura]] y [[Aislamiento-multi-inquilino]].
 
 Las cifras no se copian aquí. Se preguntan:
 
@@ -19,7 +19,7 @@ Dos huecos, arriba y no en una nota al pie:
 - **No hay migraciones de reversa.** Ninguna migración trae su `down`. Deshacer un cambio de esquema es escribir la siguiente migración a mano.
 - **CI no migra como se migra en un despliegue.** Allá corre un superusuario, y a un superusuario la RLS no lo alcanza. Lo que cubre ese hueco, y lo que no, está en la trampa del final de esta página.
 
-El respaldo y la restauración **sí** existen: `mnemosine backup create`, `verify` y `restore`. Importan más aquí que en otro sitio: desde la migración 041 el mayor es físicamente inmutable y `audit_log` es de sólo agregar, así que un error de datos **no se puede reparar a mano**. Antes de migrar una base con datos, haz un respaldo; [[Production-upgrade.es]] trae el orden completo.
+El respaldo y la restauración **sí** existen: `mnemosyne backup create`, `verify` y `restore`. Importan más aquí que en otro sitio: desde la migración 041 el mayor es físicamente inmutable y `audit_log` es de sólo agregar, así que un error de datos **no se puede reparar a mano**. Antes de migrar una base con datos, haz un respaldo; [[Production-upgrade.es]] trae el orden completo.
 
 ## La numeración, y los cuatro duplicados que no se pueden renumerar
 
@@ -35,7 +35,7 @@ En ese mismo documento vivía una tabla que repartía rangos de numeración por 
 
 ### Pool propio, y un rol distinto
 
-El runner construye su propio pool sobre `MIGRATION_DATABASE_URL` y **no** importa el de `connection.ts`. Son dos principales distintos: las migraciones corren DDL como `mnemosine_owner`, dueño del esquema; la aplicación corre DML como `mnemosine_app`, que no posee nada. El pool de la aplicación carga además el contexto de inquilino, que en una migración no tiene sentido. Si `MIGRATION_DATABASE_URL` no está, se cae a `DATABASE_URL`, que es cómodo en desarrollo y es exactamente cómo siete tablas acabaron creadas por otro rol y nacieron invisibles para la aplicación.
+El runner construye su propio pool sobre `MIGRATION_DATABASE_URL` y **no** importa el de `connection.ts`. Son dos principales distintos: las migraciones corren DDL como `mnemosyne_owner`, dueño del esquema; la aplicación corre DML como `mnemosyne_app`, que no posee nada. El pool de la aplicación carga además el contexto de inquilino, que en una migración no tiene sentido. Si `MIGRATION_DATABASE_URL` no está, se cae a `DATABASE_URL`, que es cómodo en desarrollo y es exactamente cómo siete tablas acabaron creadas por otro rol y nacieron invisibles para la aplicación.
 
 ### Una migración y su anotación son un solo acto
 
@@ -83,27 +83,27 @@ Hace cinco cosas, en este orden:
 
 **4. Dueño de las vistas** — la sección siguiente.
 
-**5. El camino sancionado de la verificación pública**, con el rol `mnemosine_verifier` y sus columnas enumeradas. Ver [[Seguridad-y-credenciales]].
+**5. El camino sancionado de la verificación pública**, con el rol `mnemosyne_verifier` y sus columnas enumeradas. Ver [[Seguridad-y-credenciales]].
 
-Un detalle que se ganó a golpes y merece leerse entero en el archivo: **una política `TO rol` aplica a todo MIEMBRO de ese rol, no sólo a quien lo asumió.** Como `mnemosine_app` es miembro de `mnemosine_verifier` —tiene que serlo para poder hacer `SET LOCAL ROLE`—, las políticas públicas, siendo permisivas, se sumaban con `OR` a `tenant_isolation` y le abrían a la aplicación todas las filas activas de todos los inquilinos, sin contexto de inquilino siquiera. Por eso cada predicado público exige `current_user = 'mnemosine_verifier'`: el rol **asumido**, no el heredado.
+Un detalle que se ganó a golpes y merece leerse entero en el archivo: **una política `TO rol` aplica a todo MIEMBRO de ese rol, no sólo a quien lo asumió.** Como `mnemosyne_app` es miembro de `mnemosyne_verifier` —tiene que serlo para poder hacer `SET LOCAL ROLE`—, las políticas públicas, siendo permisivas, se sumaban con `OR` a `tenant_isolation` y le abrían a la aplicación todas las filas activas de todos los inquilinos, sin contexto de inquilino siquiera. Por eso cada predicado público exige `current_user = 'mnemosyne_verifier'`: el rol **asumido**, no el heredado.
 
 ## Las vistas materializadas y su dueño
 
 Hay dos vistas materializadas de reporte, `mv_trial_balance` y `mv_account_balance_summary`. Su historia es la mejor lección de esta capa, porque una vista plana y una materializada son casos **opuestos** y tratarlos igual produce dos fallos distintos.
 
-**Una vista plana** re-corre su consulta con los permisos de su dueño cada vez que alguien la lee. Si el dueño es un superusuario, la aplicación leía a través de la RLS de todos los inquilinos. `verify-isolation.sh` ya lo comprobaba y era su única comprobación en rojo. La cura es reasignarla a `mnemosine_owner`, que es `NOBYPASSRLS`, y devolverla al régimen normal.
+**Una vista plana** re-corre su consulta con los permisos de su dueño cada vez que alguien la lee. Si el dueño es un superusuario, la aplicación leía a través de la RLS de todos los inquilinos. `verify-isolation.sh` ya lo comprobaba y era su única comprobación en rojo. La cura es reasignarla a `mnemosyne_owner`, que es `NOBYPASSRLS`, y devolverla al régimen normal.
 
 **Una vista materializada** es lo contrario: es una tabla-instantánea. Leerla **no** re-corre la consulta —la aíslan los `GRANT` y el `WHERE entity_id`, no las políticas; una vista materializada ni siquiera admite `CREATE POLICY`—. Donde su dueño sí importa es en el **REFRESH**: la consulta definitoria corre como el dueño, y bajo RLS forzada un dueño sin `BYPASSRLS` reconstruye la vista **global** con los lentes del inquilino que traiga la sesión, o **vacía** si no trae ninguno.
 
 Eso fue lo que pasó. `refresh_reporting_views()` devolvía «hecho» y dejaba cero filas para todos. No fallaba; mentía en verde.
 
-La cura es un tercer rol, `mnemosine_refresher`, creado en [`scripts/provision-roles.sql`](https://github.com/sedecim-com/Accounting/blob/main/scripts/provision-roles.sql):
+La cura es un tercer rol, `mnemosyne_refresher`, creado en [`scripts/provision-roles.sql`](https://github.com/sedecim-com/Accounting/blob/main/scripts/provision-roles.sql):
 
 ```sql
-CREATE ROLE mnemosine_refresher NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB BYPASSRLS;
+CREATE ROLE mnemosyne_refresher NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB BYPASSRLS;
 ```
 
-`BYPASSRLS` aquí no abre ninguna lectura: el rol es `NOLOGIN`, nadie puede conectarse con él, y una vista materializada no re-corre su consulta al leerse. Su única función es que el refresco vuelva a ver el clúster entero, que es lo que un agregado global necesita. `rls-policies.sql` reasigna las `'m'` a `mnemosine_refresher` y las `'v'` a `mnemosine_owner`, otorgando antes `SELECT` sobre las tablas base —`BYPASSRLS` salta políticas, no `GRANT`, y sin ese paso previo la reasignación rompe la vista entera con «permission denied for table accounts»— y `USAGE, CREATE` sobre el esquema, porque `ALTER ... OWNER` exige que el dueño **entrante** pueda crear ahí.
+`BYPASSRLS` aquí no abre ninguna lectura: el rol es `NOLOGIN`, nadie puede conectarse con él, y una vista materializada no re-corre su consulta al leerse. Su única función es que el refresco vuelva a ver el clúster entero, que es lo que un agregado global necesita. `rls-policies.sql` reasigna las `'m'` a `mnemosyne_refresher` y las `'v'` a `mnemosyne_owner`, otorgando antes `SELECT` sobre las tablas base —`BYPASSRLS` salta políticas, no `GRANT`, y sin ese paso previo la reasignación rompe la vista entera con «permission denied for table accounts»— y `USAGE, CREATE` sobre el esquema, porque `ALTER ... OWNER` exige que el dueño **entrante** pueda crear ahí.
 
 Si el rol no existe, la vista se queda con su dueño actual y se avisa. **No se cae al operador a propósito**: una materializada del operador refresca filtrada, que es peor que quedarse como está y decirlo.
 
@@ -114,7 +114,7 @@ Desde la migración 004, **cada posteo** disparaba dos `REFRESH MATERIALIZED VIE
 [`042_el_refresco_sale_del_posteo.sql`](https://github.com/sedecim-com/Accounting/blob/main/src/database/migrations/042_el_refresco_sale_del_posteo.sql) borra ese disparador. El camino de reemplazo ya existía y es más honesto:
 
 - `refresh_reporting_views()` (migración 031) — refrescable por llamada, con lista blanca de nombres, `SECURITY DEFINER` y `search_path` fijado. Los nombres llegan como dato, así que se comprueban contra la lista antes de interpolarse: una función `SECURITY DEFINER` que concatena identificadores del que llama es una escalada de privilegios, no una comodidad.
-- `mnemosine report view sync` — el comando que la invoca, declarado `escritura` y cerrado al agente.
+- `mnemosyne report view sync` — el comando que la invoca, declarado `escritura` y cerrado al agente.
 - `getReportingViewStatus` — el detector de deriva, que compara la vista contra el mayor vivo y **dice** si está caduca en vez de prometer una frescura carísima de sostener.
 
 Una vista de reporte puede estar segundos desactualizada y decirlo; un posteo no puede pagar el reporte de todos los demás.
@@ -123,7 +123,7 @@ Una vista de reporte puede estar segundos desactualizada y decirlo; un posteo no
 
 Si vas a escribir una migración con relleno de datos, lee esto entero.
 
-**Una migración corre como `mnemosine_owner`, que es `NOBYPASSRLS`, y sin contexto de inquilino.** Las políticas de aislamiento se apoyan en `app_current_tenant()`, que lee el GUC `app.current_tenant` y devuelve `NULL` cuando no está puesto. Bajo `FORCE ROW LEVEL SECURITY` —forzada precisamente para que el dueño de la tabla tampoco se la salte—, un `NULL` ahí significa **cero filas**.
+**Una migración corre como `mnemosyne_owner`, que es `NOBYPASSRLS`, y sin contexto de inquilino.** Las políticas de aislamiento se apoyan en `app_current_tenant()`, que lee el GUC `app.current_tenant` y devuelve `NULL` cuando no está puesto. Bajo `FORCE ROW LEVEL SECURITY` —forzada precisamente para que el dueño de la tabla tampoco se la salte—, un `NULL` ahí significa **cero filas**.
 
 Por sí solo, Postgres no da error ni aviso: un `SELECT` devuelve vacío, un `UPDATE` reporta cero filas afectadas, un `INSERT ... SELECT` no inserta nada, y la migración se marca como aplicada con éxito. Por eso el runner corre con `row_security = off`, que convierte ese silencio en un error.
 
@@ -156,7 +156,7 @@ El tercer argumento de `set_config` en `true` es alcance local a la transacción
 
 ### Por qué CI no te va a salvar
 
-Esto es lo que hace la trampa peligrosa en vez de sólo molesta. En [`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/main/.github/workflows/ci.yml), los jobs que migran lo hacen con `MIGRATION_DATABASE_URL` apuntando al rol `postgres`, es decir, **superusuario**. Un superusuario ignora la RLS siempre, forzada o no. Un relleno sin contexto funciona perfectamente en CI y falla en un despliegue donde las migraciones corran, como deben, como `mnemosine_owner`.
+Esto es lo que hace la trampa peligrosa en vez de sólo molesta. En [`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/main/.github/workflows/ci.yml), los jobs que migran lo hacen con `MIGRATION_DATABASE_URL` apuntando al rol `postgres`, es decir, **superusuario**. Un superusuario ignora la RLS siempre, forzada o no. Un relleno sin contexto funciona perfectamente en CI y falla en un despliegue donde las migraciones corran, como deben, como `mnemosyne_owner`.
 
 Por eso «pasó en verde» no basta. Una migración con relleno se **ensaya** en una prueba de integración que la aplica como un rol sin `BYPASSRLS`, dueño de las tablas y con datos de inquilinos. El censo de cuáles están ensayadas y cuáles no vive en `tests/integration/migration-365-367-under-rls.int.spec.ts`, y una migración nueva con esa línea lo hace fallar hasta que alguien la apunte.
 
@@ -175,7 +175,7 @@ Dos pruebas de integración corren contra una base **efímera** —creada, migra
 - `schema-contract.int.spec.ts` convierte en fallo de CI cualquier consulta que nombre una tabla o columna inexistente. Su alcance está declarado a propósito para que nadie lo confunda con cobertura total: sí los nombres de tabla en `FROM`/`JOIN`/`INSERT INTO`/`UPDATE`, sí las listas de columnas de un `INSERT`, sí las columnas de un `SELECT` sobre una sola tabla; no las columnas de un `WHERE` o un `SET`, ni las de un `SELECT` con `JOIN`. Eso exigiría un analizador de SQL de verdad.
 - `enum-contract.int.spec.ts` hace lo propio con los vocabularios.
 
-La suite de integración necesita `TEST_ADMIN_DATABASE_URL`, un rol con permiso de `CREATE DATABASE` que deliberadamente **no** tiene `mnemosine_owner`: crear bases no es atribución del dueño del esquema.
+La suite de integración necesita `TEST_ADMIN_DATABASE_URL`, un rol con permiso de `CREATE DATABASE` que deliberadamente **no** tiene `mnemosyne_owner`: crear bases no es atribución del dueño del esquema.
 
 El detalle de los jobs está en [[Pruebas-y-CI]].
 
@@ -193,5 +193,5 @@ El detalle de los jobs está en [[Pruebas-y-CI]].
 - [[Aislamiento-multi-inquilino]] — los tres roles, el guardián de arranque y por qué cruzar la frontera devuelve 404.
 - [[Arquitectura]] — el motor de posteo, que es lo que estas políticas protegen.
 - [[Seguridad-y-credenciales]] — la bóveda, las bitácoras de sólo agregar y el camino público de verificación.
-- [[Pruebas-y-CI]] — los jobs, y cuál de ellos conecta como `mnemosine_app` a propósito.
+- [[Pruebas-y-CI]] — los jobs, y cuál de ellos conecta como `mnemosyne_app` a propósito.
 - [[Solucion-de-problemas]] — «permission denied», «cero filas» y otros síntomas de esta capa.

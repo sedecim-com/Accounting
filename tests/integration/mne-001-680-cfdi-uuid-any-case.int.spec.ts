@@ -48,7 +48,7 @@ async function store(fx: Fixture, uuid: string): Promise<string> {
 
 /** One `cfdi` command line in process; `said` is everything it printed or reported. */
 async function cli(fx: Fixture, ...argv: string[]): Promise<{ exitCode?: number; said: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   let said = '';
   const plain = (text: string) => text;
@@ -58,7 +58,7 @@ async function cli(fx: Fixture, ...argv: string[]): Promise<{ exitCode?: number;
     shutdown: (c: number) => { exitCode = c; }, reportError: say,
   });
   const streams = [vi.spyOn(process.stdout, 'write').mockImplementation(say), vi.spyOn(process.stderr, 'write').mockImplementation(say)];
-  await program.parseAsync(['node', 'mnemosine', 'cfdi', ...argv, '--entity', fx.entityId, '--tenant', fx.tenantId])
+  await program.parseAsync(['node', 'mnemosyne', 'cfdi', ...argv, '--entity', fx.entityId, '--tenant', fx.tenantId])
     .finally(() => streams.forEach((stream) => stream.mockRestore()));
   return { exitCode, said };
 }

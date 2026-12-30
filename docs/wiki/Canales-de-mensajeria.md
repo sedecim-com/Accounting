@@ -1,6 +1,6 @@
 # Canales de mensajería
 
-> **Esta página describe investigación y dirección, no capacidades.** Hoy no se puede conectar WhatsApp, ni Telegram, ni Slack, ni correo a mnemosine. No existe ningún adaptador de canal, el CHECK de la bandeja de salida no admite mensajes, y el webhook de entrada tiene un hoyo conocido que lo inutiliza. Lo que sigue es el resultado de la investigación del 2026-09-02 y la forma que tomaría el tramo F06 si entra al plan.
+> **Esta página describe investigación y dirección, no capacidades.** Hoy no se puede conectar WhatsApp, ni Telegram, ni Slack, ni correo a mnemosyne. No existe ningún adaptador de canal, el CHECK de la bandeja de salida no admite mensajes, y el webhook de entrada tiene un hoyo conocido que lo inutiliza. Lo que sigue es el resultado de la investigación del 2026-09-02 y la forma que tomaría el tramo F06 si entra al plan.
 
 ## El estándar de la casa: gateways de chat, sin herramientas
 
@@ -17,13 +17,13 @@ La dirección de la investigación: un canal de mensajería es un **adaptador de
 
 ### Entrada: persistir antes del 200
 
-La infraestructura de entrada existe y está bien armada — [`src/api/rest/routes/ai-webhooks.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/api/rest/routes/ai-webhooks.ts): token dedicado verificado en tiempo constante, cuerpo crudo con tope de 1MB, idempotencia, todo acotado al inquilino — **salvo por el hoyo que la mata**: `ai_webhook_deliveries` no guarda el cuerpo del mensaje, mientras el procesador lo exige. Toda entrega recibida sin el lector vivo en ese instante responde 200 y queda muerta para siempre (`docs/plan-cierre-brechas.md`, hallazgo en la línea 6881). Cerrar ese hoyo es el prerrequisito de cualquier canal: sin él, cada canal nuevo hereda el mismo pozo sin fondo. Y el proveedor lo agrava: Meta reintenta hasta 7 días cuando no respondes 200 — responder 200 sin persistir, como hoy, además desactiva el único mecanismo de recuperación que el proveedor regala.
+La infraestructura de entrada existe y está bien armada — [`src/api/rest/routes/ai-webhooks.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/api/rest/routes/ai-webhooks.ts): token dedicado verificado en tiempo constante, cuerpo crudo con tope de 1MB, idempotencia, todo acotado al inquilino — **salvo por el hoyo que la mata**: `ai_webhook_deliveries` no guarda el cuerpo del mensaje, mientras el procesador lo exige. Toda entrega recibida sin el lector vivo en ese instante responde 200 y queda muerta para siempre ([docs/plan-cierre-brechas.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/plan-cierre-brechas.md), hallazgo en la línea 6881). Cerrar ese hoyo es el prerrequisito de cualquier canal: sin él, cada canal nuevo hereda el mismo pozo sin fondo. Y el proveedor lo agrava: Meta reintenta hasta 7 días cuando no respondes 200 — responder 200 sin persistir, como hoy, además desactiva el único mecanismo de recuperación que el proveedor regala.
 
 El patrón que la investigación fija: registrar-y-responder, procesar después. Cada canal verifica la firma de su proveedor sobre el cuerpo crudo, persiste, responde rápido (Slack exige 2xx en 3 segundos) y el lector restringido procesa en su momento. Todo texto entrante es dato, nunca instrucción.
 
 ### Salida: solo por la bandeja, con humano
 
-La bandeja ya existe: `ai_external_ops` ([`src/database/migrations/014_ai_external_ops.sql`](https://github.com/sedecim-com/Accounting/blob/main/src/database/migrations/014_ai_external_ops.sql)) — la IA solo encola con su `ai_reasoning` obligatorio, el humano revisa y ejecuta con `mnemosine outbox`, reclamo atómico. Pero su CHECK de `operation` solo admite operaciones contables: **no existe `send_message`**. Mandar un mensaje por la bandeja requiere migración. Esa es la puerta única de salida planeada: el despachador del outbox es el único código que puede llamar `enviar()` de un adaptador de canal — y eso se vigila con un criterio grep-able, no con buenas intenciones.
+La bandeja ya existe: `ai_external_ops` ([`src/database/migrations/014_ai_external_ops.sql`](https://github.com/sedecim-com/Accounting/blob/main/src/database/migrations/014_ai_external_ops.sql)) — la IA solo encola con su `ai_reasoning` obligatorio, el humano revisa y ejecuta con `mnemosyne outbox`, reclamo atómico. Pero su CHECK de `operation` solo admite operaciones contables: **no existe `send_message`**. Mandar un mensaje por la bandeja requiere migración. Esa es la puerta única de salida planeada: el despachador del outbox es el único código que puede llamar `enviar()` de un adaptador de canal — y eso se vigila con un criterio grep-able, no con buenas intenciones.
 
 ## Los canales investigados
 
@@ -43,7 +43,7 @@ El problema de fondo: **un tap en un botón de WhatsApp autentica "alguien con e
 La escalera que la investigación propone, cada peldaño como política del panel ([`src/services/policy/pending-catalog.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/policy/pending-catalog.ts)) con su lector, nunca como default:
 
 1. **Notificar** (`canal_notificaciones`, omisión: apagado): el canal avisa "hay 3 operaciones esperando en outbox". Nada más.
-2. **Pre-revisar** (`canal_aprobacion_en_chat: pre-revision`): el botón "revisado" adjunta la respuesta del canal a la operación **como evidencia** — pero ejecutar sigue exigiendo la identidad autenticada de `mnemosine outbox` o el panel.
+2. **Pre-revisar** (`canal_aprobacion_en_chat: pre-revision`): el botón "revisado" adjunta la respuesta del canal a la operación **como evidencia** — pero ejecutar sigue exigiendo la identidad autenticada de `mnemosyne outbox` o el panel.
 3. **Aprobar con tope** (`canal_aprobacion_en_chat: aprobar-con-tope`): solo con vínculo verificado usuario↔canal registrado (tabla `canal_vinculos` con opt-in fechado y opt-out respetado al instante) y bajo monto máximo. Es una bifurcación de criterio del despacho: nace en apagado y solo el despacho la mueve, con su `whyAsking` y su `ifSkipped` a la vista.
 
 La omisión de todo es apagado. La comodidad no gana por default.
@@ -51,16 +51,16 @@ La omisión de todo es apagado. La comodidad no gana por default.
 ## Qué entraría al plan (tramo F06, propuesto)
 
 1. Persistir el cuerpo en `ai_webhook_deliveries` y drenar entregas registradas — prerrequisito de todo y valioso por sí solo.
-2. `send_message` en el CHECK de `ai_external_ops` y el despachador en `mnemosine outbox`.
+2. `send_message` en el CHECK de `ai_external_ops` y el despachador en `mnemosyne outbox`.
 3. Adaptador `whatsapp-cloud` real (Cloud API oficial, nunca Baileys) con `canal_vinculos` y opt-in.
 4. Un adaptador de correo real — esta vez con consumidor desde el primer commit.
 5. Las tres políticas del panel, filas de catálogo para la familia `canal` y criterios ejecutables que las vigilen.
-6. Documental: la receta del patrón gateway (OpenClaw/hermes en loopback → API de mnemosine con token acotado de lectura + encolar; jamás el mayor).
+6. Documental: la receta del patrón gateway (OpenClaw/hermes en loopback → API de mnemosyne con token acotado de lectura + encolar; jamás el mayor).
 
 Nota pendiente de la propia investigación: el detalle del payload cuando un usuario toca un botón de WhatsApp no quedó verificado en la doc consultada — quien implemente la pieza 3 debe verificarlo antes de codificar.
 
 
-> **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
+> **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
 
 - **Se encontró la especificación del protocolo de OpenClaw** (WebSocket, JSON, v4, esquema publicado como `@openclaw/gateway-protocol`) y la interfaz de adaptador de Hermes (`BasePlatformAdapter`, `MessageEvent`). **Hermes ya ofrece WhatsApp por la Cloud API oficial** además de Baileys; OpenClaw sigue sólo con Baileys. El *payload* `button_reply` de Meta quedó verificado, que era el pendiente del 2 de septiembre.
 - **En el repo, sin cambio**: no hay `canales/`, `ai_webhook_deliveries` sigue sin columna de cuerpo (`028:60-87`) y el CHECK de `ai_external_ops.operation` sigue sin `send_message` (`014:14-17`). Es la issue [#116](https://github.com/sedecim-com/Accounting/issues/116).

@@ -51,7 +51,7 @@ import {
 import { findingText } from '../i18n/payroll-finding-text.js';
 
 // ============================================================
-// mnemosine pay-run · corrida — MNE-001-068 (#306, part 2/4)
+// mnemosyne pay-run · corrida — MNE-001-068 (#306, part 2/4)
 //
 // The run of a pay period from the terminal: create, calculate, approve. Each
 // leaf calls the SAME service the REST routes call (pay-run-service.ts); none
@@ -251,15 +251,15 @@ const EXAMPLES = {
   create: `
 Examples:
   # A regular run over a pay period of the active entity.
-  mnemosine pay-run create --period 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17
+  mnemosyne pay-run create --period 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17
   # A year-end bonus run over the same period.
-  mnemosine pay-run create --period 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17 --type bonus --json
+  mnemosyne pay-run create --period 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17 --type bonus --json
 `,
   calculate: `
 Examples:
   # Gross to net for every employee in the file: [{"employee_id": "…",
   # "earnings": [{"earning_type": "salary", "amount": 7500}]}, …]
-  mnemosine pay-run calculate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file quincena-2026-07-1.json
+  mnemosyne pay-run calculate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file quincena-2026-07-1.json
   # In that file, overtime paid double is one line of "earnings" for each week,
   # with its hours and the first day of that week. The labour limit is of each
   # week (9 hours in 2026 and 2027); without "overtime_week" the hours pass only
@@ -291,9 +291,9 @@ Examples:
 Examples:
   # ALWAYS this one first: the real approval, rolled back. It shows the employer
   # liability the approval would write and any blocking finding.
-  mnemosine pay-run approve 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
+  mnemosyne pay-run approve 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
   # The approval, with a key: a retry returns the recorded result.
-  mnemosine pay-run approve 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --yes --idempotency-key corrida-2026-07-1
+  mnemosyne pay-run approve 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --yes --idempotency-key corrida-2026-07-1
 `,
 };
 

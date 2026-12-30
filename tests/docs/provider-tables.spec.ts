@@ -35,7 +35,7 @@ describe('the provider tables follow BUILTIN_PROFILES', () => {
   });
 
   it('src/ai/docs/connectivity.md, with its count', () => {
-    const m = /^(\d+) built-in profiles: ([\s\S]*?)\. `mnemosine providers`/m.exec(read('src/ai/docs/connectivity.md'));
+    const m = /^(\d+) built-in profiles: ([\s\S]*?)\. `mnemosyne providers`/m.exec(read('src/ai/docs/connectivity.md'));
     expect(m, 'the built-in sentence of connectivity.md is missing').not.toBeNull();
     expect(Number(m![1])).toBe(builtins.length);
     expect([...m![2].matchAll(/`([^`]+)`/g)].map((x) => x[1]).sort()).toEqual(builtins);

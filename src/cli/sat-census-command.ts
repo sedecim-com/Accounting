@@ -9,7 +9,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// `mnemosine sat download reconcile --period YYYY-MM` (MNE-001-119, #312)
+// `mnemosyne sat download reconcile --period YYYY-MM` (MNE-001-119, #312)
 //
 // The SAT census of a month read against what the entity has posted: what is
 // still to fetch, what is fetched and not posted, what the SAT cancelled and
@@ -25,9 +25,9 @@ import {
 const EXAMPLES = `
 Examples:
   # What August's SAT census has that the books do not (exit 4 if the month is not complete).
-  mnemosine sat download reconcile --period 2026-08
+  mnemosyne sat download reconcile --period 2026-08
   # The same, as data, for a script.
-  mnemosine sat download reconcile --period 2026-08 --json
+  mnemosyne sat download reconcile --period 2026-08 --json
 `;
 
 const MONTH_RE =/^(\d{4})-(0[1-9]|1[0-2])$/;

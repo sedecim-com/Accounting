@@ -26,7 +26,7 @@ import { isRealCalendarDate } from '../utils/calendar-date.js';
 import { t, type TranslationKey } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine audit · auditoria
+// mnemosyne audit · auditoria
 //
 // LA HOJA DE LECTURA DEL RASTRO.
 //
@@ -38,7 +38,7 @@ import { t, type TranslationKey } from '../i18n/index.js';
 // sobre los libros, así que el auditor externo, que es quien pregunta, no
 // podía preguntar.
 //
-// La fila del catálogo (docs/cli-command-catalog.md, `mnemosine audit list`)
+// La fila del catálogo (docs/cli-command-catalog.md, `mnemosyne audit list`)
 // se respeta LITERAL en sus banderas: `--since`, `--until`, `--actor`,
 // `--action`, `--object`, `-u/--user`, `--entity-type`, `--json`,
 // `-n/--limit`. Ninguna se inventa y ninguna de las listadas falta.
@@ -238,18 +238,18 @@ const EJEMPLOS = {
   list: `
 Examples:
   # Who touched the ledger last week, newest first.
-  mnemosine audit list --object ledger --since 2026-07-01 --until 2026-07-31
+  mnemosyne audit list --object ledger --since 2026-07-01 --until 2026-07-31
   # Only what the agent posted, which is the question a reviewer asks first.
-  mnemosine audit list --actor agent --action post --limit 20
+  mnemosyne audit list --actor agent --action post --limit 20
   # Every entity of the firm, and the rows that name none.
-  mnemosine audit list --firm-wide --since 2026-07-01
+  mnemosyne audit list --firm-wide --since 2026-07-01
 `,
   show: `
 Examples:
   # One entry in full: the value before, the value after and the reason.
-  mnemosine audit show 3f2504e0-4f89-11d3-9a0c-0305e82c3301
+  mnemosyne audit show 3f2504e0-4f89-11d3-9a0c-0305e82c3301
   # The same row as JSON, to diff it against another environment.
-  mnemosine audit show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json
+  mnemosyne audit show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json
 `,
 };
 

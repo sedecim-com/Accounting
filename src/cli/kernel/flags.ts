@@ -176,7 +176,7 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // anteriores la dejaban en NULL mientras su único lector filtraba por ella.
   '--session': null,
   // `bank match apply --stdin`: los ids llegan por tubería, que es lo que hace
-  // que `bank match preview -q | mnemosine bank match apply --stdin` exista.
+  // que `bank match preview -q | mnemosyne bank match apply --stdin` exista.
   '--stdin': null,
   // Los dos lados de un grupo de cotejo explícito. El catálogo los escribe
   // `--bank` y `--book`; aquí se llaman por el sustantivo de su hoja
@@ -536,15 +536,15 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // del Anexo 24 y la DIOT salen idénticos con `--locale en-US` y con
   // `--locale es-MX`.
   //
-  // ES GLOBAL, como `-T, --tenant` de src/cli/mnemosine.ts:831, y por la
+  // ES GLOBAL, como `-T, --tenant` de src/cli/mnemosyne.ts:831, y por la
   // misma razón: una hoja no puede imprimir en un idioma distinto del que
   // pidió su padre. Sin forma corta — `-l` es de `--list` desde el primer
   // día y las cortas se asignan una sola vez.
   //
   // La grafía se congela AQUÍ, antes de que exista el resolutor, porque el
   // árbol ya habla tres palabras para lo mismo y ninguna es ésta: `lang` e
-  // `idioma` son un VERBO (mnemosine.ts:2233), `MNEMOSINE_LANG` una variable
-  // que hoy leen dos archivos (config.ts:1132 y mnemosine.ts:2238). Sin esta
+  // `idioma` son un VERBO (mnemosyne.ts:2233), `MNEMOSYNE_LANG` una variable
+  // que hoy leen dos archivos (config.ts:1132 y mnemosyne.ts:2238). Sin esta
   // fila, la próxima sesión declara `--lang` en una hoja y `--idioma` en
   // otra, y el auditor no tiene contra qué compararlas.
   //
@@ -557,7 +557,7 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // y caen cuatro pruebas de tests/cli/censo-superficie.spec.ts. Con las dos
   // mitades vuelve a 11 —las globales de la raíz entran en el censo igual que
   // las de una hoja (ux-status.ts:617), que es por lo que `--tenant` nunca
-  // estuvo en esa lista—. Hoy la raíz la declara en mnemosine.ts:861, SIN
+  // estuvo en esa lista—. Hoy la raíz la declara en mnemosyne.ts:861, SIN
   // forma corta, que es lo que este `null` exige (R6 de audit.ts:110).
   //
   // Si alguien parte el cambio en dos, la respuesta NO es subir la línea base:
@@ -638,7 +638,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 //
 // El mensaje de un parser sí se rinde AL VUELO: `InvalidArgumentError` lo
 // lanza mientras Commander lee la línea, después de que el arranque haya
-// clavado el idioma (src/cli/mnemosine.ts), así que `t()` aquí ya sabe en cuál
+// clavado el idioma (src/cli/mnemosyne.ts), así que `t()` aquí ya sabe en cuál
 // hablar. Lo que NO puedo garantizar es el mensaje que Commander le pega
 // delante al envolverlo (`command.js:605`): ese prefijo sigue en inglés y no
 // pasa por ninguna clave — ver la tabla de `kernel/help.ts`.
@@ -679,7 +679,7 @@ export function withContext(cmd: Command): Command {
  * typed it, and the value silently lands on the program instead.
  *
  * It has been benign so far only because `bootstrapTenant(undefined)` falls
- * back to MNEMOSINE_TENANT — so scoping still happened while the VALUE was
+ * back to MNEMOSYNE_TENANT — so scoping still happened while the VALUE was
  * lost. Any command that needs the tenant as data (creating an entity,
  * attributing a write, naming the firm in output) must read it from here.
  *

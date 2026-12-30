@@ -18,7 +18,7 @@ const mockQuery = query as unknown as Mock;
 // amount in the legal currency of the entity's fiscal jurisdiction. A
 // Mexican entity reads 20,000 MXN as before; a United States entity reads
 // 2,500 USD by default, the line of Treas. Reg. §1.263(a)-1(f)(1)(ii)(D) as
-// Notice 2015-82 raised it (quoted in src/ai/docs/mnemosine.md). The
+// Notice 2015-82 raised it (quoted in src/ai/docs/mnemosyne.md). The
 // database and the rates are mocked; the integration spec
 // mne-001-325-capitalization-threshold-by-jurisdiction holds the same
 // against Postgres.

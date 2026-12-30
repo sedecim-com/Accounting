@@ -87,7 +87,7 @@ export async function resolverCategoriaDeActivo(
     throw new ValidationError(
       'This entity has no asset class, and registering an asset needs one: the class brings ' +
         'the useful life, the LISR rate and the three default accounts. Seed them with ' +
-        '`mnemosine asset category seed` (entities created since #322 already have them).',
+        '`mnemosyne asset category seed` (entities created since #322 already have them).',
       'category_id'
     );
   }

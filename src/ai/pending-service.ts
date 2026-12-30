@@ -63,7 +63,7 @@ async function pendingDrafts(ctx: AgentContext): Promise<PendingItem | null> {
     kind: 'draft',
     count: r.rows.length,
     summary: t('pending.board.draft', { count: r.rows.length }),
-    command: 'mnemosine review',
+    command: 'mnemosyne review',
     examples: r.rows.slice(0, EXAMPLE_LIMIT).map((d) => `${d.total} · ${d.description}`),
   };
 }
@@ -80,7 +80,7 @@ async function pendingQuestions(ctx: AgentContext): Promise<PendingItem | null> 
     kind: 'question',
     count: r.rows.length,
     summary: t('pending.board.question', { count: r.rows.length }),
-    command: 'mnemosine question answer',
+    command: 'mnemosyne question answer',
     examples: r.rows.slice(0, EXAMPLE_LIMIT).map((q) => q.question),
   };
 }
@@ -98,7 +98,7 @@ async function pendingExternalOps(ctx: AgentContext): Promise<PendingItem | null
     kind: 'external_op',
     count: r.rows.length,
     summary: t('pending.board.outbox', { count: r.rows.length, providers }),
-    command: 'mnemosine outbox',
+    command: 'mnemosyne outbox',
     examples: r.rows.slice(0, EXAMPLE_LIMIT).map((o) => `${o.provider}: ${o.operation}`),
   };
 }
@@ -125,7 +125,7 @@ async function expiringCredentials(ctx: AgentContext): Promise<PendingItem | nul
       days <= 0
         ? t('pending.board.credential_expired', { kind: soonest.credential_type === 'efirma' ? 'efirma' : 'csd' })
         : t('pending.board.credential_expires', { label, days }),
-    command: 'mnemosine sat cred status',
+    command: 'mnemosyne sat cred status',
   };
 }
 
@@ -146,7 +146,7 @@ async function openPeriodsPastEnd(ctx: AgentContext): Promise<PendingItem | null
     kind: 'period_close',
     count: r.rows.length,
     summary: t('pending.board.period_close', { count: r.rows.length }),
-    command: 'mnemosine close',
+    command: 'mnemosyne close',
     examples: r.rows.slice(0, EXAMPLE_LIMIT).map((p) =>
       t('pending.board.period_example', { period: p.period_name, date: p.end_date })
     ),
@@ -173,6 +173,6 @@ async function undeclaredMinimumWageZone(ctx: AgentContext): Promise<PendingItem
     count: 1,
     warning: true,
     summary: t('pending.board.minimum_wage_zone', { count: r.rows[0].employees }),
-    command: `mnemosine entity edit ${ctx.taxId} --minimum-wage-zone general|northern_border`,
+    command: `mnemosyne entity edit ${ctx.taxId} --minimum-wage-zone general|northern_border`,
   };
 }

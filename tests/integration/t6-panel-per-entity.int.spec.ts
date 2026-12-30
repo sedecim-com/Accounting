@@ -33,7 +33,7 @@ let reviewer: string;
 
 const plain = { dim: (s: string) => s, bold: (s: string) => s, cyan: (s: string) => s };
 
-/** Runs `mnemosine pending ...` for real and returns what it printed and its exit code. */
+/** Runs `mnemosyne pending ...` for real and returns what it printed and its exit code. */
 async function pending(argv: string[], answers: string[] = []) {
   let exitCode: number | undefined;
   const errs: unknown[] = [];
@@ -43,7 +43,7 @@ async function pending(argv: string[], answers: string[] = []) {
     out.push(a.map(String).join(' '));
   };
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     p.exitOverride();
     registerPendingCommands(p, {
       color: plain,
@@ -58,7 +58,7 @@ async function pending(argv: string[], answers: string[] = []) {
     });
     // Only the writers that record an author take --user.
     const who = ['define', 'dismiss', 'reopen'].includes(argv[0]) ? ['--user', reviewer] : [];
-    await p.parseAsync(['node', 'mnemosine', 'pending', ...argv, ...who]);
+    await p.parseAsync(['node', 'mnemosyne', 'pending', ...argv, ...who]);
   } finally {
     console.log = logOriginal;
   }

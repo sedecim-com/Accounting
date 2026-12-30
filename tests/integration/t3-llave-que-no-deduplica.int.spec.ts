@@ -55,7 +55,7 @@ async function correr(
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const deps = {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
@@ -64,9 +64,9 @@ async function correr(
     registerReceiptCommand(p, deps);
     registerPaymentCommands(p, deps);
     try {
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
     } catch (e) {
-      // El mismo recogedor que la entrada real (mnemosine.ts): un error que
+      // El mismo recogedor que la entrada real (mnemosyne.ts): un error que
       // se escapa del PARSEO —el rechazo de una llave que la hoja no honra
       // ocurre ahí, antes de la acción— trae su código puesto.
       errors.push(e);

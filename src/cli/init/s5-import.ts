@@ -71,9 +71,9 @@ export const ONBOARDING_DRAFT: CheckIdentity = {
 };
 
 /** Commands the step names; never translated. */
-const ONBOARD_HELP = 'mnemosine onboard --help';
-const INGEST_FILES = 'mnemosine ingest <files…>';
-const RERUN_IMPORT = 'mnemosine init --section import';
+const ONBOARD_HELP = 'mnemosyne onboard --help';
+const INGEST_FILES = 'mnemosyne ingest <files…>';
+const RERUN_IMPORT = 'mnemosyne init --section import';
 
 interface ImportCounts {
   entries: number;
@@ -125,7 +125,7 @@ function defaultListXmlFiles(dir: string): string[] {
 }
 
 /**
- * B3 · LA MISMA SUPERFICIE RECORTADA QUE `mnemosine ingest`, EN EL ALTA.
+ * B3 · LA MISMA SUPERFICIE RECORTADA QUE `mnemosyne ingest`, EN EL ALTA.
  *
  * Esta fábrica construía la sesión sin pasar lista, así que el alta recibía
  * las 25 herramientas —`external_pull`, `external_push` y
@@ -315,7 +315,7 @@ export class ImportSection implements SetupSection {
       });
       ctx.print(`  ✔ ${t('init.import.accounts_created', { count: result.accountsCreated })}`);
       ctx.print(`  ✔ ${t('init.import.opening_draft', { draftId: result.draftId, reference: plan.reference })}`);
-      ctx.print(`  ${t('init.import.review', { command: 'mnemosine review' })}`);
+      ctx.print(`  ${t('init.import.review', { command: 'mnemosyne review' })}`);
     } catch (err) {
       ctx.print(`  ${t('init.import.failed', { message: err instanceof Error ? err.message : String(err) })}`);
       ctx.print(`  ${t('init.import.retry_full', { command: ONBOARD_HELP })}`);
@@ -447,7 +447,7 @@ export class ImportSection implements SetupSection {
       // B3 · Y LA CORRIDA DEL ALTA TAMBIÉN DEJA FILA.
       //
       // Este archivo no nombraba `ai_ingest_runs` ni una vez: una carpeta
-      // ingerida desde `mnemosine init` producía documentos, borradores y
+      // ingerida desde `mnemosyne init` producía documentos, borradores y
       // asientos, y CERO filas de corrida — y si moría a media carpeta, ni eso.
       // A7·3 partió el registro en dos actos para la hoja de `ingest`; esto es
       // el mismo envoltorio, no una copia: abre antes del primer archivo,
@@ -500,7 +500,7 @@ export class ImportSection implements SetupSection {
       const c = report.counts;
       const done = { rules: c.rules, drafts: c.draft, blocked: c.blocked, duplicates: c.duplicate };
       ctx.print(`  ${t('init.import.xml.done', { ...done, errors: c.invalid + c.error })}`);
-      ctx.print(`  ${t('init.import.review', { command: 'mnemosine review' })}`);
+      ctx.print(`  ${t('init.import.review', { command: 'mnemosyne review' })}`);
     } catch (err) {
       ctx.print(`  ${t('init.import.xml.failed', { message: err instanceof Error ? err.message : String(err) })}`);
       ctx.print(`  ${t('init.import.xml.retry', { command: INGEST_FILES })}`);
@@ -521,14 +521,14 @@ export class ImportSection implements SetupSection {
           : t('init.import.check.no_data'),
         ...(hasData
           ? {}
-          : { fix: t('init.import.check.no_data_fix', { onboard: 'mnemosine onboard', ingest: 'mnemosine ingest' }) }),
+          : { fix: t('init.import.check.no_data_fix', { onboard: 'mnemosyne onboard', ingest: 'mnemosyne ingest' }) }),
       });
       if (c.onboardingDrafts > 0) {
         checks.push({
           ...ONBOARDING_DRAFT,
           level: 'warn',
           detail: t('init.import.check.drafts', { count: c.onboardingDrafts }),
-          fix: t('init.import.check.drafts_fix', { command: 'mnemosine review' }),
+          fix: t('init.import.check.drafts_fix', { command: 'mnemosyne review' }),
         });
       }
     } catch (err) {

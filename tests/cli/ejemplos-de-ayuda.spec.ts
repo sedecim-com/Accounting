@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { Command, OutputConfiguration } from 'commander';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import { riskOf } from '../../src/cli/kernel/risk.js';
 import { catalogoBasePara } from '../../src/services/accounting/chart-seed.js';
 import { cuentasRequeridasPara } from '../../src/services/xml-ingestion/account-roles-seed.js';
@@ -74,12 +74,12 @@ function textoPosterior(cmd: Command): string {
   return trozos.join('');
 }
 
-/** Las invocaciones de un bloque de ayuda: las líneas que empiezan por `mnemosine`. */
+/** Las invocaciones de un bloque de ayuda: las líneas que empiezan por `mnemosyne`. */
 function ejemplosDe(cmd: Command): string[] {
   return textoPosterior(cmd)
     .split('\n')
     .map((l) => l.trim())
-    .filter((l) => l.startsWith('mnemosine '));
+    .filter((l) => l.startsWith('mnemosyne '));
 }
 
 /** Trocea como lo haría un shell: respeta comillas simples y dobles. */
@@ -192,7 +192,7 @@ function vocabularioDe(cmd: Command): Map<string, Set<string>> {
 
 /** La hoja que un ejemplo invoca, resolviendo nombres y alias como Commander. */
 function resolver(tokens: string[]): { cmd: Command; posicionales: string[] } | null {
-  if (tokens[0] !== 'mnemosine') return null;
+  if (tokens[0] !== 'mnemosyne') return null;
   let nodo: Command = program;
   let i = 1;
   while (i < tokens.length) {
@@ -279,7 +279,7 @@ const SUELO_HOJAS_CON_EJEMPLOS = 206;
  *
  * Que el cruce dé lo mismo NO es una tautología: `ux:status` mide con
  * `prosaQueEnsena` (¿esta ayuda invoca el binario?) y esto de aquí con las
- * líneas de `addHelpText` que empiezan por `mnemosine `. Son dos definiciones
+ * líneas de `addHelpText` que empiezan por `mnemosyne `. Son dos definiciones
  * distintas de «tiene ejemplo», y coinciden hoja por hoja.
  */
 
@@ -334,7 +334,7 @@ describe('la ayuda enseña invocaciones que se pueden teclear', () => {
           if (!token.startsWith('-') || token === '-' || /^-?\d/.test(token.slice(1))) continue;
           const nombre = token.split('=')[0];
           if (!validas.has(nombre)) {
-            rotos.push(`${hoja.ruta}: "${nombre}" no existe en \`mnemosine ${destino.cmd.name()}\` — ${ejemplo}`);
+            rotos.push(`${hoja.ruta}: "${nombre}" no existe en \`mnemosyne ${destino.cmd.name()}\` — ${ejemplo}`);
           }
         }
       }
@@ -518,7 +518,7 @@ describe('la ayuda enseña invocaciones que se pueden teclear', () => {
 //
 // Todo lo de arriba mira los TOKENS del ejemplo contra el árbol. Sabe decir
 // «esa bandera no existe». No sabe decir «a esta invocación le falta el folio»:
-// borrar el posicional de `mnemosine bill approve BILL-2026-00007 --dry-run`
+// borrar el posicional de `mnemosyne bill approve BILL-2026-00007 --dry-run`
 // dejaba las cinco pruebas en verde, y commander la rechaza en la cara del
 // usuario con «missing required argument 'bill'». Tampoco sabe leer DENTRO de
 // `--line`, que es donde vive la brecha H3: cambiar `tax-amount=2000.00` por
@@ -579,7 +579,7 @@ function rutaDe(cmd: Command): string {
 /**
  * La parte que el binario llega a ver.
  *
- * `mnemosine completion bash > /usr/local/etc/bash_completion.d/mnemosine` es un
+ * `mnemosyne completion bash > /usr/local/etc/bash_completion.d/mnemosyne` es un
  * ejemplo legítimo y su redirección la resuelve el SHELL: al programa le llegan
  * dos argumentos, no cuatro. Cortar aquí es hacer lo que hace la terminal; no
  * es perdonarle tokens a nadie.
@@ -653,7 +653,7 @@ describe('los ejemplos pasan por el commander de verdad', () => {
     for (const nodo of NODOS) {
       const priv = nodo as unknown as NodoDelArbol;
       // Los nodos intermedios reparten y no actúan: darles acción los volvería
-      // invocables, y `mnemosine bill` —hoy un error de uso— pasaría por bueno.
+      // invocables, y `mnemosyne bill` —hoy un error de uso— pasaría por bueno.
       if (!priv._actionHandler) continue;
       accionesOriginales.set(nodo, priv._actionHandler);
       // `.action()` es API pública y reemplaza el manejador. El último argumento
@@ -692,7 +692,7 @@ describe('los ejemplos pasan por el commander de verdad', () => {
     try {
       program.parse(argv, { from: 'user' });
     } catch (err) {
-      // El `exitOverride` de mnemosine.ts siempre lanza un Error; la otra rama
+      // El `exitOverride` de mnemosyne.ts siempre lanza un Error; la otra rama
       // existe para no perder un fallo raro convirtiéndolo en «no hubo fallo».
       error = err instanceof Error ? err : new Error('el parseo lanzó algo que no era un Error');
     }

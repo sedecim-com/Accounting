@@ -120,7 +120,7 @@ export async function planOnboarding(
   if (parseInt(pendingDraft.rows[0].n, 10) > 0) {
     throw new Error(
       `An opening-balance draft with reference "${reference}" is already pending review; ` +
-        'approve or reject it with `mnemosine review` before importing again'
+        'approve or reject it with `mnemosyne review` before importing again'
     );
   }
 

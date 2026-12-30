@@ -87,10 +87,10 @@ async function leaf(b: Book, argv: string[], dry = false): Promise<{ row: Record
   process.stderr.write = (() => true) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerReceiptCommand(program, { palette: plain, shutdown: () => undefined, reportError: (e: unknown) => { errors.push(e); } });
     await program.parseAsync([
-      'node', 'mnemosine', 'receipt', ...argv, '-e', b.f.entityId, '-t', b.f.tenantId, '-y', ...(dry ? ['--dry-run'] : ['--json']),
+      'node', 'mnemosyne', 'receipt', ...argv, '-e', b.f.entityId, '-t', b.f.tenantId, '-y', ...(dry ? ['--dry-run'] : ['--json']),
     ]);
   } catch (e) {
     errors.push(e);

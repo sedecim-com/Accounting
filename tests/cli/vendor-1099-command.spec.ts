@@ -83,11 +83,11 @@ function piped(text: string): NodeJS.ReadableStream & { isTTY?: boolean } {
 
 function program(io: { stdin?: NodeJS.ReadableStream & { isTTY?: boolean }; readSecret?: (p: string) => Promise<string | null> } = {}) {
   resetDeclarations();
-  const state: { code?: number; error?: Localized; cli: Command } = { cli: new Command('mnemosine').exitOverride() };
+  const state: { code?: number; error?: Localized; cli: Command } = { cli: new Command('mnemosyne').exitOverride() };
   state.cli.configureOutput({ writeErr: () => undefined });
   registerVendorCommand(state.cli, {
     palette,
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     shutdown: (c: number) => { state.code = c; },
     reportError: (e: unknown) => { state.error = e as Localized; },
     ...io,
@@ -96,7 +96,7 @@ function program(io: { stdin?: NodeJS.ReadableStream & { isTTY?: boolean }; read
 }
 async function run(argv: string[], io: Parameters<typeof program>[0] = {}) {
   const state = program(io);
-  await state.cli.parseAsync(['node', 'mnemosine', ...argv]);
+  await state.cli.parseAsync(['node', 'mnemosyne', ...argv]);
   return state;
 }
 const leaf = (cli: Command, path: string) =>

@@ -113,9 +113,9 @@ export function entityHref(entityId: string): string {
  * printed as commands, never translated, with the entity id filled in.
  */
 export const VERIFY_COMMANDS: readonly string[] = [
-  'mnemosine drafts -e {entity} --status pending_review',
-  'mnemosine question list -e {entity}',
-  'mnemosine period list -e {entity}',
+  'mnemosyne drafts -e {entity} --status pending_review',
+  'mnemosyne question list -e {entity}',
+  'mnemosyne period list -e {entity}',
 ];
 
 const PERIOD_STATUS_KEYS: Readonly<Record<string, WebMessageKey>> = {
@@ -281,7 +281,7 @@ function entityHeaderCell(language: WebLanguage, row: PortfolioRow): ElementSpec
   // error. GET /v1/ai/drafts and /v1/ai/questions answer 500 for an inactive
   // granted entity (resolveEntity reads active entities only), and
   // #/entity/<uuid> can still be typed by hand. Both are listed as follow-ups
-  // in docs/auditorias/W0.md.
+  // in docs/auditorias/W0.md (read at the commit docs/historical-documents.md names).
   return el('th', { scope: 'row' }, [el('span', {}, row.name), el('span', { class: 'tag' }, text(language, 'web.portfolio.inactive'))]);
 }
 

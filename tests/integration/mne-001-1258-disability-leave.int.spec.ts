@@ -260,11 +260,11 @@ describe('MNE-001-1258 · a disability leave from the run to the receipt and the
       process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
       process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
       try {
-        const p = new Command('mnemosine');
+        const p = new Command('mnemosyne');
         registerPayRunCommand(p, {
           palette: plain as never, shutdown: (c: number) => { exitCode = c; }, reportError: (e) => { err.push(String(e)); }, confirm: async () => true,
         });
-        await p.parseAsync(['node', 'mnemosine', 'pay-run', 'calculate', runId, '--file', file, ...more, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
+        await p.parseAsync(['node', 'mnemosyne', 'pay-run', 'calculate', runId, '--file', file, ...more, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
       } finally {
         process.stdout.write = write;
         process.stderr.write = writeErr;

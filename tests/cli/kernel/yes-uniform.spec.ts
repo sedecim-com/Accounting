@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Command } from 'commander';
-import { program } from '../../../src/cli/mnemosine.js';
+import { program } from '../../../src/cli/mnemosyne.js';
 import { riskOf, declareRisk, resetDeclarations } from '../../../src/cli/kernel/risk.js';
 import { hojasDe } from '../../../src/cli/kernel/riesgos-retrofit.js';
 import { auditProgram } from '../../../src/cli/kernel/audit.js';
@@ -62,7 +62,7 @@ describe('--yes on every mutation', () => {
 
   it('the auditor flags a write that drops --yes after declaring', () => {
     resetDeclarations();
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const leaf = p.command('widget').command('create').description('create a widget');
     declareRisk(leaf, { risk: 'escritura' });
     // Commander types `options` as readonly; the cast is confined to this line.

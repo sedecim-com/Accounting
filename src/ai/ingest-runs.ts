@@ -7,7 +7,7 @@ import type { IngestStatus } from './ingest-service.js';
 // ============================================================
 // INGEST RUNS — los counts que solo se imprimían, persistidos (044)
 //
-// `mnemosine ingest` terminaba con un Summary en consola y el reporte se
+// `mnemosyne ingest` terminaba con un Summary en consola y el reporte se
 // evaporaba: imposible responder «¿cuántos CFDI clasificó el agente este
 // mes, cuántos bloqueó, cuánto costó cada borrador?» sin releer terminales.
 // Una fila por corrida: counts por estatus, borradores creados, sospechas,

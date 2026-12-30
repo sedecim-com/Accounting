@@ -2,13 +2,13 @@
 
 Un PAC —Proveedor Autorizado de Certificación— es quien timbra el CFDI ante el SAT: recibe el comprobante, le estampa el folio fiscal y lo reporta. Esta página es el mapa de conexión: qué hay en el código hoy, qué proveedores se investigaron y con qué evidencia, y en qué orden se planea construir.
 
-Lo que no es: una promesa. **Hoy mnemosine no timbra en producción con ningún PAC.** Hacerlo requerirá un contrato firmado con el proveedor, credenciales que este repositorio no trae, y una verificación manual de vigencia que ninguna fuente legible por máquina acredita (ver abajo). Lo que sí existe en materia fiscal —el espejo de CFDI, la consulta de estatus ante el SAT— está en [[Fiscal-mexicano]].
+Lo que no es: una promesa. **Hoy mnemosyne no timbra en producción con ningún PAC.** Hacerlo requerirá un contrato firmado con el proveedor, credenciales que este repositorio no trae, y una verificación manual de vigencia que ninguna fuente legible por máquina acredita (ver abajo). Lo que sí existe en materia fiscal —el espejo de CFDI, la consulta de estatus ante el SAT— está en [[Fiscal-mexicano]].
 
 ---
 
 ## La regla de custodia, primero
 
-El CSD —el certificado de sello digital del contribuyente, con su llave privada— vive en la bóveda y **no sale de ahí**. Al PAC solo viaja XML **ya sellado** por mnemosine. De esa regla se deriva todo lo demás de esta página:
+El CSD —el certificado de sello digital del contribuyente, con su llave privada— vive en la bóveda y **no sale de ahí**. Al PAC solo viaja XML **ya sellado** por mnemosyne. De esa regla se deriva todo lo demás de esta página:
 
 - Solo se consideran proveedores cuyo flujo **por omisión** acepte el XML pre-sellado. El que exige subir la llave `.key` con su contraseña queda fuera sin discusión: Facturama la pide «exclusivamente por este medio», por RFC emisor, sin alternativa — y además el PDF oficial del SAT confirma que ni siquiera es PAC ([guía de carga de CSD](https://apisandbox.facturama.mx/guias/api-multi/csds)).
 - Los métodos del proveedor que sellan por ti se declaran **prohibidos en el propio adaptador**. El de Sovos ya trae la lista `METODOS_PROHIBIDOS` ([`sovos-reachcore-adapter.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/integrations/mexico/pac/sovos-reachcore-adapter.ts), línea 66); el plan de fichas (abajo) codifica lo mismo por proveedor: `sign_stamp` de Finkok, los campos `certBase64`/`keyBase64` de Prodigia, etcétera.
@@ -39,7 +39,7 @@ Lo que sí protege desde ya: el cerrojo antisimulación de [`simulacion.ts`](htt
 
 ## Los proveedores investigados
 
-Verificación del 2 de septiembre de 2026 (segunda pasada; la primera está en [`docs/investigacion/pac-proveedores.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/pac-proveedores.md)). La columna de autorización sale del PDF oficial del SAT [«Proveedores de Certificación — Contacto»](https://www.sat.gob.mx/cs/Satellite?blobcol=urldata&blobkey=id&blobtable=MungoBlobs&blobwhere=1461173552641&ssbinary=true) (86 páginas, con razón social, RFC y número de autorización por PAC). Ojo con la fecha: ese PDF es de **febrero de 2019**. Sirve para identificar, no para acreditar vigencia en 2026 — el portal moderno del SAT no es consultable por máquina (la SPA devuelve armazón vacío y las rutas viejas responden 403 o rechazan la conexión).
+Verificación del 2 de septiembre de 2026 (segunda pasada; la primera está en [`docs/pac-proveedores.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/pac-proveedores.md)). La columna de autorización sale del PDF oficial del SAT [«Proveedores de Certificación — Contacto»](https://www.sat.gob.mx/cs/Satellite?blobcol=urldata&blobkey=id&blobtable=MungoBlobs&blobwhere=1461173552641&ssbinary=true) (86 páginas, con razón social, RFC y número de autorización por PAC). Ojo con la fecha: ese PDF es de **febrero de 2019**. Sirve para identificar, no para acreditar vigencia en 2026 — el portal moderno del SAT no es consultable por máquina (la SPA devuelve armazón vacío y las rutas viejas responden 403 o rechazan la conexión).
 
 | Proveedor | Aut. SAT | API | XML pre-sellado | Sandbox | Documentación verificada | Papel en el plan |
 |---|---|---|---|---|---|---|
@@ -82,7 +82,7 @@ La clave: **precargar no es simular.** Un adaptador real sin credenciales es seg
 ---
 
 
-> **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
+> **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
 
 - **El SAT sigue sin listado de PAC legible por máquina**: el portal es una SPA vacía para un lector automático y el PDF de febrero de 2019 sigue siendo la única fuente oficial descargable. Los proveedores con portal de desarrolladores vivo (SW Sapien, Finkok, Facturación Moderna, Solución Factible, Prodigia…) están en la tabla del informe; las credenciales de prueba que algunos publican no se reproducen aquí.
 - **En el repo**: `edicom` sigue como terciario por omisión (`DEFAULT_PAC_ORDER`, en `pac-router.ts`); faltan `PacProviderSpec`/`PacAdapterBase`, un adaptador de SW Sapien real contra *sandbox*, migrar `pac_preferences` al panel con lector, y la fila de catálogo. Es la issue [#115](https://github.com/sedecim-com/Accounting/issues/115).

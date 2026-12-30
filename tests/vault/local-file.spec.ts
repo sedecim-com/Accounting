@@ -180,9 +180,9 @@ describe('refusals', () => {
   });
 
   it.each([
-    ['empty', 0, /not a Mnemosine/],
-    ['cut in the header', IV_AT, /not a Mnemosine/],
-    ['without ciphertext', DATA_AT, /not a Mnemosine/],
+    ['empty', 0, /not a Mnemosyne/],
+    ['cut in the header', IV_AT, /not a Mnemosyne/],
+    ['without ciphertext', DATA_AT, /not a Mnemosyne/],
     ['one byte short', -1, /did not open/],
   ])('a truncated file: %s', async (_label, end, message) => {
     const ref = await vault.put(A, secret);
@@ -191,7 +191,7 @@ describe('refusals', () => {
   });
 
   it.each([
-    ['magic', 0, /not a Mnemosine/],
+    ['magic', 0, /not a Mnemosyne/],
     ['iv', IV_AT, /did not open/],
     ['tag', TAG_AT, /did not open/],
     ['ciphertext', DATA_AT, /did not open/],

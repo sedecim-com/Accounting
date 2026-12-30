@@ -18,7 +18,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 // probe role, as rls-por-su-predicado and the 954 spec do.
 // ============================================================
 
-const PROBE = `mnemosine_1464_probe_${randomBytes(4).toString('hex')}`;
+const PROBE = `mnemosyne_1464_probe_${randomBytes(4).toString('hex')}`;
 
 let a: Fixture;
 let b: Fixture;
@@ -224,7 +224,7 @@ describe('#1464 part 1 · the item subledger (migration 377)', () => {
       .rejects.toThrow(/row-level security/);
   });
 
-  it('T8 · append-only for everyone, sealed ALWAYS, and mnemosine_app keeps SELECT and INSERT only', async () => {
+  it('T8 · append-only for everyone, sealed ALWAYS, and mnemosyne_app keeps SELECT and INSERT only', async () => {
     await expect(query(`UPDATE inventory_movements SET value = value WHERE entity_id = $1`, [a.entityId]))
       .rejects.toThrow('inventory_movements is append-only: UPDATE refused');
     await expect(query(`DELETE FROM inventory_movements WHERE entity_id = $1`, [a.entityId]))
@@ -240,16 +240,16 @@ describe('#1464 part 1 · the item subledger (migration 377)', () => {
       { tgname: 'inventory_movements_append_only', tgenabled: 'A', sealed: true },
       { tgname: 'inventory_movements_no_truncate', tgenabled: 'A', sealed: true },
     ]);
-    const role = await query(`SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_app'`);
+    const role = await query(`SELECT 1 FROM pg_roles WHERE rolname = 'mnemosyne_app'`);
     if (role.rows.length === 0) {
-      expect(role.rows, 'mnemosine_app does not exist in this cluster').toHaveLength(0);
+      expect(role.rows, 'mnemosyne_app does not exist in this cluster').toHaveLength(0);
       return;
     }
     const r = await query<{ can_update: boolean; can_delete: boolean; can_insert: boolean; can_select: boolean }>(
-      `SELECT has_table_privilege('mnemosine_app', 'public.inventory_movements', 'UPDATE') AS can_update,
-              has_table_privilege('mnemosine_app', 'public.inventory_movements', 'DELETE') AS can_delete,
-              has_table_privilege('mnemosine_app', 'public.inventory_movements', 'INSERT') AS can_insert,
-              has_table_privilege('mnemosine_app', 'public.inventory_movements', 'SELECT') AS can_select`
+      `SELECT has_table_privilege('mnemosyne_app', 'public.inventory_movements', 'UPDATE') AS can_update,
+              has_table_privilege('mnemosyne_app', 'public.inventory_movements', 'DELETE') AS can_delete,
+              has_table_privilege('mnemosyne_app', 'public.inventory_movements', 'INSERT') AS can_insert,
+              has_table_privilege('mnemosyne_app', 'public.inventory_movements', 'SELECT') AS can_select`
     );
     expect(r.rows[0]).toEqual({ can_update: false, can_delete: false, can_insert: true, can_select: true });
   });

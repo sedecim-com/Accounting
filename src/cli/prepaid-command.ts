@@ -77,7 +77,7 @@ import { isRealCalendarDate } from '../utils/calendar-date.js';
 import { registerCancelLeaf } from './schedule-cancel-leaf.js';
 
 // ============================================================
-// mnemosine prepaid · pago-anticipado
+// mnemosyne prepaid · pago-anticipado
 //
 // LA FAMILIA QUE FALTABA DEL OTRO LADO DE UNA PROMESA. La cuenta «1160 Pagos
 // Anticipados» se siembra desde hace años con la descripción «…se devengan mes
@@ -540,33 +540,33 @@ const EJEMPLOS = {
 Examples:
   # An annual insurance premium already charged to prepaid expenses: the schedule
   # says how it becomes expense, month by month. Nothing posts here.
-  mnemosine prepaid create "Seguro de flotilla 2026-2027" --amount 84000.00 --start 2026-08-01 --end 2027-07-31 --origin cfdi
+  mnemosyne prepaid create "Seguro de flotilla 2026-2027" --amount 84000.00 --start 2026-08-01 --end 2027-07-31 --origin cfdi
   # A balance the client arrives with, mid-coverage. --origin has NO default on
   # purpose: where the charge came from changes what a reviewer has to check.
-  mnemosine prepaid create "Renta anticipada de bodega" --amount 36000.00 --start 2026-01-01 --end 2026-12-31 --origin saldo_preexistente --note "Saldo migrado de CONTPAQi, cedula de abril"
+  mnemosyne prepaid create "Renta anticipada de bodega" --amount 36000.00 --start 2026-01-01 --end 2026-12-31 --origin saldo_preexistente --note "Saldo migrado de CONTPAQi, cedula de abril"
 `,
   list: `
 Examples:
   # What is still amortising, with what is left and how many periods remain.
-  mnemosine prepaid list
+  mnemosyne prepaid list
   # Only what was open on a given date — the view a working paper needs.
-  mnemosine prepaid list --as-of 2026-07-31 --limit 50
+  mnemosyne prepaid list --as-of 2026-07-31 --limit 50
 `,
   show: `
 Examples:
   # The full period-by-period table of one schedule.
-  mnemosine prepaid show "Seguro de flotilla"
+  mnemosyne prepaid show "Seguro de flotilla"
   # By id when the description is ambiguous; the table is the same.
-  mnemosine prepaid show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json
+  mnemosyne prepaid show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json
 `,
   run: `
 Examples:
   # ALWAYS this one first: the month accrual is irreversible, and --dry-run
   # computes and shows every entry it would post, writing nothing.
-  mnemosine prepaid run --period 2026-08 --dry-run
+  mnemosyne prepaid run --period 2026-08 --dry-run
   # The real run, with a key: a retry after a dropped connection returns the
   # recorded result instead of accruing the month twice.
-  mnemosine prepaid run --period 2026-08 --yes --idempotency-key devengo-2026-08
+  mnemosyne prepaid run --period 2026-08 --yes --idempotency-key devengo-2026-08
 `,
 };
 

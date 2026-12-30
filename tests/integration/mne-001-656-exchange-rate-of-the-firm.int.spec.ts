@@ -14,7 +14,7 @@ import {
  * MNE-001-656 (#599) · an exchange rate belongs to the firm that recorded it.
  *
  * Two firms of one installation, and the program's pool running as
- * mnemosine_app, so what is judged is the SQL and the policy together. The two
+ * mnemosyne_app, so what is judged is the SQL and the policy together. The two
  * twin resolvers are asked the same question each time. The figures of the
  * payment, the revaluation, the received CFDI, the cashed cheque and the
  * inbox threshold with another firm's rate beside them are in their own specs,

@@ -15,7 +15,7 @@ import { describeCommand, exitCodeFor, optionByKey, usageError } from './kernel/
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine approvals — graduated approval policies
+// mnemosyne approvals — graduated approval policies
 // list / grant / revoke of pattern-based pre-authorizations for
 // staged writes (drafts and outbox operations). Matching stays
 // conservative and the FLOOR always wins (src/ai/floor.ts):

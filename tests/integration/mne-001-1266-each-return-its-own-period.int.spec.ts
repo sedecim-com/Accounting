@@ -48,7 +48,7 @@ async function cli(argv: string[], fx: Fixture | null = a): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const deps = {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
@@ -56,7 +56,7 @@ async function cli(argv: string[], fx: Fixture | null = a): Promise<CliResult> {
     };
     registerFilingRecordCommand(p, deps);
     registerFilingListCommand(p, deps);
-    await p.parseAsync(['node', 'mnemosine', 'filing', ...argv, ...(fx ? ['-e', fx.entityId] : []), '-t', a.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', 'filing', ...argv, ...(fx ? ['-e', fx.entityId] : []), '-t', a.tenantId, '-u', email]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;

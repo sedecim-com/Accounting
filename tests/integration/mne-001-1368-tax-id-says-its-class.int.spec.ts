@@ -68,12 +68,12 @@ async function cli(argv: string[], typed?: string): Promise<{ out: string; error
   process.stdout.write = take;
   process.stderr.write = take;
   try {
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     const deps = { palette, shutdown: () => undefined, reportError: (e: unknown) => { r.error = (e as Error).message; }, home: DIR,
       stdin: Readable.from(typed === undefined ? [] : [typed]) };
     registerVendorCommand(p, deps as never);
     registerCustomerCommand(p, deps as never);
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
   } catch (e) {
     r.error = (e as Error).message;
   } finally {

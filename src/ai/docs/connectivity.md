@@ -32,7 +32,7 @@ Provider caveats you should surface when relevant:
 
 ## TLS (`DATABASE_SSL_MODE`)
 - `disable` — local only (default when the host is localhost).
-- `require` — encrypts but verifies NOTHING (no identity check); mnemosine
+- `require` — encrypts but verifies NOTHING (no identity check); mnemosyne
   warns. Only acceptable as a stopgap.
 - `verify-ca` — certificate chain verified, hostname not; the right mode
   through an SSH tunnel (the hostname is 127.0.0.1 there).
@@ -44,7 +44,7 @@ their own CA bundle.
 
 ## Self-hosted on a VPS (SSH tunnel)
 Set `DATABASE_SSH_HOST` (accepts `user@host` or an alias from
-`~/.ssh/config`) and mnemosine opens a tunnel with the system `ssh` binary
+`~/.ssh/config`) and mnemosyne opens a tunnel with the system `ssh` binary
 before the first connection — agent, jump hosts and per-host config all work.
 Optional: `DATABASE_SSH_PORT`, `DATABASE_SSH_KEY` (identity file),
 `DATABASE_SSH_REMOTE_HOST` / `DATABASE_SSH_REMOTE_PORT` (where Postgres
@@ -53,7 +53,7 @@ expose 5432 to the internet. `DATABASE_URL`'s host/port are rewritten through
 the tunnel automatically.
 
 ## Verifying a connection
-`mnemosine doctor` is the one command to diagnose all of this: transport
+`mnemosyne doctor` is the one command to diagnose all of this: transport
 (TLS mode vs host, tunnel), role privileges (BYPASSRLS detection), RLS
 coverage, and provider-specific traps. Ask the human to run it and paste the
 output when a connection problem is unclear.
@@ -61,20 +61,20 @@ output when a connection problem is unclear.
 ## Model providers
 13 built-in profiles: `anthropic` (default), `hermes`, `hermes-agent`,
 `ollama`, `openai`, `grok`, `minimax`, `qwen`, `gemini`, `nvidia`,
-`openrouter`, `copilot`, `openclaw`. `mnemosine providers` lists them with notes.
+`openrouter`, `copilot`, `openclaw`. `mnemosyne providers` lists them with notes.
 
-- Selection precedence: `--provider` flag > `MNEMOSINE_PROVIDER` env >
+- Selection precedence: `--provider` flag > `MNEMOSYNE_PROVIDER` env >
   `default_provider` in config > `anthropic`.
-- Config files: `./mnemosine.config.json` (project) or
-  `~/.mnemosine/config.json` (user). API keys NEVER go in the config — it
+- Config files: `./mnemosyne.config.json` (project) or
+  `~/.mnemosyne/config.json` (user). API keys NEVER go in the config — it
   only names the env var (`api_key_env`), or a command that prints the
   credential (`api_key_cmd`, tried when the env var is empty). A helper in
-  the person's own `~/.mnemosine/config.json` on an OpenAI-compatible profile
+  the person's own `~/.mnemosyne/config.json` on an OpenAI-compatible profile
   is run again every five minutes and after a 401, so a one-hour `gcloud`
   token lasts the session. A helper in a shared project file runs only
-  after the person running mnemosine approves that exact command, for that
-  file and host, with `mnemosine providers approve <profile>` (#645); until
-  then the profile stops with that command, and doctor and `mnemosine
+  after the person running mnemosyne approves that exact command, for that
+  file and host, with `mnemosyne providers approve <profile>` (#645); until
+  then the profile stops with that command, and doctor and `mnemosyne
   providers` say «not approved». Once approved it renews like their own. Tell
   them to read `providers.<profile>.api_key_cmd` in that file before
   approving, and never approve it for them. Say that it runs in the project
@@ -111,48 +111,48 @@ output when a connection problem is unclear.
   `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` or `ANTHROPIC_CONFIG_DIR`,
   readiness and doctor say it serves everyone in that folder. A base URL
   from the folder's `./.env` goes only with a key of that same file: with a
-  key from the shell, `~/.mnemosine/.env`, a helper or an Anthropic sign-in,
-  the profile stops and names the host until the person runs `mnemosine
+  key from the shell, `~/.mnemosyne/.env`, a helper or an Anthropic sign-in,
+  the profile stops and names the host until the person runs `mnemosyne
   providers approve <profile>` (never run it for them; ask whether they know
   that host). `CONTALINK_BASE_URL` and `SAT_DESCARGA_*` do the same with the
   credential of the vault, approved as `contalink` and `sat`. Loader
   variables (`NODE_OPTIONS`, `LD_*`, `PYTHON*`, `GIT_*`, …) are not taken
   from that file, and one line names them. A `./.env` outside the folder
-  mnemosine is installed in is taken only once the person has approved that
-  file and its content with `mnemosine config approve` (never run it for them);
+  mnemosyne is installed in is taken only once the person has approved that
+  file and its content with `mnemosyne config approve` (never run it for them);
   until then one line on stderr names it. A helper that fails says the profile
   and its exit code or its 10 s limit, never its command or stderr: tell the person to run it themselves. Help
   them put helper profiles in their own user file, never in a shared project
   file, and say that «Sign in with ChatGPT» and a Codex login are not API
-  credentials for mnemosine. An invalid
+  credentials for mnemosyne. An invalid
   config fails loudly and is quarantined, never silently replaced by
-  defaults; the one writer that goes further is `mnemosine lang`, which on a
+  defaults; the one writer that goes further is `mnemosyne lang`, which on a
   USER file whose CONTENT is invalid (it does not parse, or the schema rejects
   it) keeps the quarantine copy, says where it went, and writes a clean one —
   so warn that the rest of that file (providers, tenant) goes with it. A
   failure to read or write a VALID file (a permission or disk error) is not
   that case: it is reported as the error it is and the file is left as it was. The config may also carry `tenant`, the LAST step of the
-  tenant chain: `--tenant`/`-T` flag > `MNEMOSINE_TENANT` env > `tenant` in
+  tenant chain: `--tenant`/`-T` flag > `MNEMOSYNE_TENANT` env > `tenant` in
   config. The flag wins; when it leaves an env value aside, the command says
   so.
 - ONE key inverts the project-before-user order: `locale`. It is read from
-  `~/.mnemosine/config.json` FIRST, because the language belongs to the human
+  `~/.mnemosyne/config.json` FIRST, because the language belongs to the human
   and not to the repository, so a committed project config cannot pin it —
-  and that is why `mnemosine lang` writes there (`setUserLocale`) instead of
+  and that is why `mnemosyne lang` writes there (`setUserLocale`) instead of
   where the other settings are written. Only `--locale` and the environment
-  (`MNEMOSINE_LOCALE`, alias `MNEMOSINE_LANG`) outrank it, and `lang` says so
+  (`MNEMOSYNE_LOCALE`, alias `MNEMOSYNE_LANG`) outrank it, and `lang` says so
   out loud after writing. The legacy `language` key keeps its OLD order (the
   first file that exists wins entire, project before user) and is still read
-  as a fallback below `locale`. `mnemosine lang --unset` (`unsetUserLocale`)
+  as a fallback below `locale`. `mnemosyne lang --unset` (`unsetUserLocale`)
   removes `locale` and the legacy `language` from the USER file only, keeps
   every other key, and writes nothing when neither is there. With no flag,
   variable or config key choosing one, the language is the entity's: its own
   setting (`entity edit --language`), else its jurisdiction's (Spanish for
   Mexico, English for the United States). The agent uses its session's entity.
-- A second key is read from `~/.mnemosine/config.json` ALONE: `jobs.run_due`,
+- A second key is read from `~/.mnemosyne/config.json` ALONE: `jobs.run_due`,
   `"adopted"` or `"all"`, which due jobs `jobs run-due` runs on the
   credential of whoever runs it (#646). `adopted` runs only the jobs that
-  operator adopted (`jobs adopt <id>`, kept in `~/.mnemosine/adopted-jobs.json`,
+  operator adopted (`jobs adopt <id>`, kept in `~/.mnemosyne/adopted-jobs.json`,
   never in the database) and lists the rest; `all` runs every due job; unset
   behaves as `all` and names on stderr the jobs it ran that were not adopted.
   In a project file the key is not read, and the tick says so.
@@ -162,12 +162,12 @@ output when a connection problem is unclear.
   copying it, so a built-in keeps its declared window: `--model` >
   `models.<profile>` > the profile's `model`. A name that is no profile is
   refused. `init --section ai` writes `default_provider` and `models` to the
-  file that wins, creating `~/.mnemosine/config.json` (never a project file)
+  file that wins, creating `~/.mnemosyne/config.json` (never a project file)
   when none exists, and asks before writing a project file (default No, kept
   by `--yes`; on No the project file still decides in that folder). A key
-  typed at init goes to `~/.mnemosine/.env` (600), never `./.env`; init
+  typed at init goes to `~/.mnemosyne/.env` (600), never `./.env`; init
   removes an empty definition of that variable from `./.env`, which would
-  hide it. `MNEMOSINE_PROVIDER` still outranks the saved default, and init
+  hide it. `MNEMOSYNE_PROVIDER` still outranks the saved default, and init
   says so.
 - An openai-compatible profile may declare `reasoning_effort` (none, minimal,
   low, medium, high, xhigh, max); it is sent only then. The built-ins `grok`
@@ -208,7 +208,7 @@ output when a connection problem is unclear.
   walk instead. It covers session setup and the FIRST turn
   only: once a session has completed one turn it stays on that provider for
   the rest of its life.
-- `mnemosine status` probes an `anthropic` profile through the same SDK
+- `mnemosyne status` probes an `anthropic` profile through the same SDK
   client the session builds: the profile's key or the SDK's own sources
   (`ANTHROPIC_AUTH_TOKEN` goes as `Authorization: Bearer`), never the
   profile's `base_url` or `headers`; `ANTHROPIC_BASE_URL` still applies.

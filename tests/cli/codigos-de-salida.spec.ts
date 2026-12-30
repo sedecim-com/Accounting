@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { Command } from 'commander';
 
 import { ExitCode } from '../../src/cli/kernel/exit.js';
-import { program, codigoDeSalidaDeCommander } from '../../src/cli/mnemosine.js';
+import { program, codigoDeSalidaDeCommander } from '../../src/cli/mnemosyne.js';
 
 // ============================================================
 // EL CONTRATO DE CÓDIGOS DE SALIDA, EN LOS ERRORES DE COMMANDER
@@ -35,7 +35,7 @@ import { program, codigoDeSalidaDeCommander } from '../../src/cli/mnemosine.js';
 
 const RAIZ_REPO = path.join(__dirname, '..', '..');
 const TSX = path.join(RAIZ_REPO, 'node_modules', '.bin', 'tsx');
-const CLI = path.join(RAIZ_REPO, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(RAIZ_REPO, 'src', 'cli', 'mnemosyne.ts');
 
 /**
  * El CLI real, con HOME vacío y base inalcanzable: lo que ve un usuario el
@@ -64,8 +64,8 @@ function corre(args: string[]): { status: number; stdout: string; stderr: string
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-exit-'));
   try {
     const env = { ...process.env };
-    delete env.MNEMOSINE_TENANT;
-    delete env.MNEMOSINE_ENTITY;
+    delete env.MNEMOSYNE_TENANT;
+    delete env.MNEMOSYNE_ENTITY;
     const r = spawnSync(TSX, [CLI, ...args], {
       encoding: 'utf-8',
       cwd: RAIZ_REPO,
@@ -75,7 +75,7 @@ function corre(args: string[]): { status: number; stdout: string; stderr: string
         ...env,
         HOME: home,
         DATABASE_URL: 'postgresql://127.0.0.1:1/inalcanzable',
-        MNEMOSINE_NO_BANNER: '1',
+        MNEMOSYNE_NO_BANNER: '1',
         NO_COLOR: '1',
       },
     });
@@ -134,7 +134,7 @@ describe('el traductor: qué código del contrato le toca a cada salida de comma
   });
 
   it('la ayuda pedida A RAÍZ de un fallo no se disfraza de éxito', () => {
-    // `mnemosine help nosuchcmd` imprime la ayuda en stderr y sale != 0:
+    // `mnemosyne help nosuchcmd` imprime la ayuda en stderr y sale != 0:
     // commander lo marca `commander.help`, pero es un uso mal escrito.
     expect(codigoDeSalidaDeCommander({ code: 'commander.help', exitCode: 1 })).toBe(
       ExitCode.USAGE
@@ -232,7 +232,7 @@ const BATERIA: Caso[] = [
 
 describe('el binario de verdad sale con el código del contrato', () => {
   it.each(BATERIA)(
-    'mnemosine $args → $codigo ($porque)',
+    'mnemosyne $args → $codigo ($porque)',
     ({ args, codigo }) => {
       const r = corre(args);
       expect(r.status, `stderr:\n${r.stderr}\nstdout:\n${r.stdout.slice(0, 400)}`).toBe(codigo);
@@ -254,14 +254,14 @@ describe('el binario de verdad sale con el código del contrato', () => {
   it('--help sigue imprimiendo la ayuda en stdout, no un error en stderr', () => {
     const r = corre(['--help']);
     expect(r.status).toBe(ExitCode.OK);
-    expect(r.stdout).toContain('Usage: mnemosine');
+    expect(r.stdout).toContain('Usage: mnemosyne');
     expect(r.stderr).not.toContain('commander exit');
   }, LANZA_EL_BINARIO);
 });
 
 // ── `completion` quedó registrado y responde ─────────────────────────
 
-describe('mnemosine completion está cableado en el programa', () => {
+describe('mnemosyne completion está cableado en el programa', () => {
   it('existe como hoja de primer nivel del árbol embarcado', () => {
     const nombres = (program.commands as Command[]).map((c) => c.name());
     expect(nombres).toContain('completion');
@@ -270,7 +270,7 @@ describe('mnemosine completion está cableado en el programa', () => {
   it('genera un guion de bash que nombra el binario y sus alias españoles', () => {
     const r = corre(['completion', 'bash']);
     expect(r.status).toBe(ExitCode.OK);
-    expect(r.stdout).toContain('mnemosine');
+    expect(r.stdout).toContain('mnemosyne');
     // Un guion derivado del árbol REAL trae los alias; uno escrito a mano
     // (o generado de un árbol a medio montar) no los tendría.
     expect(r.stdout).toContain('balanza');
@@ -291,7 +291,7 @@ describe('mnemosine completion está cableado en el programa', () => {
 // ── Las hojas de ESTE archivo, derivadas del ÁRBOL y no de su texto ──
 //
 // EL DEFECTO QUE ESTA SECCIÓN TUVO: el conjunto vigilado salía de correr
-// /\.command\(\s*'([^']+)'/g sobre el TEXTO de mnemosine.ts. Una expresión
+// /\.command\(\s*'([^']+)'/g sobre el TEXTO de mnemosyne.ts. Una expresión
 // regular no distingue código de comentario, y la decimoctava hoja del
 // conjunto —`completion`, que en realidad registra completion-command.ts—
 // entraba ÚNICAMENTE por una línea de PROSA que menciona `.command('completion')`
@@ -304,7 +304,7 @@ describe('mnemosine completion está cableado en el programa', () => {
 // medir sobre el árbol. Cada uno de los demás archivos de src/cli publica su
 // registrador (`registerXCommand`); se le da a cada uno una raíz VACÍA y se
 // anota qué familias de primer nivel planta. Lo que está en el programa real y
-// ningún registrador ajeno reclamó, lo declaró mnemosine.ts. Ningún byte de
+// ningún registrador ajeno reclamó, lo declaró mnemosyne.ts. Ningún byte de
 // prosa entra en la cuenta, y el número de abajo es exacto: una hoja que
 // desaparezca del conjunto pone esto rojo.
 
@@ -338,11 +338,11 @@ const DEPS_DE_MENTIRA: unknown = new Proxy(function () {}, {
 async function familiasAjenas(): Promise<Set<string>> {
   const ajenas = new Set<string>();
   for (const archivo of fs.readdirSync(DIR_CLI).sort()) {
-    if (!archivo.endsWith('.ts') || archivo === 'mnemosine.ts') continue;
+    if (!archivo.endsWith('.ts') || archivo === 'mnemosyne.ts') continue;
     const modulo = (await import(path.join(DIR_CLI, archivo))) as Record<string, unknown>;
     for (const [exportado, valor] of Object.entries(modulo)) {
       if (!/^register[A-Z]/.test(exportado) || typeof valor !== 'function') continue;
-      const raiz = new Command('mnemosine');
+      const raiz = new Command('mnemosyne');
       (valor as (programa: Command, deps: unknown) => void)(raiz, DEPS_DE_MENTIRA);
       for (const cmd of raiz.commands as Command[]) {
         ajenas.add(cmd.name());
@@ -379,22 +379,22 @@ function hojas(cmd: Command, prefijo: string[] = []): { ruta: string; cmd: Comma
 }
 
 /**
- * Las hojas que mnemosine.ts declara: el número de HOY, exacto y sin holgura.
+ * Las hojas que mnemosyne.ts declara: el número de HOY, exacto y sin holgura.
  *
  * No es una lista a mano disfrazada de número: el conjunto se deriva del árbol
  * cada vez. El número está para que la derivación no pueda encoger en silencio
  * —que es justo lo que hacía el grep sobre el texto—. Si añades una hoja a
- * mnemosine.ts, súbelo y dilo en el commit; si esto se pone rojo sin que hayas
+ * mnemosyne.ts, súbelo y dilo en el commit; si esto se pone rojo sin que hayas
  * tocado el árbol, es que una hoja se escapó de la vigilancia.
  */
 // 17 -> 18 con la fusion de main: `subscription delivery sweep`. La hoja la
 // cuelga registerWebhookSweepCommand, pero la familia `subscription` la planta
-// mnemosine.ts —el barrido recibe el padre, no lo crea— y el filtro reparte por
+// mnemosyne.ts —el barrido recibe el padre, no lo crea— y el filtro reparte por
 // el primer token de la ruta, asi que la hoja cuenta como propia. Sus ejemplos
 // viven junto a la hoja, en webhook-sweep-command.ts.
 const HOJAS_PROPIAS = 18;
 
-describe('las hojas declaradas en mnemosine.ts enseñan ejemplos', () => {
+describe('las hojas declaradas en mnemosyne.ts enseñan ejemplos', () => {
   let AJENAS = new Set<string>();
   let MIAS: { ruta: string; cmd: Command }[] = [];
 
@@ -422,7 +422,7 @@ describe('las hojas declaradas en mnemosine.ts enseñan ejemplos', () => {
     expect(
       MIAS.map((h) => h.ruta).sort(),
       'El conjunto vigilado cambió de tamaño. Si añadiste o quitaste una hoja en ' +
-        'src/cli/mnemosine.ts, ajusta HOJAS_PROPIAS y dilo en el commit. Si no tocaste el ' +
+        'src/cli/mnemosyne.ts, ajusta HOJAS_PROPIAS y dilo en el commit. Si no tocaste el ' +
         'árbol, una hoja se salió de la vigilancia y hay que averiguar por dónde.'
     ).toHaveLength(HOJAS_PROPIAS);
     for (const esperada of ['ingest', 'review', 'drafts', 'outbox run', 'question answer']) {
@@ -437,12 +437,12 @@ describe('las hojas declaradas en mnemosine.ts enseñan ejemplos', () => {
       (h) =>
         !textoPosterior(h.cmd)
           .split('\n')
-          .some((l) => l.trim().startsWith('mnemosine '))
+          .some((l) => l.trim().startsWith('mnemosyne '))
     ).map((h) => h.ruta);
     expect(
       sinEjemplos,
       'Una hoja sin ejemplos deja al usuario adivinando qué forma tiene el argumento. ' +
-        "Añádele su addHelpText('after', EJEMPLOS.…) en src/cli/mnemosine.ts."
+        "Añádele su addHelpText('after', EJEMPLOS.…) en src/cli/mnemosyne.ts."
     ).toEqual([]);
   });
 
@@ -450,8 +450,8 @@ describe('las hojas declaradas en mnemosine.ts enseñan ejemplos', () => {
     const desviados: string[] = [];
     for (const h of MIAS) {
       for (const linea of textoPosterior(h.cmd).split('\n').map((l) => l.trim())) {
-        if (!linea.startsWith('mnemosine ')) continue;
-        if (!linea.startsWith(`mnemosine ${h.ruta}`)) desviados.push(`${h.ruta} ← ${linea}`);
+        if (!linea.startsWith('mnemosyne ')) continue;
+        if (!linea.startsWith(`mnemosyne ${h.ruta}`)) desviados.push(`${h.ruta} ← ${linea}`);
       }
     }
     expect(desviados).toEqual([]);

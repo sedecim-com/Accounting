@@ -80,7 +80,7 @@ describe('qué es una cadena de usuario y qué no', () => {
       export const help = \`
 Examples:
   # The peso operating account, mapped 1:1 to the cash account of the chart.
-  mnemosine bank account create "BBVA Operativa MXN" --bank "BBVA Mexico"
+  mnemosyne bank account create "BBVA Operativa MXN" --bank "BBVA Mexico"
 \`;
     `;
     expect(textsOf(code)).toEqual([]);

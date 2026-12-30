@@ -3,7 +3,7 @@ import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { MnemosineAgent } from '../../src/ai/agent.js';
+import { MnemosyneAgent } from '../../src/ai/agent.js';
 import type { AgentContext } from '../../src/ai/context.js';
 import { approveDraft, canonicalDraftHash, createDraft, getDraft, type Reviewer } from '../../src/ai/draft-service.js';
 import { OpenAiCompatSession } from '../../src/ai/providers/openai-compat.js';
@@ -87,7 +87,7 @@ function sessionOf(provider: Provider, context: AgentContext, steps: Step[]): { 
     return make(step, n);
   };
   const session = provider === 'anthropic'
-    ? new MnemosineAgent(new Anthropic({ apiKey: 'synthetic', maxRetries: 0, fetch: answer(anthropicAnswer) }), context, [{ type: 'text', text: 'system' }], callbacks, 'synthetic-model')
+    ? new MnemosyneAgent(new Anthropic({ apiKey: 'synthetic', maxRetries: 0, fetch: answer(anthropicAnswer) }), context, [{ type: 'text', text: 'system' }], callbacks, 'synthetic-model')
     : new OpenAiCompatSession(
         new OpenAI({ apiKey: 'synthetic', maxRetries: 0, fetch: answer(openAiAnswer) }),
         { name: 'synthetic', type: 'openai-compatible', model: 'synthetic-model', stream: false }, context, 'system', callbacks
@@ -241,7 +241,7 @@ describe('the record', () => {
     const older = await proposeDraft(ctx);
     expect(await consultedOf(older)).toEqual({ kept: false, reason: 'not_kept' });
     expect((await draftCli(f, ['explain', older])).out).toContain('what it consulted: it was not kept');
-    const engine = await proposeDraft(ctx, { model: 'mnemosine/payroll' });
+    const engine = await proposeDraft(ctx, { model: 'mnemosyne/payroll' });
     expect(await consultedOf(engine)).toEqual({ kept: false, reason: 'engine' });
     expect((await draftCli(f, ['explain', engine])).out).toContain('what it consulted: it does not apply');
   });

@@ -3,7 +3,7 @@
 --
 -- What the SAT says exists for an entity: one row per CFDI UUID, loaded from
 -- the metadata file (`~`-separated) or the ZIP of XML the firm downloads from
--- the SAT portal (`mnemosine ingest --kind metadata|zip`). MNE-001-119 reads
+-- the SAT portal (`mnemosyne ingest --kind metadata|zip`). MNE-001-119 reads
 -- it against what was posted; the bulk-download service (#440) will feed the
 -- same table through the same loader.
 --

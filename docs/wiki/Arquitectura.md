@@ -1,6 +1,6 @@
 # Arquitectura: cinco capas y un solo sitio donde se escribe el mayor
 
-El [README](https://github.com/sedecim-com/Accounting/blob/main/README.md) responde qué es mnemosine y cómo se arranca. Esta página responde otra cosa: cómo está partido por dentro, qué impone cada capa sobre la de arriba, y por qué se decidió así. Lee el README primero; aquí no se repite.
+El [README](https://github.com/sedecim-com/Accounting/blob/main/README.md) responde qué es mnemosyne y cómo se arranca. Esta página responde otra cosa: cómo está partido por dentro, qué impone cada capa sobre la de arriba, y por qué se decidió así. Lee el README primero; aquí no se repite.
 
 ## Lo que conviene saber antes de creerse el diseño
 
@@ -144,9 +144,9 @@ Hay también grafías prohibidas —`--dryrun`, `--out`, `--fmt`, `--from`/`--to
 
 `auditProgram` recorre el programa de Commander ya montado y afirma las reglas: profundidad máxima de tres tokens, verbo de la lista cerrada, sustantivos en singular, banderas del diccionario, sin colisiones de forma corta, banderas exigidas por la clase de riesgo, y que todo `list` se pueda paginar y formatear.
 
-Vivía en un `.spec.ts`, y eso tenía tres consecuencias invisibles. La primera: el binario que se embarca no pasaba por ella —cada prueba se construía un programa de juguete—, y ejecutada contra el real por primera vez dio cuarenta violaciones que nadie había visto. La segunda, peor: importar `auditProgram` desde el spec arrastraba su suite, y sus pruebas llaman a `resetDeclarations()`; como el registro de riesgo se indexa por la identidad del objeto `Command` y se puebla una sola vez al importar `mnemosine.ts`, un reset lo dejaba vacío para el resto del proceso. La tercera: un fichero de pruebas no puede ser destino de importación de producción, así que `doctor` no podía correr la auditoría aunque quisiera.
+Vivía en un `.spec.ts`, y eso tenía tres consecuencias invisibles. La primera: el binario que se embarca no pasaba por ella —cada prueba se construía un programa de juguete—, y ejecutada contra el real por primera vez dio cuarenta violaciones que nadie había visto. La segunda, peor: importar `auditProgram` desde el spec arrastraba su suite, y sus pruebas llaman a `resetDeclarations()`; como el registro de riesgo se indexa por la identidad del objeto `Command` y se puebla una sola vez al importar `mnemosyne.ts`, un reset lo dejaba vacío para el resto del proceso. La tercera: un fichero de pruebas no puede ser destino de importación de producción, así que `doctor` no podía correr la auditoría aunque quisiera.
 
-Hoy vive en producción y la corren tres cosas: `mnemosine doctor`, un criterio del tablero, y las pruebas de superficie de cada familia. Las cuarenta violaciones están congeladas en `LINEA_BASE`, la puerta falla ante cualquiera que **no** esté ahí, y la lista sólo puede encoger: una entrada que ya no se viola es letra muerta y la prueba obliga a borrarla.
+Hoy vive en producción y la corren tres cosas: `mnemosyne doctor`, un criterio del tablero, y las pruebas de superficie de cada familia. Las cuarenta violaciones están congeladas en `LINEA_BASE`, la puerta falla ante cualquiera que **no** esté ahí, y la lista sólo puede encoger: una entrada que ya no se viola es letra muerta y la prueba obliga a borrarla.
 
 ### El contrato de salida y los códigos de salida
 
@@ -168,14 +168,14 @@ El repositorio se llama `Accounting` y el paquete `accounting-core` por su orige
 
 **Comparten:**
 
-- Todo `src/services/` — el motor contable, incluido `posting.ts`. La ruta `POST /v1/journal-entries/:id/post` llama a `postJournalEntry`, la misma función que `mnemosine entry post`.
+- Todo `src/services/` — el motor contable, incluido `posting.ts`. La ruta `POST /v1/journal-entries/:id/post` llama a `postJournalEntry`, la misma función que `mnemosyne entry post`.
 - Toda `src/database/` — pool, contexto de inquilino, políticas de RLS, guardián de arranque.
 - El catálogo de autorización de [`src/auth/roles.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/auth/roles.ts). Había dos, con nombres de rol distintos y conjuntos distintos, y un usuario creado desde la terminal recibía permisos que la API no reconocía.
 
 **No comparten:**
 
 - **El núcleo del CLI.** La API no declara riesgo, no tiene marcha seca, no tiene compuerta `--live` ni vocabulario cerrado. Sus garantías son otras: JWT, `requirePermission`, `requireEntityAccess`, limitador de tasa, bitácora de auditoría por petición.
-- **La aplicación de permisos.** El catálogo es común; el que lo hace cumplir es sólo el middleware REST. La terminal lo usa únicamente para *crear* usuarios, en `mnemosine init`.
+- **La aplicación de permisos.** El catálogo es común; el que lo hace cumplir es sólo el middleware REST. La terminal lo usa únicamente para *crear* usuarios, en `mnemosyne init`.
 - **Cómo se abre el contexto de inquilino.** El servidor usa `withTenant` por petición, montado una sola vez justo después de `authenticate` para que ningún router pueda olvidarlo. La terminal usa `enterTenant`, que fija el inquilino para el resto de la ejecución y **no debe usarse en un servidor**: nunca se sale de él y se filtraría entre peticiones. Es la forma correcta para un proceso que sirve un comando y un inquilino.
 - **El agente no habla HTTP.** Sus herramientas llaman a los servicios directamente. No hay un cliente de la API dentro de `src/ai/`.
 
@@ -190,7 +190,7 @@ Este es el recorrido completo, con el nombre real de cada módulo. La única for
 ```text
   facturas/*.xml
         |
-        |  mnemosine ingest              src/ai/ingest-service.ts
+        |  mnemosyne ingest              src/ai/ingest-service.ts
         v
   +--------------------------------------------------------------+
   | 1. PRE-REGISTRO        xml-ingestion/pre-registration-service |
@@ -223,7 +223,7 @@ Este es el recorrido completo, con el nombre real de cada módulo. La única for
         |                          |                     v
         |                          |     +----------------------------+
         |                          |     | 4. LA PERSONA DISPONE      |
-        |                          |     |  mnemosine drafts / review |
+        |                          |     |  mnemosyne drafts / review |
         |                          |     |  approveDraft: candado de  |
         |                          |     |  fila, hash canonico del   |
         |                          |     |  contenido revisado, y     |

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Command } from 'commander';
 import { registerConfigCommand } from '../../src/cli/config-command.js';
-import { skipsDatabase } from '../../src/cli/mnemosine.js';
+import { skipsDatabase } from '../../src/cli/mnemosyne.js';
 import { envFileStanding, userEnvPath } from '../../src/config/env-file.js';
 import { projectApprovalsPath } from '../../src/config/project-approvals.js';
 import { auditProgram } from '../../src/cli/kernel/audit.js';
@@ -14,7 +14,7 @@ import { riskOf } from '../../src/cli/kernel/risk.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
-// `mnemosine config approve`: a person takes the settings of the .env of a
+// `mnemosyne config approve`: a person takes the settings of the .env of a
 // folder. Whether they are then loaded is tests/config/folder-settings.spec.ts.
 
 const plain = { dim: (s: string) => s, bold: (s: string) => s, green: (s: string) => s };
@@ -29,7 +29,7 @@ beforeEach(() => {
   home = path.join(tmp, 'home');
   folder = path.join(tmp, 'client');
   file = path.join(folder, '.env');
-  fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+  fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
   fs.mkdirSync(folder);
 });
 afterEach(() => {
@@ -43,7 +43,7 @@ interface Run { code: number; out: string; error?: CliError; asked: string[] }
 async function run(args: string[] = [], confirm?: () => boolean, words = ['config', 'approve']): Promise<Run> {
   const r: Run = { code: -1, out: '', asked: [] };
   const spy = vi.spyOn(process.stdout, 'write').mockImplementation((c) => ((r.out += String(c)), true));
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerConfigCommand(program, {
     palette: plain,
     shutdown: (code) => void (r.code = code),
@@ -63,7 +63,7 @@ const standing = (): string => envFileStanding(file, { home }).standing;
 
 describe('the surface', () => {
   it('meets the rulebook, is not for the agent, stays on this machine and opens no database', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerConfigCommand(program, { palette: plain, shutdown: () => undefined, reportError: () => undefined });
     expect(auditProgram(program)).toEqual([]);
     expect(riskOf(node('config approve'))).toMatchObject({ risk: 'escritura', agentAllowed: false, remote: 'local-only' });

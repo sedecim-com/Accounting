@@ -8,7 +8,7 @@ import { resetLanguage } from '../../src/i18n/index.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
 // ============================================================
-// MNE-001-577 (#308, part 3/3) · `mnemosine filing record`
+// MNE-001-577 (#308, part 3/3) · `mnemosyne filing record`
 //
 // The flags become the filing recordFiledReturn takes, or the first one that
 // fails is refused by key with exit 2, before any query. The leaf is a write
@@ -16,7 +16,7 @@ import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedIn
 // of the return itself are the service's (tests/services/fiscal), and the
 // whole leaf runs against Postgres in mne-001-577-filing-record.int.spec.ts.
 //
-// MNE-001-629 · `mnemosine filing correct` is the same leaf for an amended
+// MNE-001-629 · `mnemosyne filing correct` is the same leaf for an amended
 // return: the same flags, and `--replaces`, the acuse of the return in force
 // it replaces. It runs against Postgres in mne-001-629-filing-correct.int.spec.ts.
 // ============================================================
@@ -214,7 +214,7 @@ describe('filing correct, a credit the amendment leaves out or lowers', () => {
   });
 });
 
-describe('mnemosine filing, help by key', () => {
+describe('mnemosyne filing, help by key', () => {
   it('the lane finds no description without key in the family', () => {
     expect(unkeyedInFamilies(['filing'])).toEqual([]);
   });

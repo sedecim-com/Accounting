@@ -20,7 +20,7 @@ import { AccountingError } from '../../../utils/errors.js';
 //     option, because the marginal rate of the tariff rises with the income.
 //   · regulation_optional_procedure: the optional procedure of RLISR art. 174
 //     for extraordinary payments. ITS TEXT IS NOT IN THE REPOSITORY (the
-//     research note on Mexican tax law, fiscal-mx.md, says the RLISR was not
+//     research note on Mexican tax law, fiscal-mx.md (docs/historical-documents.md), says the RLISR was not
 //     opened), so its arithmetic is not written from memory: the separate
 //     paycheck is refused, by key, until the text is in the corpus. A
 //     paycheck that is not separate keeps its own base.
@@ -66,7 +66,7 @@ export async function readSeparatePaymentIsr(
     throw new AccountingError(
       'SEPARATE_PAYMENT_ISR_UNKNOWN',
       `The policy ${SEPARATE_PAYMENT_ISR_POLICY} is "${policy.value}" and this reader only knows ` +
-        `${KNOWN_TREATMENTS.join(', ')}. Correct it in mnemosine pending.`
+        `${KNOWN_TREATMENTS.join(', ')}. Correct it in mnemosyne pending.`
     );
   }
   return { treatment, answeredByFirm: policy.defined };

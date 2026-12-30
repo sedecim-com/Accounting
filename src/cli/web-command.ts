@@ -18,7 +18,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine web start · web iniciar
+// mnemosyne web start · web iniciar
 //
 // The operator's and developer's entry to the web gateway (W0, issue #117).
 // Production runs `node dist/gateway/main.js`, which loads no dotenv, no
@@ -30,7 +30,7 @@ import {
 //   · registering reads no environment and imports nothing from src/gateway
 //     at run time (the imports above are type-only and erased); the gateway is
 //     loaded inside the action, and only when this leaf runs;
-//   · mnemosine.ts skips the database for exactly the path `web start`
+//   · mnemosyne.ts skips the database for exactly the path `web start`
 //     (NO_DB_COMMAND_PATHS), so a missing DATABASE_URL or a dead SSH tunnel
 //     does not stop a process that never queries.
 //
@@ -76,7 +76,7 @@ export async function loadGatewayLauncher(): Promise<GatewayLauncher> {
 /**
  * Resolves with the first SIGINT or SIGTERM the process receives.
  *
- * While it waits, this leaf owns SIGINT. mnemosine.ts registers a global
+ * While it waits, this leaf owns SIGINT. mnemosyne.ts registers a global
  * handler when it loads that writes "Interrupted." to stdout and exits 130 at
  * once. Ctrl+C is how a person stops a server, so that handler would put a
  * line that is not data after a --json record, and exit before the server had
@@ -210,16 +210,16 @@ export function withStartFlags(config: GatewayConfig, opts: WebStartOptions): Ga
 const EXAMPLES = `
 Examples:
   # Serve the board with the GATEWAY_* and AUTH_OIDC_* settings of this environment.
-  mnemosine web start
+  mnemosyne web start
   # Another port, relaying to an API that runs on this machine. The browser
   # has to reach the gateway at its public origin, so that moves too.
-  mnemosine web start --port 8081 --public-origin http://localhost:8081 --api-url http://127.0.0.1:3000
+  mnemosyne web start --port 8081 --public-origin http://localhost:8081 --api-url http://127.0.0.1:3000
 `;
 
 /**
  * Every failure of this leaf, as a CliError with the same message and exit code.
  *
- * reportError (mnemosine.ts) adds a database remedy under any other error whose
+ * reportError (mnemosyne.ts) adds a database remedy under any other error whose
  * message looks like a connection problem, and a gateway message can look like
  * one without being one: a listen on an unresolvable host (ENOTFOUND), a host
  * such as db.internal, an issuer URL with "connect" in it. This leaf never

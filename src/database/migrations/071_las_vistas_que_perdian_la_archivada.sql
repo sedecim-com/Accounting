@@ -12,7 +12,7 @@
 -- `getReportingViewStatus` (materialized-view-service.ts) coteja el MAYOR
 -- contra estas vistas para decir si están frescas. Ensanchar el mayor y dejar
 -- las vistas filtrando deja los dos lados con criterios distintos: la deriva
--- sale permanente y `mnemosine report view show` pide para siempre un
+-- sale permanente y `mnemosyne report view show` pide para siempre un
 -- «rebuild» que no arregla nada, porque no hay nada roto que arreglar.
 -- Medido antes de esta migración, con una cuenta archivada con movimiento:
 -- `drift = -10000.0000`, `stale = true`, y refrescar no lo mueve.
@@ -38,7 +38,7 @@
 -- Recrear una materializada NO es lo mismo que crearla la primera vez:
 -- `CREATE MATERIALIZED VIEW` LA PUEBLA en el acto, corriendo su consulta
 -- definitoria como quien la crea. Y quien corre las migraciones es
--- mnemosine_owner, que es NOBYPASSRLS y por tanto está SUJETO a
+-- mnemosyne_owner, que es NOBYPASSRLS y por tanto está SUJETO a
 -- `FORCE ROW LEVEL SECURITY`. El corredor abre la sesión con
 -- `SET row_security = off`, que no apaga la RLS: hace que Postgres LANCE en
 -- cuanto una política fuera a aplicarse. Medido en una base actualizada
@@ -61,10 +61,10 @@
 -- Medido sobre un banco con dos despachos y seis cuentas:
 --   · `row_security = on` sin inquilino ............ 0 filas
 --   · `row_security = on` con UN inquilino ......... 3 filas, 1 entidad
---   · `SET LOCAL ROLE mnemosine_refresher` ......... 6 filas, 2 entidades
+--   · `SET LOCAL ROLE mnemosyne_refresher` ......... 6 filas, 2 entidades
 -- Una materializada tiene por contrato que ver el CLÚSTER ENTERO —lo aísla el
 -- GRANT y el `entity_id` de cada consulta, no la política; una 'm' ni siquiera
--- admite CREATE POLICY—, y para eso existe ya `mnemosine_refresher`
+-- admite CREATE POLICY—, y para eso existe ya `mnemosyne_refresher`
 -- (NOLOGIN, BYPASSRLS, scripts/provision-roles.sql:52), que es a quien
 -- rls-policies.sql le entrega estas vistas al final de CADA corrida. Crear la
 -- vista con el traje de su dueño de régimen es la única de las tres que
@@ -76,13 +76,13 @@
 -- `DROP` se lleva la ACL, y NADA la repone: el bucle de privilegios de
 -- rls-policies.sql sólo recorre `relkind IN ('r','p','S')` —tablas, particiones
 -- y secuencias—, así que las vistas materializadas (relkind 'm') quedan fuera.
--- En una base actualizada esas vistas llevan hoy `mnemosine_app=arwd` y
--- `mnemosine_owner=r`; sin este bloque, recrearlas dejaría a la aplicación sin
+-- En una base actualizada esas vistas llevan hoy `mnemosyne_app=arwd` y
+-- `mnemosyne_owner=r`; sin este bloque, recrearlas dejaría a la aplicación sin
 -- lectura y el fallo aparecería mucho después, lejos de esta migración.
 --
 -- Y ahora hace falta MÁS que antes: la vista nueva ya no la crea
--- mnemosine_owner, así que tampoco la alcanzan sus privilegios por defecto
--- (`ALTER DEFAULT PRIVILEGES FOR ROLE mnemosine_owner`, que sólo cubren lo que
+-- mnemosyne_owner, así que tampoco la alcanzan sus privilegios por defecto
+-- (`ALTER DEFAULT PRIVILEGES FOR ROLE mnemosyne_owner`, que sólo cubren lo que
 -- crea ESE rol). Este censo es lo único que le devuelve la lectura a la app.
 --
 -- La tabla temporal la crea el rol del corredor y la lee el rol del corredor:
@@ -107,10 +107,10 @@ SELECT c.relname::text AS vista,
 --
 -- Las dos van juntas y van ANTES del cambio de traje, no intercaladas con sus
 -- CREATE. El motivo es de propiedad, y se mide en los dos sentidos:
---   · en una ACTUALIZACIÓN las vistas ya son de mnemosine_refresher, y
---     mnemosine_owner puede soltarlas porque ES MIEMBRO de ese rol
+--   · en una ACTUALIZACIÓN las vistas ya son de mnemosyne_refresher, y
+--     mnemosyne_owner puede soltarlas porque ES MIEMBRO de ese rol
 --     (provision-roles.sql:55) — probado: `DROP MATERIALIZED VIEW`;
---   · en una INSTALACIÓN NUEVA todavía son de mnemosine_owner, y el
+--   · en una INSTALACIÓN NUEVA todavía son de mnemosyne_owner, y el
 --     refrescador NO puede soltarlas: la membresía va en un solo sentido.
 --     Probado: `ERROR: must be owner of materialized view mv_trial_balance`.
 -- El rol del corredor es el único que sirve para las dos poblaciones.
@@ -143,7 +143,7 @@ DROP MATERIALIZED VIEW IF EXISTS mv_account_balance_summary CASCADE;
 -- la corrida. Con LOCAL muere en el COMMIT (y en el ROLLBACK).
 --
 -- Y sí, el cambio SOBREVIVE a la salida del bloque DO: plpgsql no restaura el
--- rol al terminar un DO suelto. Medido: `despues_del_do = mnemosine_refresher`.
+-- rol al terminar un DO suelto. Medido: `despues_del_do = mnemosyne_refresher`.
 -- Eso es justo lo que este bloque necesita, y también lo que obliga al
 -- RESET ROLE de más abajo.
 DO $rol$
@@ -168,16 +168,16 @@ BEGIN
     RETURN;
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_refresher') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosyne_refresher') THEN
     RAISE EXCEPTION
-      '071 recrea dos vistas materializadas leyendo tablas con política de inquilino, y el rol mnemosine_refresher no existe en este clúster'
+      '071 recrea dos vistas materializadas leyendo tablas con política de inquilino, y el rol mnemosyne_refresher no existe en este clúster'
       USING HINT = 'corre scripts/provision-roles.sql como superusuario y vuelve a lanzar la migración; NO quites FORCE ROW LEVEL SECURITY';
   END IF;
 
-  IF NOT pg_has_role(current_user, 'mnemosine_refresher', 'USAGE') THEN
+  IF NOT pg_has_role(current_user, 'mnemosyne_refresher', 'USAGE') THEN
     RAISE EXCEPTION
-      '071 necesita crear las vistas como mnemosine_refresher y % no es miembro de ese rol', current_user
-      USING HINT = 'GRANT mnemosine_refresher TO <el rol que corre las migraciones> (scripts/provision-roles.sql:55)';
+      '071 necesita crear las vistas como mnemosyne_refresher y % no es miembro de ese rol', current_user
+      USING HINT = 'GRANT mnemosyne_refresher TO <el rol que corre las migraciones> (scripts/provision-roles.sql:55)';
   END IF;
 
   -- Lo que el refrescador necesita para poder CORRER la consulta definitoria y
@@ -188,17 +188,17 @@ BEGIN
   -- como en rls-policies.sql: que falte privilegio para otorgar uno no debe
   -- deshacer el que sí se pudo otorgar.
   BEGIN
-    EXECUTE 'GRANT SELECT ON ALL TABLES IN SCHEMA public TO mnemosine_refresher';
+    EXECUTE 'GRANT SELECT ON ALL TABLES IN SCHEMA public TO mnemosyne_refresher';
   EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE '071: sin privilegio para dar lectura al refrescador; se intenta con la que ya tenga';
   END;
   BEGIN
-    EXECUTE 'GRANT USAGE, CREATE ON SCHEMA public TO mnemosine_refresher';
+    EXECUTE 'GRANT USAGE, CREATE ON SCHEMA public TO mnemosyne_refresher';
   EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE '071: sin privilegio para dar CREATE en el esquema al refrescador';
   END;
 
-  EXECUTE 'SET LOCAL ROLE mnemosine_refresher';
+  EXECUTE 'SET LOCAL ROLE mnemosyne_refresher';
   RAISE NOTICE '071: las vistas se crean como % (BYPASSRLS), que es su dueño de régimen', current_user;
 END
 $rol$;

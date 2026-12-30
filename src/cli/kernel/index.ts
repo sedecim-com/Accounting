@@ -161,7 +161,7 @@ export const STATUS_TO_EXIT: Readonly<Record<number, ExitCodeValue>> = Object.fr
  * - 7 → 403, not 401. Exit 7 means a known person was refused (RLS, role,
  *   entity access, approval policy), which is 403. 401 means the request
  *   carries no valid identity, and per the owner's RS-2 answer on #952 the
- *   Sedecim gateway identifies the person before mnemosine sees the request.
+ *   Sedecim gateway identifies the person before mnemosyne sees the request.
  *   A 401 also owes a WWW-Authenticate header that an exit code cannot supply.
  * - 8 → 502, not 503 or 504. `ExternalServiceError` carries 502, and it is
  *   the only error in the tree that reaches this row, so the round trip of the

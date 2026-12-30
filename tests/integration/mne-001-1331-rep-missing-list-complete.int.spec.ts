@@ -36,13 +36,13 @@ async function list(...argv: string[]): Promise<Ran> {
   process.stderr.write = ((c: string | Uint8Array) => { ran.err += String(c); return true; }) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     registerRepCommand(program, {
       palette: plain,
       shutdown: (c: number) => { ran.exitCode = c; },
       reportError: (e: unknown) => { ran.err += `${(e as Error).message}\n`; },
     });
-    await program.parseAsync(['node', 'mnemosine', 'rep', 'missing', 'list', '--direction', 'issued', ...argv, '-e', f.entityId, '-t', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', 'rep', 'missing', 'list', '--direction', 'issued', ...argv, '-e', f.entityId, '-t', f.tenantId]);
   } catch (e) {
     ran.refusal = e as { code?: string; message: string };
   } finally {
@@ -168,9 +168,9 @@ describe('rep missing list, 250 collections without their REP', () => {
     const late = (flag: string) => {
       const r = spawnSync('bash', [
         '-c', '"$0" "$@" | (sleep 10; cat); exit ${PIPESTATUS[0]}', path.join(root, 'node_modules', '.bin', 'tsx'),
-        path.join(root, 'src', 'cli', 'mnemosine.ts'), 'rep', 'missing', 'list', '--direction', 'issued', '--all', flag,
+        path.join(root, 'src', 'cli', 'mnemosyne.ts'), 'rep', 'missing', 'list', '--direction', 'issued', '--all', flag,
         '-e', large.entityId, '-t', large.tenantId,
-      ], { cwd: root, encoding: 'utf-8', timeout: 170_000, maxBuffer: 1 << 24, env: { ...process.env, NO_COLOR: '1', MNEMOSINE_LOCALE: 'en-US' } });
+      ], { cwd: root, encoding: 'utf-8', timeout: 170_000, maxBuffer: 1 << 24, env: { ...process.env, NO_COLOR: '1', MNEMOSYNE_LOCALE: 'en-US' } });
       expect(r.status, r.stderr).toBe(0);
       return r.stdout;
     };

@@ -34,8 +34,8 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine filing record · declaracion registrar — MNE-001-577 (#308, 3/3)
-// mnemosine filing correct, for an amended return — MNE-001-629 (#308)
+// mnemosyne filing record · declaracion registrar — MNE-001-577 (#308, 3/3)
+// mnemosyne filing correct, for an amended return — MNE-001-629 (#308)
 //
 // The accountant records a monthly IVA return ALREADY FILED in the SAT
 // portal: its acknowledgement («acuse»), what it left payable or in favour,

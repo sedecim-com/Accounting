@@ -59,7 +59,7 @@ import { taxStartOf } from './tax-months.js';
 // del INSERT—, no por la foránea.
 //
 // POR QUÉ OCHO AYUDANTES DE ESTE ARCHIVO SE EXPORTAN. El plan que enseña
-// `mnemosine depreciation run` antes de escribir nada (`depreciation-plan.ts`)
+// `mnemosyne depreciation run` antes de escribir nada (`depreciation-plan.ts`)
 // tiene que decir EXACTAMENTE lo que esta corrida va a hacer. Si lo dedujera
 // por su cuenta —su propio periodo, sus propios criterios, su propia elección
 // de método— habría dos implementaciones del mismo acto, y el día que

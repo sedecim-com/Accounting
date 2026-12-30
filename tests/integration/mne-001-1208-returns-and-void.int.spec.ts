@@ -376,7 +376,7 @@ describe('the void of an invoice reverses its cost', () => {
     const { issued } = await sell([{ itemId: id, quantity: '1' }]);
     const r = await refusal(reverseJournalEntry(issued.inventory!.costEntry!.id, f.userId, { reason: 'a mano' }));
     expect(r.key).toBe('error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR');
-    expect(r.en).toContain('mnemosine invoice void');
+    expect(r.en).toContain('mnemosyne invoice void');
   });
 });
 
@@ -453,7 +453,7 @@ describe('what a return refuses at `credit-note create`', () => {
 describe('the leaves', () => {
   const same = (text: string) => text;
   const cli = async (...argv: string[]) => {
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[] };
     const deps = {
       palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same } as never,
@@ -465,7 +465,7 @@ describe('the leaves', () => {
     const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
-      await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
+      await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
     } finally {
       stdout.mockRestore();
       stderr.mockRestore();

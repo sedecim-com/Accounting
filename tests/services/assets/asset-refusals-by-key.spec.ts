@@ -34,9 +34,9 @@ const A = 'error.VALIDATION_ERROR.asset';
 const D = 'error.VALIDATION_ERROR.depreciation';
 const CLASSES = 'Equipo de Cómputo, Equipo de Transporte';
 const HINT_ES = (k: string) =>
-  `\`mnemosine pending reopen ${k}\` (si ya estaba definida) y luego \`mnemosine pending define ${k}\``;
+  `\`mnemosyne pending reopen ${k}\` (si ya estaba definida) y luego \`mnemosyne pending define ${k}\``;
 const HINT_EN = (k: string) =>
-  `\`mnemosine pending reopen ${k}\` (if it was already defined) and then \`mnemosine pending define ${k}\``;
+  `\`mnemosyne pending reopen ${k}\` (if it was already defined) and then \`mnemosyne pending define ${k}\``;
 const CONTRADICTS = { requested: 'tax', base: 'vida_util_nif', book: 'book' };
 
 const SPANISH_AS_BEFORE: readonly Case[] = [

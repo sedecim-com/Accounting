@@ -130,7 +130,7 @@ async function cli(argv: string[]): Promise<{ exitCode?: number; out: string; er
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
     const same = (s: string) => s;
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const deps = {
       palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same },
       shutdown: (c: number) => { exitCode = c; },
@@ -141,7 +141,7 @@ async function cli(argv: string[]): Promise<{ exitCode?: number; out: string; er
     registerPaymentCommands(p, deps);
     registerCreditNoteCommand(p, deps);
     try {
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId]);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId]);
     } catch (e) {
       err.push(`${(e as Error).message}\n`);
       exitCode = exitCodeFor(e);
@@ -293,7 +293,7 @@ describe('an account with no ledger account of the entity', () => {
     for (const bankAccountId of [undefined, id]) {
       const e = await refused(() => collect(inv.id, { bankAccountId }));
       expect(e.messageKey).toMatchObject({ key: 'error.VALIDATION_ERROR.payment.own_account_without_ledger', params: { account: 'Sin ligar' } });
-      expect(e.message).toContain('mnemosine bank account set "Sin ligar" --gl-account');
+      expect(e.message).toContain('mnemosyne bank account set "Sin ligar" --gl-account');
     }
   }, 90_000);
 });
@@ -309,14 +309,14 @@ describe('an entity with no bank account registered', () => {
     const args = ['--amount', '1160.00', '--method', 'spei', '--date', DAY, '--yes'];
     const shown = await cli(['payment', 'create', (await bill()).number, ...args]);
     expect(shown.exitCode, shown.err).toBe(0);
-    expect(shown.err).toContain('mnemosine bank account create');
+    expect(shown.err).toContain('mnemosyne bank account create');
     const json = await cli(['receipt', 'record', (await invoice()).number, ...args, '--json']);
     const [row] = (JSON.parse(json.out) as { rows: Array<{ bank_account: unknown; warnings: string[] }> }).rows;
     expect(row.bank_account).toBeNull();
-    expect(row.warnings.join()).toContain('mnemosine bank account create');
+    expect(row.warnings.join()).toContain('mnemosyne bank account create');
     const rest = await restPayment((await bill()).id);
     expect(rest.status).toBe(201);
     expect(rest.body).toMatchObject({ data: { bank_account_id: null } });
-    expect(JSON.stringify(rest.body)).toContain('mnemosine bank account create');
+    expect(JSON.stringify(rest.body)).toContain('mnemosyne bank account create');
   }, 90_000);
 });

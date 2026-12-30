@@ -621,7 +621,7 @@ router.post('/imss-idse/batch', declararRiesgoRuta({ riesgo: 'escritura', escrib
 //
 // These four answered 200 with a folio, a submission id and a
 // status of 'accepted' or 'pending' while transmitting nothing to
-// anyone. mnemosine holds no IMSS FIEL, no IRS MeF transmitter
+// anyone. mnemosyne holds no IMSS FIEL, no IRS MeF transmitter
 // credentials and no SSA BSO account; there was no socket, no
 // signature and no acknowledgement behind any of them.
 //
@@ -633,7 +633,7 @@ router.post('/imss-idse/batch', declararRiesgoRuta({ riesgo: 'escritura', escrib
 
 router.post('/imss-idse/submit', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada: hoy 501. El acto que nombra es transmitir al IMSS.' }), requirePermission('payroll:approve'), asyncHandler(async () => {
   throw new NotImplementedError(
-    'mnemosine does not transmit to IMSS, and POST /v1/payroll/imss-idse/batch gives a draft to check the ' +
+    'mnemosyne does not transmit to IMSS, and POST /v1/payroll/imss-idse/batch gives a draft to check the ' +
       'movements against, not the file the IDSE takes. File the movements yourself at idse.imss.gob.mx with ' +
       'the patron FIEL, and record the IMSS acuse on the filing. Nothing was sent by this call.'
   );
@@ -642,7 +642,7 @@ router.post('/imss-idse/submit', declararRiesgoRuta({ riesgo: 'externo', escribe
 // ---------- IRS e-file (941/940) — WITHDRAWN ----------
 router.post('/irs-efile/:filing_id', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada: hoy 501. El acto que nombra es transmitir al IRS.' }), requirePermission('payroll:approve'), asyncHandler(async () => {
   throw new NotImplementedError(
-    'mnemosine does not transmit to the IRS. Produce the form with POST /v1/payroll/form-941 or ' +
+    'mnemosyne does not transmit to the IRS. Produce the form with POST /v1/payroll/form-941 or ' +
       'POST /v1/payroll/form-940 and file it yourself — through an authorized e-file provider, or by ' +
       'mail — then record the confirmation number on the filing. Nothing was sent by this call.'
   );
@@ -650,7 +650,7 @@ router.post('/irs-efile/:filing_id', declararRiesgoRuta({ riesgo: 'externo', esc
 
 router.get('/irs-efile/status/:submission_id', requirePermission('payroll:read'), asyncHandler(async () => {
   throw new NotImplementedError(
-    'mnemosine has no submission to ask the IRS about: it never transmitted one. Acknowledgements come ' +
+    'mnemosyne has no submission to ask the IRS about: it never transmitted one. Acknowledgements come ' +
       'from whoever filed on your behalf; record the result on the filing yourself.'
   );
 }));
@@ -658,7 +658,7 @@ router.get('/irs-efile/status/:submission_id', requirePermission('payroll:read')
 // ---------- SSA BSO (W-2 EFW2 bundle) — WITHDRAWN ----------
 router.post('/ssa-bso/submit', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada: hoy 501. El acto que nombra es subir a la SSA.' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async () => {
   throw new NotImplementedError(
-    'mnemosine does not upload to the SSA, and POST /v1/payroll/efw2 does not produce the file until ' +
+    'mnemosyne does not upload to the SSA, and POST /v1/payroll/efw2 does not produce the file until ' +
       'its layout follows SSA Pub 42-007. File the W-2s yourself through the SSA Business Services ' +
       'Online portal and record the WFID it returns on the filing. Nothing was uploaded by this call.'
   );

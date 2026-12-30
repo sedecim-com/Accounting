@@ -4,7 +4,7 @@ import { describeCommand, exitCodeFor, optionByKey } from './kernel/index.js';
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine doctor
+// mnemosyne doctor
 // ============================================================
 
 export interface DoctorCliDeps {

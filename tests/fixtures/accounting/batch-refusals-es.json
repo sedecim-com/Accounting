@@ -23,7 +23,7 @@
   "reverse.already whole": "El lote batch-1 ya fue reversado entero: máximo una reversa por póliza (041).",
   "reverse.one entry outside": "No se reversa el lote: JE-1 ya fue reversada fuera del lote (entry reverse o entry void). El lote se reversa como unidad o no se reversa: resuelve esas pólizas a mano y reversa las demás una por una.",
   "reverse.two entries outside": "No se reversa el lote: JE-1, JE-2 ya fueron reversadas fuera del lote (entry reverse o entry void). El lote se reversa como unidad o no se reversa: resuelve esas pólizas a mano y reversa las demás una por una.",
-  "post.by its importer": "El lote batch-1: la política de segregación de funciones exige que quien aplica no sea quien lo preparó. Que otro usuario lo aplique, o ajusta la política segregacion_de_funciones en mnemosine pending.",
+  "post.by its importer": "El lote batch-1: la política de segregación de funciones exige que quien aplica no sea quien lo preparó. Que otro usuario lo aplique, o ajusta la política segregacion_de_funciones en mnemosyne pending.",
   "check.a row that is not an entry": "el payload de la fila no es un objeto de póliza",
   "check.strict": "estricto: Large amount",
   "import.layout pending": "El layout \"contpaqi\" aún no está soportado (falta el parser con fixtures reales). Hoy: csv, ndjson.",

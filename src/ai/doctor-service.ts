@@ -308,7 +308,7 @@ export async function checkEntities(): Promise<CheckResult> {
       ...CHECK_IDENTITIES.entities,
       level: 'fail',
       detail: t('doctor.entities.none'),
-      fix: t('doctor.entities.none_fix', { init: 'mnemosine init', seed: 'npm run seed' }),
+      fix: t('doctor.entities.none_fix', { init: 'mnemosyne init', seed: 'npm run seed' }),
     };
   }
   return { ...CHECK_IDENTITIES.entities, level: 'ok', detail: t('doctor.entities.ok', { count: n }) };
@@ -343,7 +343,7 @@ export async function checkAccountRoles(): Promise<CheckResult> {
         count: sinSembrar.length,
         list: sinSembrar.map((x) => x.nombre).slice(0, 3).join(', '),
       }),
-      fix: 'mnemosine init --section identity',
+      fix: 'mnemosyne init --section identity',
     };
   }
   // Some roles mapped is not the same as the right ones mapped. The four IVA
@@ -390,7 +390,7 @@ export async function checkAccountRoles(): Promise<CheckResult> {
         count: incompletas.length,
         list: incompletas.map((x) => `${x.nombre} → ${x.faltantes}`).slice(0, 3).join('; '),
       }),
-      fix: t('doctor.account_roles.iva_fix', { command: 'mnemosine init --section identity' }),
+      fix: t('doctor.account_roles.iva_fix', { command: 'mnemosyne init --section identity' }),
     };
   }
 
@@ -435,8 +435,8 @@ export async function checkPolicyAnswers(scope: { tenantId?: string } = {}): Pro
       list: found.map((a) => `${a.entities.join(', ')}: ${a.why.localized()}`).join(' · '),
     }),
     fix: t('doctor.policy_answers.fix', {
-      reopen: 'mnemosine pending reopen <key> --entity <entity>',
-      define: 'mnemosine pending define <key> --entity <entity>',
+      reopen: 'mnemosyne pending reopen <key> --entity <entity>',
+      define: 'mnemosyne pending define <key> --entity <entity>',
     }),
   };
 }
@@ -466,8 +466,8 @@ export async function checkWithheldVatCreditMonth(scope: { tenantId?: string; en
     level: 'warn',
     detail: t('doctor.withheld_vat_month.retired', { count: entities.length, list: named.join(' · ') }),
     fix: t('doctor.withheld_vat_month.fix', {
-      reopen: `mnemosine pending reopen ${key} --entity <entity>`,
-      define: `mnemosine pending define ${key} after_remittance --entity <entity>`,
+      reopen: `mnemosyne pending reopen ${key} --entity <entity>`,
+      define: `mnemosyne pending define ${key} after_remittance --entity <entity>`,
     }),
   };
 }
@@ -499,7 +499,7 @@ export async function checkWithholdingAccounts(scope: { tenantId?: string } = {}
       key: 'withholding_accounts_layout',
       list: off.slice(0, 3).map((p) => `${p.entityName} (${describeWithholdingPlan(p).join('; ')})`).join(' · '),
     }),
-    fix: t('doctor.withholding_accounts.fix', { command: 'mnemosine account role sync --entity <entity>' }),
+    fix: t('doctor.withholding_accounts.fix', { command: 'mnemosyne account role sync --entity <entity>' }),
   };
 }
 
@@ -540,8 +540,8 @@ export async function checkReceivedIepsRoles(scope: { tenantId?: string } = {}):
     level: 'warn',
     detail: t('doctor.received_ieps_roles.missing', { count: off.length, key, list: off.slice(0, 3).join('; ') }),
     fix: t('doctor.received_ieps_roles.fix', {
-      seed: 'mnemosine account role seed --entity <entity>',
-      set: `mnemosine account role set ${RECEIVED_IEPS_PENDING_ROLE} <account> --entity <entity>`,
+      seed: 'mnemosyne account role seed --entity <entity>',
+      set: `mnemosyne account role set ${RECEIVED_IEPS_PENDING_ROLE} <account> --entity <entity>`,
     }),
   };
 }
@@ -607,7 +607,7 @@ export async function checkPayrollCfdiData(scope: { tenantId?: string } = {}): P
     }),
     fix: [
       ...(lacking.some((w) => w.lacksContract || w.lacksRegime)
-        ? [t('doctor.payroll_cfdi_data.fix_employee', { command: 'mnemosine employee edit <employee> --sat-contract <key> --sat-regime <key>' })]
+        ? [t('doctor.payroll_cfdi_data.fix_employee', { command: 'mnemosyne employee edit <employee> --sat-contract <key> --sat-regime <key>' })]
         : []),
       ...(lacking.some((w) => w.deductions) ? [t('doctor.payroll_cfdi_data.fix_deductions')] : []),
     ].join(' · '),
@@ -631,7 +631,7 @@ export async function checkVatWithoutDocument(scope: { tenantId?: string; entity
   return {
     ...CHECK_IDENTITIES.vatWithoutDocument, level: 'warn',
     detail: [list('held'), list('credited')].filter(Boolean).join(' · '),
-    fix: t('doctor.vat_without_document.fix', { command: 'mnemosine bill support add <bill> --cfdi <uuid>' }),
+    fix: t('doctor.vat_without_document.fix', { command: 'mnemosyne bill support add <bill> --cfdi <uuid>' }),
   };
 }
 
@@ -923,12 +923,12 @@ export async function checkLookupTables(): Promise<CheckResult[]> {
  */
 export async function checkConsistenciaCli(): Promise<CheckResult> {
   // Importación PEREZOSA, y no es estilo: doctor-service lo importa el propio
-  // CLI (mnemosine → doctor-command → doctor-service), así que un import
-  // estático de mnemosine aquí cierra un ciclo de módulos que hoy resuelve
+  // CLI (mnemosyne → doctor-command → doctor-service), así que un import
+  // estático de mnemosyne aquí cierra un ciclo de módulos que hoy resuelve
   // por suerte del orden de carga — y arrastraría los SDKs y el readline del
   // CLI a cualquier otro importador de doctor-service. Al diferirlo, el ciclo
-  // sólo existe en tiempo de llamada, cuando mnemosine ya terminó de cargar.
-  const { program } = await import('../cli/mnemosine.js');
+  // sólo existe en tiempo de llamada, cuando mnemosyne ya terminó de cargar.
+  const { program } = await import('../cli/mnemosyne.js');
   const { auditarContraLineaBase } = await import('../cli/kernel/audit.js');
   const { nuevas, obsoletas, heredadas } = auditarContraLineaBase(program);
 
@@ -1066,7 +1066,7 @@ export async function checkPendingWork(): Promise<CheckResult> {
     ...CHECK_IDENTITIES.pendingWork,
     level: 'ok', // having work is not a health problem
     detail: parts.join(', '),
-    fix: 'mnemosine pending',
+    fix: 'mnemosyne pending',
   };
 }
 
@@ -1081,7 +1081,7 @@ export async function checkCredentials(now: Date): Promise<CheckResult> {
       ...CHECK_IDENTITIES.credentials,
       level: 'ok',
       detail: t('doctor.credentials.none'),
-      fix: t('doctor.credentials.none_fix', { command: 'mnemosine sat cred add' }),
+      fix: t('doctor.credentials.none_fix', { command: 'mnemosyne sat cred add' }),
     };
   }
   const soonest = r.rows[0].soonest ? new Date(r.rows[0].soonest) : null;
@@ -1091,7 +1091,7 @@ export async function checkCredentials(now: Date): Promise<CheckResult> {
       ...CHECK_IDENTITIES.credentials,
       level: 'fail',
       detail: t('doctor.credentials.expired', { count: n }),
-      fix: t('doctor.credentials.expired_fix', { command: 'mnemosine sat cred add' }),
+      fix: t('doctor.credentials.expired_fix', { command: 'mnemosyne sat cred add' }),
     };
   }
   if (days !== null && days <= 30) {
@@ -1131,7 +1131,7 @@ function withTrialEndpointWarning(result: CheckResult, cwd?: string): CheckResul
     notes.push(t('doctor.model_provider.trial_chain', { links: links.join(', '), host: NVIDIA_TRIAL_HOST }));
   }
   if (notes.length === 0) return result;
-  const fix = t('doctor.model_provider.trial_fix', { command: 'mnemosine init --section ai' });
+  const fix = t('doctor.model_provider.trial_fix', { command: 'mnemosyne init --section ai' });
   return {
     ...result,
     level: 'warn',
@@ -1149,7 +1149,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
       detail: (err as Error).message,
-      fix: t('doctor.model_provider.config_fix', { file: 'mnemosine.config.json' }),
+      fix: t('doctor.model_provider.config_fix', { file: 'mnemosyne.config.json' }),
     };
   }
 
@@ -1160,7 +1160,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
       detail: t('doctor.model_provider.unknown_default', { name: defaultName }),
-      fix: t('doctor.model_provider.unknown_default_fix', { command: 'mnemosine providers' }),
+      fix: t('doctor.model_provider.unknown_default_fix', { command: 'mnemosyne providers' }),
     };
   }
   // The readiness answer every surface gives (credential-state.ts): it never
@@ -1186,7 +1186,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
   // A shared project file's helper that resolveProfile will not run (MNE-001-452).
   if (state.source.kind === 'unapproved') {
     const { variable, host, file, unbindable, never } = state.source;
-    const command = `mnemosine providers approve ${defaultName}`;
+    const command = `mnemosyne providers approve ${defaultName}`;
     return {
       ...CHECK_IDENTITIES.modelProvider,
       level: 'fail',
@@ -1258,7 +1258,7 @@ export function checkRetiredContalinkKey(): CheckResult {
     ...CHECK_IDENTITIES.retiredContalinkKey,
     level: 'warn',
     detail: t('doctor.contalink_key.unread', { issue: '#357' }),
-    fix: t('doctor.contalink_key.unread_fix', { command: 'mnemosine init --section import' }),
+    fix: t('doctor.contalink_key.unread_fix', { command: 'mnemosyne init --section import' }),
   };
 }
 
@@ -1275,7 +1275,7 @@ export function checkXsdValidator(version: string | null = xmllintVersion()): Ch
     ...CHECK_IDENTITIES.xsdValidator,
     level: 'warn',
     detail: t('doctor.xsd_validator.missing'),
-    fix: t('doctor.xsd_validator.missing_fix', { command: 'mnemosine doctor' }),
+    fix: t('doctor.xsd_validator.missing_fix', { command: 'mnemosyne doctor' }),
   };
 }
 
@@ -1308,7 +1308,7 @@ export function checkEncryptionKey(): CheckResult {
   return { ...CHECK_IDENTITIES.encryptionKey, level: 'ok', detail: t('doctor.encryption_key.ok') };
 }
 
-const VAULT_CHOICE_COMMAND = 'mnemosine vault key create --output <file>';
+const VAULT_CHOICE_COMMAND = 'mnemosyne vault key create --output <file>';
 
 /**
  * The vault that keeps the stored credentials (MNE-001-969): the backend in
@@ -1661,7 +1661,7 @@ export async function checkReopenedPeriods(): Promise<CheckResult> {
     detail: t('doctor.reopened_periods.open', {
       count: r.rows.length, period: primero.period_name, entity: primero.entity,
     }),
-    fix: 'mnemosine close --period <period> --entity <entity>',
+    fix: 'mnemosyne close --period <period> --entity <entity>',
   };
 }
 
@@ -1770,7 +1770,7 @@ export async function checkExtractosCompletos(): Promise<CheckResult> {
   //
   // `bank_statements` está acotada por RLS y `bank_transactions` cuelga de
   // ella por su política hija. `doctor` corre con el pool normal como
-  // `mnemosine_app`, que NO ignora la RLS: sin `app.current_tenant` la
+  // `mnemosyne_app`, que NO ignora la RLS: sin `app.current_tenant` la
   // política no devuelve error, devuelve CERO FILAS — y un cero por filtrado
   // se leería aquí como «no falta ninguna línea», que es precisamente el
   // daño que este chequeo existe para nombrar. Es la misma trampa que la 051
@@ -1928,7 +1928,7 @@ export async function checkSelloDeGarantias(): Promise<CheckResult> {
 // ============================================================
 // G3 · EL ROL QUE SÓLO MIRA
 //
-// `mnemosine_auditor` no puede nacer en una migración: un rol es objeto de
+// `mnemosyne_auditor` no puede nacer en una migración: un rol es objeto de
 // CLÚSTER y el migrador no tiene CREATEROLE, deliberadamente desde S3 (la
 // 061 lo explica). Lo crea quien opera el clúster con scripts/rol-auditor.sql.
 //
@@ -1960,7 +1960,7 @@ export async function checkRolAuditor(): Promise<CheckResult> {
     rolcreaterole: boolean;
   }>(
     `SELECT rolcanlogin, rolbypassrls, rolsuper, rolcreaterole
-       FROM pg_roles WHERE rolname = 'mnemosine_auditor'`
+       FROM pg_roles WHERE rolname = 'mnemosyne_auditor'`
   );
 
   if (rol.rows.length === 0) {
@@ -1980,7 +1980,7 @@ export async function checkRolAuditor(): Promise<CheckResult> {
   const escribe = await query<{ tabla: string; privilegio: string }>(
     `SELECT table_name AS tabla, privilege_type AS privilegio
        FROM information_schema.table_privileges
-      WHERE grantee = 'mnemosine_auditor'
+      WHERE grantee = 'mnemosyne_auditor'
         AND table_schema = 'public'
         AND privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')
       ORDER BY table_name, privilege_type
@@ -2000,7 +2000,7 @@ export async function checkRolAuditor(): Promise<CheckResult> {
     return {
       ...identity,
       level: 'fail',
-      detail: `mnemosine_auditor ${graves.join('; ')}`,
+      detail: `mnemosyne_auditor ${graves.join('; ')}`,
       fix: t('doctor.auditor_role.grave_fix'),
     };
   }
@@ -2025,11 +2025,11 @@ export async function checkRolAuditor(): Promise<CheckResult> {
   // La RLS no llega a todas partes: `rls-policies.sql` genera políticas desde
   // el catálogo y sólo alcanza a las tablas con `tenant_id` o `entity_id`, y
   // una VISTA MATERIALIZADA no está sujeta a RLS en absoluto —sus filas ya
-  // están escritas—. Peor: las refresca `mnemosine_refresher`, que tiene
+  // están escritas—. Peor: las refresca `mnemosyne_refresher`, que tiene
   // BYPASSRLS a propósito (R3), así que `mv_trial_balance` contiene la
   // balanza de TODOS los inquilinos y `GRANT SELECT ON ALL TABLES` se la
   // entregaba al auditor. Medido: el ACL quedaba en
-  // `mnemosine_auditor=r/mnemosine_refresher` sólo por correr el guion.
+  // `mnemosyne_auditor=r/mnemosyne_refresher` sólo por correr el guion.
   //
   // Aquí no se clasifica nada —doctor no puede saber si una tabla sin
   // inquilino es referencia global o una fuga—: se ENUMERA lo que el auditor
@@ -2044,7 +2044,7 @@ export async function checkRolAuditor(): Promise<CheckResult> {
         AND c.relkind IN ('r','p','m')
         AND NOT c.relispartition
         AND NOT c.relrowsecurity
-        AND has_table_privilege('mnemosine_auditor', c.oid, 'SELECT')
+        AND has_table_privilege('mnemosyne_auditor', c.oid, 'SELECT')
       ORDER BY c.relname`
   );
   const vistas = sinFiltro.rows.filter((r) => r.es_vista).map((r) => r.relname);
@@ -2070,7 +2070,7 @@ export async function checkRolAuditor(): Promise<CheckResult> {
           JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND NOT c.relispartition
            AND c.relrowsecurity
-           AND has_table_privilege('mnemosine_auditor', c.oid, 'SELECT')) AS legibles,
+           AND has_table_privilege('mnemosyne_auditor', c.oid, 'SELECT')) AS legibles,
        (SELECT count(*)::text FROM pg_class c
           JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND NOT c.relispartition
@@ -2185,7 +2185,7 @@ export async function checkMemoryConflicts(): Promise<CheckResult> {
       check: CHECK_IDENTITIES.memoryVisibility.name,
     }),
     fix: t('doctor.memory_conflicts.fix', {
-      list: 'mnemosine memory --conflicts --entity <entity>', retire: 'mnemosine memory retire <id>',
+      list: 'mnemosyne memory --conflicts --entity <entity>', retire: 'mnemosyne memory retire <id>',
     }),
   };
 }
@@ -2252,7 +2252,7 @@ export async function checkMemoryVisibility(): Promise<CheckResult> {
     level: 'warn',
     detail: t('doctor.memory_visibility.found', { findings: partes.join('; ') }),
     fix: t('doctor.memory_visibility.fix', {
-      list: 'mnemosine memory --entity <entity> --all', retire: 'mnemosine memory retire <id>',
+      list: 'mnemosyne memory --entity <entity> --all', retire: 'mnemosyne memory retire <id>',
     }),
   };
 }
@@ -2284,6 +2284,6 @@ export async function checkMemoryAgainstPolicies(): Promise<CheckResult> {
       count: choques.length,
       list: muestra.join('; ') + (choques.length > 3 ? ` … (+${choques.length - 3})` : ''),
     }),
-    fix: t('doctor.memory_policies.fix', { correct: 'mnemosine memory correct <id>', panel: 'mnemosine pending' }),
+    fix: t('doctor.memory_policies.fix', { correct: 'mnemosyne memory correct <id>', panel: 'mnemosyne pending' }),
   };
 }

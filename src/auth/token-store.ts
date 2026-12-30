@@ -15,8 +15,8 @@ const run = promisify(execFile);
 // already issued.
 // ============================================================
 
-const SERVICE = 'mnemosine';
-const FILE = path.join(os.homedir(), '.mnemosine', 'credentials.json');
+const SERVICE = 'mnemosyne';
+const FILE = path.join(os.homedir(), '.mnemosyne', 'credentials.json');
 
 export interface StoredToken {
   accessToken: string;

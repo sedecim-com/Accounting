@@ -32,7 +32,7 @@ const deps = {
  */
 function build(): Command {
   resetDeclarations();
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   registerEntryCommand(program, deps);
   registerPeriodCommand(program, deps);
   registerYearCommand(program, deps);

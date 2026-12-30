@@ -53,14 +53,14 @@ async function diot(argv: string[]) {
   process.stderr.write = ((c: string | Uint8Array) => err.push(String(c)) > 0) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     registerDiotCommand(program, {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { err.push(`${(e as Error).message}\n`); },
     });
     try {
-      await program.parseAsync(['node', 'mnemosine', 'diot', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+      await program.parseAsync(['node', 'mnemosyne', 'diot', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
     } catch (e) {
       err.push(`${(e as Error).message}\n`);
       exitCode = exitCodeFor(e);

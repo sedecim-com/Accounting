@@ -4,7 +4,7 @@
 // (Contalink, and later CONTPAQi, Aspel, QuickBooks…). READS
 // are direct; WRITES to the external system are staged in
 // ai_external_ops and executed by a human
-// (`mnemosine outbox`) — never by the AI directly.
+// (`mnemosyne outbox`) — never by the AI directly.
 // ============================================================
 
 export interface ExternalTrialBalanceRow {

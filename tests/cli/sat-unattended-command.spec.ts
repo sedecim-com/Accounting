@@ -20,7 +20,7 @@ import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
 const RFC = 'TST010101AB1';
 const GRANT = {
   id: '11112222-0000-4000-8000-000000000001', credentialId: 'C1', operation: 'sat_metadata_sync', mode: 'once',
-  consentVersion: '2026-11-1', approvedBy: 'a@b.c', approverVerified: false,
+  consentVersion: '2026-12-1', approvedBy: 'a@b.c', approverVerified: false,
   approvedAt: new Date('2026-12-20T10:00:00Z'), expiresAt: new Date('2026-12-23T10:00:00Z'),
   askClaimedAt: null, revokedAt: null as Date | null, revokedBy: null as string | null, revokeReason: null as string | null, live: true,
 };
@@ -41,7 +41,7 @@ vi.mock('../../src/ai/draft-service.js', async (original) => ({
   resolveReviewer: () => Promise.resolve({ userId: 'U1', email: 'a@b.c' }),
 }));
 vi.mock('../../src/services/fiscal-credentials/unattended-grants.js', () => ({
-  UNATTENDED_CONSENT_VERSION: '2026-11-1',
+  UNATTENDED_CONSENT_VERSION: '2026-12-1',
   grant: s.grant, withdraw: s.withdraw, listGrants: () => Promise.resolve(s.grants),
 }));
 vi.mock('../../src/services/fiscal-credentials/service.js', () => ({
@@ -80,7 +80,7 @@ class Stop extends Error {}
 const pass = (x: string) => x;
 function program() {
   const state: { exitCode?: number; errs: string[] } = { errs: [] };
-  const cli = new Command('mnemosine').exitOverride();
+  const cli = new Command('mnemosyne').exitOverride();
   registerSatCommands(cli, {
     color: { dim: pass, bold: pass, cyan: pass }, colorErr: { dim: pass, red: pass },
     shutdown: async (code: number) => { state.exitCode ??= code; throw new Stop(); },
@@ -94,7 +94,7 @@ function program() {
 }
 async function run(...argv: string[]) {
   const { cli, state } = program();
-  await cli.parseAsync(['node', 'mnemosine', 'sat', ...argv]).catch((e: unknown) => {
+  await cli.parseAsync(['node', 'mnemosyne', 'sat', ...argv]).catch((e: unknown) => {
     if (!(e instanceof Stop)) throw e;
   });
   return state;
@@ -108,7 +108,7 @@ describe('sat unattended approve', () => {
     expect(errs).toEqual([]);
     expect(exitCode).toBe(ExitCode.OK);
     expect(out.indexOf(t(UNATTENDED_CONSENT_TEXT))).toBeGreaterThan(-1);
-    expect(out).toContain('You approve ONE run for Demo Corp, as a@b.c (text 2026-11-1).');
+    expect(out).toContain('You approve ONE run for Demo Corp, as a@b.c (text 2026-12-1).');
     expect(prompts).toEqual(['Type the RFC of the entity to approve: ']);
     expect(s.grant).toHaveBeenCalledWith(expect.objectContaining({}), {
       operation: 'sat_metadata_sync', mode: 'once', typedRfc: RFC,
@@ -186,11 +186,11 @@ describe('where an approval shows', () => {
   it('status says which approval is live, or how to give one, and only where it applies', async () => {
     s.status = [credential()];
     await run('cred', 'status');
-    expect(out).toContain('  unattended approval: none. A scheduled run cannot use it until a person approves with: mnemosine sat unattended approve\n');
+    expect(out).toContain('  unattended approval: none. A scheduled run cannot use it until a person approves with: mnemosyne sat unattended approve\n');
     s.grants = [{ ...GRANT, live: false }, GRANT];
     out = '';
     await run('cred', 'status');
-    expect(out).toContain('  unattended approval: 11112222 · once · approved by a@b.c (declared, nobody checked it) on 2026-12-20T10:00:00.000Z · lapses 2026-12-23T10:00:00.000Z · text 2026-11-1\n');
+    expect(out).toContain('  unattended approval: 11112222 · once · approved by a@b.c (declared, nobody checked it) on 2026-12-20T10:00:00.000Z · lapses 2026-12-23T10:00:00.000Z · text 2026-12-1\n');
     s.status = [credential({ unattended_access: false }), credential({ status: 'revoked' })];
     out = '';
     await run('cred', 'status');
@@ -233,9 +233,9 @@ describe('the text a person approves', () => {
       );
     expect(UNATTENDED_CONSENT_VERSION).toBe(real);
     expect({ version: real, en: digest('en'), es: digest('es') }).toEqual({
-      version: '2026-11-1',
-      en: '7e1e553ea595846783cbb51a0a45f745c7ff4370ed3bba9d1c47ecd564741200',
-      es: '2d9efb00e2251626a8dfcf18ebff43a665f9a4d3ba92e6aa50cdec2ae159df0f',
+      version: '2026-12-1',
+      en: 'c8e5d35c4de791fbe71c24c18e804451098257aec040f19899ef881e41ddfd59',
+      es: 'def24de6332fc59e8878c31075f43430c35b60b2d8274720b810c94ec29146cf',
     });
   });
 

@@ -70,13 +70,13 @@ afterEach(() => {
   logSpy.mockRestore();
 });
 
-/** Runs `mnemosine skills drafts` with the given deps and returns when the
+/** Runs `mnemosyne skills drafts` with the given deps and returns when the
  *  command's shutdown fires — never blocking on an interactive prompt. */
 async function runDrafts(shutdown: (code: number) => Promise<never>): Promise<void> {
   const program = new Command();
   program.exitOverride();
   registerSkillsCommand(program, { palette, shutdown, reportError: () => undefined });
-  await program.parseAsync(['node', 'mnemosine', 'skills', 'drafts', '--entity', 'x']);
+  await program.parseAsync(['node', 'mnemosyne', 'skills', 'drafts', '--entity', 'x']);
 }
 
 describe('skills drafts — non-TTY stdin', () => {

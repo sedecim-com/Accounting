@@ -443,13 +443,13 @@ async function run(argv: string[]) {
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerFilingWorkpaperCommand(program, {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { err.push(`${(e as Error).message}\n`); },
     });
-    await program.parseAsync(['node', 'mnemosine', 'filing', 'workpaper', 'generate', ...argv, '-e', f.entityId, '-t', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', 'filing', 'workpaper', 'generate', ...argv, '-e', f.entityId, '-t', f.tenantId]);
   } finally {
     process.stdout.write = stdoutOriginal;
     process.stderr.write = stderrOriginal;

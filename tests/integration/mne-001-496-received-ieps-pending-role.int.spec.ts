@@ -69,7 +69,7 @@ async function roleSeed(f: Fixture): Promise<string> {
   try {
     const program = new Command().exitOverride();
     registerAccountCommand(program, { palette: plain as never, shutdown: () => undefined, reportError: (e) => { throw e; } });
-    await program.parseAsync(['node', 'mnemosine', 'account', 'role', 'seed', '--entity', f.entityId]);
+    await program.parseAsync(['node', 'mnemosyne', 'account', 'role', 'seed', '--entity', f.entityId]);
   } finally {
     process.stdout.write = write;
   }

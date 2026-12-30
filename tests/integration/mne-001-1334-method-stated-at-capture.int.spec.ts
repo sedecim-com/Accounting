@@ -47,7 +47,7 @@ async function customerOf(f: Fixture, currency: string): Promise<void> {
   customers.set(f.entityId, { id, number, email: rows[0].email });
 }
 
-/** Runs `mnemosine invoice …` in-process, as the binary would. */
+/** Runs `mnemosyne invoice …` in-process, as the binary would. */
 async function cli(f: Fixture, ...args: string[]): Promise<{ out: string; err: string; errors: unknown[] }> {
   const plain = Object.fromEntries(['dim', 'bold', 'cyan', 'red', 'green', 'yellow'].map((c) => [c, (x: string) => x]));
   const out: string[] = [];
@@ -59,10 +59,10 @@ async function cli(f: Fixture, ...args: string[]): Promise<{ out: string; err: s
   const exitCode = process.exitCode;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     program.exitOverride();
     registerInvoiceCommand(program, { palette: plain as never, shutdown: () => undefined, reportError: (e: unknown) => { errors.push(e); } });
-    await program.parseAsync(['node', 'mnemosine', 'invoice', ...args,
+    await program.parseAsync(['node', 'mnemosyne', 'invoice', ...args,
       '--user', customers.get(f.entityId)!.email, '-e', f.entityId, '-t', f.tenantId])
       .catch((e: unknown) => { errors.push(e); });
   } finally {

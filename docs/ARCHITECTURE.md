@@ -1,4 +1,4 @@
-# ARCHITECTURE — Accounting (mnemosine)
+# ARCHITECTURE — Accounting (mnemosyne)
 
 La puerta de entrada que pide el framework (§8): componentes, flujo de datos y cómo encaja en la plataforma, en C4 niveles 1 a 3. El detalle —el núcleo del CLI, el camino completo de un CFDI, la jurisdicción— está en [`docs/wiki/Arquitectura.md`](wiki/Arquitectura.md); este archivo no lo duplica, lo ordena. Las cifras (migraciones, tablas, comandos) no se escriben aquí: se preguntan al árbol, como dice `AGENTS.md`.
 
@@ -8,7 +8,7 @@ La puerta de entrada que pide el framework (§8): componentes, flujo de datos y 
                    contador del despacho            dueño / auditor
                             |                              |
                             v                              v
-  CFDI 4.0 (XML) ---> [ mnemosine: CLI + API REST /v1 ] <--- tablero (PR #249)
+  CFDI 4.0 (XML) ---> [ mnemosyne: CLI + API REST /v1 ] <--- tablero (PR #249)
   estados de cuenta         |          |          |
                             |          |          +--> proveedores de modelo (propone, nunca postea)
                             |          +-------------> Contalink, PAC, SAT (sólo por la cola revisada)
@@ -24,7 +24,7 @@ Ningún otro repo de Sedecim llama a este ni es llamado por él (ver [`platform/
 
 | Contenedor | Tecnología | Responsabilidad |
 |---|---|---|
-| CLI `mnemosine` | Node 20, Commander | El producto: lo que el contador opera |
+| CLI `mnemosyne` | Node 20, Commander | El producto: lo que el contador opera |
 | API REST `/v1` | Express 5 | La misma lógica para el tablero y las integraciones; contrato en `docs/openapi.json` |
 | Base contable | PostgreSQL con RLS forzada | Dueño único del mayor; aislamiento por inquilino y por entidad |
 | Limitador | Redis | Sólo el rate limit de la API |

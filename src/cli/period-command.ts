@@ -53,7 +53,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine period · periodo   and   mnemosine year · ejercicio
+// mnemosyne period · periodo   and   mnemosyne year · ejercicio
 // The fiscal calendar: which months exist, what state each one is in,
 // and the one transition that had no driver anywhere — future → open.
 //
@@ -61,7 +61,7 @@ import {
 // the monthly close (checklist → soft close → hard close → carry
 // forward). A second door into closing would be a second answer to
 // "is this month closed?", and the catalog is explicit that `close`
-// keeps that job. So there is no `period close`: `mnemosine close`
+// keeps that job. So there is no `period close`: `mnemosyne close`
 // already is it.
 // ============================================================
 
@@ -98,7 +98,7 @@ const PERIOD_COLUMNS = [
  * while the chain check stays silent, because it only reads hard closes (#99).
  */
 export function reopenRemedy(periodName: string, previousStatus: string): string[] {
-  const close = `mnemosine close --period "${periodName}"`;
+  const close = `mnemosyne close --period "${periodName}"`;
   return previousStatus === 'hard_close'
     ? [t('ledger.period.remedy.close_again', { close }), t('ledger.period.remedy.seal', { close })]
     : [t('ledger.period.remedy.close_again', { close })];
@@ -261,60 +261,60 @@ const EJEMPLOS = {
   periodList: `
 Examples:
   # Every period of the entity with its state.
-  mnemosine period list
+  mnemosyne period list
   # One fiscal year only, as CSV.
-  mnemosine period list --year 2026 --format csv
+  mnemosyne period list --year 2026 --format csv
 `,
   periodShow: `
 Examples:
   # By the name the calendar minted.
-  mnemosine period show "July 2026"
+  mnemosyne period show "July 2026"
   # By year and month, which resolves to the same period.
-  mnemosine period show 2026-07
+  mnemosyne period show 2026-07
 `,
   periodOpen: `
 Examples:
   # Open a future period so work can be captured in it.
-  mnemosine period open "January 2027" --reason "Se anticipa la facturacion de enero"
+  mnemosyne period open "January 2027" --reason "Se anticipa la facturacion de enero"
   # See the transition without performing it.
-  mnemosine period open 2027-01 --dry-run
+  mnemosyne period open 2027-01 --dry-run
 `,
   yearList: `
 Examples:
   # Every fiscal year with its state and close progress.
-  mnemosine year list
+  mnemosyne year list
   # As JSON, for a script.
-  mnemosine year list --json
+  mnemosyne year list --json
 `,
   yearShow: `
 Examples:
   # One fiscal year with each of its twelve periods and their states.
-  mnemosine year show 2026
+  mnemosyne year show 2026
   # The same as CSV.
-  mnemosine year show 2026 --format csv
+  mnemosyne year show 2026 --format csv
 `,
   periodReopen: `
 Examples:
   # Reopen a soft-closed month so a correction lands in the month it belongs to.
   # --reason is required, and the audit trail keeps who, why and the previous state.
-  mnemosine period reopen "July 2026" --reason "Llego un CFDI de CFE con fecha de julio"
+  mnemosyne period reopen "July 2026" --reason "Llego un CFDI de CFE con fecha de julio"
   # See the transition first: nothing is written and nothing is recorded.
-  mnemosine period reopen 2026-07 --dry-run
+  mnemosyne period reopen 2026-07 --dry-run
   # A hard-closed month keeps its closing entries and its carry-forward when it
   # reopens, so it also takes --force. A 'locked' month never reopens, not even
   # with it: the information already left the system.
-  mnemosine period reopen "December 2026" --force --reason "Ajuste pedido por el auditor externo"
+  mnemosyne period reopen "December 2026" --force --reason "Ajuste pedido por el auditor externo"
   # Before it writes, it names each return recorded as filed, each Anexo 24 file
   # and the closing pack of the month; as JSON, for a script.
-  mnemosine period reopen 2026-10 --force --reason "CFDI de CFE de octubre" --dry-run --json
+  mnemosyne period reopen 2026-10 --force --reason "CFDI de CFE de octubre" --dry-run --json
 `,
 
   yearCreate: `
 Examples:
   # Create a fiscal year: twelve monthly periods and the year-end adjustment period (13).
-  mnemosine year create 2027
+  mnemosyne year create 2027
   # See the calendar it would create, writing nothing.
-  mnemosine year create 2027 --dry-run
+  mnemosyne year create 2027 --dry-run
 `,
 } as const;
 

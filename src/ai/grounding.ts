@@ -43,7 +43,7 @@ export interface GroundingOptions {
  * The lines it asks for are in the session's language (MNE-001-155); no code
  * reads them back.
  */
-export const groundingNudge = (language: AgentLanguage): string => `[MNEMOSINE HARNESS — automated grounding check, NOT the user] \
+export const groundingNudge = (language: AgentLanguage): string => `[MNEMOSYNE HARNESS — automated grounding check, NOT the user] \
 Your previous answer used no tool: no documentation was read and no live data was queried \
 in this session, so any system fact in it (commands, flags, flows, endpoints, rules, \
 figures) came from memory — which the protocol forbids. Do ONE of the following now: \

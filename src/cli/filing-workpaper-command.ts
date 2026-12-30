@@ -24,7 +24,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine filing workpaper generate · declaracion papel-trabajo generar
+// mnemosyne filing workpaper generate · declaracion papel-trabajo generar
 //
 // The month's workpaper (#308, MNE-001-060): the definitive IVA and the
 // provisional ISR of a persona moral, each line in two columns (`cents`, the

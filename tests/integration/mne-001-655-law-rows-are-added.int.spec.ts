@@ -15,7 +15,7 @@ import { APP_ROLE, asTheApp, poolAsTheApp } from './helpers/as-the-app.js';
 // ============================================================
 // MNE-001-655 (#599) · THE APPLICATION ADDS LAW ROWS AND DOES NOT REWRITE THEM
 //
-// Every firm of an installation reads the same law tables. As mnemosine_app,
+// Every firm of an installation reads the same law tables. As mnemosyne_app,
 // against Postgres: UPDATE and DELETE are refused on the five, INSERT too on
 // the two no command writes, and the three commands that add law still add it.
 // The schema's owner, which is who runs a migration, can still correct a row.
@@ -52,7 +52,7 @@ async function cli(argv: string[]): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const deps = {
       palette,
       shutdown: (c: number) => { r.exitCode ??= c; },
@@ -61,7 +61,7 @@ async function cli(argv: string[]): Promise<CliResult> {
     registerLegalParameterCommand(p, deps);
     registerInpcCommand(p, deps);
     registerPayrollIsnCommands(p, deps);
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;

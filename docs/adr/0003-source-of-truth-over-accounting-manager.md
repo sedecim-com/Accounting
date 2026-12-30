@@ -32,7 +32,7 @@ Archivar un repo lo deja en sólo lectura, pero **no apaga lo que ya corre**: el
 La ejecuta el equipo con acceso a la infraestructura y a GitHub; ningún agente la hace. Se sigue en #342.
 
 - [ ] **Quién lo usa.** Identificar quién llama hoy a `POST /policies/manual` en producción y para qué entidades.
-- [ ] **Con qué se reemplaza.** Para cada entidad, el flujo pasa a mnemosine (`mnemosine ingest` y el envío a Contalink por la cola revisada `ai_external_ops`) o se hace a mano mientras este repo no tenga despliegue (#333). Nadie se queda sin camino sin saberlo.
+- [ ] **Con qué se reemplaza.** Para cada entidad, el flujo pasa a mnemosyne (`mnemosyne ingest` y el envío a Contalink por la cola revisada `ai_external_ops`) o se hace a mano mientras este repo no tenga despliegue (#333). Nadie se queda sin camino sin saberlo.
 - [ ] **Respaldo de datos.** Respaldar la base MySQL de `accounting-manager`, con las pólizas que generó, y conservarla el plazo que exige el CFF para la contabilidad.
 - [ ] **Apagar.** Bajar el servicio en dev, uat y producción.
 - [ ] **Revocar credenciales.** La llave de Contalink del servicio (`API_KEY`), y sus credenciales de AWS y de base. Revocar la llave es lo único que garantiza que no quede nada escribiendo en Contalink.

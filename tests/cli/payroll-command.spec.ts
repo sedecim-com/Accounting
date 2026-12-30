@@ -257,7 +257,7 @@ describe('el panel que gobernó el importe viaja con el resultado', () => {
 
 describe('la declaración de riesgo de la hoja', () => {
   it('es irreversible, el agente NO puede llamarla, y honra la llave bajo su ámbito', () => {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPayrollCommand(p, {
       palette: {
         dim: (s: string) => s, bold: (s: string) => s, cyan: (s: string) => s,
@@ -297,12 +297,12 @@ async function accrue(args: string[], confirm?: (q: string) => Promise<boolean>)
   resetDeclarations();
   let code: number | undefined;
   const errs: unknown[] = [];
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerPayrollCommand(program, {
     palette: PALETTE,
     shutdown: (c: number) => { code = c; },
     reportError: (e: unknown) => { errs.push(e); },
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     ...(confirm ? { confirm } : {}),
   });
   let out = '';
@@ -310,7 +310,7 @@ async function accrue(args: string[], confirm?: (q: string) => Promise<boolean>)
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { out += String(c); return true; });
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((c: unknown) => { err += String(c); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', 'payroll', 'accrue', '--entity', 'ent-1', '--period', '2026-03', ...args]);
+    await program.parseAsync(['node', 'mnemosyne', 'payroll', 'accrue', '--entity', 'ent-1', '--period', '2026-03', ...args]);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();

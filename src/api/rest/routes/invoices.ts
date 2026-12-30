@@ -272,7 +272,7 @@ router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escrib
     check_number, payer_bank, payer_account, payer_foreign_bank,
   } = req.body;
 
-  // Una sola implementación, compartida con `mnemosine invoice collect`.
+  // Una sola implementación, compartida con `mnemosyne invoice collect`.
   // El servicio lee la factura ACOTADA POR ENTIDAD: antes esta ruta hacía
   // `SELECT * FROM invoices WHERE id = $1` sin filtro, así que conocer un
   // UUID bastaba para aplicar un cobro —y su asiento— a la factura de otra

@@ -130,7 +130,7 @@ describe('a Mexican entity that has not answered the cap', () => {
   const withFile = async (ingest: Record<string, unknown>, flags = {}) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'mne-1338-'));
     try {
-      writeFileSync(path.join(dir, 'mnemosine.config.json'), JSON.stringify({ ingest }));
+      writeFileSync(path.join(dir, 'mnemosyne.config.json'), JSON.stringify({ ingest }));
       return await resolverUmbralesConPanel(flags, ctx, dir);
     } finally {
       rmSync(dir, { recursive: true, force: true });

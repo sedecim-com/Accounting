@@ -12,7 +12,7 @@ import { JournalEntryType } from '../../src/types/index.js';
  * maquillarlo después.
  *
  * Lo que se fija aquí es la capa FUERTE. La revocación de privilegios detiene
- * a mnemosine_app, pero el dueño del esquema y el superusuario ignoran los
+ * a mnemosyne_app, pero el dueño del esquema y el superusuario ignoran los
  * privilegios de tabla — y esta suite corre precisamente como superusuario.
  * Que estas pruebas pasen significa que ni siquiera él puede reescribirla.
  */

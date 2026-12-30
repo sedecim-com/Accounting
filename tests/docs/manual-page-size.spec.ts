@@ -8,7 +8,7 @@ import { DOC_PART_MAX_CHARS, docPartCount, type DocTopic } from '../../src/ai/to
  * MNE-001-1087 (#1313): a manual that outgrows one page of read_docs is named,
  * with its size, by `corpus-manifiesto.ts --check`, which runs in
  * scripts/verify.sh and in CI. On 1 December 2026 two merges in one afternoon
- * took mnemosine.md over the page, and the red test named neither.
+ * took mnemosyne.md over the page, and the red test named neither.
  */
 describe('the page of read_docs and the size of each manual', () => {
   const { cap, sizes } = manualSizes();
@@ -19,13 +19,13 @@ describe('the page of read_docs and the size of each manual', () => {
     expect(onePage.sort()).toEqual(Object.keys(sizes).filter((m) => sizes[m] <= cap).sort());
   });
 
-  it('a manual over the page is named with its size and the cap, as mnemosine.md was at 20,347', () => {
-    const { over, near } = checkPageSizes({ ...sizes, 'mnemosine.md': 20347 }, cap);
+  it('a manual over the page is named with its size and the cap, as mnemosyne.md was at 20,347', () => {
+    const { over, near } = checkPageSizes({ ...sizes, 'mnemosyne.md': 20347 }, cap);
     expect(over).toHaveLength(1);
-    expect(over[0]).toContain('mnemosine.md');
+    expect(over[0]).toContain('mnemosyne.md');
     expect(over[0]).toContain('20347');
     expect(over[0]).toContain('20000');
-    expect(near.join()).not.toContain('mnemosine.md');
+    expect(near.join()).not.toContain('mnemosyne.md');
   });
 
   it('the edge: exactly the cap still fits and is warned about; one more character does not', () => {

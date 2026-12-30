@@ -17,12 +17,12 @@ una consecuencia incómoda que hay que decir en voz alta:
 > **Un error de datos en el mayor no se puede reparar a mano.** La salida es
 > restaurar de un respaldo.
 
-`mnemosine backup create` vuelca la base, `mnemosine backup verify <archivo>
---restore` lo prueba restaurándolo y `mnemosine backup restore` lo pone en una
+`mnemosyne backup create` vuelca la base, `mnemosyne backup verify <archivo>
+--restore` lo prueba restaurándolo y `mnemosyne backup restore` lo pone en una
 base nueva. Nadie lo corre por ti: programarlo es de quien opera. Y el volcado es
 sólo la primera parte:
 
-1. **La base**, con `mnemosine backup create`. El archivo va cifrado.
+1. **La base**, con `mnemosyne backup create`. El archivo va cifrado.
 2. **La carpeta de la bóveda** (`VAULT_DIR`, si usas `local-file`), copiada con
    cada respaldo. Está cifrada.
 3. **Las llaves**, aparte de las otras dos: la de los respaldos
@@ -58,7 +58,7 @@ tiene tres implementaciones, y `VAULT_BACKEND` elige una:
 
 - **`local-file`** — la de producción sin nube. Un archivo por secreto,
   AES-256-GCM y permisos 600, en `VAULT_DIR`. La llave es otro archivo,
-  `VAULT_KEY_FILE`, que crea el operador con `mnemosine vault key create`: el
+  `VAULT_KEY_FILE`, que crea el operador con `mnemosyne vault key create`: el
   sistema nunca la crea solo.
 - **`aws-secrets-manager`** — el material vive en AWS; la base guarda el ARN.
 - **`local-dev`** — sólo para desarrollo: AES-256-GCM con la llave junto a los
@@ -76,7 +76,7 @@ Contra qué protege, y contra qué no:
 
 - **Sí:** una copia de la carpeta, de la base o de un respaldo; otro usuario del
   equipo; una fila copiada de un inquilino a otro.
-- **No:** root, o un programa que corra como el usuario de Mnemosine; ni el robo
+- **No:** root, o un programa que corra como el usuario de Mnemosyne; ni el robo
   de un equipo con el disco sin cifrar.
 
 Dos consecuencias que hay que conocer antes de elegirla:
@@ -86,10 +86,10 @@ Dos consecuencias que hay que conocer antes de elegirla:
   de línea, nunca junto a los respaldos.
 - **Una revocación borra el archivo, no las copias.** Una copia de la carpeta
   hecha antes sigue abriendo con la llave de entonces. Sólo deja de abrir cuando
-  se rota la llave (`mnemosine vault key rotate`) y se destruye la anterior: la
+  se rota la llave (`mnemosyne vault key rotate`) y se destruye la anterior: la
   rotación cifra de nuevo la carpeta en uso y no toca las copias.
 
-`mnemosine doctor` dice qué backend rige, con qué llave, y qué credenciales
+`mnemosyne doctor` dice qué backend rige, con qué llave, y qué credenciales
 activas no encuentra. Cómo se pone en marcha, se respalda, se restaura y se rota
 está en
 [`docs/RUNBOOK.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/RUNBOOK.md),
@@ -135,13 +135,13 @@ los 12 meses; las dos terminan al retirarlas y al vencer, revocar o volver a gua
 la e.firma. La base no deja reescribirla ni borrarla. Sin aprobación vigente no se
 lee la bóveda, y el token del SAT que quedó en memoria tampoco se entrega.
 
-Se da con `mnemosine sat unattended approve --once` o `--always`: una persona en
+Se da con `mnemosyne sat unattended approve --once` o `--always`: una persona en
 una terminal lee qué cubre y teclea el RFC. `--yes`, una tubería, el planificador o el
-agente no pueden darla. Se retira con `mnemosine sat unattended withdraw
+agente no pueden darla. Se retira con `mnemosyne sat unattended withdraw
 --reason …`. `sat cred status` dice cuál está vigente y `sat cred audit` la lista
 completa, con quién la dio y si alguien comprobó su identidad.
 
-La usa `mnemosine sat download sync`, el comando para cron. Quién corre se decide
+La usa `mnemosyne sat download sync`, el comando para cron. Quién corre se decide
 sin preguntarle a nadie: es de una persona sólo si hay una sesión verificada **y** una
 terminal; toda otra corrida es del `scheduler`, y así queda en la bitácora, marcada
 como desatendida. No tiene `--user`: un correo declarado no sustituye a la aprobación.
@@ -187,8 +187,8 @@ MNE-001-140) que, dentro del MVP, el sistema la usa para dos cosas: autenticarse
 con el SAT y descargar los CFDI y sus metadatos (#439, #440, #441), y sellar el
 catálogo y la balanza del Anexo 24 cuando el despacho declara
 `sellar_con_custodia` (#442). Presentar ante el SAT sigue siendo manual, en el
-portal. Los dos usos están construidos: la descarga con `mnemosine sat download` y
-su ciclo para cron, `sat download sync`; el sello, con `mnemosine e-accounting seal`.
+portal. Los dos usos están construidos: la descarga con `mnemosyne sat download` y
+su ciclo para cron, `sat download sync`; el sello, con `mnemosyne e-accounting seal`.
 Falta probarlos contra el SAT real. El texto de consentimiento ya lo dice: la versión `2026-09-1` (#313,
 MNE-001-076) nombra los dos usos, ata el sellado a `sellar_con_custodia` y dice
 que la presentación queda manual. Quien aceptó la versión `2026-08-1`, que
@@ -204,7 +204,7 @@ El agente no tiene —ni puede tener— una herramienta que reciba llaves. Su
 documento de identidad y acceso
 ([`src/ai/docs/identity-access.md`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/docs/identity-access.md))
 se lo dice en una línea: nunca pedirle a la persona que pegue llaves o
-contraseñas en el chat; señalarle `mnemosine sat cred add`, que pregunta de forma
+contraseñas en el chat; señalarle `mnemosyne sat cred add`, que pregunta de forma
 segura.
 
 «De forma segura» significa, en
@@ -236,11 +236,11 @@ Dos tablas son de **sólo `INSERT`**:
 
 El cierre es de dos capas, y hacen falta las dos:
 
-1. **Privilegios.** `REVOKE UPDATE, DELETE, TRUNCATE` a `mnemosine_app` y a
+1. **Privilegios.** `REVOKE UPDATE, DELETE, TRUNCATE` a `mnemosyne_app` y a
    `PUBLIC`. Es la barrera barata: Postgres la aplica antes de ejecutar nada.
 2. **Disparador.** El dueño del esquema y el superusuario **ignoran los
    privilegios de tabla**, así que la primera capa no los detiene. El disparador
-   sí: se dispara para todos por igual, incluido `mnemosine_owner` corriendo
+   sí: se dispara para todos por igual, incluido `mnemosyne_owner` corriendo
    migraciones. Y como `TRUNCATE` no dispara *triggers* de fila, cada tabla lleva
    además el suyo a nivel de sentencia.
 
@@ -258,7 +258,7 @@ aplicación podían borrar el historial.
 Era falso desde el primer día, por dos razones independientes:
 
 1. Su único `REVOKE` era `FROM PUBLIC`. Quitarle un privilegio a `PUBLIC` **no
-   toca** el `GRANT` explícito que se le hace a `mnemosine_app`, que es
+   toca** el `GRANT` explícito que se le hace a `mnemosyne_app`, que es
    exactamente el actor del que hablaba el comentario.
 2. `rls-policies.sql` se aplica **después** de todas las migraciones, y su lista
    `append_only` sólo contenía `audit_log`. El `GRANT` general le devolvía
@@ -409,7 +409,7 @@ Refusing to start with NODE_ENV=production and development secrets:
 [`src/config/index.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/config/index.ts)
 lanza en tiempo de **importación**, no al levantar el servidor, para que también
 alcance a la terminal y al ejecutor de migraciones: un operador corriendo
-`mnemosine` contra producción sin `ENCRYPTION_KEY` escribe las mismas filas
+`mnemosyne` contra producción sin `ENCRYPTION_KEY` escribe las mismas filas
 desprotegidas que escribiría el API.
 
 El razonamiento vale la pena. Un valor por omisión de desarrollo que sobrevive a
@@ -509,7 +509,7 @@ le entrega al navegador sólo una cookie `__Host-` opaca: `HttpOnly`, `Secure`,
   el gateway corre en **una** instancia. No hay secreto de sesión que configurar.
 - **Lo que el gateway no es**: no firma tokens, no habla con la base y no agrega
   nada. Seis criterios ejecutables lo sostienen (`E2.1`), y el registro de la
-  auditoría está en `docs/auditorias/W0.md`.
+  auditoría está en [docs/auditorias/W0.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/W0.md).
 
 **Credenciales del CLI.** Llavero del sistema primero; archivo con permisos 0600
 como último recurso — el patrón de `gh`

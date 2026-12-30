@@ -84,7 +84,7 @@ const audits = async (id: string) => (await query<Record<string, unknown>>(
 
 /** The real `bill inbox` leaves, answering yes to their questions. */
 async function inbox(...argv: string[]): Promise<{ exitCode: number; out: string; err: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const same = (text: string) => text;
   const seen = { exitCode: 0, out: '', err: '' };
   registerBillCommand(program, {
@@ -96,7 +96,7 @@ async function inbox(...argv: string[]): Promise<{ exitCode: number; out: string
   const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { seen.out += String(c); return true; });
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((c: unknown) => { seen.err += String(c); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', 'bill', 'inbox', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
+    await program.parseAsync(['node', 'mnemosyne', 'bill', 'inbox', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
   } finally {
     stdout.mockRestore();
     stderr.mockRestore();
@@ -155,7 +155,7 @@ describe('a CFDI rejected by mistake', () => {
 
     const done = await restore(doc.id);
     expect(done.exitCode, done.err).toBe(0);
-    expect(done.err).toContain(`mnemosine bill inbox run ${doc.id}`);
+    expect(done.err).toContain(`mnemosyne bill inbox run ${doc.id}`);
     const back = await rowOf(doc.id);
     expect(back).toMatchObject({ status: 'draft', validation_status: 'needs_review', bill_id: null, approval_status: null });
     // Its notes keep the rejection and say that it was returned.
@@ -200,7 +200,7 @@ describe('a CFDI rejected by mistake', () => {
     await reject(doc.id);
     const done = await restore(doc.id);
     expect(done.exitCode, done.err).toBe(0);
-    expect(done.err).toContain(`mnemosine bill inbox run ${doc.id} --action approve`);
+    expect(done.err).toContain(`mnemosyne bill inbox run ${doc.id} --action approve`);
     expect(await rowOf(doc.id)).toMatchObject({ status: 'draft', requires_approval: true, approval_status: 'pending', approved_by: null, approved_at: null });
 
     expect((await run(doc.id)).exitCode).not.toBe(0);
@@ -261,7 +261,7 @@ describe('a restored CFDI names the door it takes', () => {
     await reject(sale.id);
     const done = await restore(sale.id);
     expect(done.exitCode, done.err).toBe(0);
-    expect(done.err).toContain(`mnemosine cfdi post ${sale.uuid}`);
+    expect(done.err).toContain(`mnemosyne cfdi post ${sale.uuid}`);
   }, 90_000);
 });
 
@@ -304,7 +304,7 @@ describe('restored, it never books a purchase a second time', () => {
 
     const done = await restore(doc.id);
     expect(done.exitCode, done.err).toBe(0);
-    expect(done.err).toContain(`mnemosine bill inbox run ${doc.id} --reason`);
+    expect(done.err).toContain(`mnemosyne bill inbox run ${doc.id} --reason`);
     expect(await rowOf(doc.id)).toMatchObject({ status: 'draft', validation_status: 'needs_review', bill_id: bill.id });
     expect((await run(doc.id)).exitCode).not.toBe(0);
     expect(await liveBills(doc.uuid)).toHaveLength(0);

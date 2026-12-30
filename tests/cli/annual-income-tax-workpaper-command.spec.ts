@@ -12,7 +12,7 @@ afterEach(() => resetLanguage());
 
 const OK = { year: '2026', kind: 'non_deductible_expenses', amount: '060000.5', source: ' non-deductibles 2026 ' };
 
-describe('mnemosine annual income-tax record and show, help by key', () => {
+describe('mnemosyne annual income-tax record and show, help by key', () => {
   it('the lane finds no description without key', () => {
     expect(unkeyedInFamilies(['annual'])).toEqual([]);
   });

@@ -138,7 +138,7 @@ describe('W1 · `payment create --method spei` with no --to-account', () => {
     const detail = await voucherFinding('11', p.entry);
     expect(err).toContain(detail);
     expect(detail).toContain('payment trace record');
-    expect(err).toContain('`mnemosine e-accounting voucher generate`');
+    expect(err).toContain('`mnemosyne e-accounting voucher generate`');
     expect(err).toContain(p.entry);
   }, 60_000);
 });

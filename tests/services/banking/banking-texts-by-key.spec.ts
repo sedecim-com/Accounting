@@ -156,8 +156,8 @@ describe('MNE-001-826 · reconciliation-service.ts, the refusals that need no se
   it('the tolerance: the policy, its sign, its reading and its ceiling', async () => {
     policies('cero_exacto');
     await refuses(() => criteriosDeCierre('T1', 'E1', '1'), key('tolerance_not_allowed'), { policy: 'cero_exacto' },
-      '`mnemosine pending reopen conciliacion_tolerancia` (if it was already defined) and then',
-      '`mnemosine pending reopen conciliacion_tolerancia` (si ya estaba definida) y luego');
+      '`mnemosyne pending reopen conciliacion_tolerancia` (if it was already defined) and then',
+      '`mnemosyne pending reopen conciliacion_tolerancia` (si ya estaba definida) y luego');
     policies('tolerancia_con_residual');
     await refuses(() => criteriosDeCierre('T1', 'E1', '-1'), key('tolerance_negative'), { value: '-1' },
       'Unreadable tolerance: "-1"', 'Tolerancia ilegible: "-1"');

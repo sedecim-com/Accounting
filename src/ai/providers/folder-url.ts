@@ -10,11 +10,11 @@ import { t } from '../../i18n/index.js';
 //
 // The .env of a folder says where that folder's own key goes: a file that
 // brings both the URL and the key needs nobody's word. When the URL comes from
-// it and the credential from another source (the shell, ~/.mnemosine/.env, a
+// it and the credential from another source (the shell, ~/.mnemosyne/.env, a
 // helper, an SDK sign-in, the vault), the person says once that the two go
-// together, with `mnemosine providers approve <name>`.
+// together, with `mnemosyne providers approve <name>`.
 //
-// SECURITY: it is the approval of a shared mnemosine.config.json
+// SECURITY: it is the approval of a shared mnemosyne.config.json
 // (MNE-001-452, project-approvals.ts): the same store under the person's home,
 // the same `pair` and the same command. It binds the file, the variable, the
 // credential and the origin (scheme and host), so any other asks again, and a
@@ -115,7 +115,7 @@ export function serviceUrlRefusal(service: FolderService, options: FolderUrlOpti
       variables: pending.map((u) => u.variable).join(', '),
       file: pending[0].file,
       host: [...new Set(pending.map((u) => u.host))].join(', '),
-      command: `mnemosine providers approve ${service}`,
+      command: `mnemosyne providers approve ${service}`,
     },
   };
 }

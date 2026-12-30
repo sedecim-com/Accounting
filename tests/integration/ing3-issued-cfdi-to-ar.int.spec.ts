@@ -222,7 +222,7 @@ describe('ING-3 · S3: approving the draft of an issued CFDI creates the AR invo
     const { xml, uuid } = issued({ customerRfc: 'GAL150623QK8' });
     const draftId = await ingest(xml, PPD_SALE);
     await expect(approve(draftId)).rejects.toThrow(
-      /GAL150623QK8.*not in this entity's customer catalog.*mnemosine customer create --name '.*' --tax-id 'GAL150623QK8'/
+      /GAL150623QK8.*not in this entity's customer catalog.*mnemosyne customer create --name '.*' --tax-id 'GAL150623QK8'/
     );
     expect(await invoicesOf(uuid)).toHaveLength(0);
     expect((await getDraft(ctx, draftId))!.status).toBe('pending_review');
@@ -948,7 +948,7 @@ describe('the customer of an issued CFDI: by name under a generic RFC, and never
     it('T3 · a name nobody carries is refused with the runnable command and the numbers under that RFC; nothing is written', () =>
       refused(
         { customerRfc: XEXX, customerName: 'Initech LLC' },
-        /not in this entity's customer catalog.*mnemosine customer create --name 'Initech LLC' --tax-id 'XEXX010101000'.*matched by name.*C-GLOBEX, C-ACME/
+        /not in this entity's customer catalog.*mnemosyne customer create --name 'Initech LLC' --tax-id 'XEXX010101000'.*matched by name.*C-GLOBEX, C-ACME/
       ));
 
     it('T4 · an archived customer with the right name is taken before an active one with another name', async () => {
@@ -993,7 +993,7 @@ describe('the customer of an issued CFDI: by name under a generic RFC, and never
     it('T7 · two active customers under one real RFC are refused naming both, with the way out', async () => {
       // Dated in January by addCustomer, so it is listed before the tenant's own C-ING3, born today.
       await addCustomer('C-ING3-BIS', 'Servicios Integrales Sucursal', CUSTOMER_RFC);
-      await refused({}, /SIN060101AB1.*2 active customers.*: C-ING3-BIS, C-ING3\..*mnemosine customer archive .*nothing was posted/);
+      await refused({}, /SIN060101AB1.*2 active customers.*: C-ING3-BIS, C-ING3\..*mnemosyne customer archive .*nothing was posted/);
     });
 
     it('T5 · two active customers with the same name are refused naming both numbers; nothing posts', async () => {
@@ -1023,7 +1023,7 @@ describe('the customer of an issued CFDI: by name under a generic RFC, and never
     it('a counter nobody registered is refused with the command; nothing is written', () =>
       refused(
         counter('Mostrador Centro'),
-        /mnemosine customer create --name 'Mostrador Centro' --tax-id 'XAXX010101000'.*matched by name.*C-NORTE, C-SUR/
+        /mnemosyne customer create --name 'Mostrador Centro' --tax-id 'XAXX010101000'.*matched by name.*C-NORTE, C-SUR/
       ));
 
     it('two active counters with one name are refused naming both; nothing posts', async () => {

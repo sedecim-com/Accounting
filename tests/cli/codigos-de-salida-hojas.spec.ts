@@ -37,12 +37,12 @@ import { ExitCode } from '../../src/cli/kernel/exit.js';
 // hermana: LANZA EL BINARIO DE VERDAD como proceso hijo y lee `status`.
 // Un doble de `shutdown` probaría que la hoja LLAMA a exitCodeFor, no
 // que el proceso SALE con el número — que es lo único que ve el guion
-// que encadena `mnemosine` con `&&` o que un runner de CI mira.
+// que encadena `mnemosyne` con `&&` o que un runner de CI mira.
 // ============================================================
 
 const RAIZ_REPO = path.join(__dirname, '..', '..');
 const TSX = path.join(RAIZ_REPO, 'node_modules', '.bin', 'tsx');
-const CLI = path.join(RAIZ_REPO, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(RAIZ_REPO, 'src', 'cli', 'mnemosyne.ts');
 
 /**
  * El CLI real, con HOME vacío y base inalcanzable: la máquina de un
@@ -58,9 +58,9 @@ function corre(args: string[]): { status: number; stdout: string; stderr: string
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-hoja-'));
   try {
     const env = { ...process.env };
-    delete env.MNEMOSINE_TENANT;
-    delete env.MNEMOSINE_ENTITY;
-    delete env.MNEMOSINE_LANG;
+    delete env.MNEMOSYNE_TENANT;
+    delete env.MNEMOSYNE_ENTITY;
+    delete env.MNEMOSYNE_LANG;
     const r = spawnSync(TSX, [CLI, ...args], {
       encoding: 'utf-8',
       cwd: RAIZ_REPO,
@@ -70,7 +70,7 @@ function corre(args: string[]): { status: number; stdout: string; stderr: string
         ...env,
         HOME: home,
         DATABASE_URL: 'postgresql://127.0.0.1:1/inalcanzable',
-        MNEMOSINE_NO_BANNER: '1',
+        MNEMOSYNE_NO_BANNER: '1',
         NO_COLOR: '1',
       },
     });
@@ -180,7 +180,7 @@ const BATERIA: Caso[] = [
 
 describe('el binario sale con el código del contrato TAMBIÉN cuando la acción de la hoja falla', () => {
   it.each(BATERIA)(
-    'mnemosine $args → $codigo ($porque)',
+    'mnemosyne $args → $codigo ($porque)',
     ({ args, codigo, dice }) => {
       const r = corre(args);
       const donde = `stderr:\n${r.stderr.slice(0, 600)}\nstdout:\n${r.stdout.slice(0, 600)}`;
@@ -273,7 +273,7 @@ describe('el censo: dentro de un catch, el código sale de exitCodeFor', () => {
    * usuario.
    */
   const EXCEPCIONES: Record<string, { arg: string; veces: number; porque: string }[]> = {
-    'mnemosine.ts': [
+    'mnemosyne.ts': [
       {
         arg: '130',
         veces: 7,
@@ -383,8 +383,8 @@ describe('el trinquete: ninguna hoja aplasta el código a 1 a mano', () => {
     expect(culpables, culpables.join('\n')).toEqual([]);
   });
 
-  it('el archivo que más aplastaba (mnemosine.ts) declara sus tres FAILURE a propósito', () => {
-    const texto = fs.readFileSync(path.join(DIR, 'mnemosine.ts'), 'utf-8');
+  it('el archivo que más aplastaba (mnemosyne.ts) declara sus tres FAILURE a propósito', () => {
+    const texto = fs.readFileSync(path.join(DIR, 'mnemosyne.ts'), 'utf-8');
     const deliberados = texto.match(/shutdown\(ExitCode\.FAILURE\)/g) ?? [];
     expect(deliberados).toHaveLength(3);
   });

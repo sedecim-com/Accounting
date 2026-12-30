@@ -57,7 +57,7 @@ export const E0_3: Criterio[] = [
       // no bastaba es instructiva: `/audit_log/ && /REVOKE/` da verde con un
       // archivo que sólo REVOCA. La migración 014 hacía exactamente eso sobre
       // fiscal_credential_access_log —y sólo FROM PUBLIC, que no toca el GRANT
-      // explícito a mnemosine_app—, así que un criterio calcado habría
+      // explícito a mnemosyne_app—, así que un criterio calcado habría
       // declarado protegida una bitácora que cualquiera podía reescribir.
       //
       // Aquí se exige la capa que aguanta: el disparador. Y se cruzan las TRES
@@ -222,15 +222,15 @@ export const E0_3: Criterio[] = [
       },
       {
         archivo: 'src/database/rls-policies.sql',
-        de: "      EXECUTE format('GRANT SELECT ON public.%I TO mnemosine_app', r.relname);",
-        a: "      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO mnemosine_app', r.relname);",
+        de: "      EXECUTE format('GRANT SELECT ON public.%I TO mnemosyne_app', r.relname);",
+        a: "      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO mnemosyne_app', r.relname);",
         porque: 'the list still names the table and the grant under it is the general one',
       },
       {
         archivo: 'src/services/fiscal/inpc/inpc-service.ts',
         de: 'ON CONFLICT (anio, mes, base) DO NOTHING',
         a: 'ON CONFLICT (anio, mes, base) DO UPDATE SET valor = EXCLUDED.valor',
-        porque: 'the import overwrites a month every firm reads, and as mnemosine_app it stops with a permission error',
+        porque: 'the import overwrites a month every firm reads, and as mnemosyne_app it stops with a permission error',
       },
     ],
     evaluar: () => {
@@ -256,7 +256,7 @@ export const E0_3: Criterio[] = [
       const policies = withoutComments(crudoDe(SCRIPTS[0]));
       for (const [list, grant] of [['law_tables', 'SELECT, INSERT'], ['law_tables_read_only', 'SELECT']] as const) {
         const branch = new RegExp(`= ANY \\(${list}\\) THEN([\\s\\S]*?)(?:ELSIF|ELSE)\\b`).exec(policies)?.[1] ?? '';
-        if (!/REVOKE ALL ON public\.%I FROM mnemosine_app/.test(branch) || !branch.includes(`GRANT ${grant} ON public.%I`)) {
+        if (!/REVOKE ALL ON public\.%I FROM mnemosyne_app/.test(branch) || !branch.includes(`GRANT ${grant} ON public.%I`)) {
           problems.push(`${SCRIPTS[0]}: ${list} does not end in REVOKE ALL and GRANT ${grant}`);
         }
       }

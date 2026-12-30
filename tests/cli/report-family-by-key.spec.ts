@@ -37,8 +37,8 @@ afterEach(() => { resetLanguage(); });
 
 function build(): Command {
   resetDeclarations();
-  const program = new Command('mnemosine').exitOverride();
-  const deps = { palette, home: '/tmp/mnemosine-tests-no-home', shutdown: () => undefined, reportError: (e: unknown) => { process.stderr.write((e as { localized: () => string }).localized()); } };
+  const program = new Command('mnemosyne').exitOverride();
+  const deps = { palette, home: '/tmp/mnemosyne-tests-no-home', shutdown: () => undefined, reportError: (e: unknown) => { process.stderr.write((e as { localized: () => string }).localized()); } };
   for (const register of [registerCashFlowCommand, registerReportCommand]) register(program, deps as never);
   return program;
 }
@@ -46,7 +46,7 @@ async function es(...argv: string[]): Promise<string> {
   setLanguage('es');
   let out = '';
   const spies = [process.stdout, process.stderr].map((st) => vi.spyOn(st, 'write').mockImplementation((c: unknown) => { out += String(c); return true; }));
-  await build().parseAsync(['node', 'mnemosine', ...argv]).catch(() => undefined);
+  await build().parseAsync(['node', 'mnemosyne', ...argv]).catch(() => undefined);
   for (const s of spies) s.mockRestore();
   return out.replace(/[ \t]+/g, ' ');
 }
@@ -90,7 +90,7 @@ describe('under es-MX, cashflow and cashflow reconcile speak Spanish', () => {
   it('the residue under each answer of flujo_efectivo_descuadre, and a net that ties unclassified', async () => {
     m(rs.resolvePeriodRange).mockResolvedValue(range(true));
     m(cr.movimientoRealDeEfectivo).mockResolvedValue(cash('25000.0000'));
-    const untied = 'El estado no amarra con el efectivo: declara un neto de 28000.0000 y el efectivo y equivalentes se movieron 25000.0000 en el mayor. Residuo de 3000.0000, impreso arriba y sin absorberse en ningún renglón. Corre `mnemosine cashflow reconcile --show-candidates`.';
+    const untied = 'El estado no amarra con el efectivo: declara un neto de 28000.0000 y el efectivo y equivalentes se movieron 25000.0000 en el mayor. Residuo de 3000.0000, impreso arriba y sin absorberse en ningún renglón. Corre `mnemosyne cashflow reconcile --show-candidates`.';
     const said = async (answer: string) => {
       m(cf.getCashFlowStatement).mockResolvedValue(statement({ policies: { metodo: 'indirecto', cuentasDeEfectivo: 'rol', descuadre: answer, sinClasificar: 'avisar' } }));
       return es('cashflow', 'generate', '--period', '2026-07');
@@ -130,7 +130,7 @@ describe('under es-MX, report speaks Spanish', () => {
       equity: { key: 'equity', total: '30.0000', subsections: [] }, earned_capital: { key: 'earned_capital', total: '0', subsections: [] }, total_liabilities_and_equity: '90.0000', is_balanced: false, out_of_balance: '10.0000' });
     const sheet = await es('report', 'balance-sheet', 'show', '--as-of', '2026-07-31');
     expect(sheet).toContain('Balance general · Entidad Sintetica SA · MXN · al 2026-07-31');
-    expect(sheet).toContain('El balance general no cuadra: activo 100.0000 contra pasivo más capital 90.0000, una diferencia de 10.0000. El propio mayor es inconsistente a esta fecha; corre `mnemosine entry check`');
+    expect(sheet).toContain('El balance general no cuadra: activo 100.0000 contra pasivo más capital 90.0000, una diferencia de 10.0000. El propio mayor es inconsistente a esta fecha; corre `mnemosyne entry check`');
     expect(await es('report', 'income-statement', 'show')).toContain('Un estado de resultados cubre un periodo. Pasa --period <expr>, o --since y --until juntos.');
     m(acc.resolveAccount).mockResolvedValue({ id: 'a1', code: '1110' });
     m(rs.getGeneralLedger).mockResolvedValue({ rows: [], total: 3, period_debits: '5.0000', period_credits: '5.0000' });
@@ -146,7 +146,7 @@ describe('under es-MX, report speaks Spanish', () => {
     const stale = await es('report', 'view', 'show');
     expect(stale).toContain('Vistas de informes · Entidad Sintetica SA · MXN · totales de cada vista contra el mayor vivo');
     expect(stale).toContain('Al menos una vista ya no coincide con el mayor.');
-    expect(stale).toContain('Reconstrúyelas con `mnemosine report view sync`.');
+    expect(stale).toContain('Reconstrúyelas con `mnemosyne report view sync`.');
     m(mv.getReportingViewStatus).mockResolvedValue([{ view: 'mv_trial_balance', is_stale: false }]);
     expect(await es('report', 'view', 'show')).toContain('Todas las vistas de informes coinciden con el mayor.');
     m(mv.refreshReportingViews).mockResolvedValue([]);

@@ -1,6 +1,6 @@
 # Accounting Core — Guia Funcional
 
-Qué hace la versión 1.0 de `mnemosine`, contado para un contador. Lleva desde la terminal el mes de una persona moral mexicana del régimen general, con las NIF. Lo que aún no hace está en las [notas de la versión](docs/releases/1.0.0.es.md).
+Qué hace la versión 1.0 de `mnemosyne`, contado para un contador. Lleva desde la terminal el mes de una persona moral mexicana del régimen general, con las NIF. Lo que aún no hace está en las [notas de la versión](docs/releases/1.0.0.es.md).
 
 ---
 
@@ -29,7 +29,7 @@ Qué hace la versión 1.0 de `mnemosine`, contado para un contador. Lleva desde 
 
 ## Qué es Accounting Core
 
-Accounting Core es un motor contable de partida doble que registra, valida y reporta las operaciones de una empresa. Se opera con el comando `mnemosine`. Está diseñado para:
+Accounting Core es un motor contable de partida doble que registra, valida y reporta las operaciones de una empresa. Se opera con el comando `mnemosyne`. Está diseñado para:
 
 - Empresas mexicanas (SA, SAPI, SC) que requieren cumplimiento con el SAT: es lo que cubre la 1.0
 - Un despacho que lleva varias entidades legales en la misma instalación. No consolida: los reportes son por entidad
@@ -98,7 +98,7 @@ El sistema siembra un catálogo base mexicano al dar de alta la entidad. Tambié
   - De cierre (generadas automáticamente al cerrar el ejercicio)
   - De reversión (cancelan una póliza previa)
   - Automáticas por factura, pago, depreciación, conciliación o nómina
-- **Ciclo de vida**: toda póliza manual nace como borrador, y una persona la contabiliza. Lo que propone el agente de IA lo aprueba una persona en `mnemosine review`
+- **Ciclo de vida**: toda póliza manual nace como borrador, y una persona la contabiliza. Lo que propone el agente de IA lo aprueba una persona en `mnemosyne review`
 
 ```
 Borrador → Contabilizada → Anulada
@@ -108,7 +108,7 @@ Borrador → Contabilizada → Anulada
 - **Anular**: anular una póliza contabilizada genera automáticamente una póliza de reversión (invierte cargos y abonos) y requiere un motivo
 - **Reversar**: crear manualmente una póliza de reversión con fecha específica. La póliza de una factura, un pago u otro documento se deshace con el comando de ese documento
 - **Asociar documentos**: la póliza que genera una factura, nota de crédito o pago queda vinculada a su documento
-- **Vincular un CFDI** ya ingresado a una póliza (`mnemosine entry support add`). No se adjuntan PDF
+- **Vincular un CFDI** ya ingresado a una póliza (`mnemosyne entry support add`). No se adjuntan PDF
 - **Dimensiones contables**: las líneas de facturas de venta y de compra aceptan centro de costos y proyecto, por su identificador. No hay departamento ni clase
 
 ### Pólizas automáticas
@@ -143,7 +143,7 @@ El IVA sigue al dinero: el de una venta PPD espera en 2125 y el del CFDI de un p
 - **Crear facturas** con múltiples líneas, cada una con cantidad, precio unitario, cuenta de ingreso, código de impuesto y tasa de IVA
 - El sistema calcula automáticamente subtotal, IVA y total
 - Numeración automática secuencial (INV-2026-00001, INV-2026-00002, ...)
-- **Emitir** (`mnemosine invoice issue`) contabiliza la factura. No la timbra ni la envía
+- **Emitir** (`mnemosyne invoice issue`) contabiliza la factura. No la timbra ni la envía
 - **Ciclo de vida de factura**:
 
 ```
@@ -162,8 +162,8 @@ Borrador → Emitida → Pago Parcial → Pagada
 La 1.0 no timbra ni cancela. Eso llega en la 1.1, y más proveedores en la 1.2. Mientras tanto:
 
 - Tu cliente emite y cancela sus CFDI en su propio sistema, también los recibos de nómina
-- Traes aquí el XML con `mnemosine ingest`, y `mnemosine cfdi post` registra la factura de venta con su UUID y su póliza
-- `mnemosine cfdi status sync --live` pregunta al SAT cuáles se cancelaron
+- Traes aquí el XML con `mnemosyne ingest`, y `mnemosyne cfdi post` registra la factura de venta con su UUID y su póliza
+- `mnemosyne cfdi status sync --live` pregunta al SAT cuáles se cancelaron
 
 ---
 
@@ -211,7 +211,7 @@ El sistema registra el pago que ya hiciste en el banco: no manda dinero ni progr
 
 ### Conciliación automática
 
-Cuando lo pides (`mnemosine bank match run`), el sistema intenta emparejar cada movimiento bancario con su registro contable con 4 reglas:
+Cuando lo pides (`mnemosyne bank match run`), el sistema intenta emparejar cada movimiento bancario con su registro contable con 4 reglas:
 
 1. **Monto exacto + misma fecha**: si hay un solo registro contable con el mismo monto y la misma fecha, se propone con 100% de confianza
 2. **Monto exacto + fecha cercana (3 días)**: si el monto coincide exactamente pero la fecha varía hasta 3 días, y es el único, se propone con 90% de confianza
@@ -254,7 +254,7 @@ No deprecia por unidades de producción.
 
 ### Depreciación mensual
 
-- `mnemosine depreciation run` calcula la depreciación de todos los activos en uso del mes, y `mnemosine depreciation post` la contabiliza. No corre sola
+- `mnemosyne depreciation run` calcula la depreciación de todos los activos en uso del mes, y `mnemosyne depreciation post` la contabiliza. No corre sola
 - Genera una póliza por cada activo: cargo a Gasto por Depreciación, abono a Depreciación Acumulada
 - Actualiza el valor en libros del activo
 - MACRS incluye las tablas del IRS para activos de 3, 5, 7, 10, 15 y 20 años
@@ -271,7 +271,7 @@ Activo → Totalmente Depreciado
 
 ## Control de Inventarios
 
-> **Si la entidad no lleva su inventario por artículo,** ninguna venta postea su costo. Al cierre del ejercicio, `mnemosine annual inventory close --year <año> --counted <importe> --source "<hoja de conteo>"` deja un borrador que lleva inventarios (1140) al inventario contado contra costo de ventas (5100), y una persona lo aprueba en `mnemosine review`. Lo que sigue es para la entidad que sí lo lleva.
+> **Si la entidad no lleva su inventario por artículo,** ninguna venta postea su costo. Al cierre del ejercicio, `mnemosyne annual inventory close --year <año> --counted <importe> --source "<hoja de conteo>"` deja un borrador que lleva inventarios (1140) al inventario contado contra costo de ventas (5100), y una persona lo aprueba en `mnemosyne review`. Lo que sigue es para la entidad que sí lo lleva.
 
 ### Registro de artículos
 
@@ -291,7 +291,7 @@ UEPS (LIFO) se niega: la NIF C-4 no lo admite.
 ### Qué hace con cada documento
 
 1. **Compra**: la línea del gasto que nombra el artículo le da entrada a su costo, sin el IVA acreditable. Un flete que se factura después se suma a la entrada que nombra
-2. **Venta**: al emitir la factura cuya línea nombra el artículo postea dos pólizas, la del ingreso y la del costo (Cargo a Costo de Ventas, Abono a Inventarios). Si la venta llegó como CFDI, el costo se postea al decir qué artículo salió, con `mnemosine inventory sale assign`
+2. **Venta**: al emitir la factura cuya línea nombra el artículo postea dos pólizas, la del ingreso y la del costo (Cargo a Costo de Ventas, Abono a Inventarios). Si la venta llegó como CFDI, el costo se postea al decir qué artículo salió, con `mnemosyne inventory sale assign`
 3. **Devolución y anulación**: las unidades regresan con el costo de su venta, y ese costo sale de Costo de Ventas
 4. **Documento con fecha anterior**: recalcula lo que debió costar lo ya vendido y postea la diferencia aparte, o la deja como borrador si ese mes está cerrado. Nunca reescribe una póliza
 5. **Conteo físico y valor neto de realización**: dejan un borrador que una persona aprueba
@@ -304,7 +304,7 @@ Los reportes (tarjeta del artículo, valuación a una fecha, costo de ventas por
 
 ### Cierre suave (soft close)
 
-Antes de cerrar un periodo, el sistema recorre una lista de verificación (`mnemosine close --period 2026-07 --check`). Detienen el cierre:
+Antes de cerrar un periodo, el sistema recorre una lista de verificación (`mnemosyne close --period 2026-07 --check`). Detienen el cierre:
 
 - Pólizas en borrador
 - Cuentas de banco sin conciliar
@@ -312,7 +312,7 @@ Antes de cerrar un periodo, el sistema recorre una lista de verificación (`mnem
 - El mes anterior todavía abierto
 - Saldos en moneda extranjera sin revaluar, prestaciones sin provisionar e inventario que no cuadra con el mayor
 
-Otras sólo avisan, como las facturas de venta en borrador o la depreciación pendiente. Varias se cambian con `mnemosine pending define`.
+Otras sólo avisan, como las facturas de venta en borrador o la depreciación pendiente. Varias se cambian con `mnemosyne pending define`.
 
 Si hay problemas bloqueantes, el sistema indica exactamente qué falta. El cierre suave permite aún registrar pólizas de ajuste.
 
@@ -325,7 +325,7 @@ Si hay problemas bloqueantes, el sistema indica exactamente qué falta. El cierr
   3. Lleva el resultado a Resultado del Ejercicio (3300). El traspaso a Resultado de Ejercicios Anteriores (3200) es un acto aparte, salvo que tu despacho elija que vaya directo
 - Bloquea todas las pólizas del periodo (no se pueden modificar)
 - Registra quién cerró el periodo y cuándo
-- Se puede reabrir con `mnemosine period reopen --force`, con motivo. Un periodo bloqueado con `period lock` no se reabre nunca
+- Se puede reabrir con `mnemosyne period reopen --force`, con motivo. Un periodo bloqueado con `period lock` no se reabre nunca
 
 ---
 
@@ -344,7 +344,7 @@ Todos salen en pantalla o en archivo CSV, TSV, JSON o Markdown. No hay PDF ni Ex
 - Muestra activos, pasivos y capital contable a una fecha determinada
 - Desglosa por subsecciones: activo circulante, activo fijo, pasivo a corto plazo, pasivo a largo plazo, capital
 - Dentro de cada sección, lista las cuentas individuales con su saldo
-- El estado de cambios en el capital contable es un reporte aparte (`mnemosine statement equity show`)
+- El estado de cambios en el capital contable es un reporte aparte (`mnemosyne statement equity show`)
 
 ### Estado de resultados (PyG)
 
@@ -377,16 +377,16 @@ Este módulo recibe los XML de los CFDI de los proveedores y los convierte en fa
 
 ### Flujo de trabajo
 
-1. **Traer el XML**: con `mnemosine ingest`, desde los archivos o el ZIP del portal. También los descarga del SAT con la e.firma, aunque sólo se ha probado contra un simulador: empieza con un periodo corto
+1. **Traer el XML**: con `mnemosyne ingest`, desde los archivos o el ZIP del portal. También los descarga del SAT con la e.firma, aunque sólo se ha probado contra un simulador: empieza con un periodo corto
 2. **Validación automática**: revisa que el CFDI esté timbrado, que sea de la entidad, la forma de los RFC y que sus importes sumen; rechaza el duplicado. El estado ante el SAT se consulta aparte
 3. **Pre-registro**: el documento queda almacenado con toda la información extraída: emisor, receptor, conceptos, impuestos, total
 4. **Reglas y agente**: primero se aplican tus reglas y, si ninguna lo resuelve, el agente de IA propone la cuenta. Las reglas pueden:
    - Asignar la cuenta contable de gasto según el proveedor o la descripción
    - Decidir si requiere aprobación o se procesa automáticamente
    - Poner en espera o rechazar documentos
-5. **Aprobar**: por omisión todo queda como borrador. Una persona lo aprueba en `mnemosine review`, o procesa el pre-registro con `mnemosine bill inbox run`, que crea la factura de compra y su póliza
+5. **Aprobar**: por omisión todo queda como borrador. Una persona lo aprueba en `mnemosyne review`, o procesa el pre-registro con `mnemosyne bill inbox run`, que crea la factura de compra y su póliza
 
-El centro de costos no lo pone una regla: se captura por línea con `mnemosine bill inbox edit`.
+El centro de costos no lo pone una regla: se captura por línea con `mnemosyne bill inbox edit`.
 
 ### Reglas de procesamiento automatizado
 
@@ -398,11 +398,11 @@ Se pueden configurar reglas con condiciones simples:
 | Descripción del primer concepto | Si contiene "Honorarios" → requiere aprobación |
 | Monto total | Si total > $50,000 → poner en espera para revisión |
 
-Las reglas se aplican en orden de prioridad y, si dos coinciden, gana la última. Se crean con `mnemosine bill rule create`, sin programar; cambiarlas o borrarlas es por la API.
+Las reglas se aplican en orden de prioridad y, si dos coinciden, gana la última. Se crean con `mnemosyne bill rule create`, sin programar; cambiarlas o borrarlas es por la API.
 
 ### Procesamiento por lotes
 
-`mnemosine bill inbox run --bulk` procesa, aprueba o rechaza en una sola operación los CFDI pendientes que selecciones, y dice qué pasó con cada uno.
+`mnemosyne bill inbox run --bulk` procesa, aprueba o rechaza en una sola operación los CFDI pendientes que selecciones, y dice qué pasó con cada uno.
 
 ---
 
@@ -443,7 +443,7 @@ Son archivos y papeles de trabajo. El sistema no presenta nada: tú los subes o 
 
 - En una póliza manual en moneda extranjera capturas el monto original, el tipo de cambio y el monto en moneda funcional; el sistema exige que la multiplicación dé exacta, al centavo
 - Una factura en otra moneda se convierte con el tipo de la fuente que eligió tu despacho (por omisión, el DOF) en la fecha del documento. Si no está capturado, se detiene
-- Al cierre, `mnemosine closing fx revalue` revalúa los saldos en moneda extranjera y lo reversa el día 1 del mes siguiente
+- Al cierre, `mnemosyne closing fx revalue` revalúa los saldos en moneda extranjera y lo reversa el día 1 del mes siguiente
 
 ### Moneda funcional por entidad
 
@@ -515,7 +515,7 @@ Los cambios a los libros, los documentos y los catálogos quedan registrados aut
 - **Valores anteriores y nuevos** del registro, y el motivo cuando el acto lo pide
 - **Desde dónde** (dirección IP), en lo que se hace por la API
 
-Esta bitácora es inmutable — no se puede borrar ni modificar. Se consulta con `mnemosine audit list` y `mnemosine audit show`. La lista es la de una empresa; si el despacho lleva varias, cada persona ve las que tiene asignadas.
+Esta bitácora es inmutable — no se puede borrar ni modificar. Se consulta con `mnemosyne audit list` y `mnemosyne audit show`. La lista es la de una empresa; si el despacho lleva varias, cada persona ve las que tiene asignadas.
 
 ---
 

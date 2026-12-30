@@ -73,7 +73,7 @@ export type ExitCodeValue = (typeof ExitCode)[keyof typeof ExitCode];
 // mudan a ella tramo a tramo.
 //
 // LA MAQUETACIÓN NO ENTRA EN EL CATÁLOGO. Los errores de este núcleo llevan a
-// menudo un remedio debajo («  → mnemosine doctor») y una nota final; esas
+// menudo un remedio debajo («  → mnemosyne doctor») y una nota final; esas
 // sangrías y esas flechas se escriben AQUÍ, en `lines`, y el catálogo guarda
 // sólo la frase. Meter el «  → » en la cadena traducida obligaría a traducir el
 // margen de cada sitio de llamada, que es exactamente lo que `src/i18n/en.ts`

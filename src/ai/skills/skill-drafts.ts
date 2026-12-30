@@ -55,7 +55,7 @@ export interface SkillDraftOptions {
 // The skills tree lives at <projectRoot>/skills. Resolving it from
 // process.cwd() is a bug: approve/delete would then write to $PWD/skills and
 // the diff base would be read from the wrong tree depending on where the
-// operator happens to run mnemosine (see finding #6). Instead we resolve the
+// operator happens to run mnemosyne (see finding #6). Instead we resolve the
 // project root deterministically from this module's own location, walking up
 // to the nearest package.json, and cache it. Tests inject opts.skillsRoot.
 //

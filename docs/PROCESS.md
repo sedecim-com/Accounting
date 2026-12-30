@@ -27,7 +27,7 @@ Toda issue pasa por la **Definition of Ready** antes de que alguien la tome. Qu�
 
 La rúbrica está en [`docs/ROUTING.md`](ROUTING.md) y el porqué en [ADR-0001](adr/0001-agentic-framework-adoption.md). Las de la ruta al MVP llevan también `ola-N` ([`docs/MVP.md`](MVP.md) §6).
 
-Si la issue proviene de un tramo ya redactado en la secuencia del plan (Vía A o Vía B — ver `docs/HISTORY.md` y los artefactos archivados en `docs/archive/claude-artifacts/`), copia su "por qué aquí" y su dependencia declarada: no los reinventes.
+Si la issue proviene de un tramo ya redactado en la secuencia del plan (Vía A o Vía B — ver `docs/HISTORY.md` y los artefactos archivados en [docs/archive/claude-artifacts/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/archive/claude-artifacts)), copia su "por qué aquí" y su dependencia declarada: no los reinventes.
 
 ## 2. Un ejecutor implementa UNA issue
 

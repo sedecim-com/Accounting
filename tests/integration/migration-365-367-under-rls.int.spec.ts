@@ -10,7 +10,7 @@ import pg from 'pg';
  *
  * Both files walk the tenants with the opt-in of docs/migraciones.md
  * (`SET LOCAL row_security = on` and the tenant GUC per pass), and neither
- * had been run as mnemosine_owner: the rest of the suite migrates as a
+ * had been run as mnemosyne_owner: the rest of the suite migrates as a
  * superuser, which ignores RLS, so a loop that never set the tenant would
  * have passed there and done nothing in production.
  * migracion-bajo-rls.int.spec.ts pins the floor and the opt-in over a scratch
@@ -203,7 +203,7 @@ beforeAll(async () => {
 
   await db.query('SET row_security = off');
   for (const file of fs.readdirSync(DIR).filter((f) => f.endsWith('.sql') && f < FILE_365).sort()) {
-    // 071 ends with RESET ROLE: in production that returns to mnemosine_owner, here to the superuser.
+    // 071 ends with RESET ROLE: in production that returns to mnemosyne_owner, here to the superuser.
     await db.query(`SET ROLE ${MIGRATOR}`);
     await db.query('BEGIN');
     await db.query(sqlOf(file));

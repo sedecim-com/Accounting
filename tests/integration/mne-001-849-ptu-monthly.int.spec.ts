@@ -33,14 +33,14 @@ async function cli(argv: string[], fx: Fixture): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPtuCommand(p, {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
     });
     const email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [fx.userId])).rows[0].email;
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;
@@ -110,7 +110,7 @@ describe('ptu accrue', () => {
     const r = await cli(accrue(3), f);
     expect(r.exitCode).toBe(4);
     expect(r.err).toContain('provision_ptu_mensual');
-    expect(r.err).toContain('mnemosine pending define provision_ptu_mensual si');
+    expect(r.err).toContain('mnemosyne pending define provision_ptu_mensual si');
     expect(await monthlyEntries(f)).toEqual([]);
   }, 60_000);
 
@@ -147,7 +147,7 @@ describe('ptu accrue', () => {
     expect(rowOf(again)).toMatchObject({ outcome: 'exists', entry_number: entry.entry_number, monthly: '8000.00' });
     const other = await cli(accrue(3, '120000'), f);
     expect(other.exitCode).toBe(4);
-    expect(other.err).toContain(`mnemosine entry void ${entry.entry_number}`);
+    expect(other.err).toContain(`mnemosyne entry void ${entry.entry_number}`);
     expect(await monthlyEntries(f)).toHaveLength(1);
     const april = await cli(accrue(4, '120000'), f);
     expect(rowOf(april)).toMatchObject({ outcome: 'proposed', monthly: '10000.00' });

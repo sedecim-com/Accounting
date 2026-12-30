@@ -1,7 +1,7 @@
 -- ============================================================
 -- 310 · THE SAT PACKAGES ARE ARCHIVED BY BYTES (#440 · MNE-001-143)
 --
--- EFIRMA-2 2/2: `mnemosine sat package download` keeps every ZIP exactly as
+-- EFIRMA-2 2/2: `mnemosyne sat package download` keeps every ZIP exactly as
 -- the SAT delivered it, with its SHA-256, BEFORE anything is read out of it.
 -- A package expires at the SAT 72 hours after it is ready and cannot be asked
 -- for again without spending the e.firma, so the bytes are the evidence and

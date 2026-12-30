@@ -258,7 +258,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'fails with MISSING_ROLE_ACCOUNT until the import lands, and so does the first pay run — the ' +
       'cash_payroll bucket is mandatory and points at a bank account (1111 in Mexico, 1115 on the ' +
       'neutral chart) that only the base chart creates, which is why `entity create` warns about it ' +
-      'by name. `mnemosine doctor` lists the unmapped roles, so you know what the import still owes.',
+      'by name. `mnemosyne doctor` lists the unmapped roles, so you know what the import still owes.',
     ifSkipped:
       'Foreign entities get the house chart. If you were going to import their real chart, you will ' +
       'have a handful of unused accounts to deactivate.',
@@ -721,7 +721,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'At year end, does the inventory account go to the counted inventory, for an entity that does not keep its inventory by item?',
     impact:
-      'Governs `annual inventory close`, which year-end-count.ts serves; it reads this key once for each run. With "counted_adjustment_draft" the command takes the inventory counted at year end, with its source, and leaves one draft for `mnemosine review` that brings the inventory account (1140) to the count against cost of sales (5100), in either direction, under every answer to lleva_inventarios; approved, it posts into period 13. With "no_adjustment" the command refuses and leaves nothing. Under both, the checklist of the last period of the year warns when 1140 was charged in the year and credited nothing. An entity whose items have movements is refused under both: its count is per item.',
+      'Governs `annual inventory close`, which year-end-count.ts serves; it reads this key once for each run. With "counted_adjustment_draft" the command takes the inventory counted at year end, with its source, and leaves one draft for `mnemosyne review` that brings the inventory account (1140) to the count against cost of sales (5100), in either direction, under every answer to lleva_inventarios; approved, it posts into period 13. With "no_adjustment" the command refuses and leaves nothing. Under both, the checklist of the last period of the year warns when 1140 was charged in the year and credited nothing. An entity whose items have movements is refused under both: its count is per item.',
     options: [
       { value: 'counted_adjustment_draft', label: 'A draft that brings inventory to the count against cost of sales, for a person to approve' },
       { value: 'no_adjustment', label: 'No adjustment from this system: the firm books the count by hand' },
@@ -918,11 +918,11 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'Approving creates the vendor bill, and a bill needs a registered vendor. Registering one creates a ' +
       'counterparty from the name and RFC written inside a third party\'s XML. Either the approval is refused ' +
-      'until someone registers the vendor, or `mnemosine review` asks you, and your yes registers the vendor, ' +
+      'until someone registers the vendor, or `mnemosyne review` asks you, and your yes registers the vendor, ' +
       'the bill and the entry in one transaction.',
     options: [
       { value: 'rechazar', label: 'Refuse the approval and name the command that registers the vendor' },
-      { value: 'preguntar', label: 'Ask in `mnemosine review` whether to register the vendor; no means refuse' },
+      { value: 'preguntar', label: 'Ask in `mnemosyne review` whether to register the vendor; no means refuse' },
     ],
     defaultValue: 'rechazar',
     defaultRationale:
@@ -1012,7 +1012,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question: 'The receipt names an invoice the system does not have: what happens to that VAT?',
     impact:
       'Without the original invoice there is no base to prorate the VAT of that instalment. Decides ' +
-      'whether the receipt waits in review until a person runs mnemosine rep reconcile once its invoice ' +
+      'whether the receipt waits in review until a person runs mnemosyne rep reconcile once its invoice ' +
       'is in the system, or the documents it knows go on as usual and the unknown one\'s share and VAT ' +
       'are never recorded from this receipt.',
     options: [
@@ -1039,7 +1039,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'Receipts often arrive before the invoice they refer to. I can hold the tax until the invoice shows up, or move on without it.',
     whatIDo:
       'By default I leave the receipt in review. Nothing retries it on its own: once its invoice is in the ' +
-      'system, running mnemosine rep reconcile links it.',
+      'system, running mnemosyne rep reconcile links it.',
     ifSkipped: 'I wait. Nothing is lost — the tax stays where it was.',
     priority: 45,
   },
@@ -3002,7 +3002,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question:
       'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
     impact:
-      'Governs every received CFDI in another currency that becomes a vendor bill: `bill inbox run`, the REST routes that process the inbox, a firm rule in auto mode and the approval of a draft, and the approval of a draft bill of such a CFDI that has no rate yet; pre-registration-service.ts reads it once for each such CFDI. With "hold" none is posted: the CFDI waits in the inbox naming its currency and its rate. With "document_rate" the entry and the bill take the CFDI\'s own TipoCambio; a CFDI that states none, or 1, waits. With "published_rate" they take the rate the source of fuente_tipo_cambio published for the CFDI\'s date; with no rate for that day the CFDI waits and names `mnemosine fx rate set`. Each line of the entry keeps its amount in the CFDI\'s currency and the rate, and the payment realises the difference with the rate of its own day.',
+      'Governs every received CFDI in another currency that becomes a vendor bill: `bill inbox run`, the REST routes that process the inbox, a firm rule in auto mode and the approval of a draft, and the approval of a draft bill of such a CFDI that has no rate yet; pre-registration-service.ts reads it once for each such CFDI. With "hold" none is posted: the CFDI waits in the inbox naming its currency and its rate. With "document_rate" the entry and the bill take the CFDI\'s own TipoCambio; a CFDI that states none, or 1, waits. With "published_rate" they take the rate the source of fuente_tipo_cambio published for the CFDI\'s date; with no rate for that day the CFDI waits and names `mnemosyne fx rate set`. Each line of the entry keeps its amount in the CFDI\'s currency and the rate, and the payment realises the difference with the rate of its own day.',
     options: [
       { value: 'hold', label: 'Hold it: post none until the firm chooses a rate' },
       { value: 'document_rate', label: 'The CFDI\'s own TipoCambio' },
@@ -3127,7 +3127,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'I can classify an invoice and post it without asking, or always leave it as a draft for you to approve. Turning it on saves work; leaving it off means nothing reaches your books unreviewed.',
     whatIDo:
-      'With it off, every AI-classified invoice waits for your approval in `mnemosine review`. With it on, invoices meeting the confidence, amount and known-vendor thresholds post on their own.',
+      'With it off, every AI-classified invoice waits for your approval in `mnemosyne review`. With it on, invoices meeting the confidence, amount and known-vendor thresholds post on their own.',
     ifSkipped:
       'It stays off: everything goes through your review, which is the safe way to start.',
     priority: 12,
@@ -4333,7 +4333,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question:
       'The correction of benefits a pay run paid to wages while their provision held them: in which period is its entry dated?',
     impact:
-      'It dates the draft `npm run correct:benefit-payments` writes for `mnemosine review`; benefit-payment-correction.ts reads it for each request. The draft debits each provision and credits wages for what the census of those payments names, and only for payments of a fiscal year still open: a payment of a closed year is left out and named. One draft per fiscal year: a request corrects the earliest open year with payments and names the later ones. With "current_period" a draft of the year in course is dated today, and one of an earlier year not yet sealed the last day of its last open regular period, never in the current year: the months of the payments keep the figures they reported. With "last_payment_month" it is dated the last day of the month of the latest payment it corrects. Under either answer the date must fall in an open period: if it does not, the request is refused and nothing is written; no period is reopened.',
+      'It dates the draft `npm run correct:benefit-payments` writes for `mnemosyne review`; benefit-payment-correction.ts reads it for each request. The draft debits each provision and credits wages for what the census of those payments names, and only for payments of a fiscal year still open: a payment of a closed year is left out and named. One draft per fiscal year: a request corrects the earliest open year with payments and names the later ones. With "current_period" a draft of the year in course is dated today, and one of an earlier year not yet sealed the last day of its last open regular period, never in the current year: the months of the payments keep the figures they reported. With "last_payment_month" it is dated the last day of the month of the latest payment it corrects. Under either answer the date must fall in an open period: if it does not, the request is refused and nothing is written; no period is reopened.',
     options: [
       { value: 'current_period', label: 'Today, in the open period (an earlier year: its last open period): no month already reported changes' },
       { value: 'last_payment_month', label: 'The last day of the month of the latest payment corrected, if that month is open' },
@@ -4386,7 +4386,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question:
       'A bill reclassified as non-deductible whose VAT a payment left credited in 1130: do I only list it, or also propose its correcting draft?',
     impact:
-      'It governs `npm run correct:non-deductible-vat`; non-deductible-vat-correction.ts reads it for each request. The census lists each bill the AP door reclassified to the non-deductible expense (cash above the LISR art. 27 fr. III limit) whose VAT its payments released to 1130 anyway, with the month the IVA workpaper credited it and whether that month\'s return is filed, and writes nothing under either answer. With "list_only" a request for drafts is refused and nothing is written. With "draft_correction" a person\'s request writes one draft per bill for `mnemosine review`, DR 1135 / CR 1130, dated the day of its last release, or as cfdi_periodo_cerrado says when that period is not open or its month is filed; nothing is posted and no period is reopened. The complementary return of a filed month is named, never filed.',
+      'It governs `npm run correct:non-deductible-vat`; non-deductible-vat-correction.ts reads it for each request. The census lists each bill the AP door reclassified to the non-deductible expense (cash above the LISR art. 27 fr. III limit) whose VAT its payments released to 1130 anyway, with the month the IVA workpaper credited it and whether that month\'s return is filed, and writes nothing under either answer. With "list_only" a request for drafts is refused and nothing is written. With "draft_correction" a person\'s request writes one draft per bill for `mnemosyne review`, DR 1135 / CR 1130, dated the day of its last release, or as cfdi_periodo_cerrado says when that period is not open or its month is filed; nothing is posted and no period is reopened. The complementary return of a filed month is named, never filed.',
     options: [
       { value: 'list_only', label: 'List the bills and write nothing' },
       { value: 'draft_correction', label: 'Propose one draft per bill for a person to post in review' },
@@ -4969,7 +4969,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question:
       'The month\'s IVA determination entry settles the IVA charged against the IVA creditable into the IVA payable or the balance in favour: on what day is it dated?',
     impact:
-      'Governs the date of the draft `filing post --form iva` proposes; iva-settlement.ts reads it once for each draft. With "month_end" the entry is dated the last day of the month the return covers, so the payable or the balance in favour is in that month\'s balance sheet. With "filing_date" it is dated the day the return in force for the month was filed, as `filing record` recorded it, and the draft is refused while no return is recorded. Under either answer a person posts the draft from mnemosine review, and the IVA workpaper leaves the entry out of its tie-outs.',
+      'Governs the date of the draft `filing post --form iva` proposes; iva-settlement.ts reads it once for each draft. With "month_end" the entry is dated the last day of the month the return covers, so the payable or the balance in favour is in that month\'s balance sheet. With "filing_date" it is dated the day the return in force for the month was filed, as `filing record` recorded it, and the draft is refused while no return is recorded. Under either answer a person posts the draft from mnemosyne review, and the IVA workpaper leaves the entry out of its tie-outs.',
     options: [
       { value: 'month_end', label: 'On the last day of the month the return covers' },
       { value: 'filing_date', label: 'On the day the month\'s return was filed' },

@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, type RenderOptions, type Row } from '../../../src/cli/kernel/output.js';
 import { yesNoPrompt } from '../../../src/cli/kernel/confirmacion.js';
-import { reportError } from '../../../src/cli/mnemosine.js';
+import { reportError } from '../../../src/cli/mnemosyne.js';
 import { ValidationError } from '../../../src/utils/errors.js';
 
 // ============================================================

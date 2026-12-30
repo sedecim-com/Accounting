@@ -1,10 +1,10 @@
-# SCOPE — qué es mnemosine, para quién, y qué no es
+# SCOPE — qué es mnemosyne, para quién, y qué no es
 
 > Documento vivo. Si esta página y la [Issue de scope pineada](../../issues) (label `scope`) discrepan, gana este archivo, y la Issue se actualiza en el mismo PR que lo cambie.
 
 ## TL;DR
 
-- **Qué es:** contabilidad de partida doble sobre PostgreSQL, operada desde la terminal (`mnemosine`), con un agente de IA que **propone y nunca dispone**.
+- **Qué es:** contabilidad de partida doble sobre PostgreSQL, operada desde la terminal (`mnemosyne`), con un agente de IA que **propone y nunca dispone**.
 - **Para quién:** un despacho contable mexicano con varios clientes. México completo; Estados Unidos, parcial.
 - **Lo que no se negocia:** los siete invariantes de [`AGENTS.md`](../AGENTS.md). La IA no escribe el mayor, las consultas llevan alcance, los `UPDATE` van guardados y el criterio contable se declara en el panel.
 - **Superficies:** el CLI, que es el producto, y REST (`/v1`). Comparten `src/services/`.
@@ -19,11 +19,11 @@
 
 Un sistema contable **internacional, AI-first y operado desde la terminal**, con un agente de IA que **propone y nunca dispone**. Lleva partida doble sobre PostgreSQL — catálogo, pólizas, clientes y proveedores, bancos, periodos, reportes — y opera de forma automática al recibir la información de las fuentes definidas para cada jurisdicción (CFDI del SAT, estados de cuenta, nómina), cumpliendo las normas contables generales (NIF, US GAAP, IFRS/NIIF) — salvo que el agente aún no tiene corpus US GAAP: para una entidad con libros US GAAP lo dice, no cita NIF como fundamento y pregunta (MNE-001-993, hasta MNE-001-355 a 360) — y las particulares de cada país **dentro del motor, no encima de él**.
 
-Empieza por **México y Estados Unidos**. México es la jurisdicción de origen y la más completa (CFDI 4.0, catálogos del SAT, IVA sobre base de flujo, nómina LFT/LSS); Estados Unidos tiene hoy la nómina federal y estatal —con tablas por corregir— y poco más. El diseño hace de cada jurisdicción un **paquete configurable** sobre un motor común, con un panel que permite ajustar sus diferencias ([`docs/jurisdicciones.md`](jurisdicciones.md)); en el código esa frontera todavía no existe (ver «El objetivo»). El inventario verificado de qué motor existe para cada país está en [`docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md`](investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
+Empieza por **México y Estados Unidos**. México es la jurisdicción de origen y la más completa (CFDI 4.0, catálogos del SAT, IVA sobre base de flujo, nómina LFT/LSS); Estados Unidos tiene hoy la nómina federal y estatal —con tablas por corregir— y poco más. El diseño hace de cada jurisdicción un **paquete configurable** sobre un motor común, con un panel que permite ajustar sus diferencias ([`docs/jurisdicciones.md`](jurisdicciones.md)); en el código esa frontera todavía no existe (ver «El objetivo»). El inventario verificado de qué motor existe para cada país está en [docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
 
 ## El problema
 
-Un despacho contable mexicano lleva varios clientes en la misma instalación. Cada CFDI que entra debe clasificarse, contabilizarse y, en varios casos, esperar a su REP antes de que el IVA se cause o se acredite. Un agente de IA puede acelerar la clasificación y la captura — pero un agente que puede escribir directamente al mayor es un riesgo de control interno, no una ayuda. mnemosine resuelve esto separando **quién decide** de **quién escribe**.
+Un despacho contable mexicano lleva varios clientes en la misma instalación. Cada CFDI que entra debe clasificarse, contabilizarse y, en varios casos, esperar a su REP antes de que el IVA se cause o se acredite. Un agente de IA puede acelerar la clasificación y la captura — pero un agente que puede escribir directamente al mayor es un riesgo de control interno, no una ayuda. mnemosyne resuelve esto separando **quién decide** de **quién escribe**.
 
 ## Para quién es
 
@@ -48,7 +48,7 @@ node -e "const p=require('./package.json'); console.log(p.name, p.version, p.eng
 
 - **Runtime**: Node ≥ 22.12 (`engines` en `package.json`; es lo que exige vitest 5), TypeScript 6 (el 7 espera a typescript-eslint: [ADR-0005](adr/0005-typescript-6-until-typescript-eslint-supports-7.md)), `tsx` para ejecución directa.
 - **Base de datos**: PostgreSQL 15, con Row-Level Security como perímetro multi-inquilino (no un filtro en la capa de aplicación).
-- **Superficies**: CLI (`src/cli/`, comando `mnemosine`) y REST (`src/api/rest/`, Express). Hubo una tercera, GraphQL con Apollo Server, apagada tras una bandera y sin un solo consumidor: se **retiró** en T14b ([#101](https://github.com/sedecim-com/Accounting/issues/101)). Una superficie que nadie ejerce no se blinda, se quita — y mientras existía, el criterio que la vigilaba se ponía verde con sólo mudar su montaje de archivo.
+- **Superficies**: CLI (`src/cli/`, comando `mnemosyne`) y REST (`src/api/rest/`, Express). Hubo una tercera, GraphQL con Apollo Server, apagada tras una bandera y sin un solo consumidor: se **retiró** en T14b ([#101](https://github.com/sedecim-com/Accounting/issues/101)). Una superficie que nadie ejerce no se blinda, se quita — y mientras existía, el criterio que la vigilaba se ponía verde con sólo mudar su montaje de archivo.
 - **Pruebas**: Vitest (unitarias + integración contra Postgres real), con umbrales de cobertura **por archivo** sobre el motor contable (`vitest.config.ts`) que sólo pueden endurecerse, nunca aflojarse.
 - **El plan mismo es código**: `src/plan/criterios.ts` reúne los criterios ejecutables, escritos en un archivo por paquete bajo `src/plan/criteria/`, y `npm run plan:status` los evalúa contra el árbol real. **Este archivo no lleva la cuenta a propósito** — una cifra escrita aquí envejece en silencio, y ya lo hizo: decía «~130» cuando el comando respondía 179. Pregúntaselo al comando. Ver `docs/PROCESS.md`.
 
@@ -59,7 +59,7 @@ npm run catalogo:estado   # cuántos comandos responde el binario, de cuántos d
 npm run plan:status       # qué paquetes de trabajo tienen todos sus criterios en verde
 ```
 
-Un resumen de alto nivel, agrupado por área del oficio (catálogo y asiento, banco y tesorería, clientes y cobranza, proveedores y pagos, lo fiscal mexicano, el agente, informes, activos y diferidos, puesta en marcha) vive en el artefacto **Brechas de usabilidad de mnemosine**, archivado en `docs/archive/claude-artifacts/brechas-de-usabilidad.html`.
+Un resumen de alto nivel, agrupado por área del oficio (catálogo y asiento, banco y tesorería, clientes y cobranza, proveedores y pagos, lo fiscal mexicano, el agente, informes, activos y diferidos, puesta en marcha) vive en el artefacto **Brechas de usabilidad de mnemosyne**, archivado en [docs/archive/claude-artifacts/brechas-de-usabilidad.html](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/archive/claude-artifacts/brechas-de-usabilidad.html).
 
 ## El MVP
 
@@ -99,7 +99,7 @@ El MVP es el primer hito, no el producto. El objetivo lo dictó el owner el 2026
 
 > un sistema contable CLI completo y multijurisdicción nativo para IA que tenga un core contable y módulos de cálculo de nóminas y cumplimiento de las reglas contables NIF y NIIF
 
-Son siete dimensiones: núcleo contable, multijurisdicción, nómina, NIF, NIIF, CLI completo y nativo para IA. Cada una se mide con un instrumento, no con este párrafo. Qué quiere decir «completo» en cada una, sus requisitos y las decisiones del owner están en [PRD-003](prd/PRD-003-producto-completo.md), aprobado el 2026-12-12 en su versión 0.2. La foto del árbol contra el objetivo, con su evidencia, es [`docs/auditorias/2026-11-13-contra-el-objetivo/`](auditorias/2026-11-13-contra-el-objetivo/README.md).
+Son siete dimensiones: núcleo contable, multijurisdicción, nómina, NIF, NIIF, CLI completo y nativo para IA. Cada una se mide con un instrumento, no con este párrafo. Qué quiere decir «completo» en cada una, sus requisitos y las decisiones del owner están en [PRD-003](prd/PRD-003-producto-completo.md), aprobado el 2026-12-12 en su versión 0.2. La foto del árbol contra el objetivo, con su evidencia, es [docs/auditorias/2026-11-13-contra-el-objetivo/](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-11-13-contra-el-objetivo/README.md).
 
 Lo que esa revisión deja dicho, para no confundir la visión con el estado:
 
@@ -120,7 +120,7 @@ Lo que esa revisión deja dicho, para no confundir la visión con el estado:
 
 | Dirección | Contrato | Contraparte | Criticidad |
 |---|---|---|---|
-| Expone | CLI `mnemosine`, su superficie medida por `catalogo:estado` y `ux-status` | El contador | Alta: es el producto |
+| Expone | CLI `mnemosyne`, su superficie medida por `catalogo:estado` y `ux-status` | El contador | Alta: es el producto |
 | Expone | API REST `/v1`, generada y verificada en `docs/openapi.json` | El tablero (PR #249) y las integraciones del despacho | Media |
 | Expone | Cifras públicas `/public/v1` | Terceros verificadores | Baja: apagada por omisión |
 | Produce | XML del Anexo 24 (catálogo, balanza y pólizas; sellado con la e.firma bajo `sellar_con_custodia`, #442), DIOT y cédula de cotejo de cuotas del IMSS y del INFONAVIT, que el SUA no importa (su archivo de importación es de la 1.1, [#1447](https://github.com/sedecim-com/Accounting/issues/1447)). El CFDI de nómina sale con el timbrado, en la 1.1 | SAT e IMSS, por medio del contribuyente, que presenta | Alta: un formato mal hecho se descubre al ser rechazado |
@@ -183,8 +183,8 @@ Las cinco que un cambio no debe romper jamás. Cada una tiene criterios en `src/
 
 - **Despliegue:** no hay un entorno de producción declarado en el repo. Hoy se instala en el equipo del despacho y se opera con el CLI ([`docs/wiki/Puesta-en-marcha.md`](wiki/Puesta-en-marcha.md)).
 - **Ramas:** `feature → develop → release → main`, con un tag en cada fusión a `main` ([ADR-0008](adr/0008-develop-release-branches.md), #333). El owner hizo de `develop` la rama por omisión el 2026-11-15, y una misma regla del repositorio protege `develop`, `release` y `main`: PR obligatorio sin aprobaciones requeridas, los cinco checks de CI en verde, y ni borrado ni `push --force`, salvo para los administradores de la organización, que pueden saltarla siempre (`gh api repos/sedecim-com/Accounting/rules/branches/develop` y `gh api repos/sedecim-com/Accounting/rulesets/8202428`). Al 2026-11-16 todavía no hay un primer corte: `release` está en `origin` y apunta, como `main`, a `711ad88` (#511); `main` no recibe nada desde entonces, y no hay tags (`git ls-remote --symref origin`). Ejecutar lo que queda no es una decisión abierta, es una acción del owner: ese primer corte, `release` desde `develop` y su fusión a `main` con un tag ([PRD-003](prd/PRD-003-producto-completo.md) §8). Lo que sí sigue abierto es cómo se concilian esas ramas con el despliegue de la plataforma (#372).
-- **Salud:** `mnemosine doctor`, y en REST `/health` y `/ready`.
-- **Respaldo:** `mnemosine backup create|verify --restore|restore`. CI ensaya la restauración en cada corrida.
+- **Salud:** `mnemosyne doctor`, y en REST `/health` y `/ready`.
+- **Respaldo:** `mnemosyne backup create|verify --restore|restore`. CI ensaya la restauración en cada corrida.
 - **Rollback de código:** revertir el PR. Para el esquema, una migración nueva; nunca se edita una aplicada.
 - **SLO** (decisión del owner, 2026-09-30):
   - 99.5 % de disponibilidad en horario laboral (lunes a sábado, de 8 a 20 h, hora de la Ciudad de México);
@@ -235,7 +235,7 @@ Las cinco que un cambio no debe romper jamás. Cada una tiene criterios en `src/
 - Plan ejecutable vivo: `src/plan/criterios.ts` (índice) + `src/plan/criteria/` + `npm run plan:status`.
 - Historia de entrega: [`docs/HISTORY.md`](HISTORY.md).
 - La jurisdicción como dimensión (diseño rector del panel por jurisdicción): [`docs/jurisdicciones.md`](jurisdicciones.md).
-- Investigación normativa y de motores (2026-09-06): [`docs/investigacion/2026-09-06-normas-y-motores/`](investigacion/2026-09-06-normas-y-motores/).
+- Investigación normativa y de motores (2026-09-06): [docs/investigacion/2026-09-06-normas-y-motores/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores).
 - Cómo trabajamos: [`docs/PROCESS.md`](PROCESS.md).
 - Quién ejecuta cada nivel: [`docs/ROUTING.md`](ROUTING.md).
 

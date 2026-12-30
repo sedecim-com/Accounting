@@ -135,14 +135,14 @@ describe('the state payroll tax by the text of each state', () => {
       return true;
     });
     const plain = (s: string) => s;
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerPayrollIsnCommands(program, {
       palette: { dim: plain, bold: plain, cyan: plain, red: plain, green: plain, yellow: plain },
       shutdown: (code: number) => { exit = code; },
       reportError: (e: unknown) => { said.push(e instanceof Error ? e.message : String(e)); },
     });
     try {
-      await program.parseAsync(['node', 'mnemosine', ...argv, '--tenant', f.tenantId, '--entity', f.entityId]);
+      await program.parseAsync(['node', 'mnemosyne', ...argv, '--tenant', f.tenantId, '--entity', f.entityId]);
     } finally {
       out.mockRestore();
       err.mockRestore();

@@ -9,7 +9,7 @@ import { ExitCode } from '../../src/cli/kernel/exit.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
-// MNE-001-306 (#308) · `mnemosine inpc import|list|check`: the family is born
+// MNE-001-306 (#308) · `mnemosyne inpc import|list|check`: the family is born
 // with keys, list and check are reads the agent may call, import is a write it
 // may not, and import refuses before any query when --source or the file is
 // wrong, as list and check do for a month that is not YYYY-MM.
@@ -26,7 +26,7 @@ function usage(fn: () => unknown): CliError {
   throw new Error('it did not refuse');
 }
 
-describe('mnemosine inpc, help by key', () => {
+describe('mnemosyne inpc, help by key', () => {
   it('the lane finds no description without key, and every key is in the family format', () => {
     expect(unkeyedInFamilies(['inpc'])).toEqual([]);
     expectEveryKeyInFormat(describedIn(node('inpc')), 'inpc');

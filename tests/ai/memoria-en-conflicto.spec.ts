@@ -546,7 +546,7 @@ describe('detectStrandedMemory', () => {
 // EL MUTANTE OBLIGATORIO VIVE AQUÍ.
 //
 // Esto NO grepea el fuente: corre `runDoctor` —el que se embarca, el que
-// llama `mnemosine doctor`— contra la memoria de un despacho de veintiún
+// llama `mnemosyne doctor`— contra la memoria de un despacho de veintiún
 // precedentes y exige que el hallazgo salga en el informe, con la entidad,
 // con la decisión disputada y con las DOS respuestas enfrentadas tal como
 // están escritas. Si la comprobación deja de mirar los conflictos, o si
@@ -617,7 +617,7 @@ describe('doctor devuelve el hallazgo de precedentes en conflicto', () => {
   beforeEach(() => {
     mockQuery.mockReset();
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'memoria-doctor-'));
-    delete process.env.MNEMOSINE_PROVIDER;
+    delete process.env.MNEMOSYNE_PROVIDER;
     process.env.ENCRYPTION_KEY = 'a'.repeat(64);
   });
   afterEach(() => {
@@ -662,8 +662,8 @@ describe('doctor devuelve el hallazgo de precedentes en conflicto', () => {
   it('da el comando exacto del remedio, y el remedio lo ejecuta un humano', async () => {
     mockDb({ precedentes: memoriaDeUnDespacho() });
     const c = find(await correr(), 'Memory conflicts');
-    expect(c.fix).toContain('mnemosine memory --conflicts');
-    expect(c.fix).toContain('mnemosine memory retire');
+    expect(c.fix).toContain('mnemosyne memory --conflicts');
+    expect(c.fix).toContain('mnemosyne memory retire');
     expect(c.fix).toContain('--reason');
   });
 
@@ -692,7 +692,7 @@ describe('doctor devuelve el hallazgo de precedentes en conflicto', () => {
     // Un proveedor local configurado: sin él el 'fail' del proveedor de
     // modelo taparía lo que esta prueba mide, que es que un criterio
     // contradictorio AVISA y no impide operar.
-    fs.writeFileSync(path.join(tmpDir, 'mnemosine.config.json'), JSON.stringify({
+    fs.writeFileSync(path.join(tmpDir, 'mnemosyne.config.json'), JSON.stringify({
       default_provider: 'local',
       providers: { local: { type: 'openai-compatible', model: 'm', base_url: 'http://x/v1' } },
     }));
@@ -724,7 +724,7 @@ describe('doctor devuelve el hallazgo de precedentes en conflicto', () => {
     expect(c.detail).toContain('Acme SA');
     expect(c.detail).toContain('14');   // 64 activos − 50 que caben
     expect(c.detail).toContain('64');
-    expect(c.fix).toContain('mnemosine memory');
+    expect(c.fix).toContain('mnemosyne memory');
   });
 
   it('verde cuando toda la memoria activa cabe en el digest', async () => {
@@ -863,14 +863,14 @@ describe('doctor devuelve el hallazgo de precedentes en conflicto', () => {
     expect(c.detail).toContain('base_neutro');
     expect(c.detail).toContain('Va con ninguno y ya');
     // El remedio manda a donde viven las decisiones, no a un JSON.
-    expect(c.fix).toContain('mnemosine pending');
+    expect(c.fix).toContain('mnemosyne pending');
   });
 });
 
 // ============================================================
 // LA SUPERFICIE HUMANA: OFRECER, NO DECIDIR
 // ============================================================
-describe('mnemosine memory --conflicts', () => {
+describe('mnemosyne memory --conflicts', () => {
   const plain = { dim: (s: string) => s, bold: (s: string) => s, cyan: (s: string) => s };
 
   const conflictos = async () => {
@@ -885,8 +885,8 @@ describe('mnemosine memory --conflicts', () => {
     expect(txt).toContain('6130 Servicios generales');
     expect(txt).toContain('5205 Honorarios');
     // El comando exacto, con el id concreto: el modelo de doctor.
-    expect(txt).toContain('mnemosine memory retire a-01 --reason');
-    expect(txt).toContain('mnemosine memory retire a-02 --reason');
+    expect(txt).toContain('mnemosyne memory retire a-01 --reason');
+    expect(txt).toContain('mnemosyne memory retire a-02 --reason');
     expect(txt).toContain('21');
   });
 
@@ -894,7 +894,7 @@ describe('mnemosine memory --conflicts', () => {
     const { conflicts, scanned } = await conflictos();
     const txt = renderConflicts(conflicts, scanned, plain, 'America/Mexico_City').join('\n');
     expect(txt).toMatch(/Nobody but you decides which one stands/);
-    expect(txt).toContain('mnemosine memory correct');
+    expect(txt).toContain('mnemosyne memory correct');
   });
 
   it('sin conflictos lo dice con el denominador delante', () => {
@@ -924,14 +924,14 @@ describe('mnemosine memory --conflicts', () => {
 
     mockQuery.mockResolvedValue({ rows: memoriaDeUnDespacho(), rowCount: 21 });
     await expect(
-      program.parseAsync(['node', 'mnemosine', 'memory', '--conflicts'])
+      program.parseAsync(['node', 'mnemosyne', 'memory', '--conflicts'])
     ).rejects.toBe(salir);
     spy.mockRestore();
 
     const txt = impreso.join('\n');
     expect(txt).toContain('Precedents in conflict');
     expect(txt).toContain('6130 Servicios generales');
-    expect(txt).toContain('mnemosine memory retire a-02 --reason');
+    expect(txt).toContain('mnemosyne memory retire a-02 --reason');
     // Listar conflictos no es un fallo del comando: se listó lo que había.
     expect(codigos[0]).toBe(0);
   });
@@ -954,7 +954,7 @@ describe('mnemosine memory --conflicts', () => {
     mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
     await expect(
       program.parseAsync([
-        'node', 'mnemosine', 'memory', 'retire', 'a-02',
+        'node', 'mnemosyne', 'memory', 'retire', 'a-02',
         '--reason', 'perdió contra a-01 en clasificacion:telmex',
       ])
     ).rejects.toBe(salir);
@@ -991,7 +991,7 @@ describe('mnemosine memory --conflicts', () => {
       { active: 64, visible: 50, hidden: 14, truncated: true, maxEntries: 50 }, plain
     ).join('\n');
     expect(txt).toContain('14 of 64');
-    expect(txt).toContain('mnemosine memory retire');
+    expect(txt).toContain('mnemosyne memory retire');
   });
 });
 
@@ -1081,7 +1081,7 @@ describe('la frontera de entidad del CLI de memoria llega hasta el SQL', () => {
       shutdown: async (code: number) => { codigos.push(code); throw salir; },
       reportError: (err) => { errores.push(err); },
     });
-    await expect(program.parseAsync(['node', 'mnemosine', ...args])).rejects.toBe(salir);
+    await expect(program.parseAsync(['node', 'mnemosyne', ...args])).rejects.toBe(salir);
     spy.mockRestore();
     // Lo único que puede haber fallado es el `shutdown` de mentira.
     expect(errores.filter((e) => e !== salir)).toEqual([]);

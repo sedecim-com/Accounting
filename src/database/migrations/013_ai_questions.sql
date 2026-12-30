@@ -3,7 +3,7 @@
 -- When the AI has a question that blocks its work, it asks:
 -- in interactive mode the answer arrives immediately; in
 -- non-interactive mode the question stays 'pending' and is resolved
--- with `mnemosine dudas`. Every answer becomes a PRECEDENT that the
+-- with `mnemosyne dudas`. Every answer becomes a PRECEDENT that the
 -- agent consults (search_precedents) before asking again.
 -- ============================================================
 

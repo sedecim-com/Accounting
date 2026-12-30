@@ -117,7 +117,7 @@ describe('the gate a generator passes its finished file through', () => {
     const refusal = withoutXmllint(() => officialXsdRefusal(balance(), 'trialBalance'));
     expect(refusal?.reason).toBe('not_validated');
     expect(refusal?.messageKey?.key).toBe('anexo24.xsd.not_validated');
-    expect(refusal?.message).toMatch(/was not validated .*ENOENT.*not deliverable.*mnemosine doctor/);
+    expect(refusal?.message).toMatch(/was not validated .*ENOENT.*not deliverable.*mnemosyne doctor/);
   });
 
   it('shows the first five lines, each cut to 300 characters by its middle, and counts the rest', () => {

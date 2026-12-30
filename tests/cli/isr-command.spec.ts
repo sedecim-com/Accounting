@@ -4,14 +4,14 @@ import { riskOf } from '../../src/cli/kernel/risk.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
-// MNE-001-934 (#1402), part 1 · `mnemosine isr annual-adjustment calculate`:
+// MNE-001-934 (#1402), part 1 · `mnemosyne isr annual-adjustment calculate`:
 // born with keys, a read the agent may call, its flags refused before any query.
 
 afterEach(() => resetLanguage());
 
 const LEAF = 'isr annual-adjustment calculate';
 
-describe(`mnemosine ${LEAF}`, () => {
+describe(`mnemosyne ${LEAF}`, () => {
   it('every description has its key, and the leaf prints it in Spanish', () => {
     expect(unkeyedInFamilies(['isr'])).toEqual([]);
     expectEveryKeyInFormat(describedIn(node('isr')), 'isr');

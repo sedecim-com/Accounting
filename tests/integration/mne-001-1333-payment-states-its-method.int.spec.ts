@@ -74,7 +74,7 @@ async function cli(argv: string[], answers?: Array<string | null>): Promise<{ ex
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
     const same = (s: string) => s;
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const deps = {
       palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same },
       shutdown: (c: number) => { exitCode = c; },
@@ -84,7 +84,7 @@ async function cli(argv: string[], answers?: Array<string | null>): Promise<{ ex
     };
     registerReceiptCommand(p, deps);
     registerPaymentCommands(p, deps);
-    await p.parseAsync(['node', 'mnemosine', ...argv, '--date', DAY, '-e', f.entityId, '-t', f.tenantId]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '--date', DAY, '-e', f.entityId, '-t', f.tenantId]);
   } finally {
     process.stdout.write = stdout;
     process.stderr.write = stderr;

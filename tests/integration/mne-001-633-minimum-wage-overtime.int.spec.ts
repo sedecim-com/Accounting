@@ -15,7 +15,7 @@ import { setEntityMinimumWageZone } from '../../src/services/payroll/mx/minimum-
 //
 // LISR art. 93 fr. I gives 50 % up to 5 UMA a week to «los demás
 // trabajadores» (migration 164 quotes that sentence); the corpus summary
-// (`normas/fiscal-mx.md:97`) records the 100 % of the minimum-wage worker.
+// (`normas/fiscal-mx.md:97`, docs/historical-documents.md) records the 100 % of the minimum-wage worker.
 // The worker earns the minimum when the contractual daily wage (annual_salary
 // / 365, as the finiquito reads it) is at most the daily minimum of their zone
 // on the payment date: the employee's zone, else the entity's, else general.

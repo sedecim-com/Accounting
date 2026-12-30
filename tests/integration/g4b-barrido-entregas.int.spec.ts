@@ -428,7 +428,7 @@ describe('la suscripción apagada se congela, no se mata', () => {
  * que lo que se demuestra sea lo que un cron va a ejecutar y no una versión
  * del barrido que sólo existe dentro de la prueba.
  */
-describe('mnemosine subscription delivery sweep, de punta a punta', () => {
+describe('mnemosyne subscription delivery sweep, de punta a punta', () => {
   const identidad = (x: string): string => x;
 
   function correr(argv: string[]): Promise<{ salida: string[]; codigos: number[] }> {

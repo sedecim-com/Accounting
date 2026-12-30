@@ -6,7 +6,7 @@ Este documento explica la migración en sí: qué se movió, qué no se pudo mov
 
 1. **`docs/SCOPE.md`, `docs/PROCESS.md`, `docs/ROUTING.md`, `AGENTS.md`, `CLAUDE.md`, `.github/ISSUE_TEMPLATE/ticket.md`** — nuevos, fuente de verdad desde ahora.
 2. **`docs/HISTORY.md`** — reconstruido **verificando cada commit contra `git log`**, no citando la prosa de artefactos anteriores. Ver la lección completa en el propio archivo: el "Plan de cierre" citaba commits de un "Sprint 1" y "Sprint 2" que ya no existen en `main`.
-3. **`docs/archive/claude-artifacts/`** — los cuatro artefactos HTML de Claude Code, copiados sin editar. Ver su propio `README.md`.
+3. **[docs/archive/claude-artifacts/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/archive/claude-artifacts)** — los cuatro artefactos HTML de Claude Code, copiados sin editar. Ver su propio `README.md`.
 4. **Milestones de GitHub** — uno por sprint histórico (verificado) más `Vía A` y `Vía B` para el trabajo pendiente.
 5. **Issues de GitHub** — retroactivas (cerradas, una por PR "sustantivo"; los PRs de mantenimiento de dependencias se agrupan en una sola issue por sprint) y nuevas (abiertas, una por tramo de la Vía A y de la Vía B).
 
