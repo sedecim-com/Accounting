@@ -276,9 +276,9 @@ const movedByRounding = (chain: readonly FiledResult[]): number =>
  * other chain can be read two ways, and says nothing.
  * NOTE: `early` is that IVA by rate, because each rate is a line of the return, rounded apart (CFF art. 20): each line
  * moves by its IVA rounded down or up and by no other figure.
- * NOTE: the record does not say how a return was rounded, line by line or only what it paid, and two of one month may
- * differ (`declaracion_redondeo_a_pesos`). So an early IVA within `movedByRounding` says nothing, whichever way the
- * result moved, and a fall short of it by as much may have put it back.
+ * NOTE: the record does not say how a return was rounded, line by line or only what it paid, and that is a panel key,
+ * so two returns of one month may differ. An early credit within `movedByRounding` then says nothing, whichever way
+ * the result moved, and a fall short of it by as much may have put it back.
  */
 export function earlyCreditTakenOut(chain: readonly FiledResult[], early: readonly Decimal[]): boolean {
   const cents = early.map(toCents);

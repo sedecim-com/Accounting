@@ -447,9 +447,9 @@ const written = (at: string): string => `to_char(${at} AT TIME ZONE 'UTC', 'YYYY
  * applications of every month are read, undone or not, because each is judged by what the bill stood at when it was
  * posted (`applicationsCreditedAtOnce`). One statement for the month, and only for the bills with one that parked
  * nothing in it.
- * NOTE: the order is that in which they were written, which an accounting day does not say: a payment may be recorded
- * after a later one, or paid again on a day before its undo. A cheque releases its IVA when its cashing is written; an
- * application is undone when the entry of that day for its payment is.
+ * NOTE: the order is the one they were written in, which an accounting day does not say. The books may record two
+ * payments in the reverse of their dates, and pay again under an earlier date than the undo. What a check releases is
+ * written with the entry of its cashing, and the undo of an application with the entry of that day for its payment.
  */
 async function creditedAtOnceIn(client: pg.PoolClient, entityId: string, range: RangoDelMes): Promise<string[]> {
   const { rows } = await client.query<PostedApplication & { billId: string; tax: string; withheld: string; foreign: boolean }>(
