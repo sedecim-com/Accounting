@@ -551,7 +551,6 @@ describe('the straddling week is split by the contribution days of each month', 
             return result;
           },
         }) as pg.PoolClient));
-        expect(readings).toBe(2);
         const { rows } = await query<{ row: string }>(
           `SELECT concat_ws(' ', tax_type, to_char(period_start, 'YYYY-MM'), SUM(amount)::text) AS row
              FROM employer_tax_liabilities WHERE tenant_id = $1 GROUP BY tax_type, to_char(period_start, 'YYYY-MM') ORDER BY 1`, [f.tenantId]);
@@ -560,6 +559,7 @@ describe('the straddling week is split by the contribution days of each month', 
           'imss_employer 2026-02 1571.42', 'imss_employer 2026-03 1428.58',
           'infonavit_employer 2026-02 785.72', 'infonavit_employer 2026-03 714.28',
         ]);
+        expect(readings).toBe(2);
       }, 180_000);
 
       it('February deposited and the worker already elsewhere when the rows were booked: March passes to its month', async () => {
