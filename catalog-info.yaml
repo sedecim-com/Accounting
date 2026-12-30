@@ -390,7 +390,10 @@ provides:
     # it read as a bar, an advance, a fuel or a fixed asset, all of which took or held the whole CFDI,
     # nor counted in the capitalization and prepaid thresholds, and its answer contradicts no other:
     # equipment answered activo_fijo beside catering given away and answered no_deducible is posted,
-    # where it answered 422. An answer about some concepts moves no other: merchandise 1,000.00 beside
+    # where it answered 422. So does one whose Descuento leaves less than a cent of it (500.004 less
+    # 500.00), and the thresholds are measured on the exact amounts of the other concepts, rounded once:
+    # a service of 19,999.99 beside a courtesy of 500.005 is no asset. The cents of the header go to the
+    # same concepts whatever place the file gives them, also those of a VAT that is cost. An answer about some concepts moves no other: merchandise 1,000.00 beside
     # catering 500.00 stays on 5100, in the entry and in its bill line, with the three answers to
     # food_service_kind, where two of them took it to 6100. The same holds for fuel paid in cash and
     # for an asset beside merchandise. A bar (90101502) takes its own concepts to 6900, no longer the
@@ -411,7 +414,7 @@ provides:
     # answer that cuts it reaches it, where combustible_efectivo = gasto or not_vehicle_fuel kept it
     # whole and food_service_kind was lost without a word, also when another line sat on 6900; and
     # combustible_efectivo = gasto with food_service_kind = split_85 on one concept answers 422
-    # naming both. cxc_tercero takes the IEPS of the CFDI to 1175 with the rest, where tratamiento_ieps =
+    # naming both, whatever is left of another fuel beside it. cxc_tercero takes the IEPS of the CFDI to 1175 with the rest, where tratamiento_ieps =
     # acreditable credited it to the entity. Rollback: revert the
     # commits; nothing is migrated, and a bill already posted keeps its entry and its lines.
     # CONTRACT (MNE-001-286, #97): POST /v1/bank-accounts/{account_id}/reconciliations opens

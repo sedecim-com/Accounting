@@ -186,8 +186,9 @@ export function answerWithoutEntry(answers: Record<string, string>, entry: Entry
     const options = getDecision(decision)?.options ?? [];
     const option = options.find((o) => o.value === answer);
     if (!option?.role || option.keepsRoute) return [];
-    // A split of under half a cent leaves all of it on the non-deductible expense, which is the other part of that answer.
-    const eitherPart = answer === RESTAURANT_SPLIT || !options.some((o) => o.role === 'gasto_no_deducible');
+    // A split of under half a cent leaves all of it on the non-deductible expense, which is the other part of that answer;
+    // and an answer that defers says nothing of the deduction, so what the other questions leave of the expense follows it.
+    const eitherPart = answer === RESTAURANT_SPLIT || option.defers === true || !options.some((o) => o.role === 'gasto_no_deducible');
     // Merchandise at cost of sales is an expense too (#1508), whose account no answer on its deduction names.
     const follows = option.role !== 'gasto' ? [option.role] : ['gasto', 'costo_ventas', ...(eitherPart ? ['gasto_no_deducible'] : [])];
     return [{ asked: { decision, answer, role: option.role }, follows }];

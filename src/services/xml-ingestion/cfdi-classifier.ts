@@ -1,10 +1,10 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
-import { TIPO_RELACION, billedConcepts, partOfConcepts, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
+import { TIPO_RELACION, billedConcepts, grossOfWhatIsSold, partOfConcepts, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase, type PostingLine } from './cfdi-taxonomy.js';
 import {
-  BAR, billedSubtotal, conceptRules, decisionsFor, getDecision, hasBar, lawFigure, lawFiguresNeeded, linesAsked, mealLinesBesideOthers, restaurantShare, shareAmount,
+  BAR, conceptRules, decisionsFor, getDecision, hasBar, lawFigure, lawFiguresNeeded, linesAsked, mealLinesBesideOthers, restaurantShare, shareAmount,
   ABOUT_CONCEPTS, ADVANCE_OR_EXPENSE, DECISIONS, DEFAULT_THRESHOLDS, EXPENSE_OR_ASSET, FOOD_TO_CONFIRM, ON_BEHALF_OF_THIRD_PARTY, PREPAID_OR_EXPENSE, RESTAURANT_MEAL, RESTAURANT_SPLIT, purchasesToCostOfSales, LAW_KEYS,
   type ConceptRule, type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
@@ -491,7 +491,7 @@ export async function classifyParsed(
   // books' currency, at that same rate; the door passes them in that currency.
   if (foreign && opts.foreignRate && facts.direction === 'recibido') {
     const { rate, basis } = opts.foreignRate;
-    facts.subtotalInBooks = { amount: convertirImporte(new Decimal(billedSubtotal(facts)).toString(), rate, functional), currency: functional, rate, basis };
+    facts.subtotalInBooks = { amount: convertirImporte(new Decimal(grossOfWhatIsSold(facts)).toString(), rate, functional), currency: functional, rate, basis };
   }
 
   // ── MNE-001-922: VAT at 8 % exists only while the border decrees grant it, on the CFDI's date.
@@ -610,8 +610,16 @@ export async function classifyParsed(
   const vat = shareAmount(round2(amountOf(isReceivedVat).toNumber()), exact.map((part) => part.vat));
 
   // An answer that falls on no amount moves nothing, whatever it is: it is left out before the answers are judged together.
+  // It falls on every line its question was about, also on one that the answer of another question took: of two gases, the
+  // one that keeps 0.004 does not make nothing of the 500.00 of the other.
+  const linesOfQuestion: Array<[string, readonly number[]]> = [
+    ...rules.filter((rule) => rule.id !== BAR).map((rule): [string, readonly number[]] => [rule.id, rule.lines]),
+    ...Object.entries(linesAsked(facts)).filter(([id, lines]) => lines.length > 0 && points.some((d) => d.id === id)),
+  ];
+  const hasAmount = (lines: readonly number[]) =>
+    parts.some((rule, k) => (rule?.lines ?? besides).some((n) => lines.includes(n)) && !net[k].plus(vat[k]).isZero());
   const onNothing = new Set<string>([
-    ...rules.map((rule) => rule.id).filter((id) => id !== BAR && parts.every((rule, k) => rule?.id !== id || net[k].plus(vat[k]).isZero())),
+    ...linesOfQuestion.map(([id]) => id).filter((id) => !linesOfQuestion.some(([other, lines]) => other === id && hasAmount(lines))),
     ...([RESTAURANT_MEAL, FOOD_TO_CONFIRM] as const).filter((id) => points.some((d) => d.id === id) && mealLinesBesideOthers(facts, id)?.length === 0),
   ]);
   const moving = points.filter((d) => !onNothing.has(d.id));

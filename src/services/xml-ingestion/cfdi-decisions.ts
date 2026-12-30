@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { billedConcepts, isAdvance, partOfConcepts, type CfdiFacts, type ConceptFacts } from './cfdi-facts.js';
+import { billedConcepts, grossOfWhatIsSold, isAdvance, partOfConcepts, type CfdiFacts, type ConceptFacts } from './cfdi-facts.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { getPolicySpec } from '../policy/pending-catalog.js';
@@ -205,18 +205,14 @@ const cashAmountText = (f: CfdiFacts): string =>
  * the CFDI states it otherwise. The door passes the thresholds in that same currency.
  * What the CFDI gives away is no part of it: a gift does not make an expense an asset (MNE-001-1435).
  */
-const thresholdSubtotal = (f: CfdiFacts): number => (f.subtotalInBooks ? Number(f.subtotalInBooks.amount) : billedSubtotal(f));
-
-/** The subtotal, before any discount, of the concepts that bill something. */
-export const billedSubtotal = (f: CfdiFacts): number =>
-  f.givenAway === undefined ? f.subtotal : new Decimal(f.subtotal).minus(f.givenAway).toDecimalPlaces(2).toNumber();
+const thresholdSubtotal = (f: CfdiFacts): number => (f.subtotalInBooks ? Number(f.subtotalInBooks.amount) : grossOfWhatIsSold(f));
 
 /** «1,500.00 USD = 27,750.00 MXN at 18.5 (received_cfdi_exchange_rate = document_rate)», or the CFDI's own subtotal. */
 const subtotalText = (f: CfdiFacts): string =>
   f.subtotalInBooks
-    ? `${money(billedSubtotal(f), f.moneda)} = ${money(Number(f.subtotalInBooks.amount), f.subtotalInBooks.currency)} ` +
+    ? `${money(grossOfWhatIsSold(f), f.moneda)} = ${money(Number(f.subtotalInBooks.amount), f.subtotalInBooks.currency)} ` +
       `at ${f.subtotalInBooks.rate} (received_cfdi_exchange_rate = ${f.subtotalInBooks.basis})`
-    : money(billedSubtotal(f), f.moneda);
+    : money(grossOfWhatIsSold(f), f.moneda);
 
 const receivedInvoice = (f: CfdiFacts): boolean => f.direction === 'recibido' && f.tipo === 'I';
 

@@ -72,6 +72,8 @@ export interface PagoREP {
 export interface ConceptFacts {
   key: string;
   description: string;
+  /** The amount of the concept before its own discount, exact as the file states it. */
+  gross: number;
   /** The amount of the concept less its own discount. */
   net: number;
   /** The VAT (002) and the IEPS (003) the concept itself transfers. */
@@ -187,43 +189,65 @@ export interface CfdiFacts {
   conceptosDescripcion: string;
   /** Every concept, in the order of the file, the ones given away too. `extractFacts` always sets it. */
   concepts?: ConceptFacts[];
-  /** The part of `subtotal` that is of concepts given away: what they state before the discount that takes it all. */
-  givenAway?: number;
+}
+
+const comesToACent = (amount: Decimal.Value): boolean => !new Decimal(amount).toDecimalPlaces(2).isZero();
+
+/**
+ * MNE-001-1435 · A courtesy: a concept whose discount leaves nothing of it at the cent, whatever the issuer wrote past it
+ * (500.004 less 500.00). A discount that leaves a hundredth part or more took only some of it: a thousand calls of 0.012
+ * less 0.008 are 4.00, and none of them was a gift.
+ */
+const discountedWhole = (c: ConceptFacts): boolean =>
+  c.net < c.gross && !comesToACent(c.net) && new Decimal(c.net).times(100).lessThan(c.gross);
+
+/**
+ * MNE-001-1435 · What the concepts of the CFDI cost before any discount, courtesies apart: the amount the thresholds of
+ * the panel are measured against. The exact amounts are added up and rounded once. Taken out of the SubTotal, which the
+ * issuer had already rounded, a courtesy of 500.005 made 20,000.00 of a service of 19,999.99.
+ */
+export function grossOfWhatIsSold(f: CfdiFacts): number {
+  const all = f.concepts ?? [];
+  if (all.length === 0) return f.subtotal;
+  const sold = all.filter((c) => !discountedWhole(c));
+  return (sold.length > 0 ? sold : all).reduce((s, c) => s.plus(c.gross), new Decimal(0)).toDecimalPlaces(2).toNumber();
 }
 
 /**
  * MNE-001-1397, MNE-001-1435 · The concepts that bill something, and so the only ones that decide anything: what kind of
  * purchase the CFDI is, what is withheld on it and on which account. One discounted whole has no amount for a rule to act
  * on, so its key, its words and its presence count for nothing. `by` says which amounts count: any, or the net alone for
- * the ISR, which is withheld on it. The concepts of one key are measured together, at the cent the ledger posts, so a
- * thousand calls of 0.004 are 4.00 and one leftover of 0.004 is nothing. Leftovers of several keys that come to a cent
- * between them are something: the header has that cent, and it is theirs. A CFDI that bills nothing is read whole.
+ * the ISR, which is withheld on it. A courtesy is out by itself, whatever its key bills elsewhere and however many there
+ * are: the cent the header makes of its leftover is of what is billed. The rest of the concepts of one key are measured
+ * together, at the cent the ledger posts, so a thousand calls of 0.004 are 4.00 and one alone is nothing. Fractions of
+ * several keys that come to a cent between them are something: the header has that cent, and it is theirs. A CFDI that
+ * bills nothing is read whole.
  */
 export function billedConcepts(concepts: readonly ConceptFacts[], by: 'any' | 'net' = 'any'): readonly ConceptFacts[] {
   const amounts = (c: ConceptFacts) => (by === 'net' ? [c.net] : [c.net, c.vat, c.ieps]);
+  const priced = concepts.filter((c) => !(discountedWhole(c) && !amounts(c).some(comesToACent)));
   const ofKey = new Map<string, Decimal[]>();
-  for (const c of concepts) {
+  for (const c of priced) {
     const before = ofKey.get(c.key);
     ofKey.set(c.key, amounts(c).map((a, i) => (before?.[i] ?? new Decimal(0)).plus(a)));
   }
-  const comesToACent = (sums: readonly Decimal[]) => sums.some((sum) => !sum.toDecimalPlaces(2).isZero());
-  const some = concepts.filter((c) => amounts(c).some((a) => a !== 0));
-  const leftover = [...ofKey.values()].filter((sums) => !comesToACent(sums));
+  const some = priced.filter((c) => amounts(c).some((a) => a !== 0));
+  const leftover = [...ofKey.values()].filter((sums) => !sums.some(comesToACent));
   const together = amounts({} as ConceptFacts).map((_, i) => leftover.reduce((s, sums) => s.plus(sums[i]), new Decimal(0)));
-  const billed = by === 'any' && comesToACent(together) ? some : some.filter((c) => comesToACent(ofKey.get(c.key) ?? []));
+  const billed = by === 'any' && together.some(comesToACent) ? some : some.filter((c) => (ofKey.get(c.key) ?? []).some(comesToACent));
   return billed.length > 0 ? billed : concepts;
 }
 
 /**
- * What some concepts add up to: their net amount, VAT and IEPS. A tax only the header states
- * (no concept breaks it down) is shared by net amount.
+ * What some concepts add up to: their net amount, VAT and IEPS, exact and of what is billed alone. A tax only the
+ * header states (no concept breaks it down) is shared by net amount.
  */
 export function partOfConcepts(
   f: CfdiFacts, included: (c: ConceptFacts) => boolean
 ): { net: Decimal; vat: Decimal; ieps: Decimal } {
-  const all = f.concepts ?? [];
+  const all = billedConcepts(f.concepts ?? []);
   const part = all.filter(included);
-  const add = (cs: ConceptFacts[], of: (c: ConceptFacts) => number) => cs.reduce((s, c) => s.plus(of(c)), new Decimal(0));
+  const add = (cs: readonly ConceptFacts[], of: (c: ConceptFacts) => number) => cs.reduce((s, c) => s.plus(of(c)), new Decimal(0));
   const net = add(part, (c) => c.net);
   const whole = add(all, (c) => c.net);
   const tax = (header: Decimal, of: (c: ConceptFacts) => number): Decimal =>
@@ -282,8 +306,6 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
   const pagos = extractPagos(cfdi);
   const concepts = cfdi.conceptos.map(conceptFacts);
   const billed = billedConcepts(concepts);
-  const counts = new Set(billed);
-  const givenAway = cfdi.conceptos.reduce((s, c, i) => (counts.has(concepts[i]) ? s : s.plus(num(c.importe))), new Decimal(0));
 
   return {
     uuid: cfdi.timbreFiscalDigital?.uuid ?? '',
@@ -320,7 +342,6 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
     clavesProdServ: billed.map((c) => c.key).filter(Boolean),
     conceptosDescripcion: billed.map((c) => c.description).join(' | ').slice(0, 500),
     concepts,
-    ...(givenAway.isZero() ? {} : { givenAway: givenAway.toNumber() }),
   };
 }
 
@@ -333,6 +354,7 @@ function conceptFacts(c: CFDIParsed['conceptos'][number]): ConceptFacts {
   return {
     key: c.claveProdServ ?? '',
     description: c.descripcion ?? '',
+    gross: num(c.importe),
     net: new Decimal(num(c.importe)).minus(num(c.descuento)).toNumber(),
     vat: stated(c.impuestos?.traslados, '002'),
     ieps: stated(c.impuestos?.traslados, '003'),

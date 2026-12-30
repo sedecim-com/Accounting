@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 
 import { query, closeDatabase } from '../../src/database/connection.js';
@@ -28,7 +29,7 @@ import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 
 const service = new PreRegistrationService();
 type Sold = [key: string, text: string, amount: number, discount?: number, exempt?: 'exempt'];
-const two = (n: number) => n.toFixed(2);
+const two = (n: number) => new Decimal(n).toFixed(2);
 /** An Importe as the file states it: with its fraction of a cent, when it has one. */
 const stated = (n: number) => (Number(n.toFixed(2)) === n ? n.toFixed(2) : String(Number(n.toFixed(6))));
 const stamp = (uuid: string, date: string) =>
@@ -41,8 +42,9 @@ let taxId: string;
 /** `cash`: paid in cash (FormaPago 01). `ieps`: a rate of IEPS on every concept, which the VAT is computed on too. */
 interface Paid { cash?: true; ieps?: number }
 function invoice(uuid: string, rfc: string, sold: Sold[], method: 'PPD' | 'PUE' = 'PPD', { cash, ieps = 0 }: Paid = {}): string {
-  const gross = Number(sold.reduce((s, c) => s + c[2], 0).toFixed(2));
-  const discount = sold.reduce((s, c) => s + (c[3] ?? 0), 0);
+  // SubTotal and Descuento, each at the cent on its own.
+  const gross = Number(two(sold.reduce((s, c) => s.plus(c[2]), new Decimal(0)).toNumber()));
+  const discount = Number(two(sold.reduce((s, c) => s.plus(c[3] ?? 0), new Decimal(0)).toNumber()));
   const base = gross - discount;
   const vat = Number(sold.reduce((s, [, , amount, less = 0, exempt]) => s + (exempt ? 0 : (amount - less) * (1 + ieps) * 0.16), 0).toFixed(4));
   const excise = Number((base * ieps).toFixed(2));
@@ -326,6 +328,57 @@ describe('MNE-001-1435 · posted in whole cents, and with no line of 0.00', () =
     expect(await post([['90111800', 'Hospedaje', 1000], ['90101502', 'Bebida de cortesía', 200, 200]], method))
       .toEqual(['1135 160.00/0.00', '2110 0.00/1160.00', '6100 1000.00/0.00']);
   }, 60_000);
+});
+
+// What a concept keeps is decided on its exact amounts, and rounded once. Of each case, the ledger says what the plan did.
+describe('MNE-001-1435 · a fraction of a cent decides no question and moves no account', () => {
+  const ORDERS = <T,>(xs: T[]): T[][] => [xs, [...xs].reverse()];
+  /** The ids of the questions the run left on the CFDI. */
+  const questions = async (id: string): Promise<string[]> => (await query<{ id: string }>(
+    `SELECT d->>'id' AS id FROM pre_registrations pr JOIN xml_documents x ON x.id = pr.xml_document_id AND x.entity_id = pr.entity_id
+       JOIN cfdi_classifications cc ON cc.entity_id = pr.entity_id AND lower(cc.cfdi_uuid) = lower(x.cfdi_uuid)
+       CROSS JOIN LATERAL jsonb_array_elements(cc.decisions) AS d
+      WHERE pr.id = $1 AND pr.entity_id = $2 ORDER BY d->>'id' COLLATE "C"`,
+    [id, f.entityId]
+  )).rows.map((r) => r.id);
+
+  // Gas for a restaurant 500.00 + 80.00 in cash, a fuel and a meal, and another gas of which a discount leaves 0.004. It
+  // posted 42.50, 6.80 and 530.70 with the fuel answered deductible.
+  it('two answers about one gas are held naming both, whatever is left of the gas beside it; «not for vehicles» posts the split', async () => {
+    for (const sold of ORDERS<Sold>([['15111510', 'Gas LP para restaurante', 500], ['15111510', 'Gas LP cocina', 500.004, 500]])) {
+      const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1', sold, 'PUE', { cash: true });
+      await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+      await answerHeldDecision(f.entityId, id, { decision: 'combustible_efectivo', answer: 'gasto' }, f.userId);
+      await answerHeldDecision(f.entityId, id, { decision: 'food_service_kind', answer: 'split_85' }, f.userId);
+      await expect(run(id)).rejects.toMatchObject({ messageKey: { params: { answers: 'food_service_kind = split_85, combustible_efectivo = gasto' } } });
+      expect((await query(`SELECT bill_id, journal_entry_id FROM pre_registrations WHERE id = $1 AND entity_id = $2`, [id, f.entityId])).rows)
+        .toEqual([{ bill_id: null, journal_entry_id: null }]);
+      await answerHeldDecision(f.entityId, id, { decision: 'combustible_efectivo', answer: 'not_vehicle_fuel' }, f.userId);
+      expect((await run(id)).lines).toEqual(['1135 6.80/0.00', '2110 0.00/580.00', '6100 42.50/0.00', '6900 530.70/0.00']);
+    }
+  }, 120_000);
+
+  // Lodging 1,000.004 on 6120 and catering 500.004 less 500.00 on 6200. With the catering second, 6200 received 0.01.
+  it.each(['PPD', 'PUE'] as const)('%s: 1,000.01 on the lodging and nothing on the account of the catering, in either order', async (method) => {
+    for (const sold of ORDERS<Sold>([['90111800', 'Hospedaje', 1000.004], ['90101600', 'Banquete', 500.004, 500]])) {
+      const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1', sold, method);
+      await codeLines(id, sold.map(([key]) => (key === '90111800' ? '6120' : '6200')));
+      await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+      await answerHeldDecision(f.entityId, id, { decision: 'food_service_kind', answer: 'no_deducible' }, f.userId);
+      expect((await run(id)).lines).toEqual(['1135 160.00/0.00', '2110 0.00/1160.01', '6120 1000.01/0.00']);
+    }
+  }, 120_000);
+
+  // A yearly service and a courtesy of 500.005 less 500.005: SubTotal 20,500.00, Descuento 500.01. It was held as 20,000.00.
+  it.each(['PPD', 'PUE'] as const)('%s: a service of 19,999.99 is no asset for a courtesy, nor one of 4,999.99 prepaid', async (method) => {
+    for (const [amount, vat, total, asked] of [[19999.99, '3200.00', '23199.99', ['gasto_vs_anticipado']], [4999.99, '800.00', '5799.99', []]] as Array<[number, string, string, string[]]>) {
+      for (const sold of ORDERS<Sold>([['80141600', 'Servicio anual', amount], ['80141600', 'Cortesia', 500.005, 500.005]])) {
+        const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1', sold, method);
+        expect((await run(id)).lines).toEqual([`1135 ${vat}/0.00`, `2110 0.00/${total}`, `6100 ${two(amount)}/0.00`]);
+        expect(await questions(id)).toEqual(asked);
+      }
+    }
+  }, 120_000);
 });
 
 describe('MNE-001-1435 · a firm whose panel answered no_deducible for restaurant meals', () => {
