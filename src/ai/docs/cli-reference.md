@@ -12994,7 +12994,7 @@ Calculate a bonus pay run that pays each worker their PTU of the year, as `ptu
 allocate` splits it
 
 Arguments:
-  pay-run                                  id of the unapproved run of type bonus that pays the PTU (`mnemosine pay-run create --type bonus`)
+  pay-run                                  id of the unapproved run of type bonus that pays the PTU (`mnemosine pay-run create --period <id> --type bonus`)
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)

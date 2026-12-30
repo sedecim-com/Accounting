@@ -19,6 +19,7 @@ import { seedPayrollAccountMapping } from '../../src/services/payroll/common/pay
 import { encrypt } from '../../src/utils/encryption.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
+import { TYPED, whileBlocked } from './helpers/typed-ids.js';
 
 // ============================================================
 // MNE-001-1099 (#1416) · A PAY RUN NOT YET PAID IS VOIDED WHOLE
@@ -121,6 +122,23 @@ const balances = async (): Promise<string[]> =>
       GROUP BY a.code HAVING SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)) <> 0 ORDER BY 1`,
     [f.entityId]
   )).rows.map((r) => r.row);
+
+/**
+ * What was posted to each account, debits and credits apart, in cents: of the
+ * whole entity, or of the family of one entry (it, its mirror, that one's...).
+ * A ledger that balances says nothing of which account is left wrong.
+ */
+const posted = async (entry: string | null = null): Promise<Record<string, [number, number]>> => {
+  const { rows } = await query<{ code: string; debit: string; credit: string }>(
+    `WITH RECURSIVE family AS (
+       SELECT id FROM journal_entries WHERE entity_id = $1 AND (CASE WHEN $2::uuid IS NULL THEN NOT is_reversal ELSE id = $2 END)
+       UNION ALL SELECT m.id FROM journal_entries m JOIN family ON m.reverses_entry_id = family.id)
+     SELECT a.code, SUM(COALESCE(l.debit_amount, 0) * 100)::bigint::text AS debit, SUM(COALESCE(l.credit_amount, 0) * 100)::bigint::text AS credit
+       FROM family JOIN journal_entries j ON j.id = family.id AND j.status = 'posted'
+       JOIN journal_entry_lines l ON l.journal_entry_id = j.id JOIN accounts a ON a.id = l.account_id
+      GROUP BY a.code ORDER BY a.code COLLATE "C"`, [f.entityId, entry]);
+  return Object.fromEntries(rows.map((r) => [r.code, [Number(r.debit), Number(r.credit)]]));
+};
 
 const entriesOf = async (run: string) =>
   (await query<{ id: string; source_type: string; reversed: boolean }>(
@@ -261,21 +279,122 @@ describe('pay-run void', () => {
 
   // Each reversal by hand posts the opposite of the last one: after an even number the entry stands again.
   it.each([
-    ['2026-09-16', 0, 2], ['2026-09-17', 2, 1], ['2026-09-18', 3, 4], ['2026-09-19', 2, 2],
+    ['2026-09-16', 0, 2], ['2026-09-17', 2, 1], ['2026-09-18', 3, 4], ['2026-09-19', 2, 2], ['2026-09-21', 1, 0], ['2026-09-22', 4, 3],
   ])('the run from %s, its entries reversed by hand %i and %i times: nothing of the run stays in the books', async (start, ...times) => {
     const id = await fortnight(start, '2026-09-30');
+    const others = await posted();
     await postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'check');
     const inForce: string[] = [];
-    for (const [i, entry] of (await entriesOf(id)).entries()) {
+    const entries = await entriesOf(id);
+    const single = await Promise.all(entries.map((e) => posted(e.id)));
+    for (const [i, entry] of entries.entries()) {
       let last = entry.id;
       for (let n = 0; n < times[i]; n++) last = (await reverseJournalEntry(last, f.userId, { reason: 'By hand' })).id;
       if (times[i] % 2 === 0) inForce.push(last);
     }
     const { shown } = await undo(id, { dryRun: true });
+    // Of each entry, only the last of its movements can still be in force, and it is the one reversed.
     expect(shown.entries).toEqual(inForce);
     expect((await undo(id, { shown })).reversals).toHaveLength(inForce.length);
     expect(await balances()).toEqual([]);
+    // Account by account: the entry and its mirrors go in pairs, so each account took both sides of it once per pair.
+    const expected = others;
+    for (const [i, entry] of entries.entries()) {
+      const pairs = Math.ceil((times[i] + 1) / 2);
+      const both = Object.fromEntries(Object.entries(single[i]).map(([code, [debit, credit]]) => [code, [pairs * (debit + credit), pairs * (debit + credit)]]));
+      expect(await posted(entry.id), entry.source_type).toEqual(both);
+      for (const [code, [debit, credit]] of Object.entries(both)) {
+        expected[code] = [(expected[code]?.[0] ?? 0) + debit, (expected[code]?.[1] ?? 0) + credit];
+      }
+    }
+    expect(await posted()).toEqual(expected);
+    // Its movements are done with: a second void posts nothing.
+    await expect(undo(id)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.already' } });
+    expect(await posted()).toEqual(expected);
   }, 120_000);
+
+  it('what is deleted is its pending tax and nothing else: every other record of the run keeps its row and its links', async () => {
+    const id = await fortnight('2026-08-02', '2026-08-14');
+    const drafted = await draftPayRunEntry(id, f.tenantId, f.entityId, 'check');
+    const [ctx, reviewer] = [await resolveEntity(f.entityId), await resolveReviewer(f.tenantId, email)];
+    for (const d of [drafted.draftId, drafted.paymentDraftId!]) await approveDraft(ctx, d, reviewer, 'test');
+    const [cfdi, batch] = [uuidv4(), uuidv4()];
+    await query(`UPDATE paychecks SET cfdi_status = 'cancelled', cfdi_uuid = $3 WHERE pay_run_id = $1 AND employee_id = $2`, [id, worker[0], cfdi]);
+    // A file another one took the place of: the paychecks left it and its record stays.
+    await query(
+      `INSERT INTO direct_deposit_batches (id, tenant_id, pay_run_id, rail, status, total_amount, entry_count, effective_date)
+       VALUES ($1, $2, $3, 'ach_nacha', 'rejected', 100, 2, '2026-08-14')`, [batch, f.tenantId, id]);
+    const kept = async () => (await query<{ row: string }>(
+      `WITH checks AS (SELECT * FROM paychecks WHERE pay_run_id = $1)
+       SELECT 'period ' || pay_period_id || ' ' || run_type || ' ' || total_net_pay || ' ' || COALESCE(journal_entry_id::text, 'none') AS row FROM pay_runs WHERE id = $1
+       UNION ALL SELECT 'paycheck ' || to_jsonb(c)::text FROM checks c
+       UNION ALL SELECT 'earning ' || to_jsonb(x)::text FROM paycheck_earnings x WHERE paycheck_id IN (SELECT id FROM checks)
+       UNION ALL SELECT 'deduction ' || to_jsonb(x)::text FROM paycheck_deductions x WHERE paycheck_id IN (SELECT id FROM checks)
+       UNION ALL SELECT 'tax ' || to_jsonb(x)::text FROM paycheck_taxes x WHERE paycheck_id IN (SELECT id FROM checks)
+       UNION ALL SELECT 'draft ' || to_jsonb(x)::text FROM ai_drafts x WHERE id = ANY($2::uuid[])
+       UNION ALL SELECT 'file ' || to_jsonb(x)::text FROM direct_deposit_batches x WHERE pay_run_id = $1
+       UNION ALL SELECT 'entry ' || j.id || ' ' || j.entry_number || ' ' || j.status || ' ' || to_jsonb(l)::text
+                   FROM journal_entries j JOIN journal_entry_lines l ON l.journal_entry_id = j.id
+                  WHERE j.id IN (SELECT journal_entry_id FROM ai_drafts WHERE id = ANY($2::uuid[]))
+       ORDER BY 1`, [id, [drafted.draftId, drafted.paymentDraftId]])).rows.map((r) => r.row);
+    const before = await kept();
+    expect([...new Set(before.map((r) => r.split(' ')[0]))].sort()).toEqual(
+      ['draft', 'earning', 'entry', 'file', 'paycheck', 'period', ...(before.some((r) => r.startsWith('deduction')) ? ['deduction'] : []),
+        ...(before.some((r) => r.startsWith('tax ')) ? ['tax'] : [])].sort());
+    expect(before.join()).toContain(cfdi);
+    const done = await undo(id);
+    expect(done.reversals).toHaveLength(2);
+    expect(await kept()).toEqual(before);
+    expect(await taxes(id)).toEqual([]);
+    expect(await balances()).toEqual([]);
+  });
+
+  it('repeated with the same key, alone and from two sessions at once: one void, one mirror of each entry', async () => {
+    const once = async (id: string, results: CliResult[]) => {
+      expect(results.map((r) => r.exitCode).sort()).toEqual([0, 5]);
+      expect(results.map((r) => r.err).join()).toContain('was already voided. Nothing was written');
+      const { rows: [n] } = await query<{ mirrors: number; audits: number }>(
+        `SELECT (SELECT COUNT(*)::int FROM journal_entries m JOIN journal_entries o ON o.id = m.reverses_entry_id
+                  WHERE o.entity_id = $1 AND o.source_id = $2) AS mirrors,
+                (SELECT COUNT(*)::int FROM audit_log WHERE entity_type = 'pay_runs' AND entity_id = $2 AND action = 'void') AS audits`, [f.entityId, id]);
+      expect(n).toEqual({ mirrors: 2, audits: 1 });
+      expect(await balances()).toEqual([]);
+    };
+    const [first, second] = [await fortnight('2026-08-03', '2026-08-13'), await fortnight('2026-08-04', '2026-08-12')];
+    for (const id of [first, second]) await postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'check');
+    const act = (id: string) => cli(['void', id, '--reason', 'Wrong wages', '--yes', '--idempotency-key', 'same-key']);
+    const alone = [await act(first)];
+    alone.push(await act(first));
+    // The second session starts while the first one holds the run.
+    let one: Promise<CliResult> | undefined;
+    let two: Promise<CliResult> | undefined;
+    await withTransaction(async (ledger) => {
+      await ledger.query('LOCK TABLE audit_log IN SHARE ROW EXCLUSIVE MODE');
+      one = act(second);
+      await rowWaited(1);
+      two = act(second);
+      await rowWaited(2);
+    });
+    const both = [await one!, await two!];
+    await once(first, alone);
+    await once(second, both);
+  }, 120_000);
+
+  it.each(Object.keys(TYPED))('the tenant and the company typed %s are the same ones: the void waits for the month, and writes it once', async (how) => {
+    const typed = TYPED[how];
+    const id = await fortnight(`2026-08-0${5 + Object.keys(TYPED).indexOf(how)}`, '2026-08-11');
+    await postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'check');
+    let voiding: ReturnType<typeof undo> | undefined;
+    await withTransaction(async (holder) => {
+      await holder.query('SELECT pg_advisory_xact_lock(hashtext($1)::bigint)', [[f.tenantId, f.entityId, 'imss_employer', 'MX', '2026-08-01'].join('|')]);
+      voiding = voidPayRun(entityScope(typed(f.tenantId), typed(f.entityId)), typed(id), { userId: f.userId, reason: 'Wrong wages' });
+      expect(await whileBlocked(voiding)).toBe('waits');
+    });
+    expect((await voiding!).reversals).toHaveLength(2);
+    expect([await statusOf(id), await taxes(id), await balances()]).toEqual(['voided', [], []]);
+    const { rows } = await query(`SELECT tenant_id, legal_entity_id FROM audit_log WHERE entity_type = 'pay_runs' AND entity_id = $1 AND action = 'void'`, [id]);
+    expect(rows).toEqual([{ tenant_id: f.tenantId, legal_entity_id: f.entityId }]);
+  });
 
   it('a mirror reversed by hand while the void waits for it: the entry stands again and is reversed', async () => {
     const id = await fortnight('2026-09-20', '2026-09-30');

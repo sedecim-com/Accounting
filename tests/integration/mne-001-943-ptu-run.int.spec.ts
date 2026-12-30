@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Command } from 'commander';
 import { v4 as uuidv4 } from 'uuid';
-import { query, closeDatabase } from '../../src/database/connection.js';
+import { query, closeDatabase, withTransaction } from '../../src/database/connection.js';
 import { entityScope, type EntityScope } from '../../src/database/scope.js';
 import { resolveEntity } from '../../src/ai/context.js';
 import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
@@ -19,6 +19,7 @@ import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-n
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
+import { TYPED, whileBlocked } from './helpers/typed-ids.js';
 
 // ============================================================
 // MNE-001-943 (#1419), part 2 · THE RUN THAT PAYS THE PTU OF 2025
@@ -87,6 +88,14 @@ async function employee(number: string, hired: string, left: string | null): Pro
        '500.0000', '01', '02', 'salary', 'MXN')`,
     [worker[number], f.tenantId, f.entityId, number, hired, left, left ? 'terminated' : 'active']
   );
+}
+
+/** Moves a worker to a sister company, and answers how to bring them back. */
+async function toSister(number: string): Promise<() => Promise<unknown>> {
+  const sister = await crearEntidadHermana(f, 'MNE-001-1099 · PTU sister');
+  const move = (entityId: string) => query('UPDATE employees SET entity_id = $2 WHERE id = $1', [worker[number], entityId]);
+  await move(sister.entityId);
+  return () => move(f.entityId);
 }
 
 async function period(start: string, end: string, paid: string): Promise<string> {
@@ -250,6 +259,11 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
       ['A', '45000.00', '1759.65', '9865.77', '35134.23', '0.00', '0.00'],
       ['B', '33000.00', '1759.65', '6230.05', '26769.95', '0.00', '0.00'],
     ]);
+    // Not in the ledger yet, and one of the two is of a sister company today: both doors state the PTU of the whole run.
+    const back = await toSister('B');
+    expect(rowOf(await cli(['ptu', 'void', runs.first, '--dry-run', '--json']))).toMatchObject({ employees: 2, ptu: '78000.00', reversals: [] });
+    expect((await voidPayRun(scope, runs.first, { userId: f.userId, reason: 'x', dryRun: true })).ptu).toEqual({ year: 2025, amount: '78000.00' });
+    await back();
   });
 
   it('refuses to approve and to post a run that no longer ties to its sheet', async () => {
@@ -401,6 +415,31 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
     const within = await ptuRun(await bonusRun(await period('2025-12-15', '2025-12-20', '2025-12-20')));
     expect(within.err).toContain('is paid after 31 December 2025');
   });
+
+  // The PTU was added over the workers of this company while the entry of the whole run was reversed (MNE-001-1099).
+  it('one of its two workers is of a sister company since it was posted: what is asked, reversed and audited is the whole run', async () => {
+    await query(`UPDATE paychecks SET cfdi_status = 'cancelled' WHERE pay_run_id = $1 AND cfdi_status IS NOT NULL`, [runs.first]);
+    const back = await toSister('B');
+    const before = await provision();
+    const asked: string[] = [];
+    const no = await cli(['ptu', 'void', runs.first, '--reason', 'x'], f, async (question) => { asked.push(question); return false; });
+    expect(asked, no.err).toEqual([expect.stringContaining('pays 78000.00 of PTU of 2025 to 2 workers, and reverse 2 posted entries')]);
+    expect(await provision()).toBe(before);
+    const rehearsal = await voidPayRun(scope, runs.first, { userId: f.userId, reason: 'x', dryRun: true });
+    expect(rehearsal.shown).toMatchObject({ ptu: { year: 2025, amount: '78000.00' }, others: 1, employees: [expect.stringContaining(worker.A)] });
+    const done = await cli(['ptu', 'void', runs.first, '--reason', 'Paid from the wrong account', '--yes', '--json']);
+    expect(rowOf(done), done.err).toMatchObject({ outcome: 'voided', employees: 2, ptu: '78000.00' });
+    expect(Number(await provision()) - Number(before)).toBe(78000);
+    const { rows: audit } = await query<{ ptu: string; all: string }>(
+      `SELECT new_values ->> 'ptu' AS ptu, new_values::text AS all FROM audit_log
+        WHERE tenant_id = $1 AND entity_type = 'pay_runs' AND entity_id = $2 AND action = 'void'`, [f.tenantId, runs.first]);
+    expect(audit.map((a) => a.ptu)).toEqual(['78000.00']);
+    // Whose record is elsewhere is counted, never named.
+    for (const said of [JSON.stringify(rehearsal), done.out, done.err, audit[0].all]) {
+      for (const theirs of [worker.B, '33000.00', '26769.95']) expect(said).not.toContain(theirs);
+    }
+    await back();
+  });
 });
 
 // MNE-001-1352 (#1778) · LFT art. 127 fr. VIII for less than three years of
@@ -476,13 +515,24 @@ describe('ptu run, a worker with less than three years of service', () => {
 
   // MNE-001-1099: the act is one, and this door takes the lock of the PTU year too.
   it('`pay-run void` voids a PTU run as well, and its worker can be paid again', async () => {
-    // The PTU of a worker whose record is of a sister company today is not said to this one.
-    const sister = await crearEntidadHermana(f, 'MNE-001-1099 · PTU sister');
-    const move = (from: string, to: string) => query(
-      'UPDATE employees SET entity_id = $3 WHERE entity_id = $2 AND id IN (SELECT employee_id FROM paychecks WHERE pay_run_id = $1)', [runId, from, to]);
-    await move(f.entityId, sister.entityId);
-    expect((await voidPayRun(scope, runId, { userId: f.userId, reason: 'x', dryRun: true })).ptu).toBeNull();
-    await move(sister.entityId, f.entityId);
+    // Its only worker is of a sister company today: the figure is the run's, and nobody is named.
+    const back = await toSister('N');
+    const whole = await voidPayRun(scope, runId, { userId: f.userId, reason: 'x', dryRun: true });
+    expect(whole).toMatchObject({ workers: 1, ptu: { year: 2025, amount: '55000.00' }, shown: { employees: [], others: 1 } });
+    expect(JSON.stringify(whole)).not.toContain(worker.N);
+    // `ptu void` takes it as well: it is a PTU run whoever its worker is of today.
+    expect(rowOf(await cli(['ptu', 'void', runId, '--dry-run', '--json']))).toMatchObject({ employees: 1, ptu: '55000.00' });
+    // The lock of the year is one, however the company was typed.
+    for (const typed of [String, ...Object.values(TYPED)]) {
+      let rehearsing: Promise<unknown> | undefined;
+      await withTransaction(async (holder) => {
+        await holder.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`ptu_run:${f.entityId}:2025`]);
+        rehearsing = voidPayRun(entityScope(typed(f.tenantId), typed(f.entityId)), typed(runId), { userId: f.userId, reason: 'x', dryRun: true });
+        expect(await whileBlocked(rehearsing), typed(f.entityId)).toBe('waits');
+      });
+      await rehearsing;
+    }
+    await back();
     const done = await voidPayRun(scope, runId, { userId: f.userId, reason: 'Paid with the wrong average' });
     expect(done).toMatchObject({ from: 'calculated', workers: 1, ptu: { year: 2025, amount: '55000.00' }, reversals: [] });
     await expect(voidPayRun(scope, runId, { userId: f.userId, reason: 'again' })).rejects.toThrow('was already voided');

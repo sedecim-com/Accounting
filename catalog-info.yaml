@@ -654,7 +654,8 @@ provides:
     # quotas no longer pending when the run has a share of it, whatever its amount
     # (payrun.void.month_not_pending); and what the question showed no longer true when it is
     # answered (payrun.void.changed), after which `pay-run void` and `ptu void` ask again. What
-    # they list is of the company of the run only. A draft of the run counts however its id was
+    # they list is of the company of the run only; what they state of the run, its PTU too, is of
+    # the whole run, also when a worker of it is of another company today. A draft of the run counts however its id was
     # written in the reference (capitals, braces, no hyphens), in the void and in `pay-run post`,
     # which posted the run beside one written in another case.
     # A run is out of the month's row only for the months its own rows cover, and
@@ -672,12 +673,16 @@ provides:
     # choice of workers adds up to it, or two choices leave the other runs different amounts, also
     # when it cannot be told whether the month had counted a run that holds its own rows. The
     # run is the same however its id is typed (capitals, braces, no hyphens).
+    # Approving a run, or booking it again, waits for a payment of the month's row under way and
+    # makes the next one wait: the quota of the run was in neither what was paid nor its own row.
     # Rollback: revert the commit; nothing is migrated, and a run already voided stays so.
     # CONTRACT (MNE-001-1245, compatible, #1416): of a PAID run that gave the employment subsidy
     # to a worker whose record today is not of wages, `pay-run void` refuses with the ISR missing
     # by employee number (exit code 5, as any paid run). The 422 of the stamp
     # (error.VALIDATION_ERROR.payroll.cfdi_subsidy_outside_regime, same key and status) names
-    # that way out where it said there was none, and gains the param `run`. Rollback: revert.
+    # that way out where it said there was none, and gains the param `run`. A paycheck with the
+    # subsidy of a worker of another company today is counted beside the list (param `others`),
+    # so that the list is not read as the whole run. Rollback: revert.
   - file: sat-anexo24            # XML de catálogo, balanza, pólizas y auxiliares (a requerimiento, MNE-001-054); DIOT, SUA, CFDI de nómina (los presenta el contribuyente, en el portal).
     # CONTRACT: under efirma_sellado_contabilidad_electronica = sellar_con_custodia,
     # `e-accounting catalog seal` and `balance seal` hand over the archived CtaCatalogo and

@@ -302,7 +302,7 @@ async function apuntarPorCorrida(
  * cierres a la vez es un lock consultivo de la transacción, que vive en la
  * base y por tanto lo comparten todas las instancias de la app.
  *
- * The caller holds that lock (`bookQuotasOfMonth`). A pending row that becomes
+ * The caller holds that lock and the row (`holdQuotasOfMonth`). A pending row that becomes
  * zero is deleted ('retirado'): no run of the month owes it any more
  * (MNE-001-1099). `create` false writes no new row.
  */
@@ -481,14 +481,38 @@ function aColumna(importe: string): string {
 
 const MONTHLY_QUOTAS = ['imss_employer', 'infonavit_employer'] as const;
 
-/** The month-end rows of one month, held by this transaction. Taking it twice waits for nobody. */
-async function lockQuotasOfMonth(
+/**
+ * The month-end rows of one month, held by this transaction, and what they say
+ * once held. Taking them twice waits for nobody.
+ *
+ * TWO LOCKS, EACH FOR A DIFFERENT NEIGHBOUR. The advisory one puts in line the
+ * approvals, the voids and the backfill of the month, also when it has no row
+ * yet. Whoever records a payment does not take it: they change the row. So the
+ * rows are held as well, and whether they are pending is read AFTER that and
+ * does not change until the end.
+ *
+ * POSTGRES WRITES THE IDS OF THE KEY, here and nowhere else. The key is text,
+ * and the tenant of the backfill comes as somebody typed it: in capitals, in
+ * braces or without hyphens it is the same company for every query and another
+ * lock, so a void went past a month the backfill was adding again.
+ */
+async function holdQuotasOfMonth(
   client: pg.PoolClient, scope: { tenantId: string; entityId: string }, monthStart: string
-): Promise<void> {
+): Promise<Array<{ tax_type: string; amount: string; pending: boolean }>> {
   for (const taxType of MONTHLY_QUOTAS) {
-    const key = [scope.tenantId, scope.entityId, taxType, 'MX', monthStart].join('|');
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1)::bigint)`, [key]);
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtext(concat_ws('|', $1::uuid, $2::uuid, $3::text, 'MX', $4::text))::bigint)`,
+      [scope.tenantId, scope.entityId, taxType, monthStart]
+    );
   }
+  const { rows } = await client.query<{ tax_type: string; amount: string; pending: boolean }>(
+    `SELECT tax_type, amount::text, status = 'pending' AS pending FROM employer_tax_liabilities
+      WHERE tenant_id = $1 AND entity_id = $2 AND pay_run_id IS NULL AND jurisdiction = 'MX'
+        AND tax_type = ANY($3::text[]) AND period_start = $4::date
+      ORDER BY tax_type COLLATE "C" FOR UPDATE`,
+    [scope.tenantId, scope.entityId, MONTHLY_QUOTAS, monthStart]
+  );
+  return rows;
 }
 
 const QUOTA_COLUMNS = [
@@ -691,7 +715,7 @@ export async function takeOutOfMonthlyQuotas(
   payRunId: string,
   removed: OwnQuotaRow[]
 ): Promise<{ changed: QuotaOfMonth[]; settled: StoredQuota[]; undetermined: StoredQuota[] }> {
-  const { tenantId, entityId } = scope;
+  const { tenantId } = scope;
   const { rows: [period] } = await client.query<{ period_start: string; period_end: string }>(
     `SELECT pp.period_start::text AS period_start, pp.period_end::text AS period_end
        FROM pay_runs pr JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
@@ -704,16 +728,7 @@ export async function takeOutOfMonthlyQuotas(
   for (const s of splitByContributionMonth(period.period_start, period.period_end, 0)) {
     const monthStart = inicioDeMes(s.start);
     // Only a month that has these rows: in the mode `por_corrida` there is none.
-    // The lock of the month first, as an approval takes it; then the rows, so
-    // that a payment recorded meanwhile waits.
-    await lockQuotasOfMonth(client, scope, monthStart);
-    const { rows: stored } = await client.query<{ tax_type: string; amount: string; pending: boolean }>(
-      `SELECT tax_type, amount::text, status = 'pending' AS pending FROM employer_tax_liabilities
-        WHERE tenant_id = $1 AND entity_id = $2 AND pay_run_id IS NULL AND jurisdiction = 'MX'
-          AND tax_type = ANY($3::text[]) AND period_start = $4::date
-        ORDER BY tax_type COLLATE "C" FOR UPDATE`,
-      [tenantId, entityId, MONTHLY_QUOTAS, monthStart]
-    );
+    const stored = await holdQuotasOfMonth(client, scope, monthStart);
     if (stored.length === 0) continue;
     const month = monthStart.slice(0, 7);
     const payslips = await payslipsOfMonth(client, scope, monthStart, payRunId);
@@ -928,7 +943,11 @@ async function acumular(
     // writes the month. A worker can change entity between two readings: with
     // one for each, the row was taken out counting them and the month was
     // written without them.
-    for (const monthStart of months) await lockQuotasOfMonth(client, { tenantId, entityId }, monthStart);
+    //
+    // THE MONTH IS HELD BEFORE ANY OF THAT, its rows too. With the rows left
+    // free, one deposited after `own` was chosen kept what it had paid while
+    // the row of the run, with a quota that was not in it, was already deleted.
+    for (const monthStart of months) await holdQuotasOfMonth(client, { tenantId, entityId }, monthStart);
     const { rows: own } = await client.query<OwnQuotaRow & { id: string }>(
       `SELECT l.id, l.tax_type, l.amount::text, l.period_start::text, l.period_end::text
          FROM employer_tax_liabilities l
@@ -1207,7 +1226,9 @@ async function acumular(
 // A legacy whole-period row that is no longer 'pending' is evidence of a
 // payment and is never rewritten; re-accruing around it would book the other
 // month's share a second time on top of it. That run is reported, not
-// touched.
+// touched. The list of runs is read before any of them is held, so each one is
+// asked again once it is: a row deposited meanwhile is reported too, and a run
+// voided meanwhile is no longer of this list.
 // ------------------------------------------------------------
 
 export interface StraddleResplit {
@@ -1243,13 +1264,8 @@ export async function resplitStraddlingLiabilities(
   options: { apply: boolean }
 ): Promise<StraddleResplit[]> {
   const runs = await withTransaction((client) =>
-    client.query<{ id: string; entity_id: string; period_start: string; period_end: string; settled: boolean }>(
-      `SELECT pr.id, ps.entity_id, pp.period_start::text AS period_start, pp.period_end::text AS period_end,
-              EXISTS (SELECT 1 FROM employer_tax_liabilities l
-                       WHERE l.tenant_id = pr.tenant_id AND l.pay_run_id = pr.id
-                         AND l.tax_type IN ('imss_employer', 'infonavit_employer')
-                         AND date_trunc('month', l.period_start) <> date_trunc('month', l.period_end)
-                         AND l.status <> 'pending') AS settled
+    client.query<{ id: string; entity_id: string; period_start: string; period_end: string }>(
+      `SELECT pr.id, ps.entity_id, pp.period_start::text AS period_start, pp.period_end::text AS period_end
          FROM pay_runs pr
          JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
          JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
@@ -1266,13 +1282,21 @@ export async function resplitStraddlingLiabilities(
       payRunId: run.id, entityId: run.entity_id,
       periodStart: run.period_start, periodEnd: run.period_end,
     };
-    if (run.settled) {
-      results.push({ ...base, outcome: 'skipped_settled', removed: [], added: [], findings: [] });
-      continue;
-    }
     let found: StraddleResplit | null = null;
     try {
       await withTransaction(async (client) => {
+        const { rowCount: stands } = await client.query(
+          `SELECT 1 FROM pay_runs WHERE id = $1 AND tenant_id = $2 AND status IN ('approved', 'paid') FOR UPDATE`, [run.id, tenantId]);
+        if (stands !== 1) throw new ResplitRehearsal();
+        const { rows: whole } = await client.query<{ pending: boolean }>(
+          `SELECT status = 'pending' AS pending FROM employer_tax_liabilities
+            WHERE tenant_id = $1 AND entity_id = $2 AND pay_run_id = $3 AND tax_type = ANY($4::text[])
+              AND date_trunc('month', period_start) <> date_trunc('month', period_end)
+            ORDER BY id FOR UPDATE`, [tenantId, run.entity_id, run.id, MONTHLY_QUOTAS]);
+        if (whole.some((r) => !r.pending)) {
+          found = { ...base, outcome: 'skipped_settled', removed: [], added: [], findings: [] };
+          throw new ResplitRehearsal();
+        }
         const before = await liabilitySnapshot(client, tenantId, run.entity_id);
         const accrual = await acumular(client, { tenantId, payRunId: run.id });
         const after = await liabilitySnapshot(client, tenantId, run.entity_id);

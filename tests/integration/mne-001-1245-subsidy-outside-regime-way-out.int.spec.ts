@@ -140,7 +140,7 @@ describe('MNE-001-1245 · an approved run that gave the subsidy to a retiree', (
     await query(
       `UPDATE paychecks SET subsidio_entregado_efectivo = 91.02 WHERE pay_run_id = $1 AND tenant_id = $2
           AND employee_id = (SELECT id FROM employees WHERE tenant_id = $2 AND employee_number = 'MX-1245-B')`, [id, f.tenantId]);
-    expect((await dryRun(id)).err).toContain('MX-1245-B 264.30; MX-1245-C 264.30; MX-1245-D 264.30. Of the total, 91.02 was subsidy handed over in cash.');
+    expect((await dryRun(id)).err).toContain('MX-1245-B 264.30; MX-1245-C 264.30; MX-1245-D 264.30. Of what is listed, 91.02 was subsidy handed over in cash.');
 
     // A worker whose record is of a sister company today is not named to this one, nor is their cash.
     const sister = await crearEntidadHermana(f, 'MNE-001-1245 · sister');
@@ -149,7 +149,8 @@ describe('MNE-001-1245 · an approved run that gave the subsidy to a retiree', (
     await move('MX-1245-B', sister.entityId);
     const ours = await dryRun(id);
     expect(ours.exitCode).toBe(5);
-    expect(ours.err).toContain('Missing, by employee: MX-1245-C 264.30; MX-1245-D 264.30. What another');
+    expect(ours.err).toContain('Missing, by employee: MX-1245-C 264.30; MX-1245-D 264.30. One more paycheck of the run gave the subsidy to a worker ' +
+      'who is of another company today, and it is not in this list. What another');
     expect(ours.err).not.toContain('MX-1245-B');
     expect(ours.err).not.toContain('91.02');
     await move('MX-1245-B', f.entityId);
@@ -158,7 +159,7 @@ describe('MNE-001-1245 · an approved run that gave the subsidy to a retiree', (
     for (const n of ['B', 'C', 'D']) await record(`MX-1245-${n}`, '02');
     const plainly = await dryRun(id);
     expect(plainly.exitCode).toBe(5);
-    expect(plainly.err).toContain('pay-run create --type correction');
+    expect(plainly.err).toMatch(/pay-run create --period [0-9a-f-]{36} --type correction/);
     expect(plainly.err).not.toContain('Missing');
   }, 120_000);
 });

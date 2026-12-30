@@ -9,7 +9,7 @@ import { payRunStateTransitions } from '../../../api/rest/middleware/metrics.js'
 import { attestEntryAsync, voidJournalEntryInTx } from '../../accounting/posting.js';
 import { registrarAuditoria } from '../../audit/audit-log.js';
 import { FREE_TO_STAMP } from '../../integrations/mexico/pac/stamp-once.js';
-import { lockPtuYear, ptuRunFacts } from '../mx/ptu-run.js';
+import { lockPtuYear, ptuOfRun } from '../mx/ptu-run.js';
 import { alcanceDeCorrida } from './alcance-nomina.js';
 import { SUBORDINATE_CONTRACTS, WAGES_REGIME } from './employee-service.js';
 import { finDeMes, inicioDeMes, takeOutOfMonthlyQuotas, type OwnQuotaRow, type QuotaOfMonth } from './employer-liability-service.js';
@@ -42,9 +42,12 @@ import type { PayRunStatus } from './pay-run-release.js';
 //
 // What it names or lists is of the scope's company and firm, never of another
 // company a record is tied to: a paycheck of a worker of another one is only
-// counted. The guards (a CFDI in force, a deposit file) and the count of
-// employees look at every paycheck of the run. A run out of the scope is not
-// found before any of its paychecks is locked.
+// counted. A FIGURE OF THE ACT IS OF THE WHOLE RUN: its net pay, its PTU, its
+// count of employees and its entries, which are what is undone. The PTU was
+// once added over the workers of this company, and a person confirmed 100.00
+// of a run whose entry of 300.00 was reversed. The guards (a CFDI in force, a
+// deposit file) look at every paycheck of the run too. A run out of the scope
+// is not found before any of its paychecks is locked.
 // ============================================================
 
 /** The states a run is voided from. A paid one is not: the money left. */
@@ -75,7 +78,7 @@ export interface PayRunVoided {
   from: string;
   shown: VoidShown;
   workers: number;
-  /** The PTU year and amount, when `ptu run` calculated the run. */
+  /** The PTU year and the PTU of the whole run, when `ptu run` calculated it. */
   ptu: { year: number; amount: string } | null;
   /** The number of each mirror posted. Empty when the run had not reached the ledger. */
   reversals: string[];
@@ -143,25 +146,25 @@ async function voidOn(
   const payRunId = held.rows[0].id;
   await client.query('SELECT 1 FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2 ORDER BY id FOR UPDATE', [payRunId, tenantId]);
   const { rows: [run] } = await client.query<{
-    status: PayRunStatus; net: string; journal_entry_id: string | null; period_start: string; period_end: string;
+    status: PayRunStatus; net: string; journal_entry_id: string | null; pay_period_id: string; period_start: string; period_end: string;
   }>(
-    `SELECT status, total_net_pay::text AS net, journal_entry_id,
+    `SELECT status, total_net_pay::text AS net, journal_entry_id, pay_period_id,
             (SELECT period_start::text FROM pay_periods WHERE id = pay_runs.pay_period_id) AS period_start,
             (SELECT period_end::text FROM pay_periods WHERE id = pay_runs.pay_period_id) AS period_end
        FROM pay_runs WHERE id = $1 AND ${inScope.sql} FOR UPDATE`,
     [payRunId, ...inScope.valores]
   );
   if (!run) throw new NotFoundError('Pay run', payRunId);
-  const facts = await ptuRunFacts(client, tenantId, payRunId, entityId);
-  if (door === 'ptu' && !facts) {
+  const ptu = await ptuOfRun(client, tenantId, payRunId);
+  if (door === 'ptu' && !ptu) {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.ptu.void.not_a_ptu_run', params: { run: payRunId } });
   }
   // A PTU run is counted by the sheet of its year, whichever door voids it.
-  if (facts) await lockPtuYear(client, entityId, facts.year);
+  if (ptu) await lockPtuYear(client, entityId, ptu.year);
 
   if (!(door === 'ptu' ? VOIDABLE_PTU : VOIDABLE).includes(run.status)) {
     const short = door === 'run' && run.status === 'paid' ? await subsidyOutsideRegime(client, scope, payRunId) : null;
-    throw short ?? statusRefusal(door, payRunId, run.status);
+    throw short ?? statusRefusal(door, payRunId, run.status, run.pay_period_id);
   }
 
   const { rows: [paychecks] } = await client.query<{ workers: number; pay: string[]; others: number; stamped: number; in_file: number }>(
@@ -215,9 +218,6 @@ async function voidOn(
   );
   const entries = await entriesInForce(client, entityId, booked.map((e) => e.id));
 
-  const ptu = facts
-    ? { year: facts.year, amount: facts.workers.reduce((s, w) => s.plus(w.paid), new Decimal(0)).toFixed(2) }
-    : null;
   const now: VoidShown = {
     status: run.status, net: run.net, employees: paychecks.pay, others: paychecks.others, entries, ptu,
   };
@@ -251,7 +251,7 @@ async function voidOn(
       WHERE id = $1 AND ${inScope.sql} AND status = $${inScope.valores.length + 3}`,
     [payRunId, ...inScope.valores, reason, run.status]
   );
-  if (voided.rowCount !== 1) throw statusRefusal(door, payRunId, run.status);
+  if (voided.rowCount !== 1) throw statusRefusal(door, payRunId, run.status, run.pay_period_id);
 
   // AFTER `voided`, never before: the month-end quotas are added again from the
   // approved runs that stay. Only an approved run was ever in them.
@@ -317,11 +317,11 @@ async function entriesInForce(client: pg.PoolClient, entityId: string, booked: s
 }
 
 /** Why a run in this state is not voided, and what is done with it instead. */
-function statusRefusal(door: Door, run: string, status: PayRunStatus): ConflictError {
+function statusRefusal(door: Door, run: string, status: PayRunStatus, period: string): ConflictError {
   if (door === 'ptu') return new ConflictError({ key: 'error.VALIDATION_ERROR.ptu.void.status', params: { run, status } });
   const key: TranslationKey =
     status === 'paid' ? 'payrun.void.paid' : status === 'voided' ? 'payrun.void.already' : 'payrun.void.calculating';
-  return new ConflictError({ key, params: { run } });
+  return new ConflictError({ key, params: { run, period } });
 }
 
 /**
@@ -335,22 +335,24 @@ function statusRefusal(door: Door, run: string, status: PayRunStatus): ConflictE
  * employee number, with the ISR its subsidy left without withholding plus the
  * subsidy handed over in cash. The run does not keep the regime and the
  * contract it was calculated with, so they are the employee's of today, read
- * as the calculation reads them; the text says so.
+ * as the calculation reads them; the text says so. A paycheck with the subsidy
+ * whose worker is of another company today is counted beside the list, so that
+ * the list is not taken for the whole run.
  */
 async function subsidyOutsideRegime(client: pg.PoolClient, scope: EntityScope, payRunId: string): Promise<ConflictError | null> {
   const { rows } = await client.query<{
-    worker: string; regime: string | null; contract: string | null; not_withheld: string; in_cash: string;
+    here: boolean; worker: string; regime: string | null; contract: string | null; not_withheld: string; in_cash: string;
   }>(
-    `SELECT e.employee_number AS worker, e.tipo_regimen_sat AS regime, e.tipo_contrato_sat AS contract,
+    `SELECT e.id IS NOT NULL AS here, e.employee_number AS worker, e.tipo_regimen_sat AS regime, e.tipo_contrato_sat AS contract,
             LEAST(p.subsidio_empleo, p.isr_withheld)::text AS not_withheld,
             COALESCE(p.subsidio_entregado_efectivo, 0)::text AS in_cash
        FROM paychecks p
-       JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id AND e.entity_id = $3
+       LEFT JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id AND e.entity_id = $3
       WHERE p.pay_run_id = $1 AND p.tenant_id = $2 AND p.subsidio_empleo > 0
       ORDER BY e.employee_number COLLATE "C"`,
     [payRunId, scope.tenantId, scope.entityId]
   );
-  const theirs = rows.filter((r) =>
+  const theirs = rows.filter((r) => r.here).filter((r) =>
     (r.regime?.trim() || WAGES_REGIME) !== WAGES_REGIME || !SUBORDINATE_CONTRACTS.test(r.contract?.trim() || '01')
   ).filter((r) => new Decimal(r.not_withheld).plus(r.in_cash).greaterThan(0)); // no ISR and no cash: nothing is missing
   if (theirs.length === 0) return null;
@@ -360,6 +362,7 @@ async function subsidyOutsideRegime(client: pg.PoolClient, scope: EntityScope, p
       run: payRunId,
       workers: theirs.map((r) => `${r.worker} ${new Decimal(r.not_withheld).plus(r.in_cash).toFixed(2)}`).join('; '),
       cash: theirs.reduce((s, r) => s.plus(r.in_cash), new Decimal(0)).toFixed(2),
+      others: rows.filter((r) => !r.here).length,
     },
   });
 }
