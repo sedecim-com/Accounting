@@ -136,7 +136,9 @@ describe('every operation published as not available answers what it publishes',
   it.each([['en', EN], ['es', ES]] as const)('the way out of a CFDI cancellation is the one an invoice has (%s)', (_lang, dictionary) => {
     const advice = String(dictionary['error.NOT_IMPLEMENTED.cfdi_cancellation']);
     const commands = [...advice.matchAll(/`(mnemosine [^`]+)`/g)].map((m) => m[1]);
-    expect(commands.map((c) => c.replace(/^mnemosine | (<|--).*$/g, ''))).toEqual(['cfdi status sync', DOCUMENT_ENTRY_COMMANDS.invoice]);
+    expect(commands.map((c) => c.replace(/^mnemosine | (<|--).*$/g, ''))).toEqual(['cfdi status show', 'ingest', DOCUMENT_ENTRY_COMMANDS.invoice]);
+    // Of that document, now: the sweep skips a CFDI asked about today, and one beyond its limit.
+    expect(commands[0]).toBe('mnemosine cfdi status show <uuid> --refresh');
     expect(commands.map(problemWith).filter(Boolean)).toEqual([]);
   });
 

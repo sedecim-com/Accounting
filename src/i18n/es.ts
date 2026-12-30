@@ -1629,7 +1629,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'El lote dejó de estar en curso antes de que esta corrida lo cerrara, así que su estado quedó como está. Se procesaron {successful} de {total} documentos, y siguen procesados.',
   'api.invoices.send_note': 'La factura queda registrada como enviada; el sistema no transmite correo. El envío es del usuario.',
   'error.NOT_IMPLEMENTED.cfdi_cancellation':
-    'mnemosine todavía no cancela CFDI ante el SAT. Cancela en el portal de tu PAC o en el del SAT, registra la cancelación con `mnemosine cfdi status sync --live` y después anula la factura con `mnemosine invoice void <numero> --reason "CFDI cancelado, acuse <folio>"`, que reversa su asiento. Cuando exista, la cancelación irá por pac-router con acuse archivado y reversa encadenada.',
+    'mnemosine todavía no cancela CFDI ante el SAT. Cancela en el portal de tu PAC o en el del SAT, pregunta al SAT por ese CFDI con `mnemosine cfdi status show <uuid> --refresh` (si no está en el espejo, trae antes su XML con `mnemosine ingest <archivo>`) y, cuando diga Cancelado, anula la factura con `mnemosine invoice void <numero> --reason "CFDI cancelado, acuse <folio>"`, que reversa su asiento. Cuando exista, la cancelación irá por pac-router con acuse archivado y reversa encadenada.',
   'api.blockchain.simulated_attestations':
     '{simulated} de {total} atestaciones de esta página son SIMULADAS: su txHash, su número de bloque y su enlace al explorador están fabricados y no corresponden a ninguna transacción. No sirven como prueba ante un tercero.',
   'api.blockchain.simulated_anchors':
@@ -2213,7 +2213,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Estas cuentas no están en el catálogo de esta entidad, o son de encabezado y no admiten movimientos: {fields}.',
   // invoice-service.ts voidInvoice: the one rule of `invoice void` and POST /v1/invoices/:id/void (#1513).
   'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force':
-    '{number} lleva el CFDI {uuid}, que no consta como cancelado: todavía ampara el ingreso (LISR art. 17). Cancela el CFDI ante el SAT, con la aceptación del receptor y su motivo (CFF art. 29-A), registra la cancelación con `cfdi status sync` y después anula la factura; o emite una nota de crédito.',
+    '{number} lleva el CFDI {uuid}, que no consta como cancelado: todavía ampara el ingreso (LISR art. 17). Cancela el CFDI ante el SAT, con la aceptación del receptor y su motivo (CFF art. 29-A), registra la cancelación con `cfdi status show {uuid} --refresh` y después anula la factura; o emite una nota de crédito.',
   'error.RESOURCE_ALREADY_EXISTS.invoice.void_cash_applied':
     '{number} tiene {applied} de cobro aplicado. Desaplica el cobro antes de anular la factura.',
   'error.RESOURCE_ALREADY_EXISTS.asset.number_taken': 'Ya hay un activo con el número "{number}" en esta entidad.',
@@ -6670,7 +6670,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.void.refunded':
     'De {note} se le devolvieron {amount} al cliente: primero reversa la póliza de ese reembolso (`credit-note show {note}` la nombra y `entry reverse` la deshace) y después anula la nota. No se escribió nada.',
   'credit_note.void.cfdi_in_force':
-    '{note} lleva el CFDI {uuid}, que no consta como cancelado: todavía ampara el IVA que restituye (LIVA art. 7). Anular aquí la nota no lo cancela: cancela el CFDI ante el SAT con su motivo (CFF art. 29-A), registra la cancelación con `cfdi status sync` y después anula la nota. No se escribió nada.',
+    '{note} lleva el CFDI {uuid}, que no consta como cancelado: todavía ampara el IVA que restituye (LIVA art. 7). Anular aquí la nota no lo cancela: cancela el CFDI ante el SAT con su motivo (CFF art. 29-A), registra la cancelación con `cfdi status show {uuid} --refresh` y después anula la nota. No se escribió nada.',
   'credit_note.void.date': 'El espejo de {note} lleva una fecha entre el {from}, el día de su póliza o de la última aplicación o reembolso que se le deshizo, y el {to}: {date} queda fuera. No se escribió nada.',
   'credit_note.void.race': '{note} cambió mientras se anulaba; no se escribió nada.',
   // MNE-001-1308 (#1782): `credit-note refund record`, the money of a note given back.

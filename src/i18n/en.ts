@@ -1843,7 +1843,7 @@ export const EN = {
   // routes/invoices.ts
   'api.invoices.send_note': 'The invoice is recorded as sent; the system does not transmit email. Sending it is up to the user.',
   'error.NOT_IMPLEMENTED.cfdi_cancellation':
-    "mnemosine does not cancel CFDIs before the SAT yet. Cancel in your PAC's portal or in the SAT's, record the cancellation with `mnemosine cfdi status sync --live`, and then void the invoice with `mnemosine invoice void <number> --reason \"CFDI cancelled, acknowledgment <folio>\"`, which reverses its entry. When it exists, cancellation will go through pac-router with the acknowledgment archived and a chained reversal.",
+    "mnemosine does not cancel CFDIs before the SAT yet. Cancel in your PAC's portal or in the SAT's, ask the SAT about that CFDI with `mnemosine cfdi status show <uuid> --refresh` (if it is not in the mirror, bring its XML first with `mnemosine ingest <file>`), and once it says Cancelado void the invoice with `mnemosine invoice void <number> --reason \"CFDI cancelled, acknowledgment <folio>\"`, which reverses its entry. When it exists, cancellation will go through pac-router with the acknowledgment archived and a chained reversal.",
   // routes/blockchain.ts
   'api.blockchain.simulated_attestations':
     '{simulated} of {total} attestations on this page are SIMULATED: their txHash, block number and explorer link are fabricated and match no transaction. They are no proof before a third party.',
@@ -2503,7 +2503,7 @@ export const EN = {
     'These accounts are not in this entity\'s chart, or are header accounts that take no postings: {fields}.',
   // invoice-service.ts voidInvoice: the one rule of `invoice void` and POST /v1/invoices/:id/void (#1513).
   'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force':
-    "{number} carries CFDI {uuid}, which is not recorded as cancelled: it still supports the income (LISR art. 17). Cancel the CFDI before the SAT, with the receiver's acceptance and its reason (CFF art. 29-A), record the cancellation with `cfdi status sync`, and then void the invoice; or issue a credit note.",
+    "{number} carries CFDI {uuid}, which is not recorded as cancelled: it still supports the income (LISR art. 17). Cancel the CFDI before the SAT, with the receiver's acceptance and its reason (CFF art. 29-A), record the cancellation with `cfdi status show {uuid} --refresh`, and then void the invoice; or issue a credit note.",
   'error.RESOURCE_ALREADY_EXISTS.invoice.void_cash_applied':
     '{number} has {applied} of cash applied to it. Unapply the receipt before voiding the invoice.',
   'error.RESOURCE_ALREADY_EXISTS.asset.number_taken': 'There is already an asset numbered "{number}" in this entity.',
@@ -7194,7 +7194,7 @@ export const EN = {
   'credit_note.void.refunded':
     '{note} gave {amount} back to the customer: reverse the entry of that refund first (`credit-note show {note}` names it, `entry reverse` undoes it), and then void the note. Nothing was written.',
   'credit_note.void.cfdi_in_force':
-    '{note} carries CFDI {uuid}, which is not recorded as cancelled: it still supports the VAT it gives back (LIVA art. 7). Voiding the note here does not cancel it: cancel the CFDI before the SAT with its reason (CFF art. 29-A), record the cancellation with `cfdi status sync`, and then void the note. Nothing was written.',
+    '{note} carries CFDI {uuid}, which is not recorded as cancelled: it still supports the VAT it gives back (LIVA art. 7). Voiding the note here does not cancel it: cancel the CFDI before the SAT with its reason (CFF art. 29-A), record the cancellation with `cfdi status show {uuid} --refresh`, and then void the note. Nothing was written.',
   'credit_note.void.date': 'The mirror of {note} is dated from {from}, the day of its entry or of the last application or refund undone on it, to {to}: {date} is outside. Nothing was written.',
   'credit_note.void.race': '{note} changed while it was being voided; nothing was written.',
   // MNE-001-1308 (#1782): `credit-note refund record`, the money of a note given back.

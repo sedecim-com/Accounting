@@ -1,10 +1,12 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
+import { voidInvoice } from '../../src/services/ar/invoice-service.js';
+import { SATValidationService } from '../../src/services/xml-ingestion/sat-validation.js';
 import { runArChecks } from '../../src/services/ar/ar-controls.js';
 import { revalidateEntityCfdis, type FetchImpl } from '../../src/services/sat/cfdi-status.js';
 import { CONSENT_VERSION, storeCredential } from '../../src/services/fiscal-credentials/service.js';
@@ -205,5 +207,29 @@ describe('the SAT cancellation reaches the invoice', () => {
       [foreign, other]
     );
     expect(theirs.rows[0].cfdi_status, 'the bridge is scoped to the entity that queried').toBe('stamped');
+  }, 60_000);
+
+  // MNE-001-1458: what the refusals of `invoice void` and of the API's cancellation say to run.
+  it('asking about that one CFDI records its cancellation where the sweep passes over it', async () => {
+    const cfdiUuid = uuidv4().toUpperCase();
+    const invoiceId = await stampedInvoice(f.entityId, cfdiUuid);
+    const voidIt = () => voidInvoice(invoiceId, f.userId, { entityId: f.entityId, reason: 'CFDI cancelled' });
+    await mirror(f.entityId, cfdiUuid);
+    const id = (await query<{ id: string }>(
+      `UPDATE xml_documents SET sat_estado = 'Vigente', sat_validated_at = NOW() - INTERVAL '1 hour'
+        WHERE entity_id = $1 AND cfdi_uuid = $2 RETURNING id`,
+      [f.entityId, cfdiUuid]
+    )).rows[0].id;
+
+    await revalidateEntityCfdis({ entityId: f.entityId }, { fetchImpl: satAnswers('Cancelado') });
+    await expect(voidIt()).rejects.toThrow(`\`cfdi status show ${cfdiUuid} --refresh\``);
+
+    vi.stubGlobal('fetch', satAnswers('Cancelado'));
+    try {
+      expect((await new SATValidationService().validateAndUpdate(id))?.status).toBe('cancelled');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect((await voidIt()).invoice.status).toBe('void');
   }, 60_000);
 });
