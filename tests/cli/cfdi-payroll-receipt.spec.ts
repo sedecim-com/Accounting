@@ -40,13 +40,13 @@ let dir = '';
 const pass = (s: string) => s;
 async function run(argv: string[]): Promise<unknown[]> {
   const errs: unknown[] = [];
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerCfdiCommand(program, {
     palette: { dim: pass, bold: pass, cyan: pass, red: pass, green: pass, yellow: pass } as never,
     shutdown: () => undefined, reportError: (e: unknown) => { errs.push(e); },
     confirm: (q: string) => { out += q; return Promise.resolve(false); },
   });
-  await program.parseAsync(['node', 'mnemosine', 'cfdi', ...argv, '--entity', 'E1']);
+  await program.parseAsync(['node', 'mnemosyne', 'cfdi', ...argv, '--entity', 'E1']);
   return errs;
 }
 

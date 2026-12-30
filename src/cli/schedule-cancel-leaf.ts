@@ -25,7 +25,7 @@ import {
 
 // ============================================================
 // MNE-001-888 (#111) · `prepaid cancel` and `deferred-revenue cancel`, one
-// leaf in two families. Leaves a draft in `mnemosine review` for what the
+// leaf in two families. Leaves a draft in `mnemosyne review` for what the
 // ledger still holds of a schedule; the approval cancels it and the run then
 // skips it (services/accruals/schedule-cancellation.ts). Posts nothing.
 // `--reason` comes from the risk kernel, as for every `cancel`; `--dry-run`
@@ -98,7 +98,7 @@ export function registerCancelLeaf(
     remote: 'server',
     fileOutputs: ['output'],
     writes:
-      'ai_drafts (one journal entry draft for mnemosine review) + audit_log; ' +
+      'ai_drafts (one journal entry draft for mnemosyne review) + audit_log; ' +
       'prepaid_expenses.status → cancelled only when a person approves it',
   });
   leaf.addHelpText('after', () =>

@@ -13,15 +13,15 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/v1': {
-        target: process.env.VITE_MNEMOSINE_API_URL || 'http://localhost:3000',
+        target: process.env.VITE_MNEMOSYNE_API_URL || 'http://localhost:3000',
         changeOrigin: true,
       },
       '/public/v1': {
-        target: process.env.VITE_MNEMOSINE_API_URL || 'http://localhost:3000',
+        target: process.env.VITE_MNEMOSYNE_API_URL || 'http://localhost:3000',
         changeOrigin: true,
       },
       '/auth': {
-        target: process.env.VITE_MNEMOSINE_GATEWAY_URL || 'http://localhost:3001',
+        target: process.env.VITE_MNEMOSYNE_GATEWAY_URL || 'http://localhost:3001',
         changeOrigin: true,
       },
     },

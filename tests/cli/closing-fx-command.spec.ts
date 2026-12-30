@@ -85,7 +85,7 @@ async function cli(args: string[], answer = false): Promise<{ code?: ExitCodeVal
       return answer;
     }
   );
-  await program.parseAsync(['node', 'mnemosine', 'closing', 'fx', 'revalue', ...args]);
+  await program.parseAsync(['node', 'mnemosyne', 'closing', 'fx', 'revalue', ...args]);
   return result;
 }
 

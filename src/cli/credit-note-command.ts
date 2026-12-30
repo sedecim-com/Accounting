@@ -46,7 +46,7 @@ import { cargaDelOperador, conLlave, hashDeCarga, mirarLlave } from '../services
 import { returnNotices } from './inventory-command.js';
 
 // ============================================================
-// mnemosine credit-note · nota-credito
+// mnemosyne credit-note · nota-credito
 //
 // Devolver, descontar y corregir: la mitad del ciclo de cobro que faltaba.
 // La nota nace en borrador con folio propio (CN), se POSTEA AL EMITIR
@@ -118,43 +118,43 @@ const EJEMPLOS = {
   create: `
 Examples:
   # A return tied to its invoice: with no --tax it takes the invoice's IVA proportion (5000.00 at 16 % -> 800.00).
-  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --memo "Devolucion de 4 piezas"
+  mnemosyne credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --memo "Devolucion de 4 piezas"
   # The same return of merchandise: 4 units of line 1 go back to inventory when the note is issued.
-  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --return 1=4
+  mnemosyne credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --return 1=4
   # A discount when the original invoice is not in the system, only its CFDI.
-  mnemosine credit-note create --type descuento --customer "Grupo Alameda" --amount 2500.00 --tax 400.00 --relates-to 3F2504E0-4F89-11D3-9A0C-0305E82C3301
+  mnemosyne credit-note create --type descuento --customer "Grupo Alameda" --amount 2500.00 --tax 400.00 --relates-to 3F2504E0-4F89-11D3-9A0C-0305E82C3301
 `,
   show: `
 Examples:
   # One note with its applications, its available balance and its ledger entry.
-  mnemosine credit-note show CN-2026-00007
+  mnemosyne credit-note show CN-2026-00007
   # As JSON, for a script that reads the balance left to apply.
-  mnemosine credit-note show CN-2026-00007 --json
+  mnemosyne credit-note show CN-2026-00007 --json
 `,
   list: `
 Examples:
   # Issued notes with credit left to apply — the live customer credit.
-  mnemosine credit-note list --open
+  mnemosyne credit-note list --open
   # Returns only, for one customer.
-  mnemosine credit-note list --type devolucion --customer "Grupo Alameda"
+  mnemosyne credit-note list --type devolucion --customer "Grupo Alameda"
   # The notes dated in July 2026.
-  mnemosine credit-note list --period 2026-07
+  mnemosyne credit-note list --period 2026-07
 `,
   issue: `
 Examples:
   # Post DR returns + DR IVA / CR receivable. It does not stamp.
-  mnemosine credit-note issue CN-2026-00007
+  mnemosyne credit-note issue CN-2026-00007
   # See the entry it would post, writing nothing.
-  mnemosine credit-note issue CN-2026-00007 --dry-run
+  mnemosyne credit-note issue CN-2026-00007 --dry-run
 `,
   apply: `
 Examples:
   # Apply an issued note to one invoice; what is left stays as customer credit.
-  mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00"
+  mnemosyne credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00"
   # Two invoices at once, run for real and rolled back, to check the arithmetic.
-  mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:3000.00" --invoice "INV-2026-00051:2800.00" --dry-run
+  mnemosyne credit-note apply CN-2026-00007 --invoice "INV-2026-00042:3000.00" --invoice "INV-2026-00051:2800.00" --dry-run
   # Settled with the customer on 5 August and captured later: the invoice owes less from that day.
-  mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00" --date 2026-08-05
+  mnemosyne credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00" --date 2026-08-05
 `,
 } as const;
 

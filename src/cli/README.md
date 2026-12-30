@@ -1,10 +1,10 @@
-# mnemosine — AI accounting assistant (CLI)
+# mnemosyne — AI accounting assistant (CLI)
 
 Converse with your accounting from the terminal. The agent queries the chart
 of accounts, customers, vendors, journal entries and reports through typed
 tools — it never makes up figures. Since phase 2 it also **proposes journal
 entries as drafts** (`ai_drafts`); the real ledger is only touched when a
-human approves with `mnemosine review`, which posts via the accounting engine
+human approves with `mnemosyne review`, which posts via the accounting engine
 with all its validations (open fiscal period, double entry, postable accounts).
 
 ## Requirements
@@ -15,9 +15,9 @@ with all its validations (open fiscal period, double entry, postable accounts).
 
 ## Model providers
 
-mnemosine is model-agnostic: the harness (accounting tools + agentic loop +
+mnemosyne is model-agnostic: the harness (accounting tools + agentic loop +
 CLI) is the same and the "brain" is swapped per profile. Built-in profiles
-(`mnemosine providers` lists them with their status):
+(`mnemosyne providers` lists them with their status):
 
 | Profile | Type | Endpoint | Credential |
 |---|---|---|---|
@@ -36,8 +36,8 @@ CLI) is the same and the "brain" is swapped per profile. Built-in profiles
 | `openclaw` | OpenAI-compatible | 127.0.0.1:18789/v1 (`openclaw:main`) | `OPENCLAW_GATEWAY_TOKEN` |
 
 Any endpoint that speaks Chat Completions works (LM Studio, vLLM, Groq,
-OpenAI…): add it to `mnemosine.config.json` at the project root
-(or `~/.mnemosine/config.json`):
+OpenAI…): add it to `mnemosyne.config.json` at the project root
+(or `~/.mnemosyne/config.json`):
 
 ```json
 {
@@ -51,18 +51,18 @@ OpenAI…): add it to `mnemosine.config.json` at the project root
 
 API keys **never** go in the config: the profile names the environment
 variable (`api_key_env`) and you define it in `.env`. Standard precedence:
-`--provider` > `MNEMOSINE_PROVIDER` > `default_provider` from the config > `anthropic`.
+`--provider` > `MNEMOSYNE_PROVIDER` > `default_provider` from the config > `anthropic`.
 In the chat, `/proveedor hermes` switches models mid-session (new
 conversation: history is not portable between formats).
 
 To keep a built-in profile but use another model, name it under `models`
 (`{ "models": { "gemini": "<model id>" } }`): the profile keeps its declared
-window and posture, and `--model` still wins. `mnemosine init --section ai
+window and posture, and `--model` still wins. `mnemosyne init --section ai
 --provider <p> --model <m>` probes that model and saves `default_provider`
 and `models.<p>` in the config file that wins, creating
-`~/.mnemosine/config.json` when there is none; before writing a project file
+`~/.mnemosyne/config.json` when there is none; before writing a project file
 it asks (default No, which `--yes` keeps). A key typed at its prompt goes to
-`~/.mnemosine/.env` (mode 600), never to `./.env`.
+`~/.mnemosyne/.env` (mode 600), never to `./.env`.
 
 **`nvidia` is NVIDIA's hosted catalog, a trial** for development and
 evaluation that records what it receives and asks you not to send personal
@@ -85,19 +85,19 @@ via `hermes gateway` on :8642; [OpenClaw](https://docs.openclaw.ai/gateway/opena
 via its gateway on :18789, which additionally requires enabling
 `gateway.http.endpoints.chatCompletions.enabled=true`): those agents run
 *their own* tools server-side and do not return tool calls to the client, so
-through those channels mnemosine is a generic chat/agent without access to
+through those channels mnemosyne is a generic chat/agent without access to
 your accounting data. `copilot` is special: its token comes from GitHub's
 OAuth flow (it is short-lived and renews), not from a permanent API key.
 
 ### What each provider allows: keys, sign-ins and short-lived tokens
 
-Every credential is **your own**: your shell, your `~/.mnemosine/.env`, your
+Every credential is **your own**: your shell, your `~/.mnemosyne/.env`, your
 helper, your login. None is a repository or CI secret, and one person's key
 never serves another. What each vendor officially allows, as read on
 15 Nov 2026 (only Anthropic's pages were read directly; the others come from
 search extracts of the official pages named, and nothing was verified live):
 
-| Provider | API key | Sign-in or short-lived token | What mnemosine uses |
+| Provider | API key | Sign-in or short-lived token | What mnemosyne uses |
 |---|---|---|---|
 | Anthropic | `ANTHROPIC_API_KEY`, from platform.claude.com/settings/keys | `ant auth login` (local development on your own machine, billed to the Console organization), `ANTHROPIC_AUTH_TOKEN`, and workload identity federation for CI and servers. Consumer plans (Free, Pro, Max, Team, Enterprise) are not for third-party apps | The key, or the SDK's own sources (your `ant auth login`), which renew themselves. Federation is a workload's credential, not a person's: not used here |
 | OpenAI | `OPENAI_API_KEY`, a project key | Workload identity federation, for workloads. «Sign in with ChatGPT» works only on the Responses API, is billed to your ChatGPT plan and needs OpenAI's approval for third-party apps. A Codex login is **not** valid for the public API | The key. **«Sign in with ChatGPT» is out**: it gets its own issue once OpenAI confirms this project is eligible |
@@ -138,7 +138,7 @@ short-lived token from **your own** login:
 }
 ```
 
-- **Put helper profiles in your `~/.mnemosine/config.json`, never in a shared
+- **Put helper profiles in your `~/.mnemosyne/config.json`, never in a shared
   project file.** There, an OpenAI-compatible profile hands the helper to the
   `openai` SDK as its async `apiKey`: the token is reused for five minutes,
   then the helper runs again, and after a 401 the next request carries a
@@ -146,16 +146,16 @@ short-lived token from **your own** login:
   profile with a helper sends its output once, as an API key.
 - **A helper in a shared project file runs only after you approve it**
   (MNE-001-452), as `direnv allow` does for an `.envrc`: read
-  `providers.<profile>.api_key_cmd` in that `mnemosine.config.json`, then run
-  `mnemosine providers approve <profile>`. The approval is yours alone,
-  recorded as a hash under `~/.mnemosine/project-approvals.json`; a changed
+  `providers.<profile>.api_key_cmd` in that `mnemosyne.config.json`, then run
+  `mnemosyne providers approve <profile>`. The approval is yours alone,
+  recorded as a hash under `~/.mnemosyne/project-approvals.json`; a changed
   command, file, project script it names, or destination (scheme and host,
   as the SDK resolves it, `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL`
   included) asks again. It runs in the project folder with that folder's
   `./.env` in its environment; a command found through PATH or npx is
   approved by its name only, and until then the profile stops with
   the command to type, never the helper's text. Once approved it renews like
-  your own. `"project_helpers": "never"` in your `~/.mnemosine/config.json`
+  your own. `"project_helpers": "never"` in your `~/.mnemosyne/config.json`
   never runs a project file's helper; `"approved"` is the default. To revoke
   every approval, delete that file.
 - **A project file never carries a credential.** One with an auth-named
@@ -163,32 +163,32 @@ short-lived token from **your own** login:
   or a `base_url` with a password or a key, is refused at load: the message
   names the field, never its value. Credentials are each person's own.
 - **Your own profiles stay available in a folder with a project file**:
-  `~/.mnemosine/config.json` profiles sit beneath the project's, so a
+  `~/.mnemosyne/config.json` profiles sit beneath the project's, so a
   shared file can override one by name but never hide the rest.
 - **A project profile sends a key only where its provider takes it.**
   `OPENAI_API_KEY` to `api.openai.com`, `GEMINI_API_KEY` to Google's host,
   and so on for every built-in; any other variable and host pair stops,
-  naming both, until you run `mnemosine providers approve <profile>`.
-- `mnemosine doctor` and `mnemosine providers` say when the folder's
+  naming both, until you run `mnemosyne providers approve <profile>`.
+- `mnemosyne doctor` and `mnemosyne providers` say when the folder's
   `./.env` sets a provider key, `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` or
-  `ANTHROPIC_CONFIG_DIR`: that value serves everyone who runs mnemosine
-  there. Keep yours in your shell or `~/.mnemosine/.env`.
+  `ANTHROPIC_CONFIG_DIR`: that value serves everyone who runs mnemosyne
+  there. Keep yours in your shell or `~/.mnemosyne/.env`.
 - **A base URL of the folder's `./.env` goes with the key of that same file.**
   When `ANTHROPIC_BASE_URL` or `OPENAI_BASE_URL` comes from it and the key from
-  another source (your shell, `~/.mnemosine/.env`, a helper, an Anthropic
+  another source (your shell, `~/.mnemosyne/.env`, a helper, an Anthropic
   sign-in), the profile stops and names the host until you run
-  `mnemosine providers approve <profile>`: the same approval, in the same file.
-  `mnemosine providers approve contalink` and `sat` do it for
+  `mnemosyne providers approve <profile>`: the same approval, in the same file.
+  `mnemosyne providers approve contalink` and `sat` do it for
   `CONTALINK_BASE_URL` and `SAT_DESCARGA_*`, whose credential is in the vault.
   The provider's own address asks nothing.
-- **A folder's `./.env` is taken when it is the one mnemosine is installed in,
-  or when you approved that file**, with `mnemosine config approve` run there:
+- **A folder's `./.env` is taken when it is the one mnemosyne is installed in,
+  or when you approved that file**, with `mnemosyne config approve` run there:
   it shows the path and the names of the variables, never a value, and holds
   while the content does not change. Otherwise the program goes on with your
-  shell and `~/.mnemosine/.env`, and one line on stderr says so.
+  shell and `~/.mnemosyne/.env`, and one line on stderr says so.
 - **Variables that change how programs load are not taken from the folder's
   `./.env`** (`NODE_OPTIONS`, `NODE_PATH`, `LD_*`, `PYTHON*`, `GIT_*`, …): one
-  line on stderr names them. They go in your shell or `~/.mnemosine/.env`.
+  line on stderr names them. They go in your shell or `~/.mnemosyne/.env`.
 - The `gcloud` recipes use **your own** `gcloud auth login`, not a machine's
   service account. The Agent Platform URL carries your project and region:
   copy it from Google's page above, and the same pattern serves Grok's
@@ -197,7 +197,7 @@ short-lived token from **your own** login:
   profile and its exit code or its 10-second limit. It never prints the
   command or what the helper wrote to stderr; run the helper yourself to
   see why. Its output is never logged.
-- **Read a project's `mnemosine.config.json` before you run mnemosine in that
+- **Read a project's `mnemosyne.config.json` before you run mnemosyne in that
   folder**: it decides which profiles exist there, and a helper in it runs
   on your machine with your rights.
 
@@ -209,45 +209,45 @@ accountant's assistant.
 
 ```bash
 # List available legal entities
-npm run mnemosine -- entities
+npm run mnemosyne -- entities
 
 # See model providers and their status
-npm run mnemosine -- providers
+npm run mnemosyne -- providers
 
 # Use a specific provider (e.g. a local model)
-npm run mnemosine -- ask "which account do I use for banks?" --provider ollama --model gemma4:26b
-npm run mnemosine -- chat --provider hermes
+npm run mnemosyne -- ask "which account do I use for banks?" --provider ollama --model gemma4:26b
+npm run mnemosyne -- chat --provider hermes
 
 # Interactive chat (default). If there is a single active entity, it is used alone.
-npm run mnemosine
-npm run mnemosine -- chat --entity "Acme MX"
+npm run mnemosyne
+npm run mnemosyne -- chat --entity "Acme MX"
 
 # Single question (one-shot)
-npm run mnemosine -- ask "which customers owe me and since when?" --entity acme
+npm run mnemosyne -- ask "which customers owe me and since when?" --entity acme
 
 # Review drafts proposed by the AI (approving posts the real journal entry)
-npm run mnemosine -- review            # [a]pprove  [r]eject  [s]kip  [q]uit
-npm run mnemosine -- review --user admin@demo.com   # attribute to another reviewer
+npm run mnemosyne -- review            # [a]pprove  [r]eject  [s]kip  [q]uit
+npm run mnemosyne -- review --user admin@demo.com   # attribute to another reviewer
 
 # List drafts and their status
-npm run mnemosine -- drafts
-npm run mnemosine -- drafts --status rejected
+npm run mnemosyne -- drafts
+npm run mnemosyne -- drafts --status rejected
 
 # Agent questions: answer (they become precedents) or dismiss
-npm run mnemosine -- dudas
-npm run mnemosine -- dudas --list
+npm run mnemosyne -- dudas
+npm run mnemosyne -- dudas --list
 
 # Batch ingestion of CFDIs (XML) — rules → AI → drafts/auto-post
-npm run mnemosine -- ingest facturas/*.xml
-npm run mnemosine -- ingest facturas/*.xml --auto-post --min-confidence 0.9 --max-amount 5000
+npm run mnemosyne -- ingest facturas/*.xml
+npm run mnemosyne -- ingest facturas/*.xml --auto-post --min-confidence 0.9 --max-amount 5000
 
 # Onboarding: import a client's accounting from Contalink
-npm run mnemosine -- onboard --provider contalink --cutoff 2026-08-31 --dry-run
-npm run mnemosine -- onboard --provider contalink --cutoff 2026-08-31 --balance-account 3200 --post
+npm run mnemosyne -- onboard --provider contalink --cutoff 2026-08-31 --dry-run
+npm run mnemosyne -- onboard --provider contalink --cutoff 2026-08-31 --balance-account 3200 --post
 
 # Outbox: execute/reject queued writes to external systems (Contalink…)
-npm run mnemosine -- outbox
-npm run mnemosine -- outbox --list
+npm run mnemosyne -- outbox
+npm run mnemosyne -- outbox --list
 ```
 
 Inside the chat: `/nueva` restarts the conversation, `/ayuda` shows examples,
@@ -260,7 +260,7 @@ Inside the chat: `/nueva` restarts the conversation, `/ayuda` shows examples,
    (`search_journal_entries`) and creates a **draft** with `draft_journal_entry`
    — validated (double entry, existing and postable accounts) but WITHOUT
    touching the ledger. It reports its confidence and reasoning.
-3. `mnemosine review` shows each draft (lines, debits/credits, confidence,
+3. `mnemosyne review` shows each draft (lines, debits/credits, confidence,
    reasoning). On approval, the real journal entry is created and posted via
    `createJournalEntry` (`source_type='ai_draft'` for traceability); on
    rejection, the reason is stored in `review_notes` and the agent sees it in
@@ -286,7 +286,7 @@ parameters — the model does not execute free-form SQL.
 ## Architecture
 
 ```
-src/cli/mnemosine.ts      CLI (commander): entities | ask | chat
+src/cli/mnemosyne.ts      CLI (commander): entities | ask | chat
 src/ai/agent.ts          Agentic loop (SDK's BetaToolRunner, streaming)
 src/ai/system-prompt.ts  Prompt with the chart of accounts (prompt-cached)
 src/ai/context.ts        Legal entity resolution (--entity)
@@ -313,13 +313,13 @@ treatment), its mandatory flow is:
      precedent.
    - **In `ask`/batch**: the question stays `pending` in `ai_questions`; the
      agent continues without making up data and tells you what got blocked.
-3. **`mnemosine question answer`** — interactive queue to answer or dismiss pending
+3. **`mnemosyne question answer`** — interactive queue to answer or dismiss pending
    ones. Each answer becomes a precedent (the most recent one wins), and the
    agent cross-checks them against the chart of accounts before using them.
 
 ## Batch ingestion of CFDIs (phase 4)
 
-`mnemosine ingest` processes XML invoices in three layers, in order of confidence:
+`mnemosyne ingest` processes XML invoices in three layers, in order of confidence:
 
 1. **Deterministic rules** — the existing pipeline registers the XML (dedupe by
    UUID/hash), matches the vendor and applies the firm's `processing_rules`.
@@ -331,10 +331,10 @@ treatment), its mandatory flow is:
 3. **Auto-post thresholds** — off by default (everything stays as a draft).
    With `--auto-post`, the harness approves and posts only if ALL of these
    hold: confidence ≥ minimum, amount ≤ cap and the vendor is already
-   registered. The rest falls to `mnemosine review`; the questions, to
-   `mnemosine question answer`.
+   registered. The rest falls to `mnemosyne review`; the questions, to
+   `mnemosyne question answer`.
 
-Thresholds configurable in `mnemosine.config.json`:
+Thresholds configurable in `mnemosyne.config.json`:
 
 ```json
 {
@@ -355,7 +355,7 @@ journal entry carries `source_type='ai_draft'`.
 The agent knows the WHOLE system by progressive disclosure: an index of 9
 topics lives in the system prompt (cached) and the `read_docs` tool loads the
 module the task needs (contabilidad, cxc, cxp, bancos, mexico-cfdi, nomina,
-reportes, mnemosine, sistema). Each doc separates **what the AI does with its
+reportes, mnemosyne, sistema). Each doc separates **what the AI does with its
 tools** from **what the human does** (exact CLI command or REST endpoint), so
 it can operate whatever is automatable and guide everything else precisely.
 To extend: add the `.md` in `src/ai/docs/` and register it in
@@ -379,7 +379,7 @@ VAULT_BACKEND=local-dev             # development (refuses to start in productio
 ```
 
 `local-file` also needs `VAULT_DIR` and `VAULT_KEY_FILE`, created with
-`mnemosine vault key create`; `docs/RUNBOOK.md`, «Secretos», says how to back it
+`mnemosyne vault key create`; `docs/RUNBOOK.md`, «Secretos», says how to back it
 up, restore it and rotate its key.
 
 **2. A single decryption path, always audited.** `withCredential()` is the
@@ -399,22 +399,22 @@ encryption at rest is already done right.
 ```bash
 # Registration: validates locally (type, RFC vs entity, validity, key pair and
 # password) BEFORE transmitting, and asks for explicit informed consent
-npm run mnemosine -- sat cred add --cer efirma.cer --key efirma.key
-npm run mnemosine -- sat cred add --cer e.cer --key e.key --no-unattended --max-diario 4
+npm run mnemosyne -- sat cred add --cer efirma.cer --key efirma.key
+npm run mnemosyne -- sat cred add --cer e.cer --key e.key --no-unattended --max-diario 4
 
-npm run mnemosine -- sat cred status    # validity, policy, last use, live approval, vault health
+npm run mnemosyne -- sat cred status    # validity, policy, last use, live approval, vault health
 
 # Unattended use: a person at a terminal reads what it covers and types the RFC.
 # Once lapses in 72 h, always in 12 months; --yes approves nothing.
-npm run mnemosine -- sat unattended approve --always
-npm run mnemosine -- sat unattended withdraw --reason "we download by hand"
+npm run mnemosyne -- sat unattended approve --always
+npm run mnemosyne -- sat unattended withdraw --reason "we download by hand"
 
 # For cron: collects what the SAT finished, asks for the window (metadata only) and
 # marks what the SAT cancelled. The first run of the day asks, the second collects.
-npm run mnemosine -- sat download sync --all-entities          # says what it would do
-npm run mnemosine -- sat download sync --all-entities --live
-npm run mnemosine -- sat cred audit     # who decrypted, when, what for, outcome
-npm run mnemosine -- sat cred revoke    # cryptographic deletion from the vault
+npm run mnemosyne -- sat download sync --all-entities          # says what it would do
+npm run mnemosyne -- sat download sync --all-entities --live
+npm run mnemosyne -- sat cred audit     # who decrypted, when, what for, outcome
+npm run mnemosyne -- sat cred revoke    # cryptographic deletion from the vault
 ```
 
 **Technical notes that were hard-won**: the SAT keys come in PKCS#8 encrypted
@@ -432,12 +432,12 @@ justifies it: migrating is a script, not a rewrite.
 
 ## External accounting systems (Contalink)
 
-mnemosine acquires and synchronizes accounting from other systems via API
+mnemosyne acquires and synchronizes accounting from other systems via API
 (first: [Contalink](https://apidocs.contalink.com)). Credentials: one key per
 entity, bound to the entity's RFC and kept in the vault (#357, ADR-0004),
-registered with `mnemosine init --section import` (option 1); only the
+registered with `mnemosyne init --section import` (option 1); only the
 optional `CONTALINK_BASE_URL` comes from the environment, and one set in the
-folder's `./.env` takes the key only after `mnemosine providers approve contalink`.
+folder's `./.env` takes the key only after `mnemosyne providers approve contalink`.
 
 - **Direct reads** (`external_pull`): remote trial balance, account balance,
   fiscal documents registered over there.
@@ -447,7 +447,7 @@ folder's `./.env` takes the key only after `mnemosine providers approve contalin
 - **Writes through the outbox** (`external_push`): create/edit journal entries
   in the external system, upload XML, bank movements, reconciliations — they
   stay `pending` in `ai_external_ops` and a human executes them with
-  `mnemosine outbox` (atomic claim against double execution; `failed` stores
+  `mnemosyne outbox` (atomic claim against double execution; `failed` stores
   the provider's error).
 
 To add another system (CONTPAQi, Aspel, QuickBooks…): implement
@@ -456,7 +456,7 @@ To add another system (CONTPAQi, Aspel, QuickBooks…): implement
 
 ## Next phases
 
-- ~~**Phase 2**: `draft_journal_entry` + `ai_drafts` table + `mnemosine review`~~ ✔
+- ~~**Phase 2**: `draft_journal_entry` + `ai_drafts` table + `mnemosyne review`~~ ✔
 - ~~**Phase 3**: `ask_user` (question resolution) + precedents~~ ✔
 - ~~**Phase 4**: batch CFDI ingestion with auto-post thresholds~~ ✔
 
@@ -471,15 +471,15 @@ psql "$SUPERUSER_URL" -v app_pw="$APP_PW" -v owner_pw="$OWNER_PW" \
   -f scripts/provision-roles.sql
 
 # Check that the isolation actually works (5 assertions)
-SUPERUSER_URL=... MNEMOSINE_APP_PASSWORD=... ./scripts/verify-isolation.sh
+SUPERUSER_URL=... MNEMOSYNE_APP_PASSWORD=... ./scripts/verify-isolation.sh
 ```
 
-With `DATABASE_URL` pointing at `mnemosine_app`, every query is scoped by RLS
+With `DATABASE_URL` pointing at `mnemosyne_app`, every query is scoped by RLS
 and the tenant must be indicated:
 
 ```bash
-npm run mnemosine -- entities --tenant <uuid>
-MNEMOSINE_TENANT=<uuid> npm run mnemosine -- chat
+npm run mnemosyne -- entities --tenant <uuid>
+MNEMOSYNE_TENANT=<uuid> npm run mnemosyne -- chat
 ```
 
 Without a tenant nothing is visible — that is deliberate. An adoption gap
@@ -488,10 +488,10 @@ shows up as "I see nothing", never as a leak.
 ### Login with your identity provider
 
 ```bash
-npm run mnemosine -- login            # browser (PKCE + loopback)
-npm run mnemosine -- login --device   # SSH or a server without a browser
-npm run mnemosine -- whoami
-npm run mnemosine -- logout
+npm run mnemosyne -- login            # browser (PKCE + loopback)
+npm run mnemosyne -- login --device   # SSH or a server without a browser
+npm run mnemosyne -- whoami
+npm run mnemosyne -- logout
 ```
 
 Declaring `AUTH_OIDC_ISSUER`, `AUTH_OIDC_CLIENT_ID` and `AUTH_OIDC_AUDIENCE`
@@ -517,7 +517,7 @@ from the same resolver, but no emission point in `src/` reads from it, so the
 prose you see is still the English written where it is printed. That wiring is
 a later tranche, not something this section is describing as done.
 
-- **The locale** — `mnemosine lang es|en` (alias: `idioma`), default `es-MX`.
+- **The locale** — `mnemosyne lang es|en` (alias: `idioma`), default `es-MX`.
   Accepted tags are `es-MX`/`es` and `en-US`/`en`, case-insensitive and
   trimmed; `es-ES` and `pt-BR` are rejected rather than folded into a
   language, because whoever writes them also expects European formatting and
@@ -525,21 +525,21 @@ a later tranche, not something this section is describing as done.
 
   1. `--locale <tag>` — declared on the root command, so a leaf can never
      print in a language its parent did not ask for.
-  2. `MNEMOSINE_LOCALE`, then `MNEMOSINE_LANG`. The second is a **permanent
+  2. `MNEMOSYNE_LOCALE`, then `MNEMOSYNE_LANG`. The second is a **permanent
      alias**, not a deprecation: it is written in shell profiles and Docker
      images, and keeping it costs one row. The canonical name wins when both
      are set; an empty value counts as unset.
-  3. `locale` in `~/.mnemosine/config.json`, then `locale` in
-     `./mnemosine.config.json`. **The user file beats the project file here**,
+  3. `locale` in `~/.mnemosyne/config.json`, then `locale` in
+     `./mnemosyne.config.json`. **The user file beats the project file here**,
      the opposite of `--entity` and `--tenant`: the tenant and the provider
      are properties of the repository, but the language belongs to the human
-     reading the screen, and a committed `mnemosine.config.json` must not
+     reading the screen, and a committed `mnemosyne.config.json` must not
      force an accountant who installed their own config into Spanish.
   4. `language` in the first config file that exists. The legacy key keeps
      its legacy order — project before user — so migrating to the new key
      changes nobody's language behind their back.
   5. The entity's language: its own setting, else its jurisdiction's. Help
-     uses the pinned or the only entity's, kept in `~/.mnemosine/state.json`;
+     uses the pinned or the only entity's, kept in `~/.mnemosyne/state.json`;
      a command's own lines use the entity it resolves; the agent uses its
      session's.
   6. `es-MX`.

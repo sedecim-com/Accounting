@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initDatabase } from '../../src/database/connection.js';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 
 // ============================================================
-// W0 · `mnemosine web start` through the SHIPPED program.
+// W0 · `mnemosyne web start` through the SHIPPED program.
 //
 // tests/cli/web-command.spec.ts registers the leaf on a bare Command, which is
 // the right place for the action's own contract and the wrong place for two
-// things that only exist in mnemosine.ts:
+// things that only exist in mnemosyne.ts:
 //   · the preAction hook, which opens the database unless skipsDatabase says
 //     otherwise. A test that calls skipsDatabase() directly stays green when
 //     the hook stops calling it;
-//   · the global SIGINT handler, registered when mnemosine.ts loads. It writes
+//   · the global SIGINT handler, registered when mnemosyne.ts loads. It writes
 //     "Interrupted." to stdout and exits 130 at once. Ctrl+C is how a person
 //     stops this leaf, so if that handler fires, a --json record is followed
 //     by a line that is not data, and the process exits before the server has
@@ -23,8 +23,8 @@ import { program } from '../../src/cli/mnemosine.js';
 const world = vi.hoisted(() => ({
   config: {
     issuer: 'https://idp.example.test',
-    audience: 'mnemosine-api',
-    webClientId: 'mnemosine-web',
+    audience: 'mnemosyne-api',
+    webClientId: 'mnemosyne-web',
     webClientSecret: 'never-printed-secret',
     publicOrigin: 'http://127.0.0.1:8080',
     apiUrl: 'http://127.0.0.1:3000',
@@ -97,7 +97,7 @@ afterEach(() => {
 describe('web start in the shipped program', () => {
   it('does not open the database: the preAction hook skips it by path', async () => {
     const sigintListeners = process.listenerCount('SIGINT');
-    const run = program.parseAsync(['node', 'mnemosine', 'web', 'start', '--json']);
+    const run = program.parseAsync(['node', 'mnemosyne', 'web', 'start', '--json']);
     await vi.waitFor(() => expect(stdout).toContain('"listening"'));
     process.emit('SIGTERM', 'SIGTERM');
     await run;
@@ -109,15 +109,15 @@ describe('web start in the shipped program', () => {
   });
 
   it('still opens it for a leaf that queries, through the same hook', async () => {
-    await expect(program.parseAsync(['node', 'mnemosine', 'entity', 'list'])).rejects.toThrow('initDatabase ran');
+    await expect(program.parseAsync(['node', 'mnemosyne', 'entity', 'list'])).rejects.toThrow('initDatabase ran');
     expect(initDatabase).toHaveBeenCalledTimes(1);
   });
 
   it('owns Ctrl+C while it serves: stdout keeps only the record, and the server closes before the exit 130', async () => {
     const sigintListeners = process.listenerCount('SIGINT');
-    expect(sigintListeners, 'mnemosine.ts registers its global SIGINT handler when it loads').toBeGreaterThan(0);
+    expect(sigintListeners, 'mnemosyne.ts registers its global SIGINT handler when it loads').toBeGreaterThan(0);
 
-    const run = program.parseAsync(['node', 'mnemosine', 'web', 'start', '--json']);
+    const run = program.parseAsync(['node', 'mnemosyne', 'web', 'start', '--json']);
     await vi.waitFor(() => expect(stdout).toContain('"listening"'));
     process.emit('SIGINT', 'SIGINT');
     await run;

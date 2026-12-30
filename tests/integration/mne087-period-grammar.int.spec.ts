@@ -34,7 +34,7 @@ let c: Fixture;
 let c13: string;
 let email: string;
 let home: string;
-const envEntity = process.env.MNEMOSINE_ENTITY;
+const envEntity = process.env.MNEMOSYNE_ENTITY;
 
 const plain = {
   dim: (s: string) => s, bold: (s: string) => s, cyan: (s: string) => s,
@@ -62,7 +62,7 @@ async function runLeaf(
   console.error = () => undefined;
   const reportError = (e: unknown) => { if (!(e instanceof Exit)) errs.push(e); };
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     if (family === 'close') {
       registerCloseCommand(p, {
         palette: plain,
@@ -81,7 +81,7 @@ async function runLeaf(
         home,
       });
     }
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-t', a.tenantId, '-u', email]).catch((e) => {
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-t', a.tenantId, '-u', email]).catch((e) => {
       if (!(e instanceof Exit)) throw e;
     });
   } finally {
@@ -116,8 +116,8 @@ beforeAll(async () => {
 
 afterEach(() => {
   if (home) rmSync(home, { recursive: true, force: true });
-  if (envEntity === undefined) delete process.env.MNEMOSINE_ENTITY;
-  else process.env.MNEMOSINE_ENTITY = envEntity;
+  if (envEntity === undefined) delete process.env.MNEMOSYNE_ENTITY;
+  else process.env.MNEMOSYNE_ENTITY = envEntity;
 });
 
 afterAll(async () => {
@@ -126,7 +126,7 @@ afterAll(async () => {
 
 function freshHome(): void {
   home = mkdtempSync(path.join(os.tmpdir(), 'mne087-'));
-  delete process.env.MNEMOSINE_ENTITY;
+  delete process.env.MNEMOSYNE_ENTITY;
 }
 
 describe('close --period speaks the same grammar as every other family', () => {

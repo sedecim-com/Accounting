@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, afterEach } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { AppProvider, useApp } from '@/context/AppContext';
-import { API_CONFIG_STORAGE_KEY } from '@/services/mnemosine-api';
+import { API_CONFIG_STORAGE_KEY } from '@/services/mnemosyne-api';
 import { getProfileById, isPathAllowedForProfile } from '@/config/profiles';
 import { fromCfdiPreReg, generateCfdiPdfBytes } from '@/utils/cfdi-pdf';
 

@@ -131,17 +131,17 @@ describe('MNE-001-278 · the issuer and the receiver of the payroll CFDI', () =>
 
   const ONE_MISSING: Array<[string, Record<string, string | null>, string, RegExp, RegExp]> = [
     ['the regime of the entity', { entity_tax_regime: null }, 'payroll.cfdi.party.entity_tax_regime',
-      /RegimenFiscal.*`mnemosine entity edit EKU9003173C9 --tax-regime <code>`/,
-      /régimen fiscal.*`mnemosine entity edit EKU9003173C9 --tax-regime <clave>`/],
+      /RegimenFiscal.*`mnemosyne entity edit EKU9003173C9 --tax-regime <code>`/,
+      /régimen fiscal.*`mnemosyne entity edit EKU9003173C9 --tax-regime <clave>`/],
     ['the fiscal postal code of the entity', { entity_postal_code: null }, 'payroll.cfdi.party.entity_postal_code',
-      /LugarExpedicion.*`mnemosine entity edit EKU9003173C9 --tax-postal-code <cp>`/,
-      /código postal fiscal.*`mnemosine entity edit EKU9003173C9 --tax-postal-code <cp>`/],
+      /LugarExpedicion.*`mnemosyne entity edit EKU9003173C9 --tax-postal-code <cp>`/,
+      /código postal fiscal.*`mnemosyne entity edit EKU9003173C9 --tax-postal-code <cp>`/],
     ['the IMSS registration of the entity', { entity_imss_registration: '  ' }, 'payroll.entity.imss_registration_missing',
-      /employer registration.*`mnemosine entity edit EKU9003173C9 --imss-registration <number>`/,
-      /registro patronal.*`mnemosine entity edit EKU9003173C9 --imss-registration <número>`/],
+      /employer registration.*`mnemosyne entity edit EKU9003173C9 --imss-registration <number>`/,
+      /registro patronal.*`mnemosyne entity edit EKU9003173C9 --imss-registration <número>`/],
     ["the employee's postal code", { emp_postal_code: null }, 'payroll.cfdi.party.employee_postal_code',
-      /DomicilioFiscalReceptor.*`mnemosine employee edit E-278 --postal-code <cp>`/,
-      /código postal.*`mnemosine employee edit E-278 --postal-code <cp>`/],
+      /DomicilioFiscalReceptor.*`mnemosyne employee edit E-278 --postal-code <cp>`/,
+      /código postal.*`mnemosyne employee edit E-278 --postal-code <cp>`/],
   ];
 
   it.each(ONE_MISSING)('without %s the stamp is refused by key, naming it and its command', async (_, over, item, en, es) => {
@@ -178,7 +178,7 @@ describe('MNE-001-278 · the issuer and the receiver of the payroll CFDI', () =>
   it("an employee's postal code that is not five digits is refused with its value, never padded", async () => {
     const err = await refusal({ emp_postal_code: '6400' });
     expect(err.details).toEqual({ missing: ['payroll.cfdi.party.employee_postal_code_invalid'] });
-    expect(err.message).toMatch(/"6400".*not 5 digits.*`mnemosine employee edit E-278 --postal-code <cp>`/);
+    expect(err.message).toMatch(/"6400".*not 5 digits.*`mnemosyne employee edit E-278 --postal-code <cp>`/);
     expect(err.localized('es')).toMatch(/«6400».*no son 5 dígitos/);
     nothingWasSent();
   });

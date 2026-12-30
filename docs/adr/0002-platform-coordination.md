@@ -22,7 +22,7 @@ El ADR-0001 adaptó el framework a un solo repositorio, y por eso no creó `cata
 2. **`docs/platform/`** guarda lo que este repo le entrega a `platform-docs` —inventario, nivel de madurez, contrato v0— en el formato de destino. Cuando `platform-docs` exista, se copia y aquí queda un enlace.
 3. **Los documentos por repo que faltaban** en la lista obligatoria del framework (§8): `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` y `docs/adr/0000-legacy-baseline.md`.
 4. **El ciclo de cada desarrollo nuevo** (framework §12) entra como regla, con sus plantillas en `docs/prd/README.md`: informe de contexto de plataforma, entrevista, PRD, system design y backlog con IDs `MNE-<PRD>-<nnn>`.
-5. **Prefijo `MNE`,** por mnemosine, y no `ACC`: `acc*` choca con la familia `acceso-*`, uno de los clusters que la guía manda resolver primero.
+5. **Prefijo `MNE`,** por mnemosyne, y no `ACC`: `acc*` choca con la familia `acceso-*`, uno de los clusters que la guía manda resolver primero.
 
 **Descartado:**
 

@@ -57,7 +57,7 @@ import {
 // mismo servidor, que es cómo se trabaja aquí— compartían el rol y la primera
 // que terminaba se lo borraba a la otra con `DROP OWNED BY` en medio de sus
 // aserciones. El sufijo aleatorio lo hace privado de esta corrida.
-const SONDA = `mnemosine_pred_probe_${randomBytes(4).toString('hex')}`;
+const SONDA = `mnemosyne_pred_probe_${randomBytes(4).toString('hex')}`;
 
 /** Un inquilino que no existe y no posee una sola fila en ninguna tabla. */
 const FANTASMA = '00000000-0000-4000-8000-00000000f00d';

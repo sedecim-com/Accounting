@@ -109,7 +109,7 @@ export const KbValidationPage: React.FC = () => {
             size="small"
             variant="contained"
             startIcon={<Download size={15} />}
-            onClick={() => downloadFile('validaciones-mnemosine.md', exportValidationsAsMarkdown(validations), 'text/markdown')}
+            onClick={() => downloadFile('validaciones-mnemosyne.md', exportValidationsAsMarkdown(validations), 'text/markdown')}
           >
             Exportar .md
           </Button>
@@ -117,7 +117,7 @@ export const KbValidationPage: React.FC = () => {
             size="small"
             variant="outlined"
             startIcon={<Download size={15} />}
-            onClick={() => downloadFile('validaciones-mnemosine.json', JSON.stringify(validations, null, 2), 'application/json')}
+            onClick={() => downloadFile('validaciones-mnemosyne.json', JSON.stringify(validations, null, 2), 'application/json')}
           >
             JSON
           </Button>

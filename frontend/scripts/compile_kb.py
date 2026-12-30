@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Compile the Obsidian Mnemosine knowledge base + sedecim-com/Accounting
-OpenAPI & CLI manifests into structured JSON assets for mnemosine-web.
+"""Compile the Obsidian Mnemosyne knowledge base + sedecim-com/Accounting
+OpenAPI & CLI manifests into structured JSON assets for mnemosyne-web.
 """
 from __future__ import annotations
 
@@ -15,11 +15,11 @@ from typing import Any
 DEFAULT_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_VAULT_CANDIDATES = [
     *(
-        [Path(os.environ["MNEMOSINE_VAULT_DIR"]).expanduser()]
-        if os.environ.get("MNEMOSINE_VAULT_DIR")
+        [Path(os.environ["MNEMOSYNE_VAULT_DIR"]).expanduser()]
+        if os.environ.get("MNEMOSYNE_VAULT_DIR")
         else []
     ),
-    Path.home() / "Documents" / "Mnemosine",
+    Path.home() / "Documents" / "Mnemosyne",
 ]
 DEFAULT_OPENAPI_CANDIDATES = [
     DEFAULT_REPO_ROOT / "docs" / "openapi.json",
@@ -50,13 +50,13 @@ DOMAIN_ALIASES = {
 
 # Verified 7 withdrawn / 501 NotImplementedError REST routes in sedecim-com/Accounting (af4ced9)
 UNIMPLEMENTED_REST_REASONS: dict[str, str] = {
-    "POST /v1/bank-accounts/reconciliations/{id}/complete": "Retirada (501): completar una conciliación exige aritmética verificada y firma humana vía `mnemosine bank reconciliation close <session>`.",
-    "POST /v1/bills/{id}/schedule-payment": "Retirada (501): Mnemosine no programa pagos bancarios ni instruye bancos; paga en tu banco y registra el pago con `POST /v1/bills/payments`.",
+    "POST /v1/bank-accounts/reconciliations/{id}/complete": "Retirada (501): completar una conciliación exige aritmética verificada y firma humana vía `mnemosyne bank reconciliation close <session>`.",
+    "POST /v1/bills/{id}/schedule-payment": "Retirada (501): Mnemosyne no programa pagos bancarios ni instruye bancos; paga en tu banco y registra el pago con `POST /v1/bills/payments`.",
     "POST /v1/invoices/{id}/cfdi/cancel": "Retirada (501): la cancelación ante el SAT exige flujo PAC, acuse archivado y reversa contable completa.",
-    "POST /v1/payroll/imss-idse/submit": "Retirada (501): Mnemosine no transmite al IMSS; presenta los movimientos en idse.imss.gob.mx con la FIEL patronal y registra el acuse.",
-    "POST /v1/payroll/irs-efile/{filing_id}": "Retirada (501): Mnemosine no transmite al IRS; genera el formulario 941/940, preséntalo por tu proveedor autorizado y registra la confirmación.",
-    "GET /v1/payroll/irs-efile/status/{submission_id}": "Retirada (501): no existen transmisiones al IRS que consultar porque Mnemosine no transmite declaraciones.",
-    "POST /v1/payroll/ssa-bso/submit": "Retirada (501): Mnemosine no carga archivos EFW2 a la SSA; presenta tus W-2 en SSA Business Services Online y registra el WFID.",
+    "POST /v1/payroll/imss-idse/submit": "Retirada (501): Mnemosyne no transmite al IMSS; presenta los movimientos en idse.imss.gob.mx con la FIEL patronal y registra el acuse.",
+    "POST /v1/payroll/irs-efile/{filing_id}": "Retirada (501): Mnemosyne no transmite al IRS; genera el formulario 941/940, preséntalo por tu proveedor autorizado y registra la confirmación.",
+    "GET /v1/payroll/irs-efile/status/{submission_id}": "Retirada (501): no existen transmisiones al IRS que consultar porque Mnemosyne no transmite declaraciones.",
+    "POST /v1/payroll/ssa-bso/submit": "Retirada (501): Mnemosyne no carga archivos EFW2 a la SSA; presenta tus W-2 en SSA Business Services Online y registra el WFID.",
 }
 
 OPERATIVE_PROBE_DESCRIPTIONS: dict[str, str] = {
@@ -67,7 +67,7 @@ OPERATIVE_PROBE_DESCRIPTIONS: dict[str, str] = {
 }
 
 WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
-INV_CLI_ROW_RE = re.compile(r"^\|\s*\[`mnemosine ([^`]+)`\]\([^)]+\)\s*\|\s*([^|]+?)\s*\|")
+INV_CLI_ROW_RE = re.compile(r"^\|\s*\[`mnemosyne ([^`]+)`\]\([^)]+\)\s*\|\s*([^|]+?)\s*\|")
 INV_REST_ROW_RE = re.compile(r"^\|\s*\[`(GET|POST|PUT|PATCH|DELETE) ([^`]+)`\]\([^)]+\)\s*\|\s*([^|]+?)\s*\|")
 POLICY_ROW_RE = re.compile(r"^\|\s*\[`([^`]+)`\]\([^)]+\)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*`?([^|`]+?)`?\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|")
 

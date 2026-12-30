@@ -34,7 +34,7 @@ Apagarlo quitaría a Promessa un flujo de producción sin reemplazo.
 
 - Tomó a `accounting-manager` por una variante de este repo.
 - Descartó el reparto por entidad porque «dos escritores del mismo libro externo» es el riesgo. Pero los dos sólo escriben el mismo libro si este repo carga la llave de esa compañía, y hoy no la tiene.
-- Su reemplazo (`mnemosine ingest` más `ai_external_ops`) no existe para este flujo.
+- Su reemplazo (`mnemosyne ingest` más `ai_external_ops`) no existe para este flujo.
 - Su lista de apagado nombra una llave (`API_KEY`) y una ruta (`POST /policies/manual`) equivocadas, y no quita la ruta del gateway.
 
 **Confianza media.** Faltan los logs del gateway y las fechas de las últimas filas de la tabla `xmls` para probar que se usa hoy.

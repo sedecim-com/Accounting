@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Command } from 'commander';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import { declareRisk, riskOf } from '../../src/cli/kernel/risk.js';
 import { FLAG_DICTIONARY } from '../../src/cli/kernel/flags.js';
 import { LINEA_BASE as LINEA_BASE_AUDITORIA, DEUDA_DE_LLAVES } from '../../src/cli/kernel/audit.js';
@@ -329,10 +329,10 @@ describe('las trampas del detector', () => {
     /**
      * EL DEFECTO (d), y los dos falsos positivos de 117 que produjo:
      *
-     *   · `pending define` contaba por «key  Decision key (see: mnemosine
+     *   · `pending define` contaba por «key  Decision key (see: mnemosyne
      *     pending)» —una referencia cruzada en la descripción de un argumento;
      *   · `backup create` contaba por «NOT here: a per-entity archive is
-     *     `mnemosine backup export --entity <idOrName>`» —una advertencia de
+     *     `mnemosyne backup export --entity <idOrName>`» —una advertencia de
      *     lo que NO hay que teclear, en la descripción de una bandera.
      *
      * EL MUTANTE: volver a medir la ayuda ENTERA (`helpInformation()` con los

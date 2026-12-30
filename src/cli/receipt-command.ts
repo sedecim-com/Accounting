@@ -55,7 +55,7 @@ import { completePaymentTrace } from '../services/payments/payment-trace-service
 import { listedTraceFields, warnUntracedPayment, writeTraceCompletion } from './trace-completion-output.js';
 
 // ============================================================
-// mnemosine receipt · cobro
+// mnemosyne receipt · cobro
 //
 // El dinero que entra, como HISTORIA y no como instantánea: registrar
 // (con o sin remanente a cuenta), ver, listar, aplicar el saldo a cuenta,
@@ -137,77 +137,77 @@ const EJEMPLOS = {
   record: `
 Examples:
   # Cash received against one invoice; this releases the PPD IVA it was holding.
-  mnemosine receipt record INV-2026-00042 --amount 98600.00 --date 2026-07-31 --method spei --reference "SPEI 0123456789"
+  mnemosyne receipt record INV-2026-00042 --amount 98600.00 --date 2026-07-31 --method spei --reference "SPEI 0123456789"
   # Take more than the invoice owes; the excess stays on account as an advance and causes its IVA today, at the invoice's rate.
-  mnemosine receipt record INV-2026-00042 --amount 120000.00 --on-account
+  mnemosyne receipt record INV-2026-00042 --amount 120000.00 --on-account
   # See the entry it would post, writing nothing.
-  mnemosine receipt record INV-2026-00042 --amount 98600.00 --dry-run
+  mnemosyne receipt record INV-2026-00042 --amount 98600.00 --dry-run
   # An advance with no invoice yet: 1,000.00 stays in customer advances and its 160.00 of IVA is caused today.
-  mnemosine receipt record --customer "Grupo Alameda" --amount 1160.00 --tax-rate 16
+  mnemosyne receipt record --customer "Grupo Alameda" --amount 1160.00 --tax-rate 16
 `,
   show: `
 Examples:
   # One collection: its applications, live and historic, its REP and its entry.
-  mnemosine receipt show PMT-2026-00042
+  mnemosyne receipt show PMT-2026-00042
   # As JSON, for a script that reads the unapplied remainder.
-  mnemosine receipt show PMT-2026-00042 --json
+  mnemosyne receipt show PMT-2026-00042 --json
 `,
   list: `
 Examples:
   # Collections from one customer during July 2026.
-  mnemosine receipt list --customer "Grupo Alameda" --period 2026-07
+  mnemosyne receipt list --customer "Grupo Alameda" --period 2026-07
   # Cash still sitting on account, and completed collections with no REP linked.
-  mnemosine receipt list --unapplied --needs-rep
+  mnemosyne receipt list --unapplied --needs-rep
 `,
   apply: `
 Examples:
   # Apply an on-account balance to two invoices, each amount after the colon.
-  mnemosine receipt apply PMT-2026-00042 --invoice "INV-2026-00042:2500.00" --invoice "INV-2026-00051:1800.00"
+  mnemosyne receipt apply PMT-2026-00042 --invoice "INV-2026-00042:2500.00" --invoice "INV-2026-00051:1800.00"
   # A single invoice, with the amount as its own flag.
-  mnemosine receipt apply PMT-2026-00042 --invoice INV-2026-00042 --amount 2500.00
+  mnemosyne receipt apply PMT-2026-00042 --invoice INV-2026-00042 --amount 2500.00
   # The customer paid 9533.33 on fees of 10000 + VAT: it withheld 10 % ISR and 2/3 of the VAT.
-  mnemosine receipt apply PMT-2026-00042 --invoice INV-2026-00042:9533.33 --withholding isr:1000 --withholding iva:1066.67
+  mnemosyne receipt apply PMT-2026-00042 --invoice INV-2026-00042:9533.33 --withholding isr:1000 --withholding iva:1066.67
   # Dated: the entry, the allocation and the invoice's last payment carry May 20, and so does the IVA it causes.
-  mnemosine receipt apply PMT-2026-00042 --invoice INV-2026-00042:2500.00 --date 2026-05-20
+  mnemosyne receipt apply PMT-2026-00042 --invoice INV-2026-00042:2500.00 --date 2026-05-20
 `,
   unapply: `
 Examples:
   # A NEW event, not an erasure: it reopens the invoice, and the cash goes back on account with the PPD IVA it caused.
-  mnemosine receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Aplicada a la factura equivocada"
+  mnemosyne receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Aplicada a la factura equivocada"
   # See what would be reopened before doing it.
-  mnemosine receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Revision del cobro de julio" --dry-run
+  mnemosyne receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Revision del cobro de julio" --dry-run
   # Dated: the mirror and the closed allocation carry May 25.
-  mnemosine receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Aplicada a la factura equivocada" --date 2026-05-25
+  mnemosyne receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Aplicada a la factura equivocada" --date 2026-05-25
 `,
   reverse: `
 Examples:
   # A chargeback: the money arrived and the bank took it back.
-  mnemosine receipt reverse PMT-2026-00042 --cause taken_back --reason "Contracargo 4853"
+  mnemosyne receipt reverse PMT-2026-00042 --cause taken_back --reason "Contracargo 4853"
   # A cheque returned unpaid: with no --cause a cheque takes not_collected.
-  mnemosine receipt reverse PMT-2026-00042 --reason "Devuelto por fondos insuficientes"
+  mnemosyne receipt reverse PMT-2026-00042 --reason "Devuelto por fondos insuficientes"
   # See the mirror it would post, writing nothing.
-  mnemosine receipt reverse PMT-2026-00042 --dry-run
+  mnemosyne receipt reverse PMT-2026-00042 --dry-run
 `,
   causeRecord: `
 Examples:
   # A direct debit reversed with no cause turned out to be a dispute after it was paid.
-  mnemosine receipt cause record PMT-2026-00042 --cause taken_back --reason "Disputed by the payer on June 9"
+  mnemosyne receipt cause record PMT-2026-00042 --cause taken_back --reason "Disputed by the payer on June 9"
   # See what would be written, writing nothing.
-  mnemosine receipt cause record PMT-2026-00042 --cause not_collected --dry-run
+  mnemosyne receipt cause record PMT-2026-00042 --cause not_collected --dry-run
 `,
   traceRecord: `
 Examples:
   # A SPEI recorded without --bank or the customer's bank: complete it from the CEP.
-  mnemosine receipt trace record PMT-2026-00001 --bank "Operativa BBVA" --payer-bank 002 --payer-account 002180009876543210 --reason "CEP of the transfer"
+  mnemosyne receipt trace record PMT-2026-00001 --bank "Operativa BBVA" --payer-bank 002 --payer-account 002180009876543210 --reason "CEP of the transfer"
   # A customer cheque recorded without its number: look first, then complete it from the deposit slip.
-  mnemosine receipt trace record PMT-2026-00002 --check-number 4501 --payer-bank 072 --payer-account 1234567890 --dry-run
+  mnemosyne receipt trace record PMT-2026-00002 --check-number 4501 --payer-bank 072 --payer-account 1234567890 --dry-run
 `,
   transferRecord: `
 Examples:
   # The two customers and the entity agreed that PMT-2026-00042's cash on account is now Grupo Alameda's: look first.
-  mnemosine receipt transfer record PMT-2026-00042 --customer "Grupo Alameda" --amount 1160.00 --date 2026-06-15 --reason "Convenio del 15 de junio" --dry-run
+  mnemosyne receipt transfer record PMT-2026-00042 --customer "Grupo Alameda" --amount 1160.00 --date 2026-06-15 --reason "Convenio del 15 de junio" --dry-run
   # Then record it: DR/CR customer advances on June 15, no bank, revenue or IVA.
-  mnemosine receipt transfer record PMT-2026-00042 --customer "Grupo Alameda" --amount 1160.00 --date 2026-06-15 --reason "Convenio del 15 de junio" --yes
+  mnemosyne receipt transfer record PMT-2026-00042 --customer "Grupo Alameda" --amount 1160.00 --date 2026-06-15 --reason "Convenio del 15 de junio" --yes
 `,
 } as const;
 

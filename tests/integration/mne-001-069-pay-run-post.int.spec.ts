@@ -22,7 +22,7 @@ import { apartarCatalogos } from './helpers/catalogos-globales.js';
 //
 // `pay-run post` against a migrated Postgres, over runs created, calculated
 // and approved through the CLI (MNE-001-068). What this pins, as the catalog
-// row fixes it: by default the entry is a DRAFT for `mnemosine review`, and
+// row fixes it: by default the entry is a DRAFT for `mnemosyne review`, and
 // `--post` is the escape that posts it; the entry balances; and one run has
 // one entry, whichever road it took.
 // ============================================================
@@ -55,14 +55,14 @@ async function cli(argv: string[], entityId = f.entityId, confirm = true): Promi
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPayRunCommand(p, {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { errs.push(e); },
       confirm: async () => confirm,
     });
-    await p.parseAsync(['node', 'mnemosine', 'pay-run', ...argv, '-e', entityId, '-t', f.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', 'pay-run', ...argv, '-e', entityId, '-t', f.tenantId, '-u', email]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;
@@ -203,7 +203,7 @@ describe('pay-run post: a draft for review by default', () => {
     const row = rowOf(r);
     expect(row.mode).toBe('draft');
     const drafts = await draftsOf(runId);
-    expect(drafts).toEqual([{ id: row.draft_id, status: 'pending_review', ai_model: 'mnemosine/payroll' }]);
+    expect(drafts).toEqual([{ id: row.draft_id, status: 'pending_review', ai_model: 'mnemosyne/payroll' }]);
     expect(await entriesOf(runId)).toEqual([]);
     expect(await linkOf(runId)).toBeNull();
     // The gross wages line is the run's gross, to the cent.

@@ -19,7 +19,7 @@ import { monto } from './reconciliation-math.js';
 // —ni el verbo que crea asientos ni el que los contabiliza—, y la ausencia no
 // es una omisión que alguien pueda «completar»: es la promesa entera. Lo que se
 // escribe es una fila en `reconciliation_adjustments` y un borrador en
-// `ai_drafts` esperando a `mnemosine review`. Contabilizar es de F05d, detrás
+// `ai_drafts` esperando a `mnemosyne review`. Contabilizar es de F05d, detrás
 // de una firma, y es quien rellenará `journal_entry_id` —que aquí se queda NULL
 // siempre—.
 //
@@ -143,7 +143,7 @@ const SIGNO_ESPERADO: Readonly<Record<TipoDeAjuste, 'entra' | 'sale' | null>> = 
 export const CONFIANZA_POR_OMISION = 0.5;
 
 /** Quién produjo el borrador, para `ai_drafts.ai_model`. No hay modelo: hay una resta. */
-const PRODUCTOR = 'mnemosine/bank-reconciliation';
+const PRODUCTOR = 'mnemosyne/bank-reconciliation';
 
 export interface EntradaDeAjuste {
   tipo: TipoDeAjuste;
@@ -351,7 +351,7 @@ async function cuentaDeLaContrapartida(
  *
  *   · fila sin borrador: un ajuste que la sesión cuenta y que nada va a
  *     contabilizar nunca. Silencioso, y descuadra al cerrar.
- *   · borrador sin fila: un pendiente de más en `mnemosine review`, con su
+ *   · borrador sin fila: un pendiente de más en `mnemosyne review`, con su
  *     descripción diciendo de qué sesión salió. Visible, y se rechaza.
  *
  * Se elige el segundo, y si ocurre el error lo dice con el id del borrador para
@@ -480,7 +480,7 @@ export async function crearAjuste(
     entry_date: opts.fecha ?? sesion.end_date,
     description: descripcion,
     // La referencia ata el borrador a su sesión desde dentro del payload, que
-    // es lo único que `mnemosine review` enseña. Sin ella, quien revisa ve un
+    // es lo único que `mnemosyne review` enseña. Sin ella, quien revisa ve un
     // asiento de comisión sin saber de qué conciliación salió.
     reference: `recon:${sessionId}`,
     lines: lineas,

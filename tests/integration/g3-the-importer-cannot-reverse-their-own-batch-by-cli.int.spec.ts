@@ -50,9 +50,9 @@ interface Run {
   out: string;
 }
 
-/** One real CLI invocation: `mnemosine <family> <argv…> --entity … --tenant …`. */
+/** One real CLI invocation: `mnemosyne <family> <argv…> --entity … --tenant …`. */
 async function cli(family: 'entry' | 'batch', ...argv: string[]): Promise<Run> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const r: Run = { errors: [], out: '' };
   const id = (s: string) => s;
   const deps = {
@@ -73,7 +73,7 @@ async function cli(family: 'entry' | 'batch', ...argv: string[]): Promise<Run> {
   try {
     if (family === 'entry') registerEntryCommand(program, deps);
     else registerBatchCommand(program, deps);
-    await program.parseAsync(['node', 'mnemosine', family, ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', family, ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
   } finally {
     process.stdout.write = out;
     process.stderr.write = err;
@@ -278,7 +278,7 @@ describe.each(['reverse', 'void'] as const)('MNE-001-1186 · nor undo it with `e
     const own = await cli('entry', verb, entry.number, '--yes', '--reason', 'wrong month', '--user', ana.email);
     expect(own.errors.map((e) => e.code)).toEqual(['SOD_QUIEN_CREA_NO_POSTEA']);
     expect(own.errors[0].message).toContain(entry.number);
-    expect(own.errors[0].message).toContain(`mnemosine batch reverse ${batchId}`);
+    expect(own.errors[0].message).toContain(`mnemosyne batch reverse ${batchId}`);
     expect(own.exitCode).toBe(5);
 
     const preview = await cli('entry', verb, entry.number, '--dry-run', '--user', ana.email);

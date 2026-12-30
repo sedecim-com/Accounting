@@ -57,7 +57,7 @@
  *     ANY($2::text[])'`) starts with a condition instead, and the `AND`, `OR`
  *     and `ANY` in it read as English. A Postgres cast, a positional parameter
  *     or a leading upper-case condition keyword marks it.
- *   · GENERATED PROGRAMS (`GENERATED_PROGRAMS`). `mnemosine completion bash`
+ *   · GENERATED PROGRAMS (`GENERATED_PROGRAMS`). `mnemosyne completion bash`
  *     prints a script for the shell to evaluate; its text is code and its
  *     comments are code comments. Named by file and function, so a new message
  *     anywhere else in that file still counts.
@@ -114,7 +114,7 @@ const RISK_METADATA: ReadonlySet<string> = new Set(['writes', 'innecesaria']);
 
 /** Functions whose literals are a program another tool runs, by file. */
 const GENERATED_PROGRAMS: Readonly<Record<string, ReadonlySet<string>>> = {
-  // `mnemosine completion bash|zsh`: the script the shell evaluates.
+  // `mnemosyne completion bash|zsh`: the script the shell evaluates.
   'src/cli/completion-command.ts': new Set(['resolveArms', 'wordArms', 'tables', 'bashScript', 'zshScript']),
 };
 
@@ -139,7 +139,7 @@ export const NOT_USER_TEXT: readonly NotUserText[] = [
     reason: 'the note stored with a policy answer: data, and stored data stays as written',
   },
   {
-    file: 'src/cli/mnemosine.ts',
+    file: 'src/cli/mnemosyne.ts',
     holder: 'rejectionReasonFrom',
     starts: ['No reason'],
     reason: 'the reason stored in ai_drafts.review_notes when the person gave none: data, as above',

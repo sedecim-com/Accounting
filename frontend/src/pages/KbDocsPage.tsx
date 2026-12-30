@@ -22,7 +22,7 @@ import {
   Typography,
 } from '@mui/material';
 import { kbIndex, loadPoliciesCatalog } from '@/services/kb-service';
-import type { KbDocIndexEntry, PolicyCatalogEntry } from '@/types/mnemosine';
+import type { KbDocIndexEntry, PolicyCatalogEntry } from '@/types/mnemosyne';
 
 const renderInlineCode = (text: string) =>
   text.split(/(`[^`]+`)/g).map((part, i) =>
@@ -120,7 +120,7 @@ export const KbDocsPage: React.FC = () => {
       <Box>
         <Typography variant="h4">Guías, inventarios, referencias y políticas</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          {kbIndex.stats.docs} documentos del vault Obsidian Mnemosine y {policies.length || kbIndex.stats.policies || 153} políticas configurables del sistema.
+          {kbIndex.stats.docs} documentos del vault Obsidian Mnemosyne y {policies.length || kbIndex.stats.policies || 153} políticas configurables del sistema.
         </Typography>
       </Box>
 

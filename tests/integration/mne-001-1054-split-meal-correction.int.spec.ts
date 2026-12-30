@@ -23,7 +23,7 @@ import {
 // ============================================================
 // MNE-001-1054 (#1075) · A SPLIT RESTAURANT MEAL PAID IN PARTS BEFORE
 // MNE-001-1031 IS CORRECTED: A CENSUS NAMES THE VAT CREDITED TWICE, AND A
-// DRAFT A PERSON POSTS IN `mnemosine review` PUTS IT BACK IN 1135.
+// DRAFT A PERSON POSTS IN `mnemosyne review` PUTS IT BACK IN 1135.
 //
 // LIVA art. 5o. fr. I credits a partly deductible expense's VAT only «en la
 // proporción en la que dichas erogaciones sean deducibles», and fr. III only

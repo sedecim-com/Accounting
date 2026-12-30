@@ -14,18 +14,18 @@ import { drainAttestations } from '../../src/services/accounting/posting.js';
  * La migración 014 la declaró cerrada —«neither the code nor an attacker
  * holding the app's connection can erase the history»— y no lo estaba: su
  * único REVOKE era FROM PUBLIC, que no toca el GRANT explícito a
- * mnemosine_app, y `rls-policies.sql` corre después de todas las
+ * mnemosyne_app, y `rls-policies.sql` corre después de todas las
  * migraciones devolviéndole UPDATE y DELETE en la misma corrida.
  *
  * Lo que se fija aquí es sobre todo la capa FUERTE, el disparador de la
- * migración 035. La revocación de privilegios detiene a mnemosine_app, pero
+ * migración 035. La revocación de privilegios detiene a mnemosyne_app, pero
  * el dueño del esquema y el superusuario ignoran los privilegios de tabla — y
  * esta suite corre precisamente como superusuario, que además migró y es el
  * dueño. Que estas pruebas pasen significa que ni él puede reescribirla.
  *
  * Sobre la capa de PRIVILEGIOS: la primera versión de este comentario decía
  * que no se podía probar aquí «porque la base efímera no provisiona
- * mnemosine_app». Es falso, y conviene dejar escrito por qué: los roles de
+ * mnemosyne_app». Es falso, y conviene dejar escrito por qué: los roles de
  * Postgres son de nivel CLÚSTER, no de base. `global-setup` no corre
  * `provision-roles.sql`, pero si alguna vez se corrió en este clúster el rol
  * existe, y entonces el bloque de GRANT de `rls-policies.sql` no retorna
@@ -93,7 +93,7 @@ beforeAll(async () => {
   );
   renglonDenegado = denegado.rows[0].id;
 
-  const rol = await query(`SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_app'`);
+  const rol = await query(`SELECT 1 FROM pg_roles WHERE rolname = 'mnemosyne_app'`);
   rolDeLaApp = rol.rows.length > 0;
 });
 
@@ -227,27 +227,27 @@ describe('fiscal_credential_access_log sólo admite INSERT', () => {
  *
  * Es la que detiene a la aplicación antes de ejecutar nada, y la que la 014
  * creyó haber puesto: su REVOKE era `FROM PUBLIC`, que no toca el GRANT
- * explícito a mnemosine_app. Se comprueba con `has_table_privilege`, que
+ * explícito a mnemosyne_app. Se comprueba con `has_table_privilege`, que
  * pregunta al catálogo por el privilegio efectivo en vez de leer el SQL.
  */
 describe('la capa de privilegios sobre las dos bitácoras', () => {
-  it('mnemosine_app no puede modificarlas — o se dice que el rol no está', async () => {
+  it('mnemosyne_app no puede modificarlas — o se dice que el rol no está', async () => {
     if (!rolDeLaApp) {
       // Rama explícita: sin rol no hay privilegio que mirar, y el bloque de
       // rls-policies.sql ni siquiera corrió. Se afirma para que quede en el
       // informe cuál de las dos ramas se tomó, en vez de pasar en silencio.
       expect(
         rolDeLaApp,
-        'el rol mnemosine_app no existe en este clúster: la capa de privilegios ' +
+        'el rol mnemosyne_app no existe en este clúster: la capa de privilegios ' +
           'no se evaluó aquí y queda sólo bajo el criterio E0.3'
       ).toBe(false);
       return;
     }
     const r = await query<{ tabla: string; upd: boolean; del: boolean; ins: boolean }>(
       `SELECT t AS tabla,
-              has_table_privilege('mnemosine_app', t, 'UPDATE') AS upd,
-              has_table_privilege('mnemosine_app', t, 'DELETE') AS del,
-              has_table_privilege('mnemosine_app', t, 'INSERT') AS ins
+              has_table_privilege('mnemosyne_app', t, 'UPDATE') AS upd,
+              has_table_privilege('mnemosyne_app', t, 'DELETE') AS del,
+              has_table_privilege('mnemosyne_app', t, 'INSERT') AS ins
          FROM unnest(ARRAY['public.fiscal_credential_access_log','public.audit_log']) AS t`
     );
     expect(r.rows).toHaveLength(2);

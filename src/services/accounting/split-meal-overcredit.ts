@@ -23,7 +23,7 @@ import { APPLICATION_CREDIT_DATE } from '../sat/diot/hechos.js';
 // MNE-001-562), per payment and per month of its credit day (the DIOT's,
 // LIVA art. 1o.-B). Two statements and one of `vatNotCredited`, none per bill.
 //
-// THE CORRECTION is ONE draft per entity for `mnemosine review`, as
+// THE CORRECTION is ONE draft per entity for `mnemosyne review`, as
 // MNE-001-878's: DR 1135 per meal, CR 1130 for the sum, dated the last day of
 // the month the person names, which must be open and not before the last
 // month with excess. The system never posts it and reopens nothing.
@@ -39,7 +39,7 @@ import { APPLICATION_CREDIT_DATE } from '../sat/diot/hechos.js';
 // ============================================================
 
 /** Who writes these drafts (`ai_drafts.ai_model`) and how each is named: both persisted. */
-export const SPLIT_MEAL_CORRECTION_PRODUCER = 'mnemosine/split-meal-vat-correction';
+export const SPLIT_MEAL_CORRECTION_PRODUCER = 'mnemosyne/split-meal-vat-correction';
 export const splitMealCorrectionReference = (entityId: string): string => `split-meal-vat:${entityId}`;
 
 const SCALE = 4;
@@ -316,7 +316,7 @@ export async function planSplitMealCorrection(
 }
 
 /**
- * THE DOOR THAT WRITES: one draft for `mnemosine review`, never an entry. The
+ * THE DOOR THAT WRITES: one draft for `mnemosyne review`, never an entry. The
  * lock on the entity's row serializes two requests; the second finds the
  * first's draft and is refused.
  */

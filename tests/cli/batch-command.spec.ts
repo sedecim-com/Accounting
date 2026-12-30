@@ -105,7 +105,7 @@ const risks = new Map<string, ReturnType<typeof riskOf>>();
 const LEAVES = ['batch list', 'batch show', 'batch check', 'batch post', 'batch reverse'];
 
 beforeAll(() => {
-  program = new Command('mnemosine');
+  program = new Command('mnemosyne');
   registerBatchCommand(program, deps);
   violations = auditProgram(program);
   for (const path of LEAVES) risks.set(path, riskOf(find(path)));
@@ -270,9 +270,9 @@ async function run(argv: string[], extra: Partial<BatchCommandDeps> = {}) {
   // MNE-001-229: the leaf speaks by key; these assertions read its Spanish.
   setLanguage('es');
   try {
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     registerBatchCommand(p, { ...behaviorDeps, ...extra });
-    await p.parseAsync(['node', 'mnemosine', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv]);
   } finally {
     resetLanguage();
     process.stdout.write = stdout;
@@ -353,7 +353,7 @@ function reversa(over: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
-  process.env.MNEMOSINE_ENTITY = 'E1';
+  process.env.MNEMOSYNE_ENTITY = 'E1';
   responder = () => ({ rows: [], rowCount: 1 });
   responderConfirmacion = true;
   arnes.atestadas.length = 0;

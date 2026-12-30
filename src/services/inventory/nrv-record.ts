@@ -26,7 +26,7 @@ import { loadMovements, loadPeriods, lockItems, nextSeq, periodOf, type Inventor
 // (nrv-link.ts says how, and by what norm). The figure is never estimated here.
 //
 //   · nothing to change: nothing is written, and the answer says so;
-//   · otherwise ONE draft in `mnemosine review`, dated on the capture. A
+//   · otherwise ONE draft in `mnemosyne review`, dated on the capture. A
 //     write-down: Dr the inventory-adjustment role · Cr the allowance role or
 //     the item's inventory account, as the panel key answers; a recovery, the
 //     reverse, where the write-down stands. No entry until a person approves,

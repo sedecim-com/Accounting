@@ -23,7 +23,7 @@ import type { LlmSession } from '../src/ai/providers/types.js';
 //                   [--casos a,b] [--umbral 0.8]
 //
 // Corre el golden set (tests/golden/cfdi/) por el MISMO camino que
-// `mnemosine ingest` — ingestCfdiFiles con sus compuertas intactas — contra
+// `mnemosyne ingest` — ingestCfdiFiles con sus compuertas intactas — contra
 // un proveedor FIJADO: createLlmSession directo, sin cadena de failover
 // (un eval que cambia de modelo a mitad de corrida no mide nada) y con el
 // grounding apagado, como toda corrida desatendida. Nada se reimplementa:
@@ -32,7 +32,7 @@ import type { LlmSession } from '../src/ai/providers/types.js';
 //
 // …Y ESO ES EXACTAMENTE LO QUE HACÍA. La llamada a createLlmSession no
 // pasaba `herramientas`, y buildTools sin lista devuelve TODAS: 25. La hoja
-// de `mnemosine ingest` embarca SUPERFICIE_INGESTA, que son 11. El arnés
+// de `mnemosyne ingest` embarca SUPERFICIE_INGESTA, que son 11. El arnés
 // medía a un clasificador con catorce herramientas de más —external_pull,
 // external_push, list_external_ops, los seis estados financieros, el ledger,
 // session_search, list_drafts, get_entity_status, search_customers— es decir,
@@ -514,8 +514,8 @@ async function main(): Promise<void> {
           // LA MISMA SUPERFICIE QUE LA INGESTA, IMPORTADA Y NO COPIADA.
           //
           // Sin esta línea buildTools devuelve las 25 herramientas y el arnés
-          // mide a un agente que nadie embarca: la hoja de `mnemosine ingest`
-          // (src/cli/mnemosine.ts) pasa esta MISMA constante. Copiar la lista
+          // mide a un agente que nadie embarca: la hoja de `mnemosyne ingest`
+          // (src/cli/mnemosyne.ts) pasa esta MISMA constante. Copiar la lista
           // aquí sería el defecto de vuelta con otra forma — divergiría en el
           // primer diff que toque una de las dos.
           herramientas: SUPERFICIE_INGESTA,
@@ -578,7 +578,7 @@ async function main(): Promise<void> {
     console.log('');
 
     const thresholds = { autoPost: false, minConfidence: 0.95, maxAmount: 10000 };
-    const reviewer = { userId: f.userId, email: 'eval@mnemosine.local' };
+    const reviewer = { userId: f.userId, email: 'eval@mnemosyne.local' };
 
     // ── EL PANEL DEL DESPACHO, EN EL MISMO ALCANCE QUE LO LEE LA INGESTA ──
     //

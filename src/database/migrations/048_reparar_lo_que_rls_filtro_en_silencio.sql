@@ -1,7 +1,7 @@
 -- ============================================================
 -- 046: REPARAR LO QUE RLS FILTRÓ EN SILENCIO
 --
--- Tres migraciones de datos corrieron como mnemosine_owner bajo FORCE ROW
+-- Tres migraciones de datos corrieron como mnemosyne_owner bajo FORCE ROW
 -- LEVEL SECURITY sin GUC de inquilino: sus SELECT leyeron cero filas y
 -- «terminaron bien» sin hacer nada. Se detectó el 2026-08-31 por una
 -- colisión de folio (la siembra muda de la 043) y la auditoría sobre la

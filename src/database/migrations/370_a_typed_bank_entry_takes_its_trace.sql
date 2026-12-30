@@ -26,7 +26,7 @@
 -- tenant_id and entity_id: the direct loop of rls-policies.sql gives the
 -- table its tenant_isolation policy. The table is listed in the append_only
 -- arrays of rls-policies.sql and scripts/provision-roles.sql, as the owner
--- authorised on #612 (comment 7120158357), so mnemosine_app keeps SELECT and
+-- authorised on #612 (comment 7120158357), so mnemosyne_app keeps SELECT and
 -- INSERT only. The columns, their limits and their CHECK repeat
 -- vendor_payments' (064) and the XSD's.
 --

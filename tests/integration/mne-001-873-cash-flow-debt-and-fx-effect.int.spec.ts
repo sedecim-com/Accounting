@@ -180,7 +180,7 @@ describe('MNE-001-873 · September: the day-1 mirror is an effect too', () => {
 
 describe('MNE-001-873 · through the binary: cashflow generate and cashflow reconcile', () => {
   async function run(argv: string[]): Promise<{ code: number; out: string; err: string }> {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     let code = -1;
     const out: string[] = [];
     const err: string[] = [];
@@ -202,7 +202,7 @@ describe('MNE-001-873 · through the binary: cashflow generate and cashflow reco
         },
       });
       await program.parseAsync(
-        ['node', 'mnemosine', 'cashflow', ...argv, '--tenant', f.tenantId, '--entity', f.entityId, '--period', '2026-08', '--json'],
+        ['node', 'mnemosyne', 'cashflow', ...argv, '--tenant', f.tenantId, '--entity', f.entityId, '--period', '2026-08', '--json'],
         { from: 'node' }
       );
     } finally {

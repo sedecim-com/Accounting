@@ -44,7 +44,7 @@ describe('kernel/help stores the English source and translates only the render',
   });
 
   it('the help screen renders that same key in Spanish, chrome included', () => {
-    const root = new Command('mnemosine');
+    const root = new Command('mnemosyne');
     installHelpChrome(root);
     // `root.command(...)`, not `addCommand(new Command(...))`: only the former
     // runs `copyInheritedSettings`, which is how every real leaf receives the

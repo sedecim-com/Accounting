@@ -63,7 +63,7 @@ writeFileSync(FILE, '<synthetic/>');
 
 function build() {
   const exits: number[] = [];
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerAnexo24MigrationCommands(program, {
     palette: palette(process.stdout),
     shutdown: (code) => void exits.push(code),
@@ -212,7 +212,7 @@ describe('the gesture: --dry-run, then --yes', () => {
 
   it('under apertura_modo_de_carga = borrador the question says draft, not post (MNE-001-099)', async () => {
     const confirm = vi.fn(async (_question: string) => false);
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     registerAnexo24MigrationCommands(program, {
       palette: palette(process.stdout),
       shutdown: () => undefined,

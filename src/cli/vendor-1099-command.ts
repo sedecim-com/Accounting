@@ -28,7 +28,7 @@ import { readAll } from './user-command.js';
 import type { VendorCommandDeps } from './vendor-command.js';
 
 // ============================================================
-// mnemosine vendor w9 record · vendor 1099 generate|list|mark-filed
+// mnemosyne vendor w9 record · vendor 1099 generate|list|mark-filed
 // (MNE-001-991 part 2, #124)
 //
 // The doors of the 1099-NEC of a US payer: the W-9 its payee gave it, the

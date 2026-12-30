@@ -38,7 +38,7 @@ type Answers = ReadonlyArray<readonly [fragment: string, rows: ReadonlyArray<Rec
 
 /** A database that lets the export through; a site puts its own answer before. */
 const HEALTHY: Answers = [
-  ['FROM pg_roles', [{ rol: 'mnemosine_app', ignora: false }]],
+  ['FROM pg_roles', [{ rol: 'mnemosyne_app', ignora: false }]],
   ['current_database()', [{ b: 'books' }]],
   ['FROM tenants WHERE', [{ id: 'ten-1', name: 'Firm' }]],
   ['FROM legal_entities WHERE', [{ id: 'ent-1', name: 'Acme' }]],

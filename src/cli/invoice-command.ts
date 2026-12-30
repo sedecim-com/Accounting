@@ -61,7 +61,7 @@ import { showInventoryItem } from '../services/inventory/item-service.js';
 import { invoiceCostNotices, returnNotices } from './inventory-command.js';
 
 // ============================================================
-// mnemosine invoice · factura
+// mnemosyne invoice · factura
 // Customer invoices from the terminal, on top of
 // services/ar/invoice-service.ts — the same path the REST API takes.
 //
@@ -279,69 +279,69 @@ const EJEMPLOS = {
   list: `
 Examples:
   # Open invoices of one customer that are at least 30 days past due.
-  mnemosine invoice list --customer "Grupo Alameda" --overdue-days 30
+  mnemosyne invoice list --customer "Grupo Alameda" --overdue-days 30
   # Everything sent in July 2026, as CSV.
-  mnemosine invoice list --period 2026-07 --status sent --format csv
+  mnemosyne invoice list --period 2026-07 --status sent --format csv
 `,
   show: `
 Examples:
   # The invoice with its lines, the cash applied and its ledger entry.
-  mnemosine invoice show INV-2026-00042
+  mnemosyne invoice show INV-2026-00042
   # As JSON, for a script that reads amount_due.
-  mnemosine invoice show INV-2026-00042 --json
+  mnemosyne invoice show INV-2026-00042 --json
 `,
   create: `
 Examples:
   # One service line at 16% IVA. Inside --line the pairs are separated by
   # SEMICOLONS, and tax-rate= is a RATE in percent — 16 means 16%, not 16 pesos.
-  mnemosine invoice create --customer "Grupo Alameda" --date 2026-07-15 --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
+  mnemosyne invoice create --customer "Grupo Alameda" --date 2026-07-15 --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
   # Goods and services on one document, against the customer's purchase order.
-  mnemosine invoice create --customer "Grupo Alameda" --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
+  mnemosyne invoice create --customer "Grupo Alameda" --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
   # On Mexican books every line says its VAT. With no rate to give, vat= says why:
   # vat=0 (taxed at 0%), vat=exento (exempt) or vat=no_objeto (not subject to VAT).
-  mnemosine invoice create --customer "Grupo Alameda" --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
+  mnemosyne invoice create --customer "Grupo Alameda" --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
 `,
   issue: `
 Examples:
   # Post DR receivable / CR revenue / CR IVA. It does not stamp and does not send.
-  mnemosine invoice issue INV-2026-00042
+  mnemosyne invoice issue INV-2026-00042
   # See the entry it would post, writing nothing.
-  mnemosine invoice issue INV-2026-00042 --dry-run
+  mnemosyne invoice issue INV-2026-00042 --dry-run
 `,
   void: `
 Examples:
   # Void a local invoice and reverse its ledger entry. --reason is required.
-  mnemosine invoice void INV-2026-00042 --reason "Emitida al cliente equivocado"
+  mnemosyne invoice void INV-2026-00042 --reason "Emitida al cliente equivocado"
   # See what would be reversed before deciding.
-  mnemosine invoice void INV-2026-00042 --dry-run
+  mnemosyne invoice void INV-2026-00042 --dry-run
 `,
   edit: `
 Examples:
   # Move the due date of a DRAFT and correct its memo.
-  mnemosine invoice edit INV-2026-00043 --due-date 2026-08-30 --memo "Vence a 45 dias por convenio"
+  mnemosyne invoice edit INV-2026-00043 --due-date 2026-08-30 --memo "Vence a 45 dias por convenio"
   # Replace ALL the lines of the draft: what you pass IS the invoice.
-  mnemosine invoice edit INV-2026-00043 --line "account=4200;qty=1;price=92000.00;tax-rate=16"
+  mnemosyne invoice edit INV-2026-00043 --line "account=4200;qty=1;price=92000.00;tax-rate=16"
 `,
   delete: `
 Examples:
   # Delete a DRAFT that never reached the ledger; the folio stays as an explained gap.
-  mnemosine invoice delete INV-2026-00043 --reason "Capturada por duplicado"
+  mnemosyne invoice delete INV-2026-00043 --reason "Capturada por duplicado"
   # See the gap it would leave, writing nothing.
-  mnemosine invoice delete INV-2026-00043 --dry-run
+  mnemosyne invoice delete INV-2026-00043 --dry-run
 `,
   seriesList: `
 Examples:
   # Each folio counter, the last number issued and the next one.
-  mnemosine invoice series list
+  mnemosyne invoice series list
   # The same, as JSON, for the numbering audit.
-  mnemosine invoice series list --json
+  mnemosyne invoice series list --json
 `,
   seriesCheck: `
 Examples:
   # Report the gaps in the folio series; an explained gap is not a finding.
-  mnemosine invoice series check
+  mnemosyne invoice series check
   # Only fiscal 2026, and fail (exit 4) even when every gap is explained.
-  mnemosine invoice series check --year 2026 --strict
+  mnemosyne invoice series check --year 2026 --strict
 `,
 } as const;
 

@@ -11,7 +11,7 @@ import path from 'node:path';
 // Runs the real CLI (--help never touches the database).
 // ============================================================
 
-const CLI = path.join(process.cwd(), 'src/cli/mnemosine.ts');
+const CLI = path.join(process.cwd(), 'src/cli/mnemosyne.ts');
 
 // ============================================================
 // TODA PANTALLA DE ESTA MATRIZ SE PIDE EN en-US (I7 · regla 6 del epic #141)
@@ -30,19 +30,19 @@ const CLI = path.join(process.cwd(), 'src/cli/mnemosine.ts');
 // limpio y con `--locale en-US` difieren en diez renglones, empezando por
 // «Uso:» contra «Usage:». Lo que NO cambia es el resultado de correr ESTA
 // suite, y por otra razón: `vitest.config.ts` arranca con
-// MNEMOSINE_LOCALE=en-US y el hijo hereda el entorno, así que los once bloques
+// MNEMOSYNE_LOCALE=en-US y el hijo hereda el entorno, así que los once bloques
 // `it` de abajo pasan con la bandera y sin ella. Se pone igual, y el párrafo
 // siguiente dice por qué depender de aquel renglón no basta.
 //
 // UNPINNED, THE LANGUAGE WOULD BE CHOSEN BY WHOEVER RUNS THE SUITE. The child
 // inherits `process.env` (see the `env:` below), and the resolver's order is
-// `--locale` > MNEMOSINE_LOCALE > MNEMOSINE_LANG > ~/.mnemosine/config.json >
-// ./mnemosine.config.json > the entity's language > `DEFAULT_LOCALE`. Two
+// `--locale` > MNEMOSYNE_LOCALE > MNEMOSYNE_LANG > ~/.mnemosyne/config.json >
+// ./mnemosyne.config.json > the entity's language > `DEFAULT_LOCALE`. Two
 // rungs of that list are files on the contributor's machine.
 //
 // SE FIJA CON LA BANDERA, QUE ES EL ESCALÓN DE ARRIBA, Y NO CON LA VARIABLE.
 // La variable YA está puesta: vitest.config.ts arranca la suite unitaria con
-// MNEMOSINE_LOCALE=en-US, así que hoy —medido— estas pantallas ya salen en
+// MNEMOSYNE_LOCALE=en-US, así que hoy —medido— estas pantallas ya salen en
 // inglés sin tocar nada. Lo que la bandera añade no es color: es que el
 // archivo deje de depender de un renglón que vive en otro fichero y que nadie
 // relaciona con esta prueba. El día que alguien corra este spec con otra
@@ -57,7 +57,7 @@ const CLI = path.join(process.cwd(), 'src/cli/mnemosine.ts');
 // pantalla que pase por `help()` es inglesa por construcción.
 //
 // VA PEGADA AL BINARIO, donde van las opciones de la raíz —la declara la RAÍZ
-// (src/cli/mnemosine.ts), como `-T, --tenant`—. Medido: commander también la
+// (src/cli/mnemosyne.ts), como `-T, --tenant`—. Medido: commander también la
 // acepta DESPUÉS del subcomando, porque una opción de la raíz se reconoce en
 // cualquier posición mientras no haya `enablePositionalOptions`. Se pone
 // delante igual, que es donde el lector la busca y donde el catálogo la
@@ -69,7 +69,7 @@ const IN_ENGLISH = ['--locale', 'en-US'] as const;
  * ONE LIMIT FOR A SPAWNED HELP SCREEN, used by the spawn AND by the test around it.
  *
  * WIT-02, from the Witness review of #228. Every family case below spawns
- * `npx tsx mnemosine <family> --help`, and `execFileSync` already allowed that
+ * `npx tsx mnemosyne <family> --help`, and `execFileSync` already allowed that
  * 30 s — but vitest's default test timeout is 5 s, so the effective limit was
  * the smaller one and the 30 s were dead. Measured in the CI run that failed
  * (job 104059869646): all seventeen family cases took between 4 843 and
@@ -499,7 +499,7 @@ describe('Spanish surface is complete', () => {
     const out = execFileSync('npx', ['tsx', CLI, ...IN_ENGLISH, 'memoria', 'corrige', '--help'], {
       encoding: 'utf-8', timeout: SPAWN_TIMEOUT_MS, env: { ...process.env, NO_COLOR: '1' },
     });
-    expect(out).toMatch(/Usage: mnemosine memory correct\|corrige/);
+    expect(out).toMatch(/Usage: mnemosyne memory correct\|corrige/);
   }, SPAWN_TIMEOUT_MS);
 });
 

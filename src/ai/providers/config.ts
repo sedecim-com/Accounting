@@ -24,11 +24,11 @@ import { parseForClient } from '../../utils/zod-client-errors.js';
 // PROVIDER CONFIG
 // Built-in profiles + configuration file + overrides.
 // Precedence (standard practice for CLI harnesses):
-//   --provider flag  >  env MNEMOSINE_PROVIDER  >  config default_provider  >  'anthropic'
+//   --provider flag  >  env MNEMOSYNE_PROVIDER  >  config default_provider  >  'anthropic'
 // and for the model: --model  >  config models.<profile>  >  the profile's model.
 // API keys ALWAYS live in environment variables; the config
 // only names the variable (api_key_env).
-// Files: ./mnemosine.config.json (project) > ~/.mnemosine/config.json (user)
+// Files: ./mnemosyne.config.json (project) > ~/.mnemosyne/config.json (user)
 // ============================================================
 
 // ============================================================
@@ -250,7 +250,7 @@ export const BUILTIN_PROFILES: Record<string, PerfilDeFabrica> = {
     tools: false,
     note:
       'Local Hermes Agent (hermes gateway). WARNING: it runs ITS OWN tools server-side and does not ' +
-      'return tool calls to the client — mnemosine accounting tools are NOT invoked ' +
+      'return tool calls to the client — mnemosyne accounting tools are NOT invoked ' +
       'over this channel; it is generic chat/agent. For accounting with tools use "hermes".',
     ventana: {
       postura: 'desconocida',
@@ -562,7 +562,7 @@ export const BUILTIN_PROFILES: Record<string, PerfilDeFabrica> = {
  * La reproducibilidad DECLARADA de un perfil, o `null` si no la declara.
  *
  * Sólo los perfiles de fábrica la traen. Un perfil definido por el usuario en
- * mnemosine.config.json devuelve `null` a propósito: el archivo de configuración
+ * mnemosyne.config.json devuelve `null` a propósito: el archivo de configuración
  * no tiene dónde declararla, y adivinarla por él sería inventar una garantía.
  * El arnés trata ese `null` como «sin garantía de comparabilidad» y lo dice.
  */
@@ -576,7 +576,7 @@ export function reproducibilidadDe(nombre: string): Reproducibilidad | null {
  *
  * Va por listProfiles y NO por BUILTIN_PROFILES a propósito: un perfil del
  * archivo REEMPLAZA al de fábrica del mismo nombre (no se fusionan), así que
- * quien redefine `ollama` en su mnemosine.config.json está apuntando a otro
+ * quien redefine `ollama` en su mnemosyne.config.json está apuntando a otro
  * servidor y heredarle en silencio la ventana del perfil de fábrica sería
  * afirmar de su montaje algo que nadie declaró. Ese caso cae al respaldo
  * global, que es la conducta previa: peor que hoy, nunca.
@@ -694,13 +694,13 @@ const jobsSchema = z
 /**
  * Whether a shared project file's `api_key_cmd` may run (MNE-001-452, #645):
  * `approved` (the default) runs the ones its person approved with
- * `mnemosine providers approve`; `never` runs none. Read by
+ * `mnemosyne providers approve`; `never` runs none. Read by
  * `readProjectHelperPolicy` from the person's OWN file only.
  */
 export const PROJECT_HELPER_POLICIES = ['approved', 'never'] as const;
 export type ProjectHelperPolicy = (typeof PROJECT_HELPER_POLICIES)[number];
 
-// CONTRACT: what a mnemosine.config.json may hold, and the prose that refuses
+// CONTRACT: what a mnemosyne.config.json may hold, and the prose that refuses
 // it, pinned by tests/ai/providers/config-contract.spec.ts (#367). The optional
 // `models` map (MNE-001-441, #644) and a profile's optional `reasoning_effort`
 // (MNE-001-442) are compatible additions: a file without them loads as before,
@@ -742,7 +742,7 @@ export const configFileSchema = z
     locale: z.string().optional(),
     /**
      * Inquilino (despacho) por defecto — el TERCER escalón de la precedencia
-     * que publica docs/cli-command-catalog.md §3.1: bandera > MNEMOSINE_TENANT
+     * que publica docs/cli-command-catalog.md §3.1: bandera > MNEMOSYNE_TENANT
      * > config de proyecto > config de usuario. Existía en el contrato y no
      * en el esquema, así que el escalón no se podía honrar: quien trabaja un
      * despacho por repositorio tenía que ponerlo en el entorno.
@@ -782,11 +782,11 @@ export const configFileSchema = z
     }
   });
 
-export type MnemosineConfig = z.infer<typeof configFileSchema>;
+export type MnemosyneConfig = z.infer<typeof configFileSchema>;
 
 /**
  * The HUMAN's own configuration file: the one that follows the person from one
- * repository to the next, as opposed to the project's `mnemosine.config.json`,
+ * repository to the next, as opposed to the project's `mnemosyne.config.json`,
  * which is versioned and shared with whoever clones it.
  *
  * It is a function and not a literal because two places in this module need the
@@ -797,7 +797,7 @@ export type MnemosineConfig = z.infer<typeof configFileSchema>;
  * remove, not one nobody noticed.
  */
 export function userConfigPath(home = os.homedir()): string {
-  return path.join(home, '.mnemosine', 'config.json');
+  return path.join(home, '.mnemosyne', 'config.json');
 }
 
 export type RunDueScope = (typeof RUN_DUE_SCOPES)[number] | 'unset';
@@ -806,12 +806,12 @@ export interface RunDueSetting {
   readonly scope: RunDueScope;
   /** The operator's own file, the only one read. */
   readonly file: string;
-  /** True when ./mnemosine.config.json carries `jobs.run_due`, which is not read. */
+  /** True when ./mnemosyne.config.json carries `jobs.run_due`, which is not read. */
   readonly projectCarriesKey: boolean;
 }
 
 /**
- * `jobs.run_due` from ~/.mnemosine/config.json alone (MNE-001-453). It cannot go
+ * `jobs.run_due` from ~/.mnemosyne/config.json alone (MNE-001-453). It cannot go
  * through `loadConfigFile`, which reads only the first file that exists, project
  * first: the setting belongs to whoever runs the tick, like the locale does
  * (`describeLocale`). A file that does not parse, or a value that is neither,
@@ -819,7 +819,7 @@ export interface RunDueSetting {
  */
 export function readRunDueScope(options: { home?: string; cwd?: string } = {}): RunDueSetting {
   const file = userConfigPath(options.home);
-  const projectCarriesKey = projectSetsRunDue(path.join(options.cwd ?? process.cwd(), 'mnemosine.config.json'));
+  const projectCarriesKey = projectSetsRunDue(path.join(options.cwd ?? process.cwd(), 'mnemosyne.config.json'));
   if (!fs.existsSync(file)) return { scope: 'unset', file, projectCarriesKey };
   let raw: unknown;
   try {
@@ -849,7 +849,7 @@ function projectSetsRunDue(file: string): boolean {
 }
 
 export function configFilePaths(cwd = process.cwd()): string[] {
-  return [path.join(cwd, 'mnemosine.config.json'), userConfigPath()];
+  return [path.join(cwd, 'mnemosyne.config.json'), userConfigPath()];
 }
 
 /**
@@ -885,7 +885,7 @@ function quarantineInvalidConfig(file: string): string | null {
  * never its value, and no `.rejected-` copy is kept, since it would be one
  * more file holding the secret. Credentials are each person's own.
  */
-export function loadConfigFile(cwd = process.cwd()): { config: MnemosineConfig; source: string | null } {
+export function loadConfigFile(cwd = process.cwd()): { config: MnemosyneConfig; source: string | null } {
   const [projectFile, ownFile] = configFilePaths(cwd);
   if (fs.existsSync(projectFile)) return { config: readConfigAt(projectFile, true), source: projectFile };
   if (fs.existsSync(ownFile)) return { config: readConfigAt(ownFile, false), source: ownFile };
@@ -893,7 +893,7 @@ export function loadConfigFile(cwd = process.cwd()): { config: MnemosineConfig; 
 }
 
 /** One config file, validated (and, for a project file, checked for credentials) or thrown. */
-function readConfigAt(file: string, isProject: boolean): MnemosineConfig {
+function readConfigAt(file: string, isProject: boolean): MnemosyneConfig {
   let text = '';
   let raw: unknown;
   try {
@@ -914,8 +914,8 @@ function readConfigAt(file: string, isProject: boolean): MnemosineConfig {
     throw new Error(
       `Refusing ${file}: ${handWritten.join(', ')} ${handWritten.length === 1 ? 'holds' : 'hold'} a credential ` +
         'written by hand. A project file is shared with whoever clones it, and a credential is each ' +
-        "person's own: put it in your shell or ~/.mnemosine/.env and name its variable in api_key_env, " +
-        'or move the profile to ~/.mnemosine/config.json.'
+        "person's own: put it in your shell or ~/.mnemosyne/.env and name its variable in api_key_env, " +
+        'or move the profile to ~/.mnemosyne/config.json.'
     );
   }
   const parsed = parseForClient(configFileSchema, raw);
@@ -1010,9 +1010,9 @@ export function listProfiles(cwd = process.cwd()): {
   /** The file each profile was read from; null for a built-in. */
   origins: Record<string, string | null>;
   /** The winning file's content (what `source` holds), for its other keys. */
-  config: MnemosineConfig;
-  /** ~/.mnemosine/config.json as parsed here, or null when it does not exist: read once per call. */
-  own: MnemosineConfig | null;
+  config: MnemosyneConfig;
+  /** ~/.mnemosyne/config.json as parsed here, or null when it does not exist: read once per call. */
+  own: MnemosyneConfig | null;
 } {
   const { config, source } = loadConfigFile(cwd);
   const profiles: Record<string, ProviderProfile> = { ...BUILTIN_PROFILES };
@@ -1023,7 +1023,7 @@ export function listProfiles(cwd = process.cwd()): {
   const ownFile = userConfigPath();
   const beneath = source !== ownFile && fs.existsSync(ownFile) ? readConfigAt(ownFile, false) : null;
   const own = source === ownFile ? config : beneath;
-  const layers: Array<[MnemosineConfig, string | null]> = beneath ? [[beneath, ownFile]] : [];
+  const layers: Array<[MnemosyneConfig, string | null]> = beneath ? [[beneath, ownFile]] : [];
   layers.push([config, source]);
   for (const [layer, file] of layers) {
     for (const [name, profile] of Object.entries(layer.providers ?? {})) {
@@ -1035,7 +1035,7 @@ export function listProfiles(cwd = process.cwd()): {
       profiles[name] = { ...profiles[name], model };
     }
   }
-  const defaultName = process.env.MNEMOSINE_PROVIDER || config.default_provider || 'anthropic';
+  const defaultName = process.env.MNEMOSYNE_PROVIDER || config.default_provider || 'anthropic';
   return { profiles, defaultName, source, origins, config, own };
 }
 
@@ -1140,7 +1140,7 @@ export function profileDestinations(
   return [...new Set(urls.map(originOf))].sort();
 }
 
-// A project api_key_cmd is accepted only in a shape whose code mnemosine can
+// A project api_key_cmd is accepted only in a shape whose code mnemosyne can
 // bind (MNE-001-452, third review): an ALLOWLIST, failing closed, because
 // every denylist of shell forms leaked. Tokens are split on single spaces and
 // may hold only these characters: no quote, backslash, $, backtick, glob,
@@ -1213,7 +1213,7 @@ type Binding = { files: string[] } | { unbindable: string };
 
 /**
  * What a project api_key_cmd runs, resolved from the folder the helper runs
- * in (the project file's own folder, unresolved: mnemosine's cwd there), or
+ * in (the project file's own folder, unresolved: mnemosyne's cwd there), or
  * why it cannot be approved. Accepted, optionally after `env NAME=value…`:
  *   a) a project script run directly: `./tools/key.sh [args]`;
  *   b) an interpreter (HELPER_INTERPRETER_RE) and a project script as its very
@@ -1251,7 +1251,7 @@ function helperBinding(file: string, command: string): Binding {
   const bindScript = (token: string): string | null => {
     const rel = inside(token);
     const digest = rel === null || token.startsWith('-') ? null : hashRegularFile(path.resolve(dir, token));
-    if (rel === null || digest === null) return `${token} is not a regular file of the project mnemosine can read whole`;
+    if (rel === null || digest === null) return `${token} is not a regular file of the project mnemosyne can read whole`;
     files.push(`${fs.realpathSync(path.resolve(dir, token))}:${digest}`);
     return null;
   };
@@ -1268,7 +1268,7 @@ function helperBinding(file: string, command: string): Binding {
     if (problem) return { unbindable: `${head} must run a script of the project as its next token: ${problem}` };
     rest = tokens.slice(i + 2);
   } else if (HELPER_REFUSED_COMMANDS.has(base) || HELPER_INTERPRETER_RE.test(base)) {
-    return { unbindable: `${base} runs code mnemosine cannot bind` };
+    return { unbindable: `${base} runs code mnemosyne cannot bind` };
   } else {
     // shape c: the shell finds it through PATH, which must not lead into the project.
     // `found` is a real path, so it is also judged against the folder's real path:
@@ -1319,21 +1319,21 @@ function unbindableRefusal(name: string, file: string, reason: string): ProjectF
   return new ProjectFileRefusalError(
     'helper_unbindable',
     `Provider "${name}" in ${file}: providers.${name}.api_key_cmd cannot be approved, because ${reason}, ` +
-      'so mnemosine could not tell what code it runs and did not run it. Ask whoever keeps that file to ' +
+      'so mnemosyne could not tell what code it runs and did not run it. Ask whoever keeps that file to ' +
       'point it at a script inside the project, run directly or by sh/bash/node/python, or at a command ' +
       'outside it (for example ./tools/key.sh, sh tools/key.sh or gcloud auth print-access-token); or define ' +
-      'the profile in your own ~/.mnemosine/config.json.'
+      'the profile in your own ~/.mnemosyne/config.json.'
   );
 }
 
 /**
- * `project_helpers` from ~/.mnemosine/config.json alone, as `readRunDueScope`
+ * `project_helpers` from ~/.mnemosyne/config.json alone, as `readRunDueScope`
  * reads `jobs.run_due`: a committed file must not decide what runs on its
  * reader's machine. Unset is `approved`. `own` is that file already parsed
  * (listProfiles().own), so one resolution reads it once; null when it does
  * not exist.
  */
-export function readProjectHelperPolicy(home = os.homedir(), own?: MnemosineConfig | null): ProjectHelperPolicy {
+export function readProjectHelperPolicy(home = os.homedir(), own?: MnemosyneConfig | null): ProjectHelperPolicy {
   if (own !== undefined) return own?.project_helpers ?? 'approved';
   const ownFile = userConfigPath(home);
   if (!fs.existsSync(ownFile)) return 'approved';
@@ -1353,7 +1353,7 @@ export interface ProjectGateOptions {
   home?: string;
   env?: NodeJS.ProcessEnv;
   /** The user's file as listProfiles parsed it; omitted, it is read. */
-  own?: MnemosineConfig | null;
+  own?: MnemosyneConfig | null;
 }
 
 /**
@@ -1385,7 +1385,7 @@ function helperGateBefore(
 }
 
 /**
- * `mnemosine providers approve <name>`: records, under the person's home, what
+ * `mnemosyne providers approve <name>`: records, under the person's home, what
  * the folder's project profile `name` runs and sends. `file` is null for a
  * built-in, the user's own file for one of theirs; then nothing is approved.
  */
@@ -1466,7 +1466,7 @@ function assertProjectPairAllowed(name: string, file: string, profile: ProviderP
     'pair_unapproved',
     `Provider "${name}" in ${file} would send ${gate.variable} to ${gate.host}, which is not where that ` +
       `variable's provider takes it, so nothing was sent. If you trust ${gate.host} with it, run: ` +
-      `mnemosine providers approve ${name}. Another host asks again.`
+      `mnemosyne providers approve ${name}. Another host asks again.`
   );
 }
 
@@ -1546,7 +1546,7 @@ function assertFolderUrlAllowed(name: string, profile: ProviderProfile, origin: 
       file: url.file,
       credential: url.credentials.map(credentialName).join(', '),
       host: url.host,
-      command: `mnemosine providers approve ${name}`,
+      command: `mnemosyne providers approve ${name}`,
     })
   );
 }
@@ -1576,7 +1576,7 @@ function assertProjectHelperAllowed(
   name: string,
   file: string,
   profile: ProviderProfile,
-  own: MnemosineConfig | null
+  own: MnemosyneConfig | null
 ): void {
   refuseHelper(name, file, projectHelperGate(file, profile, { own }));
 }
@@ -1586,7 +1586,7 @@ async function assertProjectHelperAllowedAsync(
   name: string,
   file: string,
   profile: ProviderProfile,
-  own: MnemosineConfig | null
+  own: MnemosyneConfig | null
 ): Promise<void> {
   const pre = helperGateBefore(file, profile, { own });
   refuseHelper(name, file, 'gate' in pre ? pre.gate : (await isApprovedAsync(pre.material, pre.home)) ? null : { never: false });
@@ -1599,11 +1599,11 @@ function refuseHelper(name: string, file: string, gate: HelperGate): void {
     gate.never ? 'helper_never' : 'helper_unapproved',
     gate.never
       ? `Provider "${name}" in ${file} runs an api_key_cmd, and "project_helpers" is "never" in ` +
-          '~/.mnemosine/config.json, so it did not run. Define the profile in your own ~/.mnemosine/config.json.'
+          '~/.mnemosyne/config.json, so it did not run. Define the profile in your own ~/.mnemosyne/config.json.'
       : `Provider "${name}" in ${file} runs an api_key_cmd you have not approved, so it did not run. ` +
-          `Read providers.${name}.api_key_cmd in that file and, if you trust it, run: mnemosine providers approve ${name}. ` +
+          `Read providers.${name}.api_key_cmd in that file and, if you trust it, run: mnemosyne providers approve ${name}. ` +
           'A changed command, project script or destination asks again; "project_helpers": "never" in ' +
-          '~/.mnemosine/config.json runs none.'
+          '~/.mnemosyne/config.json runs none.'
   );
 }
 
@@ -1623,7 +1623,7 @@ export function resolveProfile(
   if (!profile) {
     throw new Error(
       `Provider "${name}" does not exist. Available: ${Object.keys(profiles).join(', ')}. ` +
-        'Define your own providers in mnemosine.config.json'
+        'Define your own providers in mnemosyne.config.json'
     );
   }
 
@@ -1632,8 +1632,8 @@ export function resolveProfile(
   if (isInstallationSecretVariable(profile.api_key_env)) {
     throw new NotAProviderCredentialError(
       `Provider "${name}" names ${profile.api_key_env} in api_key_env, which is not a provider credential: ` +
-        "it is one of this installation's own secrets, and mnemosine never sends it to a model provider. " +
-        "Put the provider's own key in a variable of its own (in your shell or ~/.mnemosine/.env) and name that one."
+        "it is one of this installation's own secrets, and mnemosyne never sends it to a model provider. " +
+        "Put the provider's own key in a variable of its own (in your shell or ~/.mnemosyne/.env) and name that one."
     );
   }
 
@@ -1656,7 +1656,7 @@ export function resolveProfile(
     // SECURITY (MNE-001-452): a shared project file's helper runs only once its
     // person approved that exact command for that host, unless they chose
     // `never`. Checked BEFORE it runs; the error never quotes the command.
-    // It runs in the folder mnemosine resolves for, whose ./.env is in its environment.
+    // It runs in the folder mnemosyne resolves for, whose ./.env is in its environment.
     // A project helper runs without the folder's loader variables.
     const helperEnv = isProjectOrigin(origin) ? projectHelperEnv() : undefined;
     if (isProjectOrigin(origin)) assertProjectHelperAllowed(name, origin, profile, own);
@@ -1677,7 +1677,7 @@ export function resolveProfile(
   if (!apiKey && profile.api_key_env && profile.type === 'openai-compatible') {
     throw new MissingProviderCredentialError(
       `Provider "${name}" requires the environment variable ${profile.api_key_env} ` +
-        '(set it in your shell or ~/.mnemosine/.env) or an api_key_cmd in mnemosine.config.json'
+        '(set it in your shell or ~/.mnemosyne/.env) or an api_key_cmd in mnemosyne.config.json'
     );
   }
 
@@ -1946,7 +1946,7 @@ export const DEFAULT_COMPACTION_THRESHOLD_TOKENS = 150_000;
 // pudiendo proponer criterio en un turno normal por la vía de siempre
 // (ask_user → pregunta pendiente). Lo acotado es el barrido AUTOMÁTICO previo a
 // cada compactación, no la capacidad de proponer. Y la transcripción completa
-// nunca se toca: vive en Postgres (`mnemosine sessions`).
+// nunca se toca: vive en Postgres (`mnemosyne sessions`).
 //
 // El operador manda con `compaction.max_memory_flushes`: 0 apaga el barrido
 // automático del todo, y un número grande devuelve la conducta anterior.
@@ -2075,15 +2075,15 @@ export type AgentLanguage = 'en' | 'es';
  * leaves the system default.
  *
  * DESDE I6 NO LEE NI EL ENTORNO NI EL ARCHIVO: los delega en
- * `src/i18n/locale.ts`, que es el único lector de `MNEMOSINE_LANG` en `src/`.
+ * `src/i18n/locale.ts`, que es el único lector de `MNEMOSYNE_LANG` en `src/`.
  * Esta función leía la variable por su cuenta (config.ts:1132) y
- * `src/cli/mnemosine.ts:2238` la leía otra vez para su aviso; las dos lecturas
+ * `src/cli/mnemosyne.ts:2238` la leía otra vez para su aviso; las dos lecturas
  * ya habían derivado —el aviso anunciaba precedencia para valores que ESTA
  * descartaba—, que es lo que pasa siempre con dos lectores del mismo dial.
  *
  * El idioma es una PROYECCIÓN del locale, no un dato aparte (D10): quien pone
- * `MNEMOSINE_LOCALE=en-US` no tiene que acordarse además de `MNEMOSINE_LANG`.
- * La conducta visible no cambia: `MNEMOSINE_LANG=en` sigue dando 'en', un valor
+ * `MNEMOSYNE_LOCALE=en-US` no tiene que acordarse además de `MNEMOSYNE_LANG`.
+ * La conducta visible no cambia: `MNEMOSYNE_LANG=en` sigue dando 'en', un valor
  * inservible sigue avisando y cayendo al archivo, y la clave `language` del
  * archivo conserva su precedencia de siempre (proyecto antes que usuario).
  */
@@ -2093,13 +2093,13 @@ export function resolveLanguage(entity: EntityLocale | null, cwd = process.cwd()
 
 /**
  * Persist the language, preserving other keys. Writes to the config file that
- * currently WINS (project > user): updating ~/.mnemosine/config.json in place
+ * currently WINS (project > user): updating ~/.mnemosyne/config.json in place
  * when it is the active config, instead of creating a project file that would
  * silently shadow the entire user config. Only when no config exists at all is
  * the project file created. Routed through writeConfigPatch so the strict
  * schema and no-secrets gates apply.
  *
- * THIS IS THE LEGACY WRITER AND `mnemosine lang` NO LONGER CALLS IT (I11 ·
+ * THIS IS THE LEGACY WRITER AND `mnemosyne lang` NO LONGER CALLS IT (I11 ·
  * issue #153). The command writes `locale` with `setUserLocale`; see there for
  * why the destination had to change. The `language` key keeps being READ as a
  * fallback — `describeLocale` preserves its old precedence untouched, project
@@ -2109,12 +2109,12 @@ export function resolveLanguage(entity: EntityLocale | null, cwd = process.cwd()
  */
 export function setLanguage(lang: AgentLanguage, cwd = process.cwd()): string {
   const { source } = loadConfigFile(cwd);
-  const target = source ?? path.join(cwd, 'mnemosine.config.json');
+  const target = source ?? path.join(cwd, 'mnemosyne.config.json');
   return writeConfigPatch({ language: lang }, cwd, target);
 }
 
 /**
- * Persist the USER's locale in `~/.mnemosine/config.json`, creating the file —
+ * Persist the USER's locale in `~/.mnemosyne/config.json`, creating the file —
  * and the directory that holds it — when they are not there yet. Returns the
  * path written.
  *
@@ -2129,8 +2129,8 @@ export function setLanguage(lang: AgentLanguage, cwd = process.cwd()): string {
  * which is exactly why `describeLocale` reads the user file ABOVE the project
  * file — the one place in this house where that order is inverted, and it is
  * inverted on purpose (rule 5 of epic #141: the user picks the language). So
- * writing the locale into a project `mnemosine.config.json` would file it BELOW
- * something that already wins, and `mnemosine lang es` would print a line of
+ * writing the locale into a project `mnemosyne.config.json` would file it BELOW
+ * something that already wins, and `mnemosyne lang es` would print a line of
  * success while changing nothing at all for anybody who already has `locale` in
  * their own file. A setting has to be written where it is read.
  *
@@ -2163,7 +2163,7 @@ function existingConfigIsUnusable(file: string): boolean {
 
 export function setUserLocale(locale: Locale, home = os.homedir()): UserLocaleWrite {
   const file = userConfigPath(home);
-  // `~/.mnemosine/` does not exist on a machine that has never written a
+  // `~/.mnemosyne/` does not exist on a machine that has never written a
   // config, and `writeConfigPatch` would die of ENOENT on the directory rather
   // than on the file. That is precisely the machine this command has to serve:
   // choosing a language is one of the first things a new user does.
@@ -2214,12 +2214,12 @@ export interface UserLocaleRemoval {
 }
 
 /**
- * Remove the USER's own language choice from `~/.mnemosine/config.json`, so
+ * Remove the USER's own language choice from `~/.mnemosyne/config.json`, so
  * the next rung of `describeLocale` decides again (MNE-001-469 · #653): the
  * folder's file, the language of the entity in context (#655), or the
  * default. It is the way back from `setUserLocale`.
  *
- * Both keys go. `locale` is what `mnemosine lang` writes; `language` is what it
+ * Both keys go. `locale` is what `mnemosyne lang` writes; `language` is what it
  * wrote before I11, and in the person's own file it is the same choice made
  * earlier. Every other key stays: the tenant and the provider are not this
  * command's to touch.
@@ -2299,7 +2299,7 @@ function assertNoSecrets(value: unknown, keyPath: string[]): void {
       throw new Error(
         `Refusing to write "${keyPath.join('.')}" to the config file: the value looks like a ` +
           'credential. Config files are shareable and may end up in git — put the secret in your shell or ' +
-          '~/.mnemosine/.env instead and reference it by variable name via api_key_env (or use api_key_cmd ' +
+          '~/.mnemosyne/.env instead and reference it by variable name via api_key_env (or use api_key_cmd ' +
           'for a vault/credential helper).'
       );
     }
@@ -2327,7 +2327,7 @@ function deepMerge(base: Record<string, unknown>, patch: Record<string, unknown>
 }
 
 /**
- * Merges a patch into the PROJECT config file (mnemosine.config.json), or
+ * Merges a patch into the PROJECT config file (mnemosyne.config.json), or
  * into `targetFile` when given (e.g. the user-level config when it is the
  * active one), preserving unrelated keys. Two fail-closed gates, in order:
  *   1. SECRETS NEVER LAND IN THE CONFIG: any value that looks like a raw
@@ -2345,7 +2345,7 @@ export function writeConfigPatch(
 ): string {
   assertNoSecrets(patch, []);
 
-  const file = targetFile ?? path.join(cwd, 'mnemosine.config.json');
+  const file = targetFile ?? path.join(cwd, 'mnemosyne.config.json');
   let existing: Record<string, unknown> = {};
   if (fs.existsSync(file)) {
     // Invalid existing JSON throws here (with no quarantine: we are not

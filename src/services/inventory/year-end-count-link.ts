@@ -25,7 +25,7 @@ import { queryAccumulatedBalances, queryTrialBalanceRows } from '../reporting/re
 type Scope = Pick<EntityScope, 'tenantId' | 'entityId'>;
 
 /** What `ai_drafts.ai_model` says produced the draft. The agent cannot set it. */
-export const YEAR_END_COUNT_PRODUCER = 'mnemosine/inventory-year-end';
+export const YEAR_END_COUNT_PRODUCER = 'mnemosyne/inventory-year-end';
 
 /** The reference that ties the draft, and its entry, to the year. Persisted: never rename it. */
 export const yearEndCountReference = (year: number | string): string => `inventory-year-end:${year}`;

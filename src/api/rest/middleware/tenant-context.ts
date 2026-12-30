@@ -13,7 +13,7 @@ import { UnauthorizedError } from '../../../utils/errors.js';
 //
 // Hasta ahora solo dos de los diecisiete routers abrían contexto
 // (ai.ts y ai-webhooks.ts). En los otros quince el aislamiento no
-// dependía de nada: con el rol mnemosine_app la consulta habría
+// dependía de nada: con el rol mnemosyne_app la consulta habría
 // devuelto cero filas, y con un rol dueño o superusuario —que ignora
 // RLS— habría devuelto las filas de TODOS los inquilinos. La misma
 // consulta, dos comportamientos opuestos según con qué rol se conectó

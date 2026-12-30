@@ -15,7 +15,7 @@ import { HELP_PER_ENTRY_RULE, helpLanes, unkeyedDescriptions } from '../../scrip
 // ============================================================
 
 function tree(): Command {
-  const root = new Command('mnemosine').option('--locale <tag>', 'global prose');
+  const root = new Command('mnemosyne').option('--locale <tag>', 'global prose');
   const period = describeCommand(root.command('period'), 'help.period.description');
   const show = argumentByKey(period.command('show'), '<name>', 'help.period.show.argument.name');
   describeCommand(show, 'help.period.show.description');
@@ -36,7 +36,7 @@ function tree(): Command {
 describe('unkeyedDescriptions', () => {
   it('counts only the prose written at the call site, attributed to its family', () => {
     expect(unkeyedDescriptions(tree())).toEqual([
-      { family: 'mnemosine', command: '', kind: 'option', term: '--locale <tag>' },
+      { family: 'mnemosyne', command: '', kind: 'option', term: '--locale <tag>' },
       { family: 'bank', command: 'bank', kind: 'command', term: '' },
       { family: 'bank', command: 'bank import', kind: 'command', term: '' },
       { family: 'bank', command: 'bank import', kind: 'option', term: '--dry-run' },

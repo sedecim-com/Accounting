@@ -45,7 +45,7 @@ export const ProfilesHubPage: React.FC = () => {
       <Box>
         <Typography variant="h4">Perfiles de usuario y segregación de funciones (SoD)</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          Cada perfil optimiza el menú lateral, las pantallas y los controles de permiso para su rol exacto dentro del flujo contable de Mnemosine.
+          Cada perfil optimiza el menú lateral, las pantallas y los controles de permiso para su rol exacto dentro del flujo contable de Mnemosyne.
         </Typography>
       </Box>
 

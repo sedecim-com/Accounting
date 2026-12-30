@@ -275,7 +275,7 @@ async function overtimeLaw(mx: IsrExemptionContext, earnings: readonly IsrEarnin
     throw new AccountingError(
       'OVERTIME_ISR_EXEMPTION_UNKNOWN',
       `The policy ${OVERTIME_POLICY_KEY} is "${answer.value}" and this reader only knows ` +
-        `${OVERTIME_POLICIES.join(', ')}. Fix it in mnemosine pending.`
+        `${OVERTIME_POLICIES.join(', ')}. Fix it in mnemosyne pending.`
     );
   }
   const year = Number(mx.payDate.slice(0, 4));
@@ -316,7 +316,7 @@ async function weeksOfService(mx: IsrExemptionContext): Promise<Decimal> {
   throw new AccountingError(
     'OVERTIME_EXEMPT_WEEKS_UNKNOWN',
     `The policy ${OVERTIME_WEEKS_POLICY_KEY} is "${answer.value}" and this reader only knows ` +
-      `${OVERTIME_WEEKS_POLICIES.join(', ')}. Fix it in mnemosine pending.`
+      `${OVERTIME_WEEKS_POLICIES.join(', ')}. Fix it in mnemosyne pending.`
   );
 }
 

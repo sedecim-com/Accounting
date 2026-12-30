@@ -73,7 +73,7 @@ function makeProgram(): Command {
 }
 
 function run(...args: string[]): Promise<unknown> {
-  return makeProgram().parseAsync(['node', 'mnemosine', ...args]);
+  return makeProgram().parseAsync(['node', 'mnemosyne', ...args]);
 }
 
 beforeEach(() => {

@@ -7,7 +7,7 @@ import { t, type Language, type TranslationKey } from './index.js';
 // six literals of `report-service.ts` to be translated there. Measured before
 // writing this: no file under `src/services/` imports `src/i18n/`, and the two
 // surfaces that would read it resolve the language in incompatible ways — the
-// CLI pins it in a module global at start-up (`cli/mnemosine.ts`), while the
+// CLI pins it in a module global at start-up (`cli/mnemosyne.ts`), while the
 // API only ever puts it on `res.locals` (`api/rest/middleware/locale.ts`). A
 // service that asked `getLanguage()` would answer every HTTP request in the
 // PROCESS language and ignore `Accept-Language`, which is the exact defect I9

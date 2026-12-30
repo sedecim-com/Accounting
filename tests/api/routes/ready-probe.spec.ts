@@ -34,7 +34,7 @@ const mockQuery = query as unknown as Mock;
 // What node-postgres says when the server is unreachable, the role is refused, the database is missing.
 const LEAKY_ERRORS = [
   'connect ECONNREFUSED 10.20.30.40:6543',
-  'password authentication failed for user "mnemosine_owner"',
+  'password authentication failed for user "mnemosyne_owner"',
   'database "acme_prod_ledger" does not exist',
 ];
 

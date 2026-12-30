@@ -1,7 +1,7 @@
 -- ============================================================
 -- 060 · LA CORRIDA QUE SE ABRE ANTES DEL BUCLE
 --
--- `ai_ingest_runs` (044) guarda UNA fila por corrida de `mnemosine ingest`, y
+-- `ai_ingest_runs` (044) guarda UNA fila por corrida de `mnemosyne ingest`, y
 -- la escribe DESPUÉS del bucle, con todos los contadores ya finales. Una
 -- corrida de 2 000 CFDI que muere en el archivo 1 500 —SIGTERM de un
 -- despliegue, el OOM killer, la máquina que se apaga— deja mil quinientos
@@ -49,7 +49,7 @@
 -- CREATE TRIGGER del árbol son 001, 004, 033, 035, 041 y 051, y ninguno la
 -- nombra). Tampoco entra en el array `append_only` de rls-policies.sql —que
 -- lista exactamente audit_log y fiscal_credential_access_log—, así que
--- mnemosine_app conserva su GRANT de UPDATE sobre ella y el reprovisionado no
+-- mnemosyne_app conserva su GRANT de UPDATE sobre ella y el reprovisionado no
 -- se lo quita. Esta tabla es una máquina de estados, no una bitácora de sólo
 -- agregar, y esa distinción es la que el comentario de rls-policies.sql pide
 -- que se haga a mano.

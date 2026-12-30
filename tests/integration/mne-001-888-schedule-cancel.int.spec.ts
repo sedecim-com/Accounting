@@ -68,7 +68,7 @@ async function balance(accountId: string): Promise<string> {
 async function draftLines(draftId: string): Promise<string[]> {
   const r = await query<{ payload: { lines: Array<{ account_code: string; debit?: number; credit?: number }> } }>(
     `SELECT payload FROM ai_drafts WHERE id = $1 AND entity_id = $2 AND status = 'pending_review'
-        AND ai_model = 'mnemosine/schedule-cancellation'`,
+        AND ai_model = 'mnemosyne/schedule-cancellation'`,
     [draftId, f.entityId]
   );
   return r.rows[0].payload.lines.map((l) => `${l.account_code} ${(l.debit ?? 0).toFixed(2)}/${(l.credit ?? 0).toFixed(2)}`).sort();
@@ -135,7 +135,7 @@ describe('prepaid cancel: the acceptance case', () => {
       throw Object.assign(new Error('rollback'), { proposed });
     }).catch((e: { proposed: unknown }) => e.proposed);
     expect(r).toMatchObject({ remainder: '8000.00', accrued: '4000.00' });
-    const drafts = await query(`SELECT 1 FROM ai_drafts WHERE entity_id = $1 AND ai_model = 'mnemosine/schedule-cancellation'`, [f.entityId]);
+    const drafts = await query(`SELECT 1 FROM ai_drafts WHERE entity_id = $1 AND ai_model = 'mnemosyne/schedule-cancellation'`, [f.entityId]);
     expect(drafts.rowCount).toBe(0);
   });
 

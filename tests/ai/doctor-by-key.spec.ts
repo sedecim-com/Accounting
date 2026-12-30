@@ -26,7 +26,7 @@ vi.mock('../../src/database/connection.js', () => ({
   }),
   withTenant: vi.fn(async (_t: string, fn: () => Promise<unknown>) => fn()),
 }));
-vi.mock('../../src/cli/mnemosine.js', () => ({ program: {} }));
+vi.mock('../../src/cli/mnemosyne.js', () => ({ program: {} }));
 vi.mock('../../src/cli/kernel/audit.js', () => ({ auditarContraLineaBase: () => audit.result }));
 
 import {
@@ -244,8 +244,8 @@ describe('MNE-001-475 · auditor role', () => {
   it('missing, with the fix that says why it is no migration', async () => {
     answer(['pg_roles', []]);
     const { en, es } = await both(checkRolAuditor);
-    expect(en.detail).toBe('mnemosine_auditor does not exist: giving an outside auditor access today means lending them WRITE credentials over the books');
-    expect(es.detail).toBe('mnemosine_auditor no existe: dar acceso a un auditor externo hoy exige prestarle credenciales de ESCRITURA sobre los libros');
+    expect(en.detail).toBe('mnemosyne_auditor does not exist: giving an outside auditor access today means lending them WRITE credentials over the books');
+    expect(es.detail).toBe('mnemosyne_auditor no existe: dar acceso a un auditor externo hoy exige prestarle credenciales de ESCRITURA sobre los libros');
     expect(en.fix).toBe(`${PSQL}(it does not fit in a migration: the migrator has no CREATEROLE, on purpose)`);
     expect(es.fix).toBe(`${PSQL}(no cabe en una migración: el migrador no tiene CREATEROLE, y es a propósito)`);
   });
@@ -253,8 +253,8 @@ describe('MNE-001-475 · auditor role', () => {
   it('the four grave findings, and their fix', async () => {
     answer(['privilege_type IN', [{ tabla: 'journal_entries', privilegio: 'INSERT' }]], ['pg_roles', [{ rolcanlogin: false, rolbypassrls: true, rolsuper: true, rolcreaterole: true }]]);
     const { en, es } = await both(checkRolAuditor);
-    expect(en.detail).toBe('mnemosine_auditor IGNORES RLS (BYPASSRLS): it sees the books of ALL tenants; is a SUPERUSER; can create roles; has WRITE on journal_entries:INSERT');
-    expect(es.detail).toBe('mnemosine_auditor IGNORA LA RLS (BYPASSRLS): ve los libros de TODOS los inquilinos; es SUPERUSUARIO; puede crear roles; tiene ESCRITURA sobre journal_entries:INSERT');
+    expect(en.detail).toBe('mnemosyne_auditor IGNORES RLS (BYPASSRLS): it sees the books of ALL tenants; is a SUPERUSER; can create roles; has WRITE on journal_entries:INSERT');
+    expect(es.detail).toBe('mnemosyne_auditor IGNORA LA RLS (BYPASSRLS): ve los libros de TODOS los inquilinos; es SUPERUSUARIO; puede crear roles; tiene ESCRITURA sobre journal_entries:INSERT');
     expect(en.fix).toBe(`${PSQL}— the script reasserts NOBYPASSRLS and revokes; also find out WHO granted it`);
     expect(es.fix).toBe(`${PSQL}— el guion reafirma NOBYPASSRLS y revoca; averigua además QUIÉN se lo concedió`);
   });
@@ -262,36 +262,36 @@ describe('MNE-001-475 · auditor role', () => {
   it('LOGIN, and its fix', async () => {
     answer(['pg_roles', [{ ...SOUND[0], rolcanlogin: true }]]);
     const { en, es } = await both(checkRolAuditor);
-    expect(en.detail).toBe('mnemosine_auditor has LOGIN: it is meant as a privilege bundle granted to NAMED accounts (one per auditor), not as a shared account');
-    expect(es.detail).toBe('mnemosine_auditor tiene LOGIN: está pensado como paquete de privilegios que se concede a cuentas NOMINALES (una por auditor), no como cuenta compartida');
-    expect(en.fix).toBe('ALTER ROLE mnemosine_auditor NOLOGIN;  and issue one account per person: CREATE ROLE <auditor> LOGIN IN ROLE mnemosine_auditor');
-    expect(es.fix).toBe('ALTER ROLE mnemosine_auditor NOLOGIN;  y emite una cuenta por persona: CREATE ROLE <auditor> LOGIN IN ROLE mnemosine_auditor');
+    expect(en.detail).toBe('mnemosyne_auditor has LOGIN: it is meant as a privilege bundle granted to NAMED accounts (one per auditor), not as a shared account');
+    expect(es.detail).toBe('mnemosyne_auditor tiene LOGIN: está pensado como paquete de privilegios que se concede a cuentas NOMINALES (una por auditor), no como cuenta compartida');
+    expect(en.fix).toBe('ALTER ROLE mnemosyne_auditor NOLOGIN;  and issue one account per person: CREATE ROLE <auditor> LOGIN IN ROLE mnemosyne_auditor');
+    expect(es.fix).toBe('ALTER ROLE mnemosyne_auditor NOLOGIN;  y emite una cuenta por persona: CREATE ROLE <auditor> LOGIN IN ROLE mnemosyne_auditor');
   });
 
   it('materialized views, singular and plural', async () => {
     role([['es_vista', [{ relname: 'mv_a', es_vista: true }]]]);
     const one = await both(checkRolAuditor);
-    expect(one.en.detail).toBe('mnemosine_auditor reads 1 materialized view (mv_a): RLS does not filter them and a role with BYPASSRLS builds them, so they hold the books of ALL tenants');
-    expect(one.es.detail).toBe('mnemosine_auditor lee 1 vista materializada (mv_a): no las filtra la RLS y las construye un rol con BYPASSRLS, así que contienen los libros de TODOS los inquilinos');
+    expect(one.en.detail).toBe('mnemosyne_auditor reads 1 materialized view (mv_a): RLS does not filter them and a role with BYPASSRLS builds them, so they hold the books of ALL tenants');
+    expect(one.es.detail).toBe('mnemosyne_auditor lee 1 vista materializada (mv_a): no las filtra la RLS y las construye un rol con BYPASSRLS, así que contienen los libros de TODOS los inquilinos');
     expect(one.en.fix).toBe(`${PSQL}— its block 4 revokes every relkind = 'm'`);
     expect(one.es.fix).toBe(`${PSQL}— su bloque 4 revoca toda relkind = 'm'`);
     role([['es_vista', [{ relname: 'mv_a', es_vista: true }, { relname: 'mv_b', es_vista: true }]]]);
     const two = await both(checkRolAuditor);
-    expect(two.en.detail).toMatch(/^mnemosine_auditor reads 2 materialized views \(mv_a, mv_b\)/);
-    expect(two.es.detail).toMatch(/^mnemosine_auditor lee 2 vistas materializadas \(mv_a, mv_b\)/);
+    expect(two.en.detail).toMatch(/^mnemosyne_auditor reads 2 materialized views \(mv_a, mv_b\)/);
+    expect(two.es.detail).toMatch(/^mnemosyne_auditor lee 2 vistas materializadas \(mv_a, mv_b\)/);
   });
 
   it('coverage unmeasured, and tables born after the last GRANT', async () => {
     role([['legibles', []]]);
     const unmeasured = await both(checkRolAuditor);
-    expect(unmeasured.en.detail).toBe('mnemosine_auditor exists and is well bounded, but its table coverage could not be measured');
-    expect(unmeasured.es.detail).toBe('mnemosine_auditor existe y está bien acotado, pero no se pudo medir su cobertura de tablas');
+    expect(unmeasured.en.detail).toBe('mnemosyne_auditor exists and is well bounded, but its table coverage could not be measured');
+    expect(unmeasured.es.detail).toBe('mnemosyne_auditor existe y está bien acotado, pero no se pudo medir su cobertura de tablas');
     expect(unmeasured.en.fix).toBe(`${PSQL}(its verification block prints both counts)`);
     expect(unmeasured.es.fix).toBe(`${PSQL}(su bloque de verificación imprime los dos conteos)`);
     role([['legibles', [{ legibles: '50', totales: '57' }]]]);
     const ungranted = await both(checkRolAuditor);
-    expect(ungranted.en.detail).toBe('mnemosine_auditor reads only 50 of the 57 isolated tables: 7 tables were created after the last GRANT');
-    expect(ungranted.es.detail).toBe('mnemosine_auditor sólo lee 50 de las 57 tablas aisladas: 7 tablas nacieron después del último GRANT');
+    expect(ungranted.en.detail).toBe('mnemosyne_auditor reads only 50 of the 57 isolated tables: 7 tables were created after the last GRANT');
+    expect(ungranted.es.detail).toBe('mnemosyne_auditor sólo lee 50 de las 57 tablas aisladas: 7 tablas nacieron después del último GRANT');
     expect(ungranted.en.fix).toBe(`${PSQL}(grants again and sets the default privileges for whatever comes next)`);
     expect(ungranted.es.fix).toBe(`${PSQL}(vuelve a conceder y fija los privilegios por defecto de lo que venga)`);
     role([['legibles', [{ legibles: '56', totales: '57' }]]]);
@@ -323,12 +323,12 @@ describe('MNE-001-475 · the summary of renderDoctor', () => {
   });
 
   it('title and verdict in English and in Spanish', () => {
-    expect(renderDoctor(report('ok'), palette)[1]).toBe('Mnemosine health check');
+    expect(renderDoctor(report('ok'), palette)[1]).toBe('Mnemosyne health check');
     expect(renderDoctor(report('fail'), palette).at(-2)).toBe('  There are failures that prevent operation. Resolve them in the order shown.');
     expect(renderDoctor(report('warn'), palette).at(-2)).toBe('  Operational with warnings.');
     expect(renderDoctor(report('ok'), palette).at(-2)).toBe('  All good.');
     setLanguage('es');
-    expect(renderDoctor(report('ok'), palette)[1]).toBe('Revisión de salud de Mnemosine');
+    expect(renderDoctor(report('ok'), palette)[1]).toBe('Revisión de salud de Mnemosyne');
     expect(renderDoctor(report('fail'), palette).at(-2)).toBe('  Hay fallas que impiden operar. Resuélvelas en el orden en que aparecen.');
     expect(renderDoctor(report('warn'), palette).at(-2)).toBe('  Opera con avisos.');
     expect(renderDoctor(report('ok'), palette).at(-2)).toBe('  Todo en orden.');

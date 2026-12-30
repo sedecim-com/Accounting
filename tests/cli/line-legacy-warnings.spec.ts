@@ -75,7 +75,7 @@ async function run(argv: string[]): Promise<void> {
   process.stdout.write = (() => true) as typeof process.stdout.write;
   process.stderr.write = ((c: string) => { stderr += c; return true; }) as typeof process.stderr.write;
   try {
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     const deps = {
       palette: { dim: id, bold: id, cyan: id, red: id, green: id, yellow: id },
       shutdown: (c: number) => { exitCode = c; },
@@ -83,7 +83,7 @@ async function run(argv: string[]): Promise<void> {
     } as never;
     registerInvoiceCommand(program, deps);
     registerBillCommand(program, deps);
-    await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', 'E1', '--json']);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', 'E1', '--json']);
   } finally {
     process.stdout.write = writeOut;
     process.stderr.write = writeErr;
@@ -93,7 +93,7 @@ async function run(argv: string[]): Promise<void> {
 const occurrences = (haystack: string, needle: string) => haystack.split(needle).length - 1;
 
 beforeEach(() => {
-  process.env.MNEMOSINE_ENTITY = 'E1';
+  process.env.MNEMOSYNE_ENTITY = 'E1';
   createInvoice.mockReset().mockResolvedValue({
     invoice_number: 'INV-1', total_amount: '2320.00', currency_code: 'MXN', due_date: '2026-08-14',
   });

@@ -31,13 +31,13 @@ function codeOf(body: string): string {
 
 describe('a body-less POST to the stamp route with a live session', () => {
   const crossSite: Array<[string, RequestHeaders]> = [
-    ['a foreign Origin', { 'x-mnemosine-request': '1', origin: 'https://evil.test' }],
-    ['a same-site sibling Origin', { 'x-mnemosine-request': '1', origin: 'http://sibling.localhost:8080' }],
-    ['Sec-Fetch-Site cross-site', { 'x-mnemosine-request': '1', origin: PUBLIC_ORIGIN, 'sec-fetch-site': 'cross-site' }],
-    ['Sec-Fetch-Site same-site', { 'x-mnemosine-request': '1', origin: PUBLIC_ORIGIN, 'sec-fetch-site': 'same-site' }],
+    ['a foreign Origin', { 'x-mnemosyne-request': '1', origin: 'https://evil.test' }],
+    ['a same-site sibling Origin', { 'x-mnemosyne-request': '1', origin: 'http://sibling.localhost:8080' }],
+    ['Sec-Fetch-Site cross-site', { 'x-mnemosyne-request': '1', origin: PUBLIC_ORIGIN, 'sec-fetch-site': 'cross-site' }],
+    ['Sec-Fetch-Site same-site', { 'x-mnemosyne-request': '1', origin: PUBLIC_ORIGIN, 'sec-fetch-site': 'same-site' }],
     ['no CSRF header (a plain form post)', { origin: PUBLIC_ORIGIN }],
-    ['no Origin at all', { 'x-mnemosine-request': '1' }],
-    ['an Origin that only starts like ours', { 'x-mnemosine-request': '1', origin: `${PUBLIC_ORIGIN}.evil.test` }],
+    ['no Origin at all', { 'x-mnemosyne-request': '1' }],
+    ['an Origin that only starts like ours', { 'x-mnemosyne-request': '1', origin: `${PUBLIC_ORIGIN}.evil.test` }],
   ];
 
   for (const [name, headers] of crossSite) {
@@ -52,7 +52,7 @@ describe('a body-less POST to the stamp route with a live session', () => {
   it('same-origin with the header gets past CSRF and is 405: the proxy relays reads only', async () => {
     const res = await h.request('POST', STAMP, {
       cookie,
-      'x-mnemosine-request': '1',
+      'x-mnemosyne-request': '1',
       origin: PUBLIC_ORIGIN,
       'sec-fetch-site': 'same-origin',
     });
@@ -63,7 +63,7 @@ describe('a body-less POST to the stamp route with a live session', () => {
 
   it('PUT, PATCH and DELETE are refused the same way', async () => {
     for (const method of ['PUT', 'PATCH', 'DELETE']) {
-      const res = await h.request(method, STAMP, { cookie, 'x-mnemosine-request': '1', origin: PUBLIC_ORIGIN });
+      const res = await h.request(method, STAMP, { cookie, 'x-mnemosyne-request': '1', origin: PUBLIC_ORIGIN });
       expect(res.status, method).toBe(405);
     }
     expect(h.api.requests).toHaveLength(0);
@@ -81,12 +81,12 @@ describe('reads and preflights', () => {
     const preflight = await h.request('OPTIONS', '/v1/portfolio', {
       origin: 'https://evil.test',
       'access-control-request-method': 'GET',
-      'access-control-request-headers': 'x-mnemosine-request',
+      'access-control-request-headers': 'x-mnemosyne-request',
     });
     expect([403, 405]).toContain(preflight.status);
     expect(Object.keys(preflight.headers).filter((k) => k.startsWith('access-control-'))).toEqual([]);
 
-    const sameOrigin = await h.request('OPTIONS', '/v1/portfolio', { cookie, 'x-mnemosine-request': '1', origin: PUBLIC_ORIGIN });
+    const sameOrigin = await h.request('OPTIONS', '/v1/portfolio', { cookie, 'x-mnemosyne-request': '1', origin: PUBLIC_ORIGIN });
     expect(sameOrigin.status).toBe(405);
 
     const outside = await h.request('OPTIONS', '/', { origin: 'https://evil.test', 'access-control-request-method': 'GET' });
@@ -98,7 +98,7 @@ describe('reads and preflights', () => {
 
 describe('logout', () => {
   it('with a foreign Origin is 403 and the session survives', async () => {
-    const res = await h.request('POST', '/auth/logout', { cookie, 'x-mnemosine-request': '1', origin: 'https://evil.test' });
+    const res = await h.request('POST', '/auth/logout', { cookie, 'x-mnemosyne-request': '1', origin: 'https://evil.test' });
     expect(res.status).toBe(403);
     expect(h.gateway.sessions.size).toBe(1);
     const still = await h.read('/v1/portfolio', cookie);
@@ -127,7 +127,7 @@ describe('the Host guard', () => {
       const res = await h.request(method, path, {
         host: 'rebound.evil.test:8080',
         cookie,
-        'x-mnemosine-request': '1',
+        'x-mnemosyne-request': '1',
         origin: PUBLIC_ORIGIN,
       });
       expect(res.status, `${method} ${path}`).toBe(421);

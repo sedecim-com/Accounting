@@ -150,7 +150,7 @@ describe('a missing role', () => {
     const refused = await hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'year-end close').catch((e: unknown) => e);
     expect(refused).toMatchObject({ code: 'MISSING_ROLE_ACCOUNT' });
     expect(String((refused as Error).message)).toMatch(/"resultado_del_ejercicio"/);
-    expect(String((refused as Error).message)).toMatch(/mnemosine account role set resultado_del_ejercicio <code>/);
+    expect(String((refused as Error).message)).toMatch(/mnemosyne account role set resultado_del_ejercicio <code>/);
 
     const { rows } = await query<{ status: string }>('SELECT status FROM fiscal_periods WHERE id = $1', [f.periodos[12]]);
     expect(rows[0].status).toBe('soft_close');

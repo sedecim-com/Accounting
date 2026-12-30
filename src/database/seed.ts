@@ -180,7 +180,7 @@ async function seed() {
   // 11. Los parámetros legales (J0.2). NO son datos del inquilino demo: la
   // tabla no tiene tenant_id porque la UMA vale igual para todo despacho
   // mexicano. Se siembran aquí porque es el único runner global que hay hoy;
-  // J0.4 los mueve detrás de `mnemosine parametros import`, con su fuente
+  // J0.4 los mueve detrás de `mnemosyne parametros import`, con su fuente
   // obligatoria y su `gateMutation`. Idempotente: correr `npm run seed` dos
   // veces no duplica ni pisa.
   const ley = await seedLegalParameters();

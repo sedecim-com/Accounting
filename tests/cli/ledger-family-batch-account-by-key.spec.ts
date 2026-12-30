@@ -192,14 +192,14 @@ async function run(c: Pick<Case, 'argv' | 'setup' | 'confirm'>, lang: 'en' | 'es
   const state: { code?: number; error?: Localized; asked: string[] } = { asked: [] };
   const deps = {
     palette,
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     shutdown: (code: number) => { state.code = code; },
     reportError: (e: unknown) => { state.error = e as Localized; },
   };
-  const cli = new Command('mnemosine').exitOverride();
+  const cli = new Command('mnemosyne').exitOverride();
   registerBatchCommand(cli, { ...deps, confirm: async (q: string) => { state.asked.push(q); return c.confirm !== false; } });
   registerAccountCommand(cli, deps);
-  await cli.parseAsync(['node', 'mnemosine', ...c.argv, '-e', 'E1']);
+  await cli.parseAsync(['node', 'mnemosyne', ...c.argv, '-e', 'E1']);
   return {
     code: state.code,
     error: state.error?.localized ? state.error.localized() : (state.error?.message ?? ''),
@@ -469,8 +469,8 @@ const CASES: Case[] = [
   { key: 'ledger.account.map.check.unknown', argv: ['account', 'map', 'check', '--check', 'saldo'], where: 'error',
     en: 'Unknown check: saldo. Available: coverage.', es: 'Verificación desconocida: saldo. Disponibles: coverage.' },
   { key: 'ledger.account.map.check.level_retired', argv: ['account', 'map', 'check', '--level', '3'], where: 'error', prefix: true,
-    en: '--level no longer applies: the gate measured by account level and that was the defect (43 gaps on a real entity, 42 of them accounts without a single movement, and the moved account without an agrupador left off the list for being at level 3). Today the population is set by the agrupador_alcance_de_la_compuerta policy; it is changed with `mnemosine pending reopen agrupador_alcance_de_la_compuerta`',
-    es: '--level ya no aplica: la compuerta medía por nivel de cuenta y ése era el defecto (43 huecos sobre una entidad real, 42 de ellos cuentas sin un solo movimiento, y la cuenta movida sin agrupador fuera de la lista por estar en nivel 3). Hoy la población la fija la política agrupador_alcance_de_la_compuerta; se cambia con `mnemosine pending reopen agrupador_alcance_de_la_compuerta`' },
+    en: '--level no longer applies: the gate measured by account level and that was the defect (43 gaps on a real entity, 42 of them accounts without a single movement, and the moved account without an agrupador left off the list for being at level 3). Today the population is set by the agrupador_alcance_de_la_compuerta policy; it is changed with `mnemosyne pending reopen agrupador_alcance_de_la_compuerta`',
+    es: '--level ya no aplica: la compuerta medía por nivel de cuenta y ése era el defecto (43 huecos sobre una entidad real, 42 de ellos cuentas sin un solo movimiento, y la cuenta movida sin agrupador fuera de la lista por estar en nivel 3). Hoy la población la fija la política agrupador_alcance_de_la_compuerta; se cambia con `mnemosyne pending reopen agrupador_alcance_de_la_compuerta`' },
   { key: 'ledger.account.map.check.empty', argv: ['account', 'map', 'check'], where: 'err', setup: coverage(0, 0),
     en: '0 accounts in the scope "cuentas_con_movimientos", by default: nothing was checked\n',
     es: '0 cuentas en el alcance "cuentas_con_movimientos", por omisión: no se comprobó nada\n' },
@@ -510,7 +510,7 @@ describe('I8.9 · batch and account speak by key', () => {
     const help = async (lang: 'en' | 'es') => {
       if (lang === 'es') setLanguage('es');
       resetDeclarations();
-      const cli = new Command('mnemosine').exitOverride();
+      const cli = new Command('mnemosyne').exitOverride();
       registerAccountCommand(cli, { palette, shutdown: () => undefined, reportError: () => undefined });
       const create = cli.commands.find((c) => c.name() === 'account')!.commands.find((c) => c.name() === 'create')!;
       const chunks: string[] = [];
@@ -521,8 +521,8 @@ describe('I8.9 · batch and account speak by key', () => {
     };
     // Commander ends every help text with its own newline, as it did for the literal.
     const lines = [
-      '  mnemosine account create 6150 "Mantenimiento de oficina" --type expense --parent 6100\n',
-      '  mnemosine account create 1250 "Activo Intangible" --type asset --parent 1200 --header\n',
+      '  mnemosyne account create 6150 "Mantenimiento de oficina" --type expense --parent 6100\n',
+      '  mnemosyne account create 1250 "Activo Intangible" --type asset --parent 1200 --header\n',
     ];
     expect(await help('en')).toBe(
       '\nExamples:\n  # A new expense account hanging off Gastos de Administracion (6100).\n' + lines[0] +

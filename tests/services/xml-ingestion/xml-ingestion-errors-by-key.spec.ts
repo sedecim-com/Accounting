@@ -45,8 +45,8 @@ const mockRecordVendorPayment = recordVendorPayment as unknown as Mock;
 
 type Case = readonly [TranslationKey, MessageParams, string];
 
-const SEED = 'Siembra la contabilidad con: mnemosine init --section identity';
-const SEED_EN = 'Seed the books with: mnemosine init --section identity';
+const SEED = 'Siembra la contabilidad con: mnemosyne init --section identity';
+const SEED_EN = 'Seed the books with: mnemosyne init --section identity';
 
 const SPANISH_AS_BEFORE: readonly Case[] = [
   ['error.PROVEEDOR_NUEVO_SIN_AUTORIZAR', { name: 'Proveedor Ejemplo', rfc: 'AAA010101AAA' },
@@ -54,7 +54,7 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
       'esta entidad. Contabilizarlo aquí daría de alta la contraparte con el nombre y el RFC que ' +
       'trae el XML —dato maestro escrito por un tercero, sin que ninguna persona lo apruebe— y ' +
       'acto seguido reconocería el pasivo en el mayor. Dos salidas: da de alta al proveedor tú, ' +
-      'con `mnemosine vendor create --tax-id AAA010101AAA`, y vuelve a ejecutar (el pre-registro lo ' +
+      'con `mnemosyne vendor create --tax-id AAA010101AAA`, y vuelve a ejecutar (el pre-registro lo ' +
       'encontrará por RFC); o repite la orden con --allow-new-vendor si aceptas crearlo tal como ' +
       'viene en el comprobante.'],
   ['error.AP_ACCOUNT_MISSING', {}, `La entidad no tiene cuenta para el rol "cxp" (proveedores). ${SEED}`],
@@ -82,7 +82,7 @@ const ENGLISH: readonly Case[] = [
     'The CFDI is issued by "Proveedor Ejemplo" (RFC AAA010101AAA), who is not in this entity\'s vendor catalog. ' +
       'Posting it here would register the counterparty with the name and RFC the XML carries (master data ' +
       'written by a third party, approved by no one) and then recognize the liability in the ledger. Two ways ' +
-      'out: register the vendor yourself with `mnemosine vendor create --tax-id AAA010101AAA` and run again ' +
+      'out: register the vendor yourself with `mnemosyne vendor create --tax-id AAA010101AAA` and run again ' +
       '(the pre-registration will find it by RFC); or repeat the command with --allow-new-vendor if you accept ' +
       'creating it as the receipt states it.'],
   ['error.AP_ACCOUNT_MISSING', {}, `The entity has no account for the role "cxp" (vendors). ${SEED_EN}`],
@@ -163,8 +163,8 @@ describe('the sites throw the key, with the code they always had', () => {
       'The CFDI is issued by "Papeleria Central SA de CV" (RFC PCE990101BBB), who is not in this entity\'s vendor ' +
         'catalog. Vendor V-PAP «Papelería Central SA» (RFC PCE010101AAA) has a similar name, but the RFC on the CFDI ' +
         'is what identifies its issuer, so nothing was booked to it. If it is the same company and its RFC on file ' +
-        'is wrong or missing, correct it with `mnemosine vendor tax set V-PAP --tax-id PCE990101BBB --reason <why>` ' +
-        'and run again. Otherwise register the issuer with `mnemosine vendor create --tax-id PCE990101BBB` and run ' +
+        'is wrong or missing, correct it with `mnemosyne vendor tax set V-PAP --tax-id PCE990101BBB --reason <why>` ' +
+        'and run again. Otherwise register the issuer with `mnemosyne vendor create --tax-id PCE990101BBB` and run ' +
         'again, or repeat the command with --allow-new-vendor if you accept creating it as the receipt states it.'
     );
     const noRfc = new ProveedorNuevoSinAutorizar('Papeleria Central SA de CV', 'PCE990101BBB', { ...similar, tax_id: null });
@@ -279,7 +279,7 @@ describe('error.ISSUED_CFDI_HELD carries the reason of the plan in the language 
     const err = await held({
       clasificacion: { ...ready, verdict: 'needs_decision', reason, decisions: [{ severity: 'blocking', topic: 'cfdi_periodo_cerrado', id: 'periodo_cerrado' }] },
     });
-    const command = 'mnemosine pending define cfdi_periodo_cerrado periodo_actual';
+    const command = 'mnemosyne pending define cfdi_periodo_cerrado periodo_actual';
     expect(err.localized('en')).toBe(`CFDI ${uuid} is held and nothing was posted: ${reason}. Answer it with: ${command}, and run the command again`);
     expect(err.localized('es')).toBe(`El CFDI ${uuid} queda detenido y no se posteó nada: ${reason}. Contéstalo con: ${command}, y vuelve a correr el comando`);
   });
@@ -308,7 +308,7 @@ describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the curre
   const english =
     'This received CFDI is in USD at an exchange rate of 18.5 and the books are kept in MXN. Posting its figures as they stand would ' +
     'record USD amounts as MXN, so nothing was posted and nothing was written: it waits in the inbox. The firm chooses the rate such ' +
-    'a CFDI is recorded at with `mnemosine pending define received_cfdi_exchange_rate document_rate` (the CFDI\'s own TipoCambio) ' +
+    'a CFDI is recorded at with `mnemosyne pending define received_cfdi_exchange_rate document_rate` (the CFDI\'s own TipoCambio) ' +
     'or `published_rate` (the rate of fuente_tipo_cambio for the CFDI\'s date); while the answer is `hold`, the default, none is posted.';
 
   it('in en and in es, and the inbox stores the English like the other reasons born with a key', () => {
@@ -316,7 +316,7 @@ describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the curre
     expect(t(key, params, 'es')).toBe(
       'Este CFDI recibido viene en USD con tipo de cambio 18.5 y los libros se llevan en MXN. Contabilizar sus cifras tal cual ' +
         'registraría importes en USD como si fueran MXN, así que no se contabilizó ni se escribió nada: espera en la bandeja. El despacho ' +
-        'elige a qué tipo de cambio se registra un CFDI así con `mnemosine pending define received_cfdi_exchange_rate document_rate` ' +
+        'elige a qué tipo de cambio se registra un CFDI así con `mnemosyne pending define received_cfdi_exchange_rate document_rate` ' +
         '(el TipoCambio del propio CFDI) o `published_rate` (el tipo de fuente_tipo_cambio para la fecha del CFDI); mientras la ' +
         'respuesta sea `hold`, la de omisión, ninguno se contabiliza.'
     );
@@ -341,16 +341,16 @@ describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the curre
   it('a draft that pays a CFDI in another currency from the bank is sent to `payment create`, in both languages', () => {
     const k = 'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft' as const;
     const p = { uuid: 'AAAAAAAA-0000-4000-8000-000000000894', currency: 'USD' };
-    expect(t(k, p, 'en')).toMatch(/^The approved entry pays CFDI AAAAAAAA-0000-4000-8000-000000000894 from the bank, and the CFDI is in USD: .*Nothing was posted\. .*`mnemosine payment create`/);
-    expect(t(k, p, 'es')).toMatch(/^La póliza aprobada paga el CFDI AAAAAAAA-0000-4000-8000-000000000894 desde el banco, y el CFDI viene en USD: .*No se contabilizó nada\. .*`mnemosine payment create`/);
+    expect(t(k, p, 'en')).toMatch(/^The approved entry pays CFDI AAAAAAAA-0000-4000-8000-000000000894 from the bank, and the CFDI is in USD: .*Nothing was posted\. .*`mnemosyne payment create`/);
+    expect(t(k, p, 'es')).toMatch(/^La póliza aprobada paga el CFDI AAAAAAAA-0000-4000-8000-000000000894 desde el banco, y el CFDI viene en USD: .*No se contabilizó nada\. .*`mnemosyne payment create`/);
   });
 
   // MNE-001-999 (#1073): a received invoice that substitutes a live bill, or applies an advance.
   it('a substitute of a live bill names both CFDIs, the bill and `bill void`, in both languages', () => {
     const k = 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill' as const;
     const p = { uuid: 'AAAAAAAA-0000-4000-8000-000000000999', substituted: 'BBBBBBBB-0000-4000-8000-000000000999', bill: 'BILL-000007' };
-    expect(t(k, p, 'en')).toMatch(/^Received CFDI AAAAAAAA-0000-4000-8000-000000000999 substitutes \(TipoRelacion 04\) CFDI BBBBBBBB-0000-4000-8000-000000000999, which is bill BILL-000007, still live in the books: .*Nothing was posted and nothing was written.*`mnemosine bill void BILL-000007 --reason <text>`/);
-    expect(t(k, p, 'es')).toMatch(/^El CFDI recibido AAAAAAAA-0000-4000-8000-000000000999 sustituye \(TipoRelacion 04\) al CFDI BBBBBBBB-0000-4000-8000-000000000999, que es el gasto BILL-000007, todavía vigente en los libros: .*No se contabilizó ni se escribió nada.*`mnemosine bill void BILL-000007 --reason <texto>`/);
+    expect(t(k, p, 'en')).toMatch(/^Received CFDI AAAAAAAA-0000-4000-8000-000000000999 substitutes \(TipoRelacion 04\) CFDI BBBBBBBB-0000-4000-8000-000000000999, which is bill BILL-000007, still live in the books: .*Nothing was posted and nothing was written.*`mnemosyne bill void BILL-000007 --reason <text>`/);
+    expect(t(k, p, 'es')).toMatch(/^El CFDI recibido AAAAAAAA-0000-4000-8000-000000000999 sustituye \(TipoRelacion 04\) al CFDI BBBBBBBB-0000-4000-8000-000000000999, que es el gasto BILL-000007, todavía vigente en los libros: .*No se contabilizó ni se escribió nada.*`mnemosyne bill void BILL-000007 --reason <texto>`/);
     expect(reasonText(new AccountingError('CFDI_REQUIERE_DECISION', { key: k, params: p }))).toBe(t(k, p, 'en'));
   });
 
@@ -365,8 +365,8 @@ describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the curre
   it('a substituted invoice names its substitute and the reject of its own row, in both languages', () => {
     const k = 'error.CFDI_REQUIERE_DECISION.received_substituted_by' as const;
     const p = { uuid: 'AAAAAAAA-0000-4000-8000-000000001027', substitute: 'BBBBBBBB-0000-4000-8000-000000001027', id: 'pre-1027' };
-    expect(t(k, p, 'en')).toMatch(/^Received CFDI AAAAAAAA-0000-4000-8000-000000001027 was substituted \(TipoRelacion 04\) by CFDI BBBBBBBB-0000-4000-8000-000000001027, of the same vendor: .*Nothing was posted and nothing was written.*`mnemosine bill inbox run pre-1027 --action reject --reason <text>`/);
-    expect(t(k, p, 'es')).toMatch(/^El CFDI recibido AAAAAAAA-0000-4000-8000-000000001027 fue sustituido \(TipoRelacion 04\) por el CFDI BBBBBBBB-0000-4000-8000-000000001027, del mismo proveedor: .*No se contabilizó ni se escribió nada.*`mnemosine bill inbox run pre-1027 --action reject --reason <texto>`/);
+    expect(t(k, p, 'en')).toMatch(/^Received CFDI AAAAAAAA-0000-4000-8000-000000001027 was substituted \(TipoRelacion 04\) by CFDI BBBBBBBB-0000-4000-8000-000000001027, of the same vendor: .*Nothing was posted and nothing was written.*`mnemosyne bill inbox run pre-1027 --action reject --reason <text>`/);
+    expect(t(k, p, 'es')).toMatch(/^El CFDI recibido AAAAAAAA-0000-4000-8000-000000001027 fue sustituido \(TipoRelacion 04\) por el CFDI BBBBBBBB-0000-4000-8000-000000001027, del mismo proveedor: .*No se contabilizó ni se escribió nada.*`mnemosyne bill inbox run pre-1027 --action reject --reason <texto>`/);
     expect(reasonText(new AccountingError('CFDI_REQUIERE_DECISION', { key: k, params: p }))).toBe(t(k, p, 'en'));
   });
 
@@ -375,12 +375,12 @@ describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the curre
     const [a, b, c] = ['A', 'B', 'C'].map((x) => `${x.repeat(8)}-0000-4000-8000-000000001032`);
     const bill = 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill_through' as const;
     const billParams = { uuid: c, through: b, substituted: a, bill: 'BILL-000032' };
-    expect(t(bill, billParams, 'en')).toMatch(new RegExp(`^Received CFDI ${c} substitutes \\(TipoRelacion 04\\), through CFDI ${b}, CFDI ${a}, which is bill BILL-000032, still live.*\`mnemosine bill void BILL-000032 --reason <text>\``));
-    expect(t(bill, billParams, 'es')).toMatch(new RegExp(`^El CFDI recibido ${c} sustituye \\(TipoRelacion 04\\), a través del CFDI ${b}, al CFDI ${a}, que es el gasto BILL-000032.*\`mnemosine bill void BILL-000032 --reason <texto>\``));
+    expect(t(bill, billParams, 'en')).toMatch(new RegExp(`^Received CFDI ${c} substitutes \\(TipoRelacion 04\\), through CFDI ${b}, CFDI ${a}, which is bill BILL-000032, still live.*\`mnemosyne bill void BILL-000032 --reason <text>\``));
+    expect(t(bill, billParams, 'es')).toMatch(new RegExp(`^El CFDI recibido ${c} sustituye \\(TipoRelacion 04\\), a través del CFDI ${b}, al CFDI ${a}, que es el gasto BILL-000032.*\`mnemosyne bill void BILL-000032 --reason <texto>\``));
 
     const by = 'error.CFDI_REQUIERE_DECISION.received_substituted_through' as const;
     const byParams = { uuid: a, through: b, substitute: c, id: 'pre-1032' };
-    expect(t(by, byParams, 'en')).toMatch(new RegExp(`^Received CFDI ${a} was substituted \\(TipoRelacion 04\\) by CFDI ${b}, which a person rejected, and that one by CFDI ${c}, .*\`mnemosine bill inbox run pre-1032 --action reject --reason <text>\``));
+    expect(t(by, byParams, 'en')).toMatch(new RegExp(`^Received CFDI ${a} was substituted \\(TipoRelacion 04\\) by CFDI ${b}, which a person rejected, and that one by CFDI ${c}, .*\`mnemosyne bill inbox run pre-1032 --action reject --reason <text>\``));
     expect(t(by, byParams, 'es')).toMatch(new RegExp(`^El CFDI recibido ${a} fue sustituido \\(TipoRelacion 04\\) por el CFDI ${b}, que una persona rechazó, y ése por el CFDI ${c}, `));
 
     const invoice = 'error.ISSUED_CFDI_SUBSTITUTES_INVOICE.through' as const;
@@ -390,9 +390,9 @@ describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the curre
 
     const issued = 'error.CFDI_REQUIERE_DECISION.issued_substituted_by' as const;
     const direct = { uuid: a, substitute: b, through: 'none', id: 'pre-1032' };
-    expect(t(issued, direct, 'en')).toMatch(new RegExp(`^CFDI ${a} was substituted \\(TipoRelacion 04\\) by CFDI ${b}, issued by this entity too: .*Nothing was posted\\. .*\`mnemosine bill inbox run pre-1032 --action reject --reason <text>\``));
+    expect(t(issued, direct, 'en')).toMatch(new RegExp(`^CFDI ${a} was substituted \\(TipoRelacion 04\\) by CFDI ${b}, issued by this entity too: .*Nothing was posted\\. .*\`mnemosyne bill inbox run pre-1032 --action reject --reason <text>\``));
     expect(t(issued, { ...direct, substitute: c, through: b }, 'en')).toMatch(new RegExp(`^CFDI ${a} was substituted \\(TipoRelacion 04\\) by CFDI ${c}, through CFDI ${b}, which a person rejected, issued by this entity too: `));
-    expect(t(issued, direct, 'es')).toMatch(new RegExp(`^El CFDI ${a} fue sustituido \\(TipoRelacion 04\\) por el CFDI ${b}, emitido también por esta entidad: .*No se contabilizó nada\\. .*\`mnemosine bill inbox run pre-1032 --action reject --reason <texto>\``));
+    expect(t(issued, direct, 'es')).toMatch(new RegExp(`^El CFDI ${a} fue sustituido \\(TipoRelacion 04\\) por el CFDI ${b}, emitido también por esta entidad: .*No se contabilizó nada\\. .*\`mnemosyne bill inbox run pre-1032 --action reject --reason <texto>\``));
   });
 });
 
@@ -465,40 +465,40 @@ describe('the review reason of a REP is one language', () => {
       'error.CFDI_REQUIERE_DECISION.rep_cash_box', { count: 0, command: 'payment create --bank' },
       'Este nodo de pago se pagó en efectivo (FormaDePagoP 01) y la entidad no tiene ninguna cuenta de caja (petty-cash) activa: un pago en ' +
         `efectivo sólo se crea cuando hay exactamente una, para que mueva la caja y no el banco. ${NOTHING}. Da de alta la caja con ` +
-        '`mnemosine bank account create --type petty-cash` y corre `mnemosine rep reconcile`.',
+        '`mnemosyne bank account create --type petty-cash` y corre `mnemosyne rep reconcile`.',
       'This payment node was paid in cash (FormaDePagoP 01) and the entity has no active petty-cash account: a cash payment is created ' +
         'only when there is exactly one, so that it moves the cash box and not the bank. No payment and no entry were created. Register ' +
-        'the cash box with `mnemosine bank account create --type petty-cash` and run `mnemosine rep reconcile`.'],
+        'the cash box with `mnemosyne bank account create --type petty-cash` and run `mnemosyne rep reconcile`.'],
     ['two bank accounts and an account that is neither', { formaDePagoP: '03', payerAccount: '0121-8000-1111-2222-34' },
       [{ id: 'a', account_type: 'checking', iban: null, clabe_encrypted: 'not sealed text' }, { id: 'b', account_type: 'savings', iban: 'MX00 1234' }],
       'error.CFDI_REQUIERE_DECISION.rep_own_account', { count: 2, field: 'CtaOrdenante', named: 'yes', last4: '2234', command: 'payment create --bank' },
       'La entidad tiene 2 cuentas bancarias activas y este nodo de pago nombra en CtaOrdenante la cuenta ••••2234, que no identifica a ' +
         `una sola de ellas: crear el pago movería la cuenta de banco por omisión, sea cual sea la que el dinero dejó o recibió. ${NOTHING}. ` +
-        'Regístralo a mano en su cuenta, con la fecha del pago, con `mnemosine payment create --bank <cuenta>`, y corre `mnemosine rep reconcile`, que lo liga.',
+        'Regístralo a mano en su cuenta, con la fecha del pago, con `mnemosyne payment create --bank <cuenta>`, y corre `mnemosyne rep reconcile`, que lo liga.',
       'The entity has 2 active bank accounts and this payment node names in CtaOrdenante the account ••••2234, which does not identify ' +
         'one of them: creating the payment would move the default bank account, whichever the money left or entered. No payment and no ' +
-        'entry were created. Record it by hand on its account, with the date of the payment, using `mnemosine payment create --bank <account>`, ' +
-        'and run `mnemosine rep reconcile`, which links it.'],
+        'entry were created. Record it by hand on its account, with the date of the payment, using `mnemosyne payment create --bank <account>`, ' +
+        'and run `mnemosyne rep reconcile`, which links it.'],
     // Decision review #1512: a received form 04 moves the entity's credit card.
     ['a card payment and no credit-card account', { formaDePagoP: '04' }, [{ id: 'a', account_type: 'checking' }],
       'error.CFDI_REQUIERE_DECISION.rep_credit_card', { count: 0, named: 'no', last4: '', command: 'payment create --bank' },
       'Este nodo de pago se pagó con tarjeta de crédito (FormaDePagoP 04) y la entidad no tiene ninguna cuenta de tarjeta de crédito ' +
         '(credit-card) activa: el pago abona la tarjeta con la que se hizo, no el banco, así que sólo se crea cuando esa tarjeta se sabe. ' +
-        `${NOTHING}. Da de alta la tarjeta con \`mnemosine bank account create --type credit-card\` y corre \`mnemosine rep reconcile\`.`,
+        `${NOTHING}. Da de alta la tarjeta con \`mnemosyne bank account create --type credit-card\` y corre \`mnemosyne rep reconcile\`.`,
       'This payment node was paid by credit card (FormaDePagoP 04) and the entity has no active credit-card account: the payment ' +
         'credits the card it was made with, not the bank, so it is created only when that card is known. No payment and no entry were ' +
-        'created. Register the card with `mnemosine bank account create --type credit-card` and run `mnemosine rep reconcile`.'],
+        'created. Register the card with `mnemosyne bank account create --type credit-card` and run `mnemosyne rep reconcile`.'],
     ['two cards and a number that is neither', { formaDePagoP: '04', payerAccount: '4000 5555 6666 7777' },
       [{ id: 'a', account_type: 'credit-card' }, { id: 'b', account_type: 'credit-card' }],
       'error.CFDI_REQUIERE_DECISION.rep_credit_card', { count: 2, named: 'yes', last4: '7777', command: 'payment create --bank' },
       'Este nodo de pago se pagó con tarjeta de crédito (FormaDePagoP 04) y la entidad tiene 2 cuentas de tarjeta de crédito ' +
         '(credit-card) activas y el nodo nombra en CtaOrdenante la tarjeta ••••7777, que no identifica a una sola de ellas: el pago ' +
         `abona la tarjeta con la que se hizo, no el banco, así que sólo se crea cuando esa tarjeta se sabe. ${NOTHING}. Regístralo a ` +
-        'mano en su tarjeta, con la fecha del pago, con `mnemosine payment create --bank <tarjeta>` y corre `mnemosine rep reconcile`.',
+        'mano en su tarjeta, con la fecha del pago, con `mnemosyne payment create --bank <tarjeta>` y corre `mnemosyne rep reconcile`.',
       'This payment node was paid by credit card (FormaDePagoP 04) and the entity has 2 active credit-card accounts and the node names ' +
         'in CtaOrdenante the card ••••7777, which does not identify one of them: the payment credits the card it was made with, not the ' +
         'bank, so it is created only when that card is known. No payment and no entry were created. Record it by hand on its card, with ' +
-        'the date of the payment, using `mnemosine payment create --bank <card>` and run `mnemosine rep reconcile`.'],
+        'the date of the payment, using `mnemosyne payment create --bank <card>` and run `mnemosyne rep reconcile`.'],
   ])('%s: the reason is Spanish under an English session, and its English is the catalogue source', async (_case, node, accounts, key, params, spanish, english) => {
     setLanguage('en');
     mockPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({

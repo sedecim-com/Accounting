@@ -22,7 +22,7 @@ const ALGO = 'aes-256-gcm';
 const KEY_BYTES = 32;
 
 export interface LocalDevVaultOptions {
-  /** Vault directory. Default: .mnemosine-vault (gitignored). */
+  /** Vault directory. Default: .mnemosyne-vault (gitignored). */
   dir?: string;
 }
 
@@ -37,7 +37,7 @@ export class LocalDevVault implements SecretVault {
           'Configure VAULT_BACKEND=aws-secrets-manager.'
       );
     }
-    this.dir = opts.dir ?? path.join(process.cwd(), '.mnemosine-vault');
+    this.dir = opts.dir ?? path.join(process.cwd(), '.mnemosyne-vault');
   }
 
   private keyPath(): string {

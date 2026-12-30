@@ -314,8 +314,8 @@ export async function correctDiscountVat(
     const option = optionOf.get(x.entityId) as CorrectionPeriod;
     if (option === 'ask') {
       skip(
-        `${CORRECTION_PERIOD_KEY} is "ask": choose \`mnemosine pending define ${CORRECTION_PERIOD_KEY} current_period\` ` +
-          `(one entry per payment, today) or \`mnemosine pending define ${CORRECTION_PERIOD_KEY} payment_month\` ` +
+        `${CORRECTION_PERIOD_KEY} is "ask": choose \`mnemosyne pending define ${CORRECTION_PERIOD_KEY} current_period\` ` +
+          `(one entry per payment, today) or \`mnemosyne pending define ${CORRECTION_PERIOD_KEY} payment_month\` ` +
           `(in the month each discount was posted, a closed month reopened with --reopen)`
       );
       continue;

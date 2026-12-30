@@ -113,9 +113,9 @@ NODE_ENV=development
 
 # The same roles and shape as the `plan` and `integration` jobs of CI.
 # Connected as a superuser, RLS filters nothing: tenant isolation is proven by
-# the «Aislamiento por inquilino» job, which connects as mnemosine_app.
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosine_dev
-MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosine_dev
+# the «Aislamiento por inquilino» job, which connects as mnemosyne_app.
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosyne_dev
+MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosyne_dev
 TEST_ADMIN_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres
 
 VAULT_BACKEND=local-dev
@@ -149,10 +149,10 @@ docker_available() { command -v docker >/dev/null && with_timeout docker info >/
 start_docker_postgres() {
   local port=$1 password=$2 image
   image="postgres:$(ci_pg_major)"
-  if docker container inspect mnemosine-postgres >/dev/null 2>&1; then
-    docker start mnemosine-postgres >/dev/null
+  if docker container inspect mnemosyne-postgres >/dev/null 2>&1; then
+    docker start mnemosyne-postgres >/dev/null
   else
-    docker run -d --quiet --name mnemosine-postgres -p "$port:5432" -e POSTGRES_PASSWORD="$password" "$image" >/dev/null
+    docker run -d --quiet --name mnemosyne-postgres -p "$port:5432" -e POSTGRES_PASSWORD="$password" "$image" >/dev/null
   fi
 }
 
@@ -178,8 +178,8 @@ step_postgres() {
       started="started the local cluster on port $port"
     elif [ "$LOCAL_CLUSTER" = 0 ] && docker_available; then
       start_docker_postgres "$port" "$(url_part password "$admin")" \
-        || fail postgres "docker could not start the mnemosine-postgres container"
-      started="started the mnemosine-postgres container"
+        || fail postgres "docker could not start the mnemosyne-postgres container"
+      started="started the mnemosyne-postgres container"
     else
       fail postgres "nothing answers at $(masked "$admin"). Open the devcontainer, start a Postgres $(ci_pg_major) yourself, or, in a disposable container, run scripts/setup.sh --local-cluster"
     fi
@@ -253,10 +253,10 @@ step_database() {
   fi
 
   # NOTE: provisioned only while the cluster roles are missing. The script also
-  # hands every existing table to mnemosine_owner, so running it again on a
+  # hands every existing table to mnemosyne_owner, so running it again on a
   # migrated database would change ownership on the second run, and CI never
   # does that: it provisions an empty database and migrates after.
-  roles=$(psql "$admin" -qtAc "SELECT count(*) FROM pg_roles WHERE rolname IN ('mnemosine_owner', 'mnemosine_app', 'mnemosine_verifier', 'mnemosine_refresher')")
+  roles=$(psql "$admin" -qtAc "SELECT count(*) FROM pg_roles WHERE rolname IN ('mnemosyne_owner', 'mnemosyne_app', 'mnemosyne_verifier', 'mnemosyne_refresher')")
   if [ "$roles" != 4 ]; then
     mkdir -p "$LOG_DIR"
     psql "$target" -q -v ON_ERROR_STOP=1 -v app_pw=dev_app_pw -v owner_pw=dev_owner_pw \

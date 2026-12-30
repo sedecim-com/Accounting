@@ -29,7 +29,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const TSX = path.join(ROOT, 'node_modules', '.bin', 'tsx');
-const CLI = path.join(ROOT, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(ROOT, 'src', 'cli', 'mnemosyne.ts');
 const CERT_DIR = path.join(ROOT, 'tests', 'fixtures', 'certs');
 const RFC = 'AAA010101AAA';
 
@@ -102,16 +102,16 @@ function run(args: string[], locale = 'en-US'): Promise<{ status: number; stdout
     ...process.env,
     HOME: home,
     NO_COLOR: '1',
-    MNEMOSINE_NO_BANNER: '1',
-    MNEMOSINE_LOCALE: locale,
+    MNEMOSYNE_NO_BANNER: '1',
+    MNEMOSYNE_LOCALE: locale,
     SAT_DESCARGA_AUTH_URL: sim.url,
     SAT_DESCARGA_SOLICITA_URL: `${sim.base}/Solicita`,
     SAT_DESCARGA_VERIFICA_URL: `${sim.base}/Verifica`,
     SAT_DESCARGA_DESCARGA_URL: `${sim.base}/Descarga`,
   };
-  delete env.MNEMOSINE_TENANT;
-  delete env.MNEMOSINE_ENTITY;
-  delete env.MNEMOSINE_LANG;
+  delete env.MNEMOSYNE_TENANT;
+  delete env.MNEMOSYNE_ENTITY;
+  delete env.MNEMOSYNE_LANG;
   const child = spawn(TSX, [CLI, ...args, '--tenant', f.tenantId, '-e', f.entityId, '-u', email], {
     cwd: ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -151,7 +151,7 @@ const CASES: Case[] = [
     name: 'not found: an account code that does not exist',
     args: ['account', 'show', '9999.99', '--json'],
     expected: {
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 3,
       key: null,
       params: {},
@@ -163,7 +163,7 @@ const CASES: Case[] = [
     name: 'validation: a date that is not a date',
     args: ['entry', 'create', '--date', 'nope', '--description', 'MNE-698', ...BALANCED, '--json', '-y'],
     expected: {
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 4,
       key: null,
       params: {},
@@ -175,7 +175,7 @@ const CASES: Case[] = [
     name: 'blocked: an entry dated in a hard-closed month',
     args: ['entry', 'create', '--date', '2026-03-15', '--description', 'MNE-698', ...BALANCED, '--json', '-y'],
     expected: {
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 5,
       // MNE-001-627: the refusal is written by key now; its English is the text of before.
       key: 'error.PERIOD_CLOSED.no_open_period',
@@ -188,7 +188,7 @@ const CASES: Case[] = [
     name: 'conflict: an account code that already exists',
     args: ['account', 'create', '1110', 'Duplicada', '--type', 'asset', '--json', '-y'],
     expected: {
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 6,
       key: null,
       params: {},
@@ -200,7 +200,7 @@ const CASES: Case[] = [
     name: 'permission: sealing under the default policy, written by key',
     args: ['e-accounting', 'catalog', 'seal', '--period', '2026-07', '--json'],
     expected: {
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 7,
       key: 'anexo24.seal.refused_by_policy',
       params: SEAL_PARAMS,
@@ -242,7 +242,7 @@ describe('MNE-001-698 · with --json, each class of error is one envelope on std
     expect(r.status, r.stderr).toBe(8);
     expect(r.stdout).toBe('');
     expect(envelopeOf(r.stderr)).toEqual({
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 8,
       key: null,
       params: {},
@@ -255,7 +255,7 @@ describe('MNE-001-698 · with --json, each class of error is one envelope on std
     const r = await run(['e-accounting', 'catalog', 'seal', '--period', '2026-07', '--json'], 'es-MX');
     expect(r.status, r.stderr).toBe(7);
     expect(envelopeOf(r.stderr)).toEqual({
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 7,
       key: 'anexo24.seal.refused_by_policy',
       params: SEAL_PARAMS,

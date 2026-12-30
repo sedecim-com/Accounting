@@ -120,14 +120,14 @@ async function cli(argv: string[]): Promise<{ exitCode?: number; err: string }> 
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
     const same = (s: string) => s;
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPaymentCommands(p, {
       palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same },
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { err.push(`${(e as Error).message}\n`); },
     });
     try {
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
     } catch (e) {
       err.push(`${(e as Error).message}\n`);
       exitCode = exitCodeFor(e);
@@ -182,7 +182,7 @@ describe('the default, refuse: the payment is refused as before, naming the key 
     expect(e.code).toBe('FX_BANK_CURRENCY_MISMATCH');
     expect(e.message).toContain('USD');
     expect(e.message).toContain('MXN');
-    expect(e.message).toContain(`mnemosine pending define ${KEY} bank_amount`);
+    expect(e.message).toContain(`mnemosyne pending define ${KEY} bank_amount`);
     expect(e.message).toContain('--bank-amount');
     expect(await owed(bill.id)).toBe('1000.00');
   }, 60_000);

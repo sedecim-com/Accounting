@@ -203,7 +203,7 @@ const code = (id: string, account: string, line?: number) =>
 
 /** One command line in process; `said` is everything it printed or reported. */
 async function cli(...argv: string[]): Promise<{ exitCode?: number; said: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   let said = '';
   const plain = (text: string) => text;
@@ -216,7 +216,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; said: string
   registerBillCommand(program, deps);
   registerRepCommand(program, deps);
   const streams = [vi.spyOn(process.stdout, 'write').mockImplementation(say), vi.spyOn(process.stderr, 'write').mockImplementation(say)];
-  await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId])
+  await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId])
     .finally(() => streams.forEach((stream) => stream.mockRestore()));
   return { exitCode, said };
 }
@@ -336,9 +336,9 @@ describe('an issued CFDI coded by hand becomes a customer invoice with its entry
     {
       name: 'a receiver outside the customer catalog, with the command that registers it',
       edits: [swap(`<cfdi:Receptor Rfc="${CUSTOMER_RFC}"`, '<cfdi:Receptor Rfc="GAL150623QK8"')],
-      refusal: /not in this entity's customer catalog.*mnemosine customer create --name '.*' --tax-id 'GAL150623QK8'.*run the command again/,
+      refusal: /not in this entity's customer catalog.*mnemosyne customer create --name '.*' --tax-id 'GAL150623QK8'.*run the command again/,
     },
-    { name: 'a CFDI the entity received', received: true, refusal: /received.*mnemosine bill inbox run [0-9a-f-]{36}/ },
+    { name: 'a CFDI the entity received', received: true, refusal: /received.*mnemosyne bill inbox run [0-9a-f-]{36}/ },
     // MNE-001-897: an issued type E now goes through the credit-note door, which refuses one with no TipoRelacion 01 or 03.
     { name: 'an issued credit note with no relation', edits: [swap('TipoDeComprobante="I"', 'TipoDeComprobante="E"')], refusal: /type E with TipoRelacion -\. Only a type E with TipoRelacion 01/ },
     { name: 'an issued transfer (type T)', edits: [swap('TipoDeComprobante="I"', 'TipoDeComprobante="T"')], refusal: /type T with TipoRelacion -/ },
@@ -419,7 +419,7 @@ describe('an issued CFDI coded by hand becomes a customer invoice with its entry
     });
     const pending = await draft();
     const before = await ledger();
-    await expect(post(uuid)).rejects.toThrow(/AI draft.*mnemosine review/);
+    await expect(post(uuid)).rejects.toThrow(/AI draft.*mnemosyne review/);
     expect(await ledger()).toEqual(before);
 
     await rejectDraft(ctx, pending.id, reviewer, 'Coded by hand');
@@ -532,12 +532,12 @@ describe('an issued CFDI coded by hand becomes a customer invoice with its entry
       const { uuid, id } = await stranded();
       const coded = await cli('bill', 'inbox', 'edit', id, '--account', '4200');
       expect(coded.exitCode).toBe(0);
-      expect(coded.said).toContain(`mnemosine cfdi post ${uuid}`);
+      expect(coded.said).toContain(`mnemosyne cfdi post ${uuid}`);
       expect(coded.said).not.toContain('bill inbox run');
       const before = await ledger();
       const run = await cli('bill', 'inbox', 'run', id, '--yes');
       expect(run.exitCode).toBe(1);
-      expect(run.said).toContain(`mnemosine cfdi post ${uuid}`);
+      expect(run.said).toContain(`mnemosyne cfdi post ${uuid}`);
       expect(await ledger()).toEqual(before);
     });
   });
@@ -703,7 +703,7 @@ describe('an issued CFDI coded by hand becomes a customer invoice with its entry
     const before = await ledger();
     const refusal = await post(uuid).catch((e: unknown) => e);
     expect(refusal).toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
-    expect((refusal as Error).message).toMatch(/held.*periodo_cerrado.*mnemosine pending define cfdi_periodo_cerrado periodo_actual/);
+    expect((refusal as Error).message).toMatch(/held.*periodo_cerrado.*mnemosyne pending define cfdi_periodo_cerrado periodo_actual/);
     expect(await ledger()).toEqual(before);
 
     await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'cfdi_periodo_cerrado', 'periodo_actual', reviewer.email);

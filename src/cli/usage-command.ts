@@ -10,7 +10,7 @@ import { describeCommand, exitCodeFor, optionByKey, usageError } from './kernel/
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine usage
+// mnemosyne usage
 // Token and estimated-cost report over the ai_usage ledger.
 // Costs come from the local price table (an ESTIMATE for
 // budgeting, not billing); rows whose model the table does not

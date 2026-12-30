@@ -138,7 +138,7 @@ describe('payslip show', () => {
 });
 
 describe('risk declarations', () => {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   const deps = { palette: {} as never, shutdown: () => undefined, reportError: () => undefined };
   registerPayslipCommand(program, deps);
   registerImssCommand(program, deps);
@@ -170,7 +170,7 @@ const usageOf = (fn: () => unknown): number | undefined => {
 };
 
 describe('payslip list selection', () => {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   registerPayslipCommand(program, { palette: {} as never, shutdown: () => undefined, reportError: () => undefined });
   const list = program.commands.find((c) => c.name() === 'payslip')!.commands.find((c) => c.name() === 'list')!;
 
@@ -240,7 +240,7 @@ describe('imss sua export: the file and where it goes', () => {
   });
 
   it('declares --dry-run', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerImssCommand(program, { palette: {} as never, shutdown: () => undefined, reportError: () => undefined });
     const exp = program.commands[0].commands[0].commands[0];
     expect(exp.options.map((o) => o.long)).toContain('--dry-run');
@@ -287,7 +287,7 @@ describe('the payroll manual names the terminal leaves', () => {
 
   it('no longer says there are no payroll tools, and names the new commands', () => {
     expect(manual).not.toMatch(/no payroll tools yet/);
-    expect(manual).toContain('mnemosine payslip list --run <id>|show <id>');
-    expect(manual).toContain('mnemosine imss sua export --period YYYY-MM -o <file>');
+    expect(manual).toContain('mnemosyne payslip list --run <id>|show <id>');
+    expect(manual).toContain('mnemosyne imss sua export --period YYYY-MM -o <file>');
   });
 });

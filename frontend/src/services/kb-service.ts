@@ -7,7 +7,7 @@ import type {
   OpenApiOperation,
   PolicyCatalogEntry,
   ValidationStatus,
-} from '@/types/mnemosine';
+} from '@/types/mnemosyne';
 
 export const kbIndex = kbIndexRaw as unknown as KbIndex;
 
@@ -91,7 +91,7 @@ export interface FichaValidationRecord {
   updatedAt: string;
 }
 
-const VALIDATION_STORAGE_KEY = 'mnemosine_ficha_validations_v1';
+const VALIDATION_STORAGE_KEY = 'mnemosyne_ficha_validations_v1';
 
 export function loadValidationOverrides(): Record<string, FichaValidationRecord> {
   try {
@@ -120,7 +120,7 @@ export function exportValidationsAsMarkdown(records: Record<string, FichaValidat
     `commit_base: ${kbIndex.commit}`,
     `generado: ${new Date().toISOString()}`,
     '---',
-    '# Decisiones de validación — Mnemosine',
+    '# Decisiones de validación — Mnemosyne',
     '',
     '| Ficha | Tarea | Estado | Responsable | Notas | Fecha |',
     '| --- | --- | --- | --- | --- | --- |',

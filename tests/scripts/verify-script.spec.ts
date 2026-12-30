@@ -111,7 +111,7 @@ describe('scripts/verify.sh gate selector', () => {
       }
     };
     expect(noteFor(null)).toContain('DATABASE_URL is not set');
-    expect(noteFor('DATABASE_URL=postgresql://postgres@localhost:5432/mnemosine_dev\n')).not.toContain(
+    expect(noteFor('DATABASE_URL=postgresql://postgres@localhost:5432/mnemosyne_dev\n')).not.toContain(
       'DATABASE_URL is not set',
     );
   });

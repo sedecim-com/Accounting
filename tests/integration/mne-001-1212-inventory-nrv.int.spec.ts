@@ -20,7 +20,7 @@ import type { AgentContext } from '../../src/ai/context.js';
 // MNE-001-1212 (#1464, part 11 of 14) · THE NET REALIZABLE VALUE AT THE CLOSE
 //
 // A person captures what the units held of an item are expected to bring, with
-// its source; a figure below cost waits as a write-down in `mnemosine review`,
+// its source; a figure below cost waits as a write-down in `mnemosyne review`,
 // credited as the panel key `inventory_nrv_writedown_credit` answers. Case F
 // of the plan of #1464 (comment 7653987993, §9), after case E (145 units at
 // 1,595.00): 145.00, then a recovery of 110.00, and never more than 145.00.
@@ -33,7 +33,7 @@ import type { AgentContext } from '../../src/ai/context.js';
 // ============================================================
 
 const KEY = 'inventory_nrv_writedown_credit';
-const PRODUCER = 'mnemosine/inventory-nrv';
+const PRODUCER = 'mnemosyne/inventory-nrv';
 
 let f: Fixture;
 let ctx: AgentContext;
@@ -389,7 +389,7 @@ describe('the entry of an approved write-down', () => {
         expect(r).toMatchObject({ code: 'INVENTORY_NRV_NOT_REVERSIBLE', key: 'error.INVENTORY_NRV_NOT_REVERSIBLE' });
         for (const said of [r.en, r.es]) {
           expect(said).toContain(entryNumber);
-          expect(said).toContain(`mnemosine inventory nrv record ${code}`);
+          expect(said).toContain(`mnemosyne inventory nrv record ${code}`);
         }
         expect(await written()).toBe(before);
         expect(await cache(id)).toBe(held);
@@ -466,7 +466,7 @@ describe('the leaf', () => {
   it('inventory nrv record prints the write-down and its draft, or that there is nothing to propose', async () => {
     await caseE('CLI-1');
     const cli = async (...argv: string[]) => {
-      const program = new Command('mnemosine').exitOverride();
+      const program = new Command('mnemosyne').exitOverride();
       const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[] };
       const same = (text: string) => text;
       registerInventoryCommand(program, {
@@ -477,7 +477,7 @@ describe('the leaf', () => {
       const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
       try {
-        await program.parseAsync(['node', 'mnemosine', 'inventory', 'nrv', 'record', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+        await program.parseAsync(['node', 'mnemosyne', 'inventory', 'nrv', 'record', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
       } finally {
         stdout.mockRestore();
         stderr.mockRestore();
@@ -493,7 +493,7 @@ describe('the leaf', () => {
     expect((JSON.parse(json.out) as { rows: unknown[] }).rows).toMatchObject([{ item: 'CLI-1', adjustment: '0.00', draft: null }]);
     const down = await cli('CLI-1', '--nrv', '1450.00', ...args);
     expect(down.exitCode).toBe(0);
-    for (const said of ['145.00', '1149', 'mnemosine review']) expect(down.out).toContain(said);
+    for (const said of ['145.00', '1149', 'mnemosyne review']) expect(down.out).toContain(said);
   }, 60_000);
 });
 

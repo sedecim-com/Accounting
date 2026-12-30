@@ -67,8 +67,8 @@ function deadLinks(text: string): string[] {
 /** Every command the notes teach, in a sentence or in a block. */
 const commandsIn = (text: string): string[] =>
   unique([
-    ...[...text.matchAll(/`(mnemosine [^`]+)`/g)].map((m) => m[1]),
-    ...fencedLines(text).flatMap(({ line }) => (/^\s*mnemosine /.test(line) ? [line.trim()] : [])),
+    ...[...text.matchAll(/`(mnemosyne [^`]+)`/g)].map((m) => m[1]),
+    ...fencedLines(text).flatMap(({ line }) => (/^\s*mnemosyne /.test(line) ? [line.trim()] : [])),
   ]);
 
 const PROGRESS = /\d+ (?:of|de) (?:the |los |las )?\d+|\d+ (?:tasks|issues|criteria|packages|tareas|criterios|paquetes)\b/gi;

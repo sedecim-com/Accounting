@@ -898,7 +898,7 @@ export async function resolvePolicy(
     if (!ctx.entityId) {
       throw new ValidationError(
         "Auto-posting is switched on per entity: the shadow evidence belongs to one company, and a " +
-          "tenant-wide 'on' would lend it to all of them. Use: mnemosine pending define " +
+          "tenant-wide 'on' would lend it to all of them. Use: mnemosyne pending define " +
           'ingest_auto_post on --entity <entity>',
         'value'
       );

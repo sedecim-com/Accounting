@@ -8,10 +8,10 @@
 -- a bulk load, a restore, a status change that is not a posting — leaves
 -- them stale with no signal at all.
 --
--- Exposing that as `mnemosine report view sync` needs a function the
+-- Exposing that as `mnemosyne report view sync` needs a function the
 -- application role can CALL. It also needs SECURITY DEFINER: the views are
--- owned by mnemosine_owner and only an owner may REFRESH one, so a direct
--- REFRESH from mnemosine_app dies with
+-- owned by mnemosyne_owner and only an owner may REFRESH one, so a direct
+-- REFRESH from mnemosyne_app dies with
 --   must be owner of materialized view mv_trial_balance
 -- which is the same wall migration 024 hit from inside the trigger.
 --
@@ -62,8 +62,8 @@ REVOKE ALL ON FUNCTION refresh_reporting_views(TEXT[], BOOLEAN) FROM PUBLIC;
 
 DO $grant$
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_app') THEN
-        GRANT EXECUTE ON FUNCTION refresh_reporting_views(TEXT[], BOOLEAN) TO mnemosine_app;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosyne_app') THEN
+        GRANT EXECUTE ON FUNCTION refresh_reporting_views(TEXT[], BOOLEAN) TO mnemosyne_app;
     END IF;
 END
 $grant$;

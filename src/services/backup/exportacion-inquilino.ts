@@ -65,7 +65,7 @@ const EXCLUIDAS_DE_LA_POLITICA = ['users', 'sessions', 'tenants', 'migrations'];
  * manifiesto: un archivo que no dice lo que le falta se lee como completo.
  */
 const NO_INCLUYE = [
-  'La llave del vault (.mnemosine-vault/vault.key o el gestor de secretos) y ENCRYPTION_KEY: ' +
+  'La llave del vault (.mnemosyne-vault/vault.key o el gestor de secretos) y ENCRYPTION_KEY: ' +
     'viven fuera de la base, así que las credenciales fiscales y los datos bancarios cifrados ' +
     'de este archivo son texto ilegible sin ellas.',
   '`users.password_hash`: es un verificador de credencial, no un dato contable. Las demás ' +
@@ -92,7 +92,7 @@ export const SUFIJO_MANIFIESTO = '.manifiesto.json';
 const ROLE_NOT_ASSUMED = 'error.VALIDATION_ERROR.tenant_export.role_not_assumed';
 
 /** Rol bajo el que se lee cuando el de conexión ignora RLS. */
-const ROL_DE_LA_APLICACION = 'mnemosine_app';
+const ROL_DE_LA_APLICACION = 'mnemosyne_app';
 
 const IDENTIFICADOR = /^[a-z_][a-z0-9_]*$/;
 
@@ -145,8 +145,8 @@ export interface ManifiestoExportacion {
    * foránea que nadie resuelve todavía, y `account_balances` volvería a
    * calcularse con los disparadores del mayor. Llamar «respaldo» a esto sería
    * exactamente la mentira que este módulo existe para no contar. Para
-   * recuperación ante desastre: `mnemosine backup create` (instalación entera)
-   * y `mnemosine backup restore`.
+   * recuperación ante desastre: `mnemosyne backup create` (instalación entera)
+   * y `mnemosyne backup restore`.
    */
   restaurable: false;
   creado: string;
@@ -177,7 +177,7 @@ export interface OpcionesExportacion {
   /** Sólo para pruebas: fija el nombre en vez de derivarlo del reloj. */
   nombre?: string;
   /**
-   * Rol bajo el que leer. Por omisión `mnemosine_app`, el de la aplicación.
+   * Rol bajo el que leer. Por omisión `mnemosyne_app`, el de la aplicación.
    * Existe como opción porque una instalación puede haber nombrado el suyo de
    * otro modo — y porque la suite de integración corre como superusuario a
    * propósito y necesita nombrar el rol NOBYPASSRLS con el que se comprueba.
@@ -788,7 +788,7 @@ export async function exportarInquilino(
     const lines = async function* (): AsyncGenerator<Buffer> {
       yield Buffer.from(
         JSON.stringify({
-          mnemosine: 'exportacion-logica',
+          mnemosyne: 'exportacion-logica',
           formato: 1,
           restaurable: false,
           creado: new Date().toISOString(),

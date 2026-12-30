@@ -115,7 +115,7 @@ const purchases = (n: number) => ({
 });
 
 async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string; err: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   const same = (s: string) => s;
   const err: string[] = [];
@@ -131,7 +131,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string;
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
   } finally {
     process.stdout.write = stdout;
     process.stderr.write = stderr;
@@ -191,7 +191,7 @@ describe('two invoices of 1,160.00 in the inbox, the second substituting the fir
     expect(await books()).toEqual(purchases(1));
     expect(held.exitCode).toBe(11);
     expect(held.out + held.err).toContain(`was substituted (TipoRelacion 04) by CFDI ${substitute.uuid}`);
-    expect(held.out + held.err).toContain(`mnemosine bill inbox run ${original.id} --action reject --reason`);
+    expect(held.out + held.err).toContain(`mnemosyne bill inbox run ${original.id} --action reject --reason`);
     expect(await written()).toEqual(before);
 
     const row = await rowOf(original.id);

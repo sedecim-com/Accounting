@@ -66,7 +66,7 @@ export async function readSeparatePaymentIsr(
     throw new AccountingError(
       'SEPARATE_PAYMENT_ISR_UNKNOWN',
       `The policy ${SEPARATE_PAYMENT_ISR_POLICY} is "${policy.value}" and this reader only knows ` +
-        `${KNOWN_TREATMENTS.join(', ')}. Correct it in mnemosine pending.`
+        `${KNOWN_TREATMENTS.join(', ')}. Correct it in mnemosyne pending.`
     );
   }
   return { treatment, answeredByFirm: policy.defined };

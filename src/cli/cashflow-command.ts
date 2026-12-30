@@ -38,7 +38,7 @@ import {
 import { t, type TranslationKey } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine cashflow · flujo — EL ESTADO DE FLUJOS DE EFECTIVO EN EL BINARIO
+// mnemosyne cashflow · flujo — EL ESTADO DE FLUJOS DE EFECTIVO EN EL BINARIO
 //
 // Las dos filas de fase 1 del catálogo, y nada más:
 //
@@ -366,10 +366,10 @@ export function registerCashFlowCommand(program: Command, deps: CashFlowCommandD
 Examples:
   # The statement for a closed month, with its tie-out to real cash. The method
   # comes from the \`flujo_efectivo_metodo\` policy unless you override it.
-  mnemosine cashflow generate --period 2026-07
+  mnemosyne cashflow generate --period 2026-07
   # The direct method when the firm answered the panel the other way, or when a
   # working paper needs both presentations side by side.
-  mnemosine cashflow generate --period 2026-07 --method direct --format csv -o flujo-julio.csv
+  mnemosyne cashflow generate --period 2026-07 --method direct --format csv -o flujo-julio.csv
 `
   );
   generate.action((opts: GenerateOpts) =>

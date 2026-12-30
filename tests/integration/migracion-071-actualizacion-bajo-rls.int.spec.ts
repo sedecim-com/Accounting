@@ -44,9 +44,9 @@ const ADMIN =
 const BASE = `mnem_071_${randomBytes(4).toString('hex')}`;
 const DIR = path.join(__dirname, '..', '..', 'src', 'database', 'migrations');
 const ARCHIVO_071 = '071_las_vistas_que_perdian_la_archivada.sql';
-/** El rol que hace de `mnemosine_owner`: no superusuario, sujeto a FORCE RLS. */
+/** El rol que hace de `mnemosyne_owner`: no superusuario, sujeto a FORCE RLS. */
 const MIGRADOR = `it_migrador_${randomBytes(4).toString('hex')}`;
-/** Hace de `mnemosine_app`: el que LEE las vistas y cuyo permiso el DROP se lleva. */
+/** Hace de `mnemosyne_app`: el que LEE las vistas y cuyo permiso el DROP se lleva. */
 const LECTOR = `it_lector_${randomBytes(4).toString('hex')}`;
 
 const TENANT_A = randomUUID();
@@ -154,12 +154,12 @@ beforeAll(async () => {
 
   // EL ROL QUE HACE DE CORREDOR. NOBYPASSRLS es la mitad del escenario; la
   // otra es que sea DUEÑO de las tablas, para que `FORCE ROW LEVEL SECURITY`
-  // también lo sujete a él. `mnemosine_refresher` lo crea el global-setup de
+  // también lo sujete a él. `mnemosyne_refresher` lo crea el global-setup de
   // esta suite, y la 071 exige que el corredor sea MIEMBRO suyo.
   await admin.query(`CREATE ROLE ${MIGRADOR} NOLOGIN NOBYPASSRLS`);
   await admin.query(`CREATE ROLE ${LECTOR} NOLOGIN NOBYPASSRLS`);
   await admin.query(`GRANT ${MIGRADOR} TO CURRENT_USER`);
-  await admin.query(`GRANT mnemosine_refresher TO ${MIGRADOR}`);
+  await admin.query(`GRANT mnemosyne_refresher TO ${MIGRADOR}`);
   await admin.query(`CREATE DATABASE ${BASE} OWNER ${MIGRADOR}`);
 
   db = new pg.Client({ connectionString: urlConBase(ADMIN, BASE) });
@@ -300,6 +300,6 @@ describe('la 071 sobre un despacho ya instalado', () => {
     // refrescador no tiene INSERT sobre esa tabla, así que sin `RESET ROLE`
     // habría muerto con «permission denied for table migrations».
     const quien = await db.query<{ usuario: string }>('SELECT current_user AS usuario');
-    expect(quien.rows[0].usuario, 'nadie se queda vestido de refrescador').not.toBe('mnemosine_refresher');
+    expect(quien.rows[0].usuario, 'nadie se queda vestido de refrescador').not.toBe('mnemosyne_refresher');
   });
 });

@@ -47,7 +47,7 @@ import { confirmarConReintento, yesNoPrompt } from './kernel/confirmacion.js';
 import type { Palette } from './palette.js';
 
 // ============================================================
-// mnemosine inventory — the inventory cost engine (#1464)
+// mnemosyne inventory — the inventory cost engine (#1464)
 //
 // Part 3 of 14 (MNE-001-1204): the item master. `item create` gives an entity
 // an item of merchandise, with the formula of the panel key
@@ -403,8 +403,8 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
   optionByKey(counted, '--source <text>', 'help.inventory.count.record.option.source', { mandatory: true });
   optionByKey(counted, '--json', 'help.inventory.count.record.option.json');
   withContext(counted);
-  // The only thing it writes is one draft for `mnemosine review`; the movement and the entry are born when a person approves it.
-  declareRisk(counted, { risk: 'escritura', agent: true, draftOnly: true, writes: 'ai_drafts (one draft for mnemosine review)', remote: 'server' });
+  // The only thing it writes is one draft for `mnemosyne review`; the movement and the entry are born when a person approves it.
+  declareRisk(counted, { risk: 'escritura', agent: true, draftOnly: true, writes: 'ai_drafts (one draft for mnemosyne review)', remote: 'server' });
   counted.addHelpText('after', () => `\n${t('help.inventory.count.record.footer')}\n`);
   counted.action((code: string, opts: ContextOpts & { counted: string; asOf: string; lot?: string; source: string }) =>
     run(async () => {
@@ -443,8 +443,8 @@ export function registerInventoryCommand(program: Command, deps: InventoryComman
   optionByKey(nrv, '--source <text>', 'help.inventory.nrv.record.option.source', { mandatory: true });
   optionByKey(nrv, '--json', 'help.inventory.nrv.record.option.json');
   withContext(nrv);
-  // As the count: one draft for `mnemosine review`, and the entry is born when a person approves it.
-  declareRisk(nrv, { risk: 'escritura', agent: true, draftOnly: true, writes: 'ai_drafts (one draft for mnemosine review)', remote: 'server' });
+  // As the count: one draft for `mnemosyne review`, and the entry is born when a person approves it.
+  declareRisk(nrv, { risk: 'escritura', agent: true, draftOnly: true, writes: 'ai_drafts (one draft for mnemosyne review)', remote: 'server' });
   nrv.addHelpText('after', () => `\n${t('help.inventory.nrv.record.footer')}\n`);
   nrv.action((code: string, opts: ContextOpts & { nrv: string; asOf: string; source: string }) =>
     run(async () => {

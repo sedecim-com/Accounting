@@ -13,7 +13,7 @@ import { fijarInquilinoDeLaSesion, olvidarInquilinoDeLaSesion } from '../../src/
 import { ConflictError } from '../../src/utils/errors.js';
 
 // ============================================================
-// MNE-001-085 (#326) · `mnemosine tenant list|create`, with the service
+// MNE-001-085 (#326) · `mnemosyne tenant list|create`, with the service
 // stubbed: tests/integration/mne085-tenant-create-list.int.spec.ts runs the
 // same leaves against Postgres. Here: the declarations, the rows the list
 // prints, and what reaches stdout and stderr.
@@ -35,7 +35,7 @@ interface Run { exitCode?: number; out: string; err: string; errors: unknown[] }
 function build(): { root: Command; exits: number[]; errors: unknown[] } {
   const exits: number[] = [];
   const errors: unknown[] = [];
-  const root = new Command('mnemosine');
+  const root = new Command('mnemosyne');
   root.exitOverride();
   registerTenantCommand(root, {
     palette: plain as never,
@@ -54,7 +54,7 @@ async function cli(argv: string[]): Promise<Run> {
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    await root.parseAsync(['node', 'mnemosine', ...argv]);
+    await root.parseAsync(['node', 'mnemosyne', ...argv]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;

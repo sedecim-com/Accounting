@@ -27,7 +27,7 @@ export class RolIgnoraRlsError extends Error {
     super(
       `El rol de conexión "${rol}" ignora row level security (superusuario o BYPASSRLS) y ` +
         'NODE_ENV es production: el aislamiento entre inquilinos dependería solo del código. ' +
-        'Conecta como mnemosine_app (scripts/provision-roles.sql) o, para un break-glass ' +
+        'Conecta como mnemosyne_app (scripts/provision-roles.sql) o, para un break-glass ' +
         'deliberado, arranca con ALLOW_RLS_BYPASS_ROLE=I_UNDERSTAND.'
     );
     this.name = 'RolIgnoraRlsError';
@@ -67,7 +67,7 @@ export async function verificarRolSujetoARls(): Promise<void> {
     breakGlass,
     detail:
       'El rol de conexión ignora row level security: el aislamiento entre ' +
-      'inquilinos depende solo del código. Conectar como mnemosine_app ' +
+      'inquilinos depende solo del código. Conectar como mnemosyne_app ' +
       '(scripts/provision-roles.sql).',
   });
 }

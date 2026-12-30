@@ -220,7 +220,7 @@ describe('the 2,000.00 of 941 tax paid 31 July 2026, deposited 5 August', () => 
 
   it('California SUTA 204.00 through the leaf itself: it asks, then posts Dr 2153, Cr 1115', async () => {
     const row = await rowOf(runId, 'suta');
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     const seen = { out: '', exitCode: -1, errors: [] as string[], asked: [] as string[] };
     const id = (text: string) => text;
     registerPayrollIsnCommands(program, {
@@ -233,7 +233,7 @@ describe('the 2,000.00 of 941 tax paid 31 July 2026, deposited 5 August', () => 
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       await program.parseAsync([
-        'node', 'mnemosine', 'entero', 'registrar', row.id, '--reference', 'CA-EDD-SYN-0810', '--date', '2026-08-10',
+        'node', 'mnemosyne', 'entero', 'registrar', row.id, '--reference', 'CA-EDD-SYN-0810', '--date', '2026-08-10',
         '--json', '--entity', s.f.entityId, '--tenant', s.f.tenantId,
       ]);
     } finally {

@@ -97,7 +97,7 @@ async function received(
 }
 
 async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   const id = (s: string) => s;
   const deps = {
@@ -112,7 +112,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string 
   const write = process.stdout.write.bind(process.stdout);
   process.stdout.write = ((c: string | Uint8Array) => { chunks.push(String(c)); return true; }) as typeof process.stdout.write;
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
   } finally {
     process.stdout.write = write;
   }

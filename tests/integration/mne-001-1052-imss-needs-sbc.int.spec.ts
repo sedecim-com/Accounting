@@ -101,7 +101,7 @@ describe('a worker with the employer registration and no SBC is refused, not cha
     const err = run.refusal as ValidationError;
     expect(err.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.imss_base_missing');
     expect(err.details).toEqual({ employees: ['MX-1052-A'] });
-    expect(err.message).toContain('mnemosine employee edit MX-1052-A --sbc <amount>');
+    expect(err.message).toContain('mnemosyne employee edit MX-1052-A --sbc <amount>');
     expect(err.message).toContain('No paycheck was written');
     expect(run.paychecks).toEqual([]); // develop: [{ ee: '0.00', er: '0.00' }]
     expect(run.status).toBe('draft');
@@ -118,7 +118,7 @@ describe('a worker with the employer registration and no SBC is refused, not cha
     expect(err.details).toEqual({ employees: ['MX-1052-C', 'MX-1052-D'] });
     expect(err.message).toContain('employee MX-1052-C');
     expect(err.message).toContain('recorded as "0.0000"');
-    expect(err.message).toContain('mnemosine employee edit MX-1052-D --sbc <amount>');
+    expect(err.message).toContain('mnemosyne employee edit MX-1052-D --sbc <amount>');
     expect(err.message).not.toContain('MX-1052-B');
     expect(run.paychecks).toEqual([]);
   });

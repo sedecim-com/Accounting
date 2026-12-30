@@ -4,10 +4,10 @@ Esta página cubre los dos ciclos que llenan el día de un despacho: lo que se l
 
 Cada paso trae el comando exacto, verificado contra su propia ayuda. Los pasos que **hoy no se pueden dar desde aquí** van marcados con ❌ y traen el sustituto.
 
-El binario no se instala como comando global. Todo lo que aquí aparece como `mnemosine <algo>` se teclea así:
+El binario no se instala como comando global. Todo lo que aquí aparece como `mnemosyne <algo>` se teclea así:
 
 ```bash
-npm run mnemosine -- <comando>
+npm run mnemosyne -- <comando>
 ```
 
 El `--` es obligatorio: sin él, npm se queda las banderas. Ver [[Puesta-en-marcha]].
@@ -19,43 +19,43 @@ El `--` es obligatorio: sin él, npm se queda las banderas. Ver [[Puesta-en-marc
 **1. Fija la entidad.** Casi todo lo que sigue opera sobre la entidad activa. Si el despacho lleva varios clientes, los comandos que escriben se niegan a adivinar.
 
 ```bash
-mnemosine entity use ACO850101AB1
+mnemosyne entity use ACO850101AB1
 ```
 
 ```bash
-mnemosine entity show
+mnemosyne entity show
 ```
 
-`entity show` dice además **por qué** está seleccionada esa entidad: si la nombraste en la línea de comandos, si viene de `MNEMOSINE_ENTITY`, si la fijaste con `entity use`, o si es la única activa. Es la comprobación de treinta segundos que evita capturar el mes de un cliente en los libros de otro.
+`entity show` dice además **por qué** está seleccionada esa entidad: si la nombraste en la línea de comandos, si viene de `MNEMOSYNE_ENTITY`, si la fijaste con `entity use`, o si es la única activa. Es la comprobación de treinta segundos que evita capturar el mes de un cliente en los libros de otro.
 
 **2. Que exista un periodo abierto.** Ningún asiento se contabiliza sin él, y el error que da cuando falta no te dice qué hacer: «No hay un periodo fiscal abierto para la fecha de la póliza» ([`posting.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/posting.ts), función `createJournalEntry`). El remedio:
 
 ```bash
-mnemosine year create 2026
+mnemosyne year create 2026
 ```
 
 ```bash
-mnemosine period list
+mnemosyne period list
 ```
 
-`year create` crea el ejercicio, sus doce periodos y el 13, el de ajustes. El mes en curso y los ya vencidos nacen `open`; los futuros nacen `future` y se abren a propósito con `mnemosine period open 2026-09`.
+`year create` crea el ejercicio, sus doce periodos y el 13, el de ajustes. El mes en curso y los ya vencidos nacen `open`; los futuros nacen `future` y se abren a propósito con `mnemosyne period open 2026-09`.
 
 Un detalle que ahorra un rato de desconcierto: los periodos se **acuñan con nombre en inglés** —`August 2026`, no `agosto 2026`— porque el nombre se guarda, no se traduce al mostrarlo ([`fiscal-calendar-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/fiscal-calendar-service.ts), línea 505). `period show 2026-08` y `close --period 2026-08` aceptan la forma `YYYY-MM` (ver [[Manual-El-cierre-de-mes]]).
 
 **3. Que los roles semánticos apunten a alguna cuenta.** El posteo automático no conoce códigos de cuenta: conoce *roles* (`cxc`, `cxp`, `banco`, `ingreso`, `gasto`, `iva_acreditable`, `iva_pendiente_acreditar`, `iva_trasladado`, `iva_trasladado_no_cobrado`). Esa indirección es la que permite que el mismo motor sirva para el catálogo del despacho y para el catálogo propio de un cliente importado.
 
 ```bash
-mnemosine account role list
+mnemosyne account role list
 ```
 
 ```bash
-mnemosine account role seed
+mnemosyne account role seed
 ```
 
 `seed` crea las cuentas base que falten y mapea los roles sin mapear; nunca pisa una decisión manual. Si un rol se queda sin cuenta, el primer posteo que lo necesite falla con `MISSING_ROLE_ACCOUNT` y el nombre del rol que falta. Para repuntar uno a mano:
 
 ```bash
-mnemosine account role set banco 1111
+mnemosyne account role set banco 1111
 ```
 
 ---
@@ -81,7 +81,7 @@ Escribir `tax=16` en una factura de proveedor de $1,000 registra **16 pesos** de
 ### 1. Dar de alta al cliente
 
 ```bash
-mnemosine customer create \
+mnemosyne customer create \
   --name "Comercializadora del Norte SA de CV" \
   --tax-id CNO120315QX8 --tax-id-type rfc \
   --terms "Net 30" --currency MXN
@@ -94,19 +94,19 @@ El cliente se da de alta con `--name`; el proveedor, más abajo, con un argument
 Para ver la cartera:
 
 ```bash
-mnemosine customer list --overdue
+mnemosyne customer list --overdue
 ```
 
 ```bash
-mnemosine customer show "Comercializadora del Norte"
+mnemosyne customer show "Comercializadora del Norte"
 ```
 
-> **Si timbras fuera, no captures la factura.** Timbra en tu PAC, carga el XML con `mnemosine ingest <archivo>` y regístralo con `mnemosine cfdi post <uuid>`: ese comando crea la factura, con su folio fiscal, y su póliza. Lo mismo con una nota de crédito. Los pasos 2 a 5 son para la factura que se captura a mano. Si ya la capturaste y después cargas su CFDI, `cfdi post` se detiene y la nombra: anula la capturada y repite, o di con `--another-sale "<motivo>"` que es otra venta (MNE-001-1432).
+> **Si timbras fuera, no captures la factura.** Timbra en tu PAC, carga el XML con `mnemosyne ingest <archivo>` y regístralo con `mnemosyne cfdi post <uuid>`: ese comando crea la factura, con su folio fiscal, y su póliza. Lo mismo con una nota de crédito. Los pasos 2 a 5 son para la factura que se captura a mano. Si ya la capturaste y después cargas su CFDI, `cfdi post` se detiene y la nombra: anula la capturada y repite, o di con `--another-sale "<motivo>"` que es otra venta (MNE-001-1432).
 
 ### 2. Capturar la factura
 
 ```bash
-mnemosine invoice create \
+mnemosyne invoice create \
   --customer "Comercializadora del Norte" \
   --date 2026-08-31 --terms "Net 30" \
   --line "account=4100;qty=1;price=10000;tax-rate=16;description=Servicios de agosto"
@@ -127,7 +127,7 @@ Un renglón que no dice nada, o una tasa que no está vigente en la fecha de la 
 Una factura capturada antes de que el sistema lo pidiera puede tener renglones sin IVA que no dicen cuál de las tres cosas son. El papel de IVA los cuenta al 0 %. En un mes que acredita el IVA de los gastos en una proporción, el papel se detiene y nombra esas facturas; en los demás meses sólo avisa. Dilo así, con la factura ya emitida:
 
 ```bash
-mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "Renta de casa habitación"
+mnemosyne invoice line set INV-2026-00043 --line 1 --vat exento --reason "Renta de casa habitación"
 ```
 
 Vale `0`, `exento` o `no_objeto`. No cambia los importes ni la póliza, y queda en la bitácora con tu motivo. Si ya presentaste ese mes, la declaración se queda como está: `obligation list` te dice la diferencia con los libros, y tú decides si procede una complementaria.
@@ -137,7 +137,7 @@ Punto y coma entre las claves. `tax-rate=16` es la tasa. Si omites `--due-date`,
 Lo que sale es un **borrador local**: no toca el mayor y no es un CFDI. El folio se toma del contador de la entidad; los contadores vigentes se ven con:
 
 ```bash
-mnemosine invoice series list
+mnemosyne invoice series list
 ```
 
 Si apuntas un renglón a una cuenta que no es de ingreso, el comando lo captura igual pero te avisa por pantalla con el tipo real de la cuenta. Es un aviso, no un bloqueo.
@@ -145,13 +145,13 @@ Si apuntas un renglón a una cuenta que no es de ingreso, el comando lo captura 
 ### 3. Revisarla antes de contabilizar
 
 ```bash
-mnemosine invoice show F-2026-0088
+mnemosyne invoice show F-2026-0088
 ```
 
 ### 4. Contabilizarla
 
 ```bash
-mnemosine invoice issue F-2026-0088
+mnemosyne invoice issue F-2026-0088
 ```
 
 Esto sí toca el mayor: cargo a cuentas por cobrar, abono a ingresos por renglón, y abono al rol de IVA que corresponda. La factura pasa a estado `sent`, que es el estado desde el que se puede cobrar.
@@ -171,7 +171,7 @@ Esto sí toca el mayor: cargo a cuentas por cobrar, abono a ingresos por rengló
 No hay bandera `--metodo-pago`. En una captura manual, la fuente 3 es la única que tienes:
 
 ```bash
-mnemosine invoice create --customer "..." --terms "Net 30 PPD" --line "..."
+mnemosyne invoice create --customer "..." --terms "Net 30 PPD" --line "..."
 ```
 
 El token tiene que ir suelto: `PPD-2026-04` no cuenta como PPD, y `Entrega en Cholula, Pue.` no cuenta como PUE. Si el texto nombra los dos, no cuenta ninguno y gana el valor conservador. Cuando el valor se supuso, el asiento lo dice en su propia descripción: `· MetodoPago missing: PUE assumed`. Búscalo en `entry show` cuando algo no cuadre.
@@ -180,19 +180,19 @@ El token tiene que ir suelto: `PPD-2026-04` no cuenta como PPD, y `Entrega en Ch
 
 **No se puede desde aquí.** La familia lo declara en su propia ayuda: *«Facturas de clientes: capturarlas en borrador, revisarlas, emitirlas al mayor y anularlas (aquí nunca se timbran)»*, y `invoice issue` remata: *«No la timbra ni la entrega»*.
 
-Cuidado con el alias en español: el comando completo es `mnemosine factura emitir`, y en México «emitir una factura» es exactamente el acto de timbrarla ante el PAC. Este comando **no timbra**. Contabiliza.
+Cuidado con el alias en español: el comando completo es `mnemosyne factura emitir`, y en México «emitir una factura» es exactamente el acto de timbrarla ante el PAC. Este comando **no timbra**. Contabiliza.
 
 **Sustituto:** timbra en el portal de tu PAC con los mismos datos —mismo folio, misma fecha, mismo importe— y guarda el UUID. Si el folio o el importe difieren de lo que quedó en el mayor, la conciliación del mes siguiente no va a cerrar.
 
 ### 6. Registrar el cobro
 
 ```bash
-mnemosine receipt record F-2026-0088 \
+mnemosyne receipt record F-2026-0088 \
   --amount 11600 --date 2026-09-15 --method spei \
   --reference "SPEI 4471129"
 ```
 
-Esto registra que el dinero **ya entró**: mnemosine no cobra, no habla con ningún banco. Los métodos válidos son `cash`, `check`, `ach`, `wire`, `spei`, `credit_card` y `other`; el valor por omisión es `spei`.
+Esto registra que el dinero **ya entró**: mnemosyne no cobra, no habla con ningún banco. Los métodos válidos son `cash`, `check`, `ach`, `wire`, `spei`, `credit_card` y `other`; el valor por omisión es `spei`.
 
 El cobro hace dos cosas a la vez, en la misma póliza:
 
@@ -212,7 +212,7 @@ Sobre `--bank`: pide el nombre o el id de una cuenta bancaria dada de alta con `
 **Sustituto:** emítelo en el portal del PAC. Y lleva la cuenta de los que faltan:
 
 ```bash
-mnemosine rep missing list --direction issued
+mnemosyne rep missing list --direction issued
 ```
 
 Ojo con el idioma de esta bandera: aquí los valores son ingleses (`issued`, `received`), mientras que en `cfdi list --direction` son españoles (`emitido`, `recibido`, `ajeno`). Son dos banderas distintas con el mismo nombre.
@@ -228,7 +228,7 @@ La nota de crédito **a tu cliente** tiene su familia, `credit-note`. La que **t
 **Sobre un gasto ya pagado** no hay saldo que bajar: lo que la nota devuelve queda **a tu favor** con ese proveedor (MNE-001-898). Una nota de 100.00 + 16.00 sobre un gasto de 1,160.00 pagado entero carga 1150 por 116.00 y abona 1130 por 16.00 y el gasto por 100.00, y el comando te dice el número del saldo, `VCR-2026-00001`. Mientras no lo uses, `report aged-payable show` lo lista junto a lo que debes, sin restarlo. Para pagar con él otro gasto del mismo proveedor:
 
 ```bash
-mnemosine payment apply VCR-2026-00001 --bill BILL-2026-00011 --amount 116.00
+mnemosyne payment apply VCR-2026-00001 --bill BILL-2026-00011 --amount 116.00
 ```
 
 Ese día se acredita también el IVA de la parte del otro gasto que quedó pagada (LIVA art. 1o.-B). Si te equivocaste de gasto, `payment unapply` lo regresa; si la nota se canceló, `vendor-credit unapply <uuid-de-la-nota> --bill <gasto>` la deshace junto con su saldo. Si el pago del gasto fue con un cheque que el banco no ha cobrado, la nota espera: registra primero el cobro con `bank check reconcile`.
@@ -238,7 +238,7 @@ Ese día se acredita también el IVA de la parte del otro gasto que quedó pagad
 Para encontrarlos:
 
 ```bash
-mnemosine cfdi list --type cfdi_egreso --since 2026-08-01 --until 2026-08-31
+mnemosyne cfdi list --type cfdi_egreso --since 2026-08-01 --until 2026-08-31
 ```
 
 **`--period 2026-08` pide lo mismo que esas dos fechas.** Acepta también un trimestre (`2026-Q3`), un año o el nombre de un periodo; no se combina con `--since` ni `--until`, y un periodo que no nombra nada se rechaza.
@@ -248,7 +248,7 @@ mnemosine cfdi list --type cfdi_egreso --since 2026-08-01 --until 2026-08-31
 ### Camino A — la factura no se timbró ni tiene dinero aplicado
 
 ```bash
-mnemosine invoice void F-2026-0088 --reason "Cancelada a solicitud del cliente"
+mnemosyne invoice void F-2026-0088 --reason "Cancelada a solicitud del cliente"
 ```
 
 `invoice void` anula el documento local y **reversa su asiento**. Se niega en dos casos, y el mensaje es explícito:
@@ -261,18 +261,18 @@ mnemosine invoice void F-2026-0088 --reason "Cancelada a solicitud del cliente"
 ❌ **La cancelación ante el SAT no existe aquí.** Cancela en el portal del PAC o del SAT, guarda el acuse, registra la cancelación y después anula la factura, que reversa su asiento (NIF B-1). Si tiene cobros, desaplícalos primero con `receipt unapply`. `entry reverse` no acepta el asiento de una factura:
 
 ```bash
-mnemosine cfdi status sync --live
-mnemosine invoice void F-2026-0088 --reason "CFDI cancelado ante el SAT, acuse 8f3a..."
+mnemosyne cfdi status sync --live
+mnemosyne invoice void F-2026-0088 --reason "CFDI cancelado ante el SAT, acuse 8f3a..."
 ```
 
 Si lo que hay es una nota de crédito parcial —una devolución, un descuento posterior— no hay nada que reversar entero, y la ruta es `credit-note`. Nace como borrador, se emite y después se aplica:
 
 ```bash
-mnemosine credit-note create --type devolucion --invoice F-2026-0088 \
+mnemosyne credit-note create --type devolucion --invoice F-2026-0088 \
   --amount 2000.00 --tax 320.00 --memo "Devolución de servicios, NC-0012"
-mnemosine credit-note issue CN-2026-00007 --dry-run
-mnemosine credit-note issue CN-2026-00007
-mnemosine credit-note apply CN-2026-00007 --invoice "F-2026-0088:2320.00"
+mnemosyne credit-note issue CN-2026-00007 --dry-run
+mnemosyne credit-note issue CN-2026-00007
+mnemosyne credit-note apply CN-2026-00007 --invoice "F-2026-0088:2320.00"
 ```
 
 Los tipos son `devolucion`, `descuento`, `correccion` y `anticipo`. `issue` contabiliza —cargo a devoluciones y al IVA, abono a clientes— y **no timbra**: el CFDI de egreso se timbra en el PAC, como la factura. Lígala con `--invoice` siempre que la factura esté en el sistema: la liga es la que decide el IVA. Si la factura era PPD y no se ha cobrado, la nota revierte el IVA aparcado y no el trasladado. Si la factura no está en el sistema, usa `--customer` con `--relates-to <uuid del CFDI original>`.
@@ -280,14 +280,14 @@ Los tipos son `devolucion`, `descuento`, `correccion` y `anticipo`. `issue` cont
 `apply` baja el saldo de la factura, así que la antigüedad de saldos y el mayor dicen lo mismo. Lleva la fecha de hoy, o la de `--date`, que no puede ser anterior a la nota ni a la factura, ni caer en un mes cerrado. Lo que no apliques queda como saldo a favor del cliente, y `customer show` lo resta de lo que te debe desde el día en que emitiste la nota, en su propio renglón («Notas de crédito por aplicar»):
 
 ```bash
-mnemosine credit-note list --open
+mnemosyne credit-note list --open
 ```
 
 Si la factura ya estaba cobrada, la nota es dinero que le debes al cliente. Cuando se lo devuelvas, registra el reembolso con el día en que salió el dinero; o aplica la nota a otra factura PUE suya:
 
 ```bash
-mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15 --dry-run
-mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15
+mnemosyne credit-note refund record CN-2026-00007 --date 2026-09-15 --dry-run
+mnemosyne credit-note refund record CN-2026-00007 --date 2026-09-15
 ```
 
 Contabiliza cargo a clientes y abono al banco, y no mueve dinero: la transferencia la haces tú. Sin `--amount` es todo lo que le queda a la nota. Si te equivocaste, reversa esa póliza con `entry reverse`; `credit-note show` dice cuál es.
@@ -299,8 +299,8 @@ Contabiliza cargo a clientes y abono al banco, y no mueve dinero: la transferenc
 Si la aplicaste a la factura equivocada, o la nota no procedía, deshaz la aplicación con su motivo:
 
 ```bash
-mnemosine credit-note unapply CN-2026-00007 --invoice F-2026-0088 --reason "Se aplicó a la factura equivocada" --dry-run
-mnemosine credit-note unapply CN-2026-00007 --invoice F-2026-0088 --reason "Se aplicó a la factura equivocada"
+mnemosyne credit-note unapply CN-2026-00007 --invoice F-2026-0088 --reason "Se aplicó a la factura equivocada" --dry-run
+mnemosyne credit-note unapply CN-2026-00007 --invoice F-2026-0088 --reason "Se aplicó a la factura equivocada"
 ```
 
 La factura vuelve a deber ese importe y la nota vuelve a tenerlo por aplicar. No se contabiliza ninguna póliza, porque `apply` tampoco contabilizó. La aplicación no se borra: queda cerrada, con quién la deshizo, qué día y por qué, y `credit-note show` la lista. Lleva la fecha de hoy, o la de `--date`, que no puede caer antes de la aplicación ni en un mes cerrado.
@@ -308,8 +308,8 @@ La factura vuelve a deber ese importe y la nota vuelve a tenerlo por aplicar. No
 Una nota que no procedía se anula con su motivo, mientras no esté aplicada a una factura ni tenga un reembolso vigente:
 
 ```bash
-mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --dry-run
-mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente"
+mnemosyne credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --dry-run
+mnemosyne credit-note void CN-2026-00007 --reason "La nota era de otro cliente"
 ```
 
 `void` reversa su póliza con su IVA, vuelve a sacar las unidades que regresó y la deja anulada, así que `ar reconcile` deja de contarla. El espejo lleva la fecha de hoy, o la de `--date`. Si la nota lleva CFDI, cancélalo antes ante el SAT y regístralo con `cfdi status sync`: anularla aquí no lo cancela. `entry reverse` ya no acepta la póliza de una nota; si alguien la reversó antes, `void` cierra la nota sin postear una segunda reversa.
@@ -321,7 +321,7 @@ mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente"
 ### 1. Dar de alta al proveedor
 
 ```bash
-mnemosine vendor create "Papelería del Centro SA de CV" \
+mnemosyne vendor create "Papelería del Centro SA de CV" \
   --tax-id PCE010101AB1 --terms "Net 30" \
   --currency MXN --default-account 5100
 ```
@@ -331,7 +331,7 @@ Aquí el nombre va como argumento posicional, no como `--name`.
 Y hay una bandera que vale su peso en el mes de la DIOT:
 
 ```bash
-mnemosine vendor list --no-tax-id
+mnemosyne vendor list --no-tax-id
 ```
 
 Saca los proveedores sin RFC en el expediente, que son exactamente los que van a bloquear la declaración informativa.
@@ -339,7 +339,7 @@ Saca los proveedores sin RFC en el expediente, que son exactamente los que van a
 ### 2. Capturar la factura del proveedor
 
 ```bash
-mnemosine bill create "Papelería del Centro" \
+mnemosyne bill create "Papelería del Centro" \
   --vendor-invoice-number A-1234 \
   --bill-date 2026-08-10 \
   --terms "Net 30 PPD" \
@@ -353,7 +353,7 @@ El `PPD` dentro de `--terms` es, otra vez, la única forma de declarar el métod
 ### 3. Recodificar antes de aprobar
 
 ```bash
-mnemosine bill line set A-1234 --line 1 --account 5110
+mnemosyne bill line set A-1234 --line 1 --account 5110
 ```
 
 Sólo funciona mientras la factura no esté aprobada. Después no se edita: se anula con `bill void <factura> --reason "..."`, que contabiliza la póliza espejo, y se captura de nuevo. `bill void` se niega si la factura ya tiene pagos aplicados (se desaplican primero), si la bajó una nota de crédito recibida (se deshace primero con `vendor-credit unapply <uuid-de-la-nota> --bill <factura> --reason "..."`) o si entró con los saldos de apertura.
@@ -361,15 +361,15 @@ Sólo funciona mientras la factura no esté aprobada. Después no se edita: se a
 ### 4. Aprobar: reconocer el pasivo
 
 ```bash
-mnemosine bill show A-1234 --no-lines
+mnemosyne bill show A-1234 --no-lines
 ```
 
 ```bash
-mnemosine bill approve A-1234 --dry-run
+mnemosyne bill approve A-1234 --dry-run
 ```
 
 ```bash
-mnemosine bill approve A-1234
+mnemosyne bill approve A-1234
 ```
 
 Aprobar es lo que lleva el gasto al mayor: cargo al gasto, cargo al IVA, abono a proveedores. El IVA va al rol `iva_pendiente_acreditar` (la 1135), sea **PPD** o **PUE**: el pago es lo que lo pasa a `iva_acreditable` (la 1130).
@@ -379,7 +379,7 @@ Corre siempre el `--dry-run` primero. Es la última oportunidad de ver el total 
 ### 5. Pagar
 
 ```bash
-mnemosine payment create A-1234 \
+mnemosyne payment create A-1234 \
   --amount 1160 --date 2026-09-09 --method spei
 ```
 
@@ -392,7 +392,7 @@ Una factura sólo se paga si su pasivo está en el mayor. Si intentas pagar un b
 **Si el comando se corta a media escritura, no lo repitas a ciegas.** Comprueba primero:
 
 ```bash
-mnemosine bill show A-1234 --no-lines
+mnemosyne bill show A-1234 --no-lines
 ```
 
 Si el saldo ya bajó, el pago se registró y repetirlo lo duplicaría. La bandera `--idempotency-key` existe para esto, pero sólo protege si la usaste desde el principio.
@@ -402,13 +402,13 @@ Si el saldo ya bajó, el pago se registró y repetirlo lo duplicaría. La bander
 Si la factura era PPD, el pago que acabas de registrar ya pasó su IVA de la 1135 a la 1130. Lo que falta es el REP del proveedor, el comprobante que respalda ese acreditamiento. Cuando llegue, entra por la ingesta como cualquier otro CFDI:
 
 ```bash
-mnemosine ingest ./cfdis/rep-septiembre/*.xml
+mnemosyne ingest ./cfdis/rep-septiembre/*.xml
 ```
 
 Y para saber qué falta:
 
 ```bash
-mnemosine rep missing list --direction received --min-amount 5000
+mnemosyne rep missing list --direction received --min-amount 5000
 ```
 
 ---
@@ -428,21 +428,21 @@ Ese pago sólo se crea cuando **la forma de pago del complemento movió dinero**
 
 Si la entidad tiene más de una cuenta bancaria activa, sin contar cajas ni tarjetas de crédito, el pago de las formas de banco toma la cuenta propia que el REP nombra (`CtaOrdenante` si es recibido, `CtaBeneficiario` si es emitido, por su CLABE, número o IBAN completos). Si no nombra ninguna, o la que nombra no es una de las tuyas, espera: registra el pago a mano en su cuenta con `payment create --bank` (un cobro, con `receipt record --bank`), con la fecha del pago, y corre `rep reconcile`, que lo liga sin contabilizar nada más.
 
-La compensación misma aún carece de documento propio en mnemosine: su REP espera.
+La compensación misma aún carece de documento propio en mnemosyne: su REP espera.
 
 El resultado de esa ligadura es uno de cuatro: `ya_ligado`, `casado`, `creado` o `revision`. Los que caen en `revision` quedan aparcados, esperando una decisión humana, y se reintentan cuando cambia lo que les faltaba:
 
 ```bash
-mnemosine rep reconcile --dry-run
+mnemosyne rep reconcile --dry-run
 ```
 
 ```bash
-mnemosine rep reconcile
+mnemosyne rep reconcile
 ```
 
 Es seguro repetirlo: los que ya se resolvieron se saltan.
 
-Seis criterios del despacho gobiernan ese casado, y viven en el panel de decisiones. Se ven con `mnemosine pending -v` y se fijan con `pending define`:
+Seis criterios del despacho gobiernan ese casado, y viven en el panel de decisiones. Se ven con `mnemosyne pending -v` y se fijan con `pending define`:
 
 | Clave | Qué decide | Valor por omisión |
 |---|---|---|
@@ -454,7 +454,7 @@ Seis criterios del despacho gobiernan ese casado, y viven en el panel de decisio
 | `rep_moneda_extranjera` | Qué hacer con la diferencia cambiaria | `no_casar` |
 
 ```bash
-mnemosine pending define rep_ventana_dias 15 -n "Capturamos por lote mensual"
+mnemosyne pending define rep_ventana_dias 15 -n "Capturamos por lote mensual"
 ```
 
 Otras dos claves —`rep_faltante_recibido` y `rep_faltante_emitido`— deciden si un REP faltante **bloquea el cierre** o sólo avisa. Se explican en [[Manual-El-cierre-de-mes]], que es donde se pagan.
@@ -475,7 +475,7 @@ Sin terminal (dentro de un `cron`, por ejemplo) el comando no asume tu consentim
 
 | Paso | Estado | Sustituto |
 |---|---|---|
-| Descargar los CFDI con garantía de que funciona contra el SAT real | ⚠️ `mnemosine sat download` existe y sólo se ha probado contra un simulador | Pedir un periodo corto y compararlo con el portal; o bajar el ZIP del portal e ingerirlo con `ingest --kind zip` |
+| Descargar los CFDI con garantía de que funciona contra el SAT real | ⚠️ `mnemosyne sat download` existe y sólo se ha probado contra un simulador | Pedir un periodo corto y compararlo con el portal; o bajar el ZIP del portal e ingerirlo con `ingest --kind zip` |
 | Timbrar una factura de cliente | ❌ No existe | Timbrar en el portal del PAC con los mismos datos |
 | Cancelar un CFDI ante el SAT | ❌ No existe | Cancelar en el PAC, después `cfdi status sync --live` e `invoice void --reason` con el acuse |
 | Emitir el REP de un cobro | ❌ No existe | Emitirlo en el PAC; llevar la cuenta con `rep missing list --direction issued` |

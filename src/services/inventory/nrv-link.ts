@@ -10,7 +10,7 @@ import { INVENTORY_NRV_SOURCE, loadMovements, lockItems, type InventoryScope, ty
 // MNE-001-1212 (#1464, part 11 of 14) · A WRITE-DOWN TO NET REALIZABLE VALUE
 // REACHES THE BOOKS WHEN ITS DRAFT IS APPROVED
 //
-// `inventory nrv record` (nrv-record.ts) leaves a draft in `mnemosine review`.
+// `inventory nrv record` (nrv-record.ts) leaves a draft in `mnemosyne review`.
 // When a person approves it, draft-service posts its entry and calls
 // `settleApprovedNrv` in the same transaction. This module holds what both
 // sides agree on, so the draft service needs no import of the service that
@@ -48,7 +48,7 @@ import { INVENTORY_NRV_SOURCE, loadMovements, lockItems, type InventoryScope, ty
 // ============================================================
 
 /** What `ai_drafts.ai_model` says produced a net realizable value draft. The agent cannot set it. */
-export const INVENTORY_NRV_PRODUCER = 'mnemosine/inventory-nrv';
+export const INVENTORY_NRV_PRODUCER = 'mnemosyne/inventory-nrv';
 
 /** Where a write-down is credited: the answers of `inventory_nrv_writedown_credit`, the default first. */
 export const NRV_WRITEDOWN_CREDITS = ['allowance', 'direct'] as const;

@@ -160,7 +160,7 @@ describe('an asset or an inventory answered non-deductible follows capitalized_p
         },
       },
     });
-    expect((held as Error).message).toContain('mnemosine pending define capitalized_purchase_not_deductible');
+    expect((held as Error).message).toContain('mnemosyne pending define capitalized_purchase_not_deductible');
     expect(await entryOf(f, doc.id)).toEqual([]);
     expect((await billOf(f, doc.uuid)).lines).toEqual([]);
     const pre = await query<{ status: string }>(`SELECT status FROM pre_registrations WHERE id = $1 AND entity_id = $2`, [doc.id, f.entityId]);

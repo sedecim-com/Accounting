@@ -59,7 +59,7 @@ describe('buildGetRequest', () => {
         headers: { [REQUEST_MARKER_HEADER]: '1', accept: 'application/json' },
       },
     });
-    expect(REQUEST_MARKER_HEADER.toLowerCase()).toBe('x-mnemosine-request');
+    expect(REQUEST_MARKER_HEADER.toLowerCase()).toBe('x-mnemosyne-request');
   });
 
   it('an entity read carries x-entity-id and an encoded status filter', () => {

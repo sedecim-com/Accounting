@@ -82,7 +82,7 @@ describe('npm run migrate whose connection is cut', () => {
   }, 60_000);
 
   it('while it waits for another run to finish: the same', async () => {
-    await holder.query(`SELECT pg_advisory_lock(hashtextextended('mnemosine:migrate', 0))`);
+    await holder.query(`SELECT pg_advisory_lock(hashtextextended('mnemosyne:migrate', 0))`);
     const { code, out } = await cutWhileWaiting();
     await holder.query('SELECT pg_advisory_unlock_all()');
     expect(out).toContain('Another migrate run holds the lock');

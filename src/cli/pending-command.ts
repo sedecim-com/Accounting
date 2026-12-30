@@ -33,7 +33,7 @@ import { zoneFor } from '../services/policy/today.js';
 import { ambiguityQuestion, interpretPolicyAnswer, resolveAmbiguity } from './policy-answer.js';
 
 // ============================================================
-// `mnemosine pending` COMMAND
+// `mnemosyne pending` COMMAND
 // A single question: "what do I need to do?". It joins two
 // distinct things:
 //   1. WORK: what awaits action (drafts, questions, notices),
@@ -363,7 +363,7 @@ export async function renderAll(
 }
 
 export function registerPendingCommands(program: Command, deps: PendingCommandDeps): void {
-  // `colorErr` stays in the deps shape (mnemosine passes it to every
+  // `colorErr` stays in the deps shape (mnemosyne passes it to every
   // registrar) but has no reader here any more: the one stderr line it
   // painted is now a CliError, and `reportError` owns that ink.
   const { color: c, shutdown, reportError, ask } = deps;

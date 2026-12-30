@@ -22,11 +22,11 @@ afterEach(() => {
 });
 
 describe('MNE-001-698 · the schema sits next to SCHEMA_VERSION', () => {
-  it('is mnemosine.error/1, a name and a version of its own', () => {
-    expect(ERROR_SCHEMA_NAME).toBe('mnemosine.error');
+  it('is mnemosyne.error/1, a name and a version of its own', () => {
+    expect(ERROR_SCHEMA_NAME).toBe('mnemosyne.error');
     expect(ERROR_SCHEMA_VERSION).toBe(1);
     expect(SCHEMA_VERSION).toBe(1);
-    expect(errorEnvelope(new Error('x'), 1).schema).toBe('mnemosine.error/1');
+    expect(errorEnvelope(new Error('x'), 1).schema).toBe('mnemosyne.error/1');
   });
 });
 
@@ -42,31 +42,31 @@ describe('MNE-001-698 · what each kind of error carries', () => {
     );
     setLanguage('es');
     expect(errorEnvelope(err, 1)).toEqual({
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 1,
       key: 'cli.entity.database_unreachable',
       params: { entity: 'Molinos del Bajio', detail: 'timeout' },
       message:
         'No se pudo llegar a la base al resolver la entidad activa (Molinos del Bajio): timeout\n' +
         'La entidad fijada se conservó.',
-      remedy: 'mnemosine doctor   (y revisa DATABASE_URL en .env)',
+      remedy: 'mnemosyne doctor   (y revisa DATABASE_URL en .env)',
     });
     setLanguage('en');
     const en = errorEnvelope(err, 1);
     expect(en.key).toBe('cli.entity.database_unreachable');
     expect(en.params).toEqual({ entity: 'Molinos del Bajio', detail: 'timeout' });
-    expect(en.remedy).toBe('mnemosine doctor   (and check DATABASE_URL in .env)');
+    expect(en.remedy).toBe('mnemosyne doctor   (and check DATABASE_URL in .env)');
   });
 
   it('a prose CliError: no key, its text, and the remedy it embeds with «→»', () => {
-    const err = new CliError('The tenant must be a UUID.\n  → mnemosine entity list --tenant <uuid>', ExitCode.USAGE);
+    const err = new CliError('The tenant must be a UUID.\n  → mnemosyne entity list --tenant <uuid>', ExitCode.USAGE);
     expect(errorEnvelope(err, 2)).toEqual({
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 2,
       key: null,
       params: {},
       message: 'The tenant must be a UUID.',
-      remedy: 'mnemosine entity list --tenant <uuid>',
+      remedy: 'mnemosyne entity list --tenant <uuid>',
     });
   });
 
@@ -74,7 +74,7 @@ describe('MNE-001-698 · what each kind of error carries', () => {
     const err = new AppError(404, 'ROUTE_NOT_FOUND', { key: 'error.ROUTE_NOT_FOUND', params: { method: 'GET', path: '/v1/x' } });
     setLanguage('es');
     expect(errorEnvelope(err, 3)).toEqual({
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 3,
       key: 'error.ROUTE_NOT_FOUND',
       params: { method: 'GET', path: '/v1/x' },
@@ -84,13 +84,13 @@ describe('MNE-001-698 · what each kind of error carries', () => {
   });
 
   it('a prose AppError: no key, its message, and the remedy reportError adds', () => {
-    expect(errorEnvelope(new NotFoundError('Account', '9999'), 3, { remedy: 'mnemosine account list' })).toEqual({
-      schema: 'mnemosine.error/1',
+    expect(errorEnvelope(new NotFoundError('Account', '9999'), 3, { remedy: 'mnemosyne account list' })).toEqual({
+      schema: 'mnemosyne.error/1',
       exit_code: 3,
       key: null,
       params: {},
       message: 'Account with id 9999 not found',
-      remedy: 'mnemosine account list',
+      remedy: 'mnemosyne account list',
     });
   });
 
@@ -103,7 +103,7 @@ describe('MNE-001-698 · what each kind of error carries', () => {
     setLanguage('en');
     const e = errorEnvelope(pg, 1);
     expect(e).toEqual({
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 1,
       key: 'cli.error.internal',
       params: {},
@@ -118,9 +118,9 @@ describe('MNE-001-698 · what each kind of error carries', () => {
   it('a system error is internal, and the remedy reportError found wins over the fixed one', () => {
     const sys = Object.assign(new Error('connect ECONNREFUSED 10.0.0.7:5432'), { code: 'ECONNREFUSED', syscall: 'connect' });
     setLanguage('en');
-    const e = errorEnvelope(sys, 1, { remedy: 'mnemosine doctor   (and check DATABASE_URL in .env)' });
+    const e = errorEnvelope(sys, 1, { remedy: 'mnemosyne doctor   (and check DATABASE_URL in .env)' });
     expect(e.key).toBe('cli.error.internal');
-    expect(e.remedy).toBe('mnemosine doctor   (and check DATABASE_URL in .env)');
+    expect(e.remedy).toBe('mnemosyne doctor   (and check DATABASE_URL in .env)');
     expect(JSON.stringify(e)).not.toContain('10.0.0.7');
   });
 
@@ -141,7 +141,7 @@ describe('MNE-001-698 · what each kind of error carries', () => {
     expect(
       errorEnvelope(new Error('401'), 1, { message: 'The provider rejected the credential (401).', remedy: 'Check api_key_env.' })
     ).toEqual({
-      schema: 'mnemosine.error/1',
+      schema: 'mnemosyne.error/1',
       exit_code: 1,
       key: null,
       params: {},

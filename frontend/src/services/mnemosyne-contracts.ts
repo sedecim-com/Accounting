@@ -6,7 +6,7 @@ import type {
   VendorBill,
   VendorParty,
   XmlProcessingRule,
-} from '@/types/mnemosine';
+} from '@/types/mnemosyne';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -92,7 +92,7 @@ export function buildCreatePayRunPayload(input: {
  */
 export function buildVoidJournalEntryPayload(reason?: string): { reason: string } {
   const clean = reason?.trim();
-  return { reason: clean && clean.length > 0 ? clean : 'Anulada desde consola web Mnemosine' };
+  return { reason: clean && clean.length > 0 ? clean : 'Anulada desde consola web Mnemosyne' };
 }
 
 /**
@@ -419,7 +419,7 @@ export function buildPayrollFilingRequest(
           path: '/v1/payroll/nacha',
           body: {
             pay_run_id: ctx.payRunId.trim(),
-            company_info: { name: ctx.entityName || 'Mnemosine Entity' },
+            company_info: { name: ctx.entityName || 'Mnemosyne Entity' },
           },
         },
       };

@@ -141,14 +141,14 @@ describe('from the terminal', () => {
     process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
     process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
     try {
-      const p = new Command('mnemosine');
+      const p = new Command('mnemosyne');
       registerEntityCommand(p, {
         palette: plain as never,
         shutdown: (c: number) => { exitCode = c; },
         reportError: (e: unknown) => { err.push(`${(e as Error).message}\n`); },
         home,
       });
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-t', f.tenantId]);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-t', f.tenantId]);
     } finally {
       process.stdout.write = write;
       process.stderr.write = writeErr;
@@ -174,7 +174,7 @@ describe('from the terminal', () => {
     const r = await cli(['entity', 'create', 'Terminal Sin Regimen SA', '--tax-id', 'TSR010101AB1']);
     expect(r.exitCode, r.err).toBe(0);
     expect(r.err).toMatch(/Created without tax regime and fiscal postal code/);
-    expect(r.err).toContain('mnemosine entity edit TSR010101AB1 --tax-regime');
+    expect(r.err).toContain('mnemosyne entity edit TSR010101AB1 --tax-regime');
   }, 120_000);
 
   it('entity edit persists the regime, and refuses an invalid one without writing', async () => {

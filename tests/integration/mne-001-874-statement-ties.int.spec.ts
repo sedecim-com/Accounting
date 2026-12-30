@@ -90,7 +90,7 @@ async function withStrayDebit<T>(f: Fixture, entryId: string, accountId: string,
 }
 
 async function check(f: Fixture, argv: string[]): Promise<{ code: number; rows: Rows; err: string }> {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   let code = -1;
   const out: string[] = [];
   const err: string[] = [];
@@ -112,7 +112,7 @@ async function check(f: Fixture, argv: string[]): Promise<{ code: number; rows: 
       },
     });
     await program.parseAsync(
-      ['node', 'mnemosine', 'tie-out', 'check', '--scope', 'statements', ...argv, '--tenant', f.tenantId, '--entity', f.entityId, '--json'],
+      ['node', 'mnemosyne', 'tie-out', 'check', '--scope', 'statements', ...argv, '--tenant', f.tenantId, '--entity', f.entityId, '--json'],
       { from: 'node' }
     );
   } finally {

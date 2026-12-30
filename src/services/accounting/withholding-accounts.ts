@@ -306,7 +306,7 @@ export async function followWithholdingPolicy(ctx: PolicyContext, resolvedBy: st
       await applyWithholdingLayout(p, actor);
       notes.push(`${p.entityName}: withholding roles repointed (${describeWithholdingPlan(p).join('; ')})`);
     } catch (err) {
-      notes.push(`${p.entityName}: not repointed, ${(err as Error).message}. Run: mnemosine account role sync --dry-run`);
+      notes.push(`${p.entityName}: not repointed, ${(err as Error).message}. Run: mnemosyne account role sync --dry-run`);
     }
   }
   return notes;

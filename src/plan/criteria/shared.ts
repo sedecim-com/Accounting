@@ -281,7 +281,7 @@ export function fuentes(rel = 'src'): string[] {
  *
  * Existe porque un criterio afirmó que dos políticas SÍ se consumían, y su
  * única evidencia era la frase «'umbral_capitalizacion_mxn' policy (see
- * mnemosine pending)» dentro de un comentario. Una mención en prosa no ejecuta
+ * mnemosyne pending)» dentro de un comentario. Una mención en prosa no ejecuta
  * nada. Aproximación deliberada: no distingue un `//` dentro de una cadena, lo
  * que puede recortar de más — un criterio que se calla de más falla hacia el
  * rojo, que es el lado seguro.

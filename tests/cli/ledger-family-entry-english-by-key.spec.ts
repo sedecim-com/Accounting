@@ -143,14 +143,14 @@ async function run(c: Pick<Case, 'argv' | 'setup' | 'noEntity'>, lang: 'en' | 'e
   err = '';
   resetDeclarations();
   const state: { code?: number; error?: Localized } = {};
-  const cli = new Command('mnemosine').exitOverride();
+  const cli = new Command('mnemosyne').exitOverride();
   registerEntryCommand(cli, {
     palette,
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     shutdown: (code: number) => { state.code = code; },
     reportError: (e: unknown) => { state.error = e as Localized; },
   });
-  await cli.parseAsync(['node', 'mnemosine', ...c.argv, ...(c.noEntity ? [] : ['-e', 'E1'])]);
+  await cli.parseAsync(['node', 'mnemosyne', ...c.argv, ...(c.noEntity ? [] : ['-e', 'E1'])]);
   return {
     code: state.code,
     raw: state.error,
@@ -231,8 +231,8 @@ const CASES: Case[] = [
   { key: 'ledger.entry.create.drafted_detail', argv: ['entry', 'create', ...TWO_LINES], where: 'out', setup: created,
     en: '(2 lines, 100.00 / 100.00)\n', es: '(2 líneas, 100.00 / 100.00)\n' },
   { key: 'ledger.entry.create.not_posted', argv: ['entry', 'create', ...TWO_LINES], where: 'out', setup: created,
-    en: '  Nothing moved in the ledger. Post it with: mnemosine entry post JE-0042\n',
-    es: '  Nada se movió en el mayor. Contabilízala con: mnemosine entry post JE-0042\n' },
+    en: '  Nothing moved in the ledger. Post it with: mnemosyne entry post JE-0042\n',
+    es: '  Nada se movió en el mayor. Contabilízala con: mnemosyne entry post JE-0042\n' },
 
   // ---- the verdict printCheck writes for create, check and post ----
   { key: 'ledger.entry.verdict.would_draft', argv: ['entry', 'create', ...TWO_LINES, '--dry-run'], where: 'out', setup: drafting(),

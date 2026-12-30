@@ -12,7 +12,7 @@ import { getPolicy } from '../services/policy/policy-service.js';
 // Eso es una bifurcación de criterio contable, y la regla de la casa la
 // manda al panel de políticas — pero el panel tenía las dos claves
 // (`ingest_auto_post`, `ingest_auto_post_max_monto`) y NADIE las leía: el
-// que gobernaba era un booleano en mnemosine.config.json, sin bitácora.
+// que gobernaba era un booleano en mnemosyne.config.json, sin bitácora.
 // El despacho contestaba la pregunta del panel y no cambiaba nada.
 //
 // LA PRECEDENCIA NO ES UN ORDEN: ES UNA ASIMETRÍA (A7).

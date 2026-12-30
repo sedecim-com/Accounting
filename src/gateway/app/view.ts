@@ -113,9 +113,9 @@ export function entityHref(entityId: string): string {
  * printed as commands, never translated, with the entity id filled in.
  */
 export const VERIFY_COMMANDS: readonly string[] = [
-  'mnemosine drafts -e {entity} --status pending_review',
-  'mnemosine question list -e {entity}',
-  'mnemosine period list -e {entity}',
+  'mnemosyne drafts -e {entity} --status pending_review',
+  'mnemosyne question list -e {entity}',
+  'mnemosyne period list -e {entity}',
 ];
 
 const PERIOD_STATUS_KEYS: Readonly<Record<string, WebMessageKey>> = {

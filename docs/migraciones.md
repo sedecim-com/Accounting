@@ -9,7 +9,7 @@ y el test `tests/database/migration-numbering.spec.ts` lo fija.
 ## Una sola corrida a la vez
 
 `npm run migrate` toma un advisory lock de sesión
-(`pg_advisory_lock(hashtextextended('mnemosine:migrate', 0))`) antes de leer
+(`pg_advisory_lock(hashtextextended('mnemosyne:migrate', 0))`) antes de leer
 `public.migrations`, y lo suelta en el `finally`, después del endurecimiento,
 aunque una migración falle. Dos réplicas o dos despliegues que lo lancen a la
 vez contra la misma base se forman: el segundo espera, relee la tabla y
@@ -62,6 +62,15 @@ The file is in the format of `sha256sum`, so
 `(cd src/database/migrations && sha256sum -c ../../../docs/migration-fingerprints.txt)`
 checks it without the script.
 
+**The one time all of this was set aside: the product's name (30 December 2026,
+MNE-001-1459).** The owner authorized editing 35 applied migrations once, only to
+spell the name Mnemosyne in their comments, their messages, the database roles and
+the setup user, and to keep nothing that recognizes the earlier spelling. Every
+database that existed then was a test one. A database created before that change
+does not continue: `npm run migrate` skips those files by their name and would
+leave it half way between the two spellings. Create a new one, and keep the old
+one with the version that made it. Nothing deletes it.
+
 What this does not do: a database does not know yet that a migration it applied
 changed afterwards. `public.migrations` holds the file name only, and recording
 the fingerprint there is the second task of #1822.
@@ -98,7 +107,7 @@ La regla vigente es la simple:
 
 ### La trampa
 
-`npm run migrate` conecta como `mnemosine_owner`, que **no** ignora RLS
+`npm run migrate` conecta como `mnemosyne_owner`, que **no** ignora RLS
 (NOBYPASSRLS es deliberado: es también el rol de break-glass). Las tablas de
 inquilino llevan `FORCE ROW LEVEL SECURITY`, que somete **también al dueño**, y
 la política evalúa `app_current_tenant()` — un GUC que la sesión del migrador
@@ -174,9 +183,9 @@ conteo se pregunta a ese archivo, no a este.
 
 `DROP FUNCTION` y `CREATE OR REPLACE FUNCTION` sólo los puede correr el **dueño**
 de la función. Donde el administrador migró antes de aprovisionar, las funciones
-eran suyas, y la 042, la 069 y la 084 fallaban como `mnemosine_owner` con
+eran suyas, y la 042, la 069 y la 084 fallaban como `mnemosyne_owner` con
 «must be owner of function». `scripts/provision-roles.sql` pasa hoy a
-`mnemosine_owner` toda función de `public` que no sea de una extensión, y
+`mnemosyne_owner` toda función de `public` que no sea de una extensión, y
 volver a correrlo repara una base que ya estaba así (MNE-001-387).
 `tests/integration/mne-001-387-drop-function-ownership.int.spec.ts` lo ensaya
 hasta la punta de la cadena, y lleva el censo de las migraciones con

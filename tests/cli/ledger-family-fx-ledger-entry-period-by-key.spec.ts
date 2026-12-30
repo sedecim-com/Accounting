@@ -329,17 +329,17 @@ async function run(c: Pick<Case, 'argv' | 'setup' | 'tty' | 'noEntity'>, lang: '
   const state: { code?: number; error?: Localized } = {};
   const deps = {
     palette,
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     shutdown: (code: number) => { state.code = code; },
     reportError: (e: unknown) => { state.error = e as Localized; },
   };
-  const cli = new Command('mnemosine').exitOverride();
+  const cli = new Command('mnemosyne').exitOverride();
   registerFxCommand(cli, deps);
   registerLedgerCommand(cli, deps);
   registerEntryCommand(cli, deps);
   registerPeriodCommand(cli, deps);
   registerYearCommand(cli, deps);
-  await cli.parseAsync(['node', 'mnemosine', ...c.argv, ...(c.noEntity ? [] : ['-e', 'E1'])]);
+  await cli.parseAsync(['node', 'mnemosyne', ...c.argv, ...(c.noEntity ? [] : ['-e', 'E1'])]);
   return {
     code: state.code,
     error: state.error?.localized ? state.error.localized() : (state.error?.message ?? ''),
@@ -505,8 +505,8 @@ const CASES: Case[] = [
 
   { key: 'ledger.balance.carry_differs', argv: ['ledger', 'auxiliary', 'show', '--account', '1120', '--period', '2026-07'], where: 'err',
     setup: auxiliary({ arrastre_distinto: { carried: '990.00', difference: '10.00' } }),
-    en: 'The close carried 990.00 into July 2026 and the ledger says 10.00 more: the ledger is what is shown. Run `mnemosine ledger check` to find the difference.\n',
-    es: 'El cierre arrastró 990.00 a July 2026 y el mayor dice 10.00 más: se muestra el mayor. Corre `mnemosine ledger check` para encontrar la diferencia.\n' },
+    en: 'The close carried 990.00 into July 2026 and the ledger says 10.00 more: the ledger is what is shown. Run `mnemosyne ledger check` to find the difference.\n',
+    es: 'El cierre arrastró 990.00 a July 2026 y el mayor dice 10.00 más: se muestra el mayor. Corre `mnemosyne ledger check` para encontrar la diferencia.\n' },
 
   // ---- ledger balance show ----
   { key: 'ledger.ledger.balance.dim_unavailable', argv: ['ledger', 'balance', 'show', '--account', '1111', '--dim', 'cc'], where: 'error',
@@ -616,11 +616,11 @@ const CASES: Case[] = [
     en: '  Statements or filings derived from this period are now stale: regenerate them after re-closing.\n',
     es: '  Los estados financieros o declaraciones derivados de este periodo quedaron desactualizados: regéneralos después de volver a cerrarlo.\n' },
   { key: 'ledger.period.remedy.close_again', argv: ['period', 'reopen', 'July 2026', '--reason', 'ajuste', '--yes'], where: 'out', setup: reopened('soft_close'),
-    en: 'regenerate them after re-closing.\n  Close it again with: mnemosine close --period "July 2026"\n',
-    es: 'volver a cerrarlo.\n  Vuelve a cerrarlo con: mnemosine close --period "July 2026"\n' },
+    en: 'regenerate them after re-closing.\n  Close it again with: mnemosyne close --period "July 2026"\n',
+    es: 'volver a cerrarlo.\n  Vuelve a cerrarlo con: mnemosyne close --period "July 2026"\n' },
   { key: 'ledger.period.remedy.seal', argv: ['period', 'reopen', 'July 2026', '--reason', 'ajuste', '--yes', '--force'], where: 'out', setup: reopened('hard_close'),
-    en: '    then seal it, which redoes its carry-forward: mnemosine close --period "July 2026" --hard\n',
-    es: '    y luego séllalo, que rehace su arrastre: mnemosine close --period "July 2026" --hard\n' },
+    en: '    then seal it, which redoes its carry-forward: mnemosyne close --period "July 2026" --hard\n',
+    es: '    y luego séllalo, que rehace su arrastre: mnemosyne close --period "July 2026" --hard\n' },
 
   // ---- period reopen names what of the month left the system (MNE-001-951) ----
   { key: 'ledger.period.reopen.filed.heading', argv: REOPEN_DRY, where: 'out', setup: filed,
@@ -673,8 +673,8 @@ const CASES: Case[] = [
   { key: 'ledger.period.reopen.filed.pack', argv: REOPEN_DRY, where: 'out', setup: filed,
     en: '  · closing pack abababababab…, generated 2026-08-05\n', es: '  · expediente de cierre abababababab…, generado el 2026-08-05\n' },
   { key: 'ledger.period.reopen.filed.complementary', argv: REOPEN_DRY, where: 'out', setup: filed,
-    en: 'If the correction changes a figure already filed, a complementary return may be owed for the returns above, and the Anexo 24 files go again as complementary (C). Nothing is filed with the SAT from here; an amended return is recorded with `mnemosine filing correct`.\n',
-    es: 'Si la corrección cambia una cifra ya presentada, puede deberse una declaración complementaria de las de arriba, y los archivos del Anexo 24 se envían de nuevo como complementarios (C). Desde aquí no se presenta nada ante el SAT; la complementaria se registra con `mnemosine filing correct`.\n' },
+    en: 'If the correction changes a figure already filed, a complementary return may be owed for the returns above, and the Anexo 24 files go again as complementary (C). Nothing is filed with the SAT from here; an amended return is recorded with `mnemosyne filing correct`.\n',
+    es: 'Si la corrección cambia una cifra ya presentada, puede deberse una declaración complementaria de las de arriba, y los archivos del Anexo 24 se envían de nuevo como complementarios (C). Desde aquí no se presenta nada ante el SAT; la complementaria se registra con `mnemosyne filing correct`.\n' },
   { key: 'ledger.period.reopen.filed.pack_stale', argv: REOPEN_DRY, where: 'out', setup: filed,
     en: 'The closing pack stops matching the books once a figure changes: issue it again after re-closing.\n  (dry-run',
     es: 'El expediente de cierre deja de coincidir con los libros en cuanto cambie una cifra: emítelo de nuevo después de volver a cerrar.\n  (dry-run' },
@@ -706,8 +706,8 @@ const CASES: Case[] = [
     en: '  It never opens again: a correction goes in the nearest open period.\n',
     es: '  No vuelve a abrirse: una corrección va en el periodo abierto más próximo.\n' },
   { key: 'error.PERIOD_NOT_CLOSED.lock', argv: [...LOCK, '--reason', 'presentado', '--yes'], where: 'error', setup: lockable({ status: 'soft_close' }),
-    en: "July 2026 is 'soft_close': only a period in hard close is locked. Seal it first with: mnemosine close --period \"July 2026\" --hard",
-    es: "July 2026 está 'soft_close': sólo se bloquea un periodo en cierre duro. Séllalo primero con: mnemosine close --period \"July 2026\" --hard" },
+    en: "July 2026 is 'soft_close': only a period in hard close is locked. Seal it first with: mnemosyne close --period \"July 2026\" --hard",
+    es: "July 2026 está 'soft_close': sólo se bloquea un periodo en cierre duro. Séllalo primero con: mnemosyne close --period \"July 2026\" --hard" },
   { key: 'error.PERIOD_LOCKED.already', argv: [...LOCK, '--reason', 'presentado', '--yes'], where: 'error', setup: lockable({ status: 'locked' }),
     en: 'July 2026 is already locked: nothing to do, and a locked period never opens again.',
     es: 'July 2026 ya está bloqueado: no hay nada que hacer, y un periodo bloqueado no vuelve a abrirse.' },
@@ -750,7 +750,7 @@ const CASES: Case[] = [
   { key: 'ledger.period.year.carried', argv: ['year', 'create', '2027'], where: 'out', setup: bornOnSealedBooks(1),
     en: 'Year-end adjustments 2026: 1 account\n', es: 'Year-end adjustments 2026: 1 cuenta\n' },
   { key: 'ledger.period.year.open_hint', argv: ['year', 'create', '2027'], where: 'out',
-    en: '  Open a future month with: mnemosine period open <name>\n', es: '  Abre un mes futuro con: mnemosine period open <nombre>\n' },
+    en: '  Open a future month with: mnemosyne period open <name>\n', es: '  Abre un mes futuro con: mnemosyne period open <nombre>\n' },
 
   // ---- year carry-forward run (MNE-001-645, #594) ----
   { key: 'ledger.period.year.carry.corrected', argv: CARRY, where: 'out', setup: carried(['1111', '2140', '3300'], true),
@@ -776,16 +776,16 @@ const CASES: Case[] = [
     es: "Year-end adjustments 2027 está 'open': el ejercicio anterior a 2028 no está sellado, así que todavía no hay nada que arrastrar. Su cierre duro arrastrará a January 2028." },
   { key: 'error.CARRY_SOURCE_MISSING', argv: CARRY, where: 'error',
     setup: carryRefused('CARRY_SOURCE_MISSING', 'error.CARRY_SOURCE_MISSING', CARRY_NAMES),
-    en: 'Fiscal year 2028 is the first one of these books: there is no period before January 2028 to carry from. A first year opens with: mnemosine opening-balance import',
-    es: 'El ejercicio 2028 es el primero de estos libros: no hay un periodo anterior a January 2028 del cual arrastrar. Un primer ejercicio abre con: mnemosine opening-balance import' },
+    en: 'Fiscal year 2028 is the first one of these books: there is no period before January 2028 to carry from. A first year opens with: mnemosyne opening-balance import',
+    es: 'El ejercicio 2028 es el primero de estos libros: no hay un periodo anterior a January 2028 del cual arrastrar. Un primer ejercicio abre con: mnemosyne opening-balance import' },
   { key: 'error.CARRY_TARGET_SEALED.locked', argv: CARRY, where: 'error',
     setup: carryRefused('CARRY_TARGET_SEALED', 'error.CARRY_TARGET_SEALED.locked', CARRY_NAMES),
     en: "January 2028 is 'locked': its figures already left the system and its opening balances are not rewritten.",
     es: "January 2028 está 'locked': sus cifras ya salieron del sistema y sus saldos iniciales no se reescriben." },
   { key: 'error.CARRY_TARGET_SEALED.hard_close', argv: CARRY, where: 'error',
     setup: carryRefused('CARRY_TARGET_SEALED', 'error.CARRY_TARGET_SEALED.hard_close', { ...CARRY_NAMES, count: 3 }),
-    en: 'January 2028 is \'hard_close\' and 3 of its opening balances differ from the closing balances of Year-end adjustments 2027. A closed period does not change without being reopened: mnemosine period reopen "January 2028" --force --reason <text>, run this again, then close it and seal it (mnemosine close --period "January 2028", and again with --hard), which redoes the carry of the months after it.',
-    es: 'January 2028 está \'hard_close\' y 3 de sus saldos iniciales difieren de los saldos finales de Year-end adjustments 2027. Un periodo cerrado no cambia sin reabrirse: mnemosine period reopen "January 2028" --force --reason <texto>, corre esto otra vez, y luego ciérralo y séllalo (mnemosine close --period "January 2028", y otra vez con --hard), que rehace el arrastre de los meses siguientes.' },
+    en: 'January 2028 is \'hard_close\' and 3 of its opening balances differ from the closing balances of Year-end adjustments 2027. A closed period does not change without being reopened: mnemosyne period reopen "January 2028" --force --reason <text>, run this again, then close it and seal it (mnemosyne close --period "January 2028", and again with --hard), which redoes the carry of the months after it.',
+    es: 'January 2028 está \'hard_close\' y 3 de sus saldos iniciales difieren de los saldos finales de Year-end adjustments 2027. Un periodo cerrado no cambia sin reabrirse: mnemosyne period reopen "January 2028" --force --reason <texto>, corre esto otra vez, y luego ciérralo y séllalo (mnemosyne close --period "January 2028", y otra vez con --hard), que rehace el arrastre de los meses siguientes.' },
   { key: 'error.CARRY_TARGET_SEALED.hard_close', argv: CARRY, where: 'error', prefix: true,
     setup: carryRefused('CARRY_TARGET_SEALED', 'error.CARRY_TARGET_SEALED.hard_close', { ...CARRY_NAMES, count: 1 }),
     en: "January 2028 is 'hard_close' and 1 of its opening balances differs from", es: "January 2028 está 'hard_close' y 1 de sus saldos iniciales difiere de" },
@@ -829,9 +829,9 @@ describe('I8.9 · fx, ledger, entry, period and year speak by key', () => {
       if (lang === 'es') setLanguage('es');
       resetDeclarations();
       let caught: { detail?: unknown } | undefined;
-      const cli = new Command('mnemosine').exitOverride();
+      const cli = new Command('mnemosyne').exitOverride();
       registerFxCommand(cli, { palette, shutdown: () => undefined, reportError: (e) => { caught = e as { detail?: unknown }; } });
-      await cli.parseAsync(['node', 'mnemosine', 'fx', 'rate', 'download', '--source', 'fed', '--yes']);
+      await cli.parseAsync(['node', 'mnemosyne', 'fx', 'rate', 'download', '--source', 'fed', '--yes']);
       return caught?.detail;
     };
     const en = await detailOf('en');
@@ -868,7 +868,7 @@ describe('I8.9 · fx, ledger, entry, period and year speak by key', () => {
 
     it('the census is the agent\'s to read; the draft is not the agent\'s to ask for', async () => {
       const { riskOf } = await import('../../src/cli/kernel/risk.js');
-      const cli = new Command('mnemosine');
+      const cli = new Command('mnemosyne');
       resetDeclarations();
       registerLedgerCommand(cli, { palette, shutdown: () => undefined, reportError: () => undefined });
       const leaf = (name: string) =>
@@ -971,11 +971,11 @@ describe('I8.9 · fx, ledger, entry, period and year speak by key', () => {
   });
 
   it('reopenRemedy speaks the active language', () => {
-    expect(reopenRemedy('July 2026', 'soft_close')).toEqual(['Close it again with: mnemosine close --period "July 2026"']);
+    expect(reopenRemedy('July 2026', 'soft_close')).toEqual(['Close it again with: mnemosyne close --period "July 2026"']);
     setLanguage('es');
     expect(reopenRemedy('July 2026', 'hard_close')).toEqual([
-      'Vuelve a cerrarlo con: mnemosine close --period "July 2026"',
-      '  y luego séllalo, que rehace su arrastre: mnemosine close --period "July 2026" --hard',
+      'Vuelve a cerrarlo con: mnemosyne close --period "July 2026"',
+      '  y luego séllalo, que rehace su arrastre: mnemosyne close --period "July 2026" --hard',
     ]);
   });
 });

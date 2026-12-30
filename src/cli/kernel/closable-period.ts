@@ -40,7 +40,7 @@ export async function resolveClosablePeriod(
   }
   const chosen = candidates.find((p) => p.id === resolved.id);
   if (opts.openOnly && (!chosen || chosen.status !== 'open')) {
-    const command = `\`mnemosine closing pack generate "${resolved.period_name}"\``;
+    const command = `\`mnemosyne closing pack generate "${resolved.period_name}"\``;
     throw blockedByState({ key: 'closing.period.nothing_to_conduct', params: { period: resolved.period_name, status: resolved.status, command } });
   }
   if (!chosen) {

@@ -438,7 +438,7 @@ describe('la PTU no se provisiona, y la corrida lo dice', () => {
     expect(textIn(r.ptu.nota, 'es')).toMatch(/ENCENDIDA/);
     expect(textIn(r.ptu.nota, 'en')).toMatch(/LFT art\. 120/);
     // MNE-001-849: and it names the leaf that does provision it, over the firm's estimate.
-    expect(textIn(r.ptu.nota, 'en')).toMatch(/mnemosine ptu accrue --period <YYYY-MM> --estimated-ptu <amount>/);
+    expect(textIn(r.ptu.nota, 'en')).toMatch(/mnemosyne ptu accrue --period <YYYY-MM> --estimated-ptu <amount>/);
 
     expect(await saldoAcreedor(PTU.entityId, PTU.cuentas['2205'])).toBe('0.0000');
     // Y el asiento que sí se posteó tiene las tres provisiones de siempre y

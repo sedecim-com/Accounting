@@ -22,7 +22,7 @@ import {
 import { FileSearch, FileUp, Lock, ScanText, Send } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
-import type { OcrDocumentItem } from '@/types/mnemosine';
+import type { OcrDocumentItem } from '@/types/mnemosyne';
 
 const KIND_LABELS: Record<OcrDocumentItem['doc_kind'], string> = {
   estado_cuenta_pdf: 'Estado de cuenta PDF',
@@ -118,7 +118,7 @@ export const ProfileOcrIngestPage: React.FC = () => {
 
       <Alert severity="info" variant="outlined">
         <strong>Seguridad de documentos OCR:</strong> Todo PDF o imagen se procesa como <strong>dato no confiable</strong>{' '}
-        (equivalente al flujo <code>mnemosine ingest</code> en staging). Las reglas vigentes del Perfil 2 ({xmlRules.length} reglas
+        (equivalente al flujo <code>mnemosyne ingest</code> en staging). Las reglas vigentes del Perfil 2 ({xmlRules.length} reglas
         activas) sugieren la cuenta y el <strong>Perfil 4</strong> autoriza el registro definitivo.
       </Alert>
 

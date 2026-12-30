@@ -64,7 +64,7 @@ export type FuenteInpc = (typeof FUENTES_INPC)[number];
  * the remedy said the command did not exist yet (#300).
  */
 const INPC_IMPORT_MISSING =
-  'Cargar la serie del INEGI/DOF: `mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` es el comando ' +
+  'Cargar la serie del INEGI/DOF: `mnemosyne inpc import --file <archivo> --source <dof|inegi|manual>` es el comando ' +
   'para eso, con la base del índice en una columna o en --base.';
 
 export function exigirFuenteInpc(fuente: string): FuenteInpc {
@@ -156,7 +156,7 @@ export async function resolverIndice(
           : '') +
         'No uso el del mes anterior: arrastrarlo daría un factor de 1.0000 indistinguible de uno ' +
         'legítimo. Falta cargarlo: ' +
-        '`mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` lo carga con su base.',
+        '`mnemosyne inpc import --file <archivo> --source <dof|inegi|manual>` lo carga con su base.',
       { periodo: formatearPeriodo(periodo), base, basesCargadas: cargadas }
     );
   }
@@ -458,7 +458,7 @@ export async function verificarSerie(opts: OpcionesVerificacion): Promise<{
             detail: `${ambiguos.length} mes(es) están cargados en más de una base ` +
               `(${ambiguos.slice(0, MUESTRA_DE_HUECOS).join(', ')}). No es un error —el INEGI ` +
               'republica la serie al rebasar— pero resolverlos exige decir --base.',
-            fix: 'Declara la base (`base` en las opciones del factor): `mnemosine inpc factor calculate`, que todavía no existe, la pedirá como --base.',
+            fix: 'Declara la base (`base` en las opciones del factor): `mnemosyne inpc factor calculate`, que todavía no existe, la pedirá como --base.',
           }
     );
   }

@@ -54,7 +54,7 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'client-headers-'));
   vi.spyOn(process, 'cwd').mockReturnValue(tmp);
   vi.spyOn(os, 'homedir').mockReturnValue(tmp);
-  vi.stubEnv('MNEMOSINE_PROVIDER', '');
+  vi.stubEnv('MNEMOSYNE_PROVIDER', '');
   vi.stubEnv('OPENAI_BASE_URL', '');
   vi.stubEnv('OPENAI_ORG_ID', 'org-inventada');
   vi.stubEnv('OPENAI_PROJECT_ID', 'proj_inventado');

@@ -42,7 +42,7 @@ import { getLanguage, t } from '../i18n/index.js';
 import { textIn } from '../utils/errors.js';
 
 // ============================================================
-// mnemosine depreciation · depreciacion
+// mnemosyne depreciation · depreciacion
 //
 // DOS HOJAS Y UNA FRONTERA ENTRE ELLAS: `run` calcula y NO ESCRIBE; `post`
 // escribe. El catálogo las separa desde antes de que existieran y tiene razón
@@ -287,27 +287,27 @@ Examples:
   # August, asset by asset: what each one charges this month, and which ones are
   # left out and why. This leaf writes nothing and posts nothing — the whole leaf
   # is the rehearsal, which is why it carries no --dry-run.
-  mnemosine depreciation run --period 2026-08
+  mnemosyne depreciation run --period 2026-08
   # The same month as JSON. THIS is the approved plan that depreciation post
   # --file compares against, so it is left per asset (the default --by).
-  mnemosine depreciation run --period 2026-08 --format json -o plan-depreciacion-2026-08.json
+  mnemosyne depreciation run --period 2026-08 --format json -o plan-depreciacion-2026-08.json
   # Summarised by asset class, and with the missing-asset warning turned into a
   # blocker: --strict can only tighten, never loosen.
-  mnemosine depreciation run --period 2026-08 --by class --strict
+  mnemosyne depreciation run --period 2026-08 --by class --strict
 `,
   post: `
 Examples:
   # What would land in the ledger: ONE journal entry per asset (DR 6140 expense /
   # CR 1290 accumulated), with the total in front. Run this first — a month
   # posted twice cannot be edited away, only reversed, entry by entry.
-  mnemosine depreciation post --period 2026-08 --dry-run
+  mnemosyne depreciation post --period 2026-08 --dry-run
   # Post it, declaring the book you believe you are on. --book has to agree with
   # \`base_depreciacion\` on the panel; it does not override it.
-  mnemosine depreciation post --period 2026-08 --book book
+  mnemosyne depreciation post --period 2026-08 --book book
   # Unattended and against the plan that was approved: if an asset moved since
   # then, it refuses and names the asset and both amounts. The same key replayed
   # returns the recorded result instead of posting again.
-  mnemosine depreciation post --period 2026-08 --file plan-depreciacion-2026-08.json --yes --idempotency-key depreciacion-2026-08
+  mnemosyne depreciation post --period 2026-08 --file plan-depreciacion-2026-08.json --yes --idempotency-key depreciacion-2026-08
 `,
 } as const;
 

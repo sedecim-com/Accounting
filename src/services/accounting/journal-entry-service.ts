@@ -584,8 +584,8 @@ export async function checkDraftDocument(
   );
   if (period.rows.length === 0) {
     throw new ValidationError(
-      `No open fiscal period covers ${input.date}. Open it with \`mnemosine period open\`, ` +
-        'or create the fiscal year with `mnemosine year create`.'
+      `No open fiscal period covers ${input.date}. Open it with \`mnemosyne period open\`, ` +
+        'or create the fiscal year with `mnemosyne year create`.'
     );
   }
   assertMinorUnit(input.lines, period.rows[0].functional_currency ?? undefined);

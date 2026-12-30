@@ -393,7 +393,7 @@ function deadPathsLane(root: string): Lane {
 // comentarios que vengan después. El remedio es que un salto de línea cierra
 // las comillas simples y dobles —en JavaScript no pueden cruzarlo—, lo que acota
 // el daño a la línea en la que ocurre. Medido: sin ese remedio el recorrido
-// perdía 666 líneas, 307 de ellas en src/cli/mnemosine.ts sola.
+// perdía 666 líneas, 307 de ellas en src/cli/mnemosyne.ts sola.
 //
 // QUÉ QUEDA FUERA: los 75 .sql de src/ (2 786 líneas que empiezan por `--`).
 // Setenta y cuatro son migraciones ya aplicadas: reescribirles el comentario

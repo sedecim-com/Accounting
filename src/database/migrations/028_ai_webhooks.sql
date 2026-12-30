@@ -11,7 +11,7 @@
 --
 -- ai_webhook_tokens stores ONLY the sha256 hash of the token:
 -- the raw value is printed exactly once at creation
--- (`mnemosine webhooks create`) and cannot be recovered.
+-- (`mnemosyne webhooks create`) and cannot be recovered.
 --
 -- ai_webhook_deliveries is the idempotency ledger: document_key
 -- derives from the payload's own document id (bank tx id, CFDI
@@ -48,7 +48,7 @@ CREATE TABLE ai_webhook_tokens (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_used_at TIMESTAMPTZ,
 
-    -- One name per entity: `mnemosine webhooks disable <name>` and the
+    -- One name per entity: `mnemosyne webhooks disable <name>` and the
     -- route lookup must be unambiguous within the entity.
     UNIQUE (entity_id, name)
 );
@@ -86,6 +86,6 @@ CREATE TABLE ai_webhook_deliveries (
     UNIQUE (token_id, document_key)
 );
 
--- `mnemosine webhooks deliveries`: recent log per entity.
+-- `mnemosyne webhooks deliveries`: recent log per entity.
 CREATE INDEX idx_ai_webhook_deliveries_recent
     ON ai_webhook_deliveries(entity_id, received_at DESC);

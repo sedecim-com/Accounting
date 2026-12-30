@@ -225,7 +225,7 @@ export class ForbiddenError extends AppError {
 }
 
 /**
- * 501 — the act this endpoint names is one mnemosine does NOT perform.
+ * 501 — the act this endpoint names is one mnemosyne does NOT perform.
  *
  * Reserved for a capability that was REMOVED rather than left half-built.
  * The distinction matters: a 404 says "wrong URL", a 422 says "fix your

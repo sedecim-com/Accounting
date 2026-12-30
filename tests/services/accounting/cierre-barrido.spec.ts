@@ -418,8 +418,8 @@ describe('MNE-001-1024 · a refusal left only by a fraction of a cent says so', 
     expect(err.message).toContain('4200 Otros ingresos: -0.0001');
     expect(err.message).toContain('6100 Gastos de administración: 0.0040');
     for (const text of [err.message, err.localized('es')]) {
-      expect(text).toContain('mnemosine ledger subcent list');
-      expect(text).toContain('mnemosine ledger subcent correct');
+      expect(text).toContain('mnemosyne ledger subcent list');
+      expect(text).toContain('mnemosyne ledger subcent correct');
     }
     expect(err.message).toMatch(/fraction of a cent/);
     expect(err.localized('es')).toMatch(/fracción de centavo/);
@@ -489,8 +489,8 @@ describe('MNE-001-1023 · a stored «tolerancia» is named and still blocks', ()
     expect(message).toMatch(/no longer offers/);
     expect(message).toMatch(/closing tolerance/);
     expect(message).toContain('"bloquear_cierre"');
-    expect(message).toContain('mnemosine pending reopen severidad_resultado_sin_barrer');
-    expect(message).toContain('mnemosine pending define severidad_resultado_sin_barrer');
+    expect(message).toContain('mnemosyne pending reopen severidad_resultado_sin_barrer');
+    expect(message).toContain('mnemosyne pending define severidad_resultado_sin_barrer');
   });
 
   it('the two options the panel offers warn nothing', () => {

@@ -534,32 +534,32 @@ export const E0_1: Criterio[] = [
     enunciado: 'El refresco de las materializadas ve el clúster entero, no el inquilino de la sesión',
     evaluar: () => {
       // R3, medido por el detector de deriva: con las 'm' reasignadas a
-      // mnemosine_owner (NOBYPASSRLS, RLS forzada), REFRESH corría la
+      // mnemosyne_owner (NOBYPASSRLS, RLS forzada), REFRESH corría la
       // consulta definitoria con los lentes del inquilino casual de la
       // sesión — refresh_reporting_views() devolvía «hecho» y dejaba la
       // vista global VACÍA. El dueño de régimen de una materializada es
-      // mnemosine_refresher: NOLOGIN (nadie se conecta con él) y BYPASSRLS
+      // mnemosyne_refresher: NOLOGIN (nadie se conecta con él) y BYPASSRLS
       // (el refresco ve a todos, que es su única función). Las planas
       // siguen con el operador: ésas SÍ re-corren su consulta al leerse.
       const prov = codigoDe('scripts/provision-roles.sql');
-      const lineaRol = /CREATE ROLE mnemosine_refresher[^;]*;/.exec(prov)?.[0] ?? '';
+      const lineaRol = /CREATE ROLE mnemosyne_refresher[^;]*;/.exec(prov)?.[0] ?? '';
       // (?<!NO)BYPASSRLS: «NOBYPASSRLS» contiene «BYPASSRLS» y un regex
       // ingenuo daría verde al mutante que apaga el bypass.
       if (!/NOLOGIN/.test(lineaRol) || !/(?<!NO)BYPASSRLS/.test(lineaRol)) {
-        return falla('mnemosine_refresher perdió NOLOGIN o BYPASSRLS: el refresco vuelve a mirar por los lentes de un inquilino');
+        return falla('mnemosyne_refresher perdió NOLOGIN o BYPASSRLS: el refresco vuelve a mirar por los lentes de un inquilino');
       }
-      if (!/GRANT mnemosine_refresher TO mnemosine_owner/.test(prov)) {
+      if (!/GRANT mnemosyne_refresher TO mnemosyne_owner/.test(prov)) {
         return falla('sin la membresía, refresh_reporting_views() (definer del operador) no pasa el chequeo de propiedad del REFRESH');
       }
       const pol = codigoDe('src/database/rls-policies.sql');
-      if (!/'m' THEN 'mnemosine_refresher'/.test(pol) || !/ELSE 'mnemosine_owner'/.test(pol)) {
+      if (!/'m' THEN 'mnemosyne_refresher'/.test(pol) || !/ELSE 'mnemosyne_owner'/.test(pol)) {
         return falla('el reconciliador dejó de repartir dueños por tipo: o la materializada refresca filtrada o la plana vuelve a leer sin RLS');
       }
       const ver = codigoDe('scripts/verify-isolation.sh');
-      if (!/relkind = 'm'/.test(ver) || !/<> 'mnemosine_refresher'/.test(ver)) {
+      if (!/relkind = 'm'/.test(ver) || !/<> 'mnemosyne_refresher'/.test(ver)) {
         return falla('verify-isolation dejó de comprobar el dueño de las materializadas');
       }
-      return /CREATE ROLE mnemosine_refresher/.test(codigoDe('tests/integration/global-setup.ts'))
+      return /CREATE ROLE mnemosyne_refresher/.test(codigoDe('tests/integration/global-setup.ts'))
         ? ok('las «m» son del refresher (NOLOGIN+BYPASSRLS), las «v» del operador, y CI lo prueba de punta a punta')
         : falla('la base efímera de integración nace sin refresher: la suite dejaría de probar el refresco real');
     },

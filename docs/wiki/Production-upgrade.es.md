@@ -1,6 +1,6 @@
 # Actualizar una instalación a una versión nueva
 
-> Gemela en español de [[Production-upgrade]] · source_sha: 658705263052155465b305eaeabfe84dff7377ae
+> Gemela en español de [[Production-upgrade]] · source_sha: 744dcbb5b772ff5e8969d3917e106cdf82ccf12b
 
 Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. También sirve para una instalación hecha desde el repositorio antes de que hubiera tags. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
 
@@ -8,7 +8,7 @@ Esta página lleva una instalación hecha con [[Production-install.es]] de su ta
 
 **Lo que no promete:**
 
-- **Actualizar sin pausa.** Nadie puede usar mnemosine desde el paso 3 hasta el final del paso 6, y cuánto dura depende de tus datos.
+- **Actualizar sin pausa.** Nadie puede usar mnemosyne desde el paso 3 hasta el final del paso 6, y cuánto dura depende de tus datos.
 - **Saltar versiones.** Ve de un tag en un tag. Si hay otros entre el tuyo y el que quieres, sigue la página completa una vez por cada uno.
 
 Nada de esto cambia una llave que ya tienes, y el paso 4 agrega una a `.env` si te falta: la de los respaldos. Una `ENCRYPTION_KEY` nueva dejaría ilegibles las cuentas bancarias que se guardaron con la anterior.
@@ -20,7 +20,7 @@ No había una versión liberada con la que probar esto. Se siguió comando por c
 Las versiones que hay, en orden, y después la que tienes:
 
 ```bash
-cd ~/mnemosine
+cd ~/mnemosyne
 git fetch --tags
 git tag --list 'v*' --sort=version:refname
 OLD_TAG=$(git describe --tags --exact-match 2>/dev/null || git rev-parse HEAD)
@@ -40,22 +40,22 @@ TAG=v1.1.0
 Durante este paso todavía se puede trabajar.
 
 ```bash
-node dist/cli/mnemosine.js backup create --target ~/respaldos
+node dist/cli/mnemosyne.js backup create --target ~/respaldos
 BACKUP=$(ls -t ~/respaldos/*.dump | head -n 1)
-node dist/cli/mnemosine.js backup verify --restore "$BACKUP"
+node dist/cli/mnemosyne.js backup verify --restore "$BACKUP"
 ```
 
 El último comando restaura el archivo en una base de usar y tirar y revisa ahí el mayor. Debe decir que restauró, con 0 hallazgos. **Si no lo dice, detente aquí**: todavía no ha cambiado nada, y actualizar sin un respaldo que se restaura es no tener regreso.
 
 ## 3. Detener todo, y respaldar otra vez
 
-Pide a todos que terminen y cierren mnemosine. Si usas la API REST, detenla como la arrancaste. Esto guarda tu `cron` y apaga sus líneas de mnemosine, también la del respaldo de cada noche:
+Pide a todos que terminen y cierren mnemosyne. Si usas la API REST, detenla como la arrancaste. Esto guarda tu `cron` y apaga sus líneas de mnemosyne, también la del respaldo de cada noche:
 
 ```bash
 crontab -l > ~/crontab-before-upgrade
-sed 's/^\([^#].*mnemosine\.js\)/# \1/' ~/crontab-before-upgrade | crontab -
-pgrep -af 'dist/(index|cli/mnemosine)\.js'
-sudo -u postgres psql -c "SELECT usename, state, query_start FROM pg_stat_activity WHERE datname = 'mnemosine'"
+sed 's/^\([^#].*mnemosyne\.js\)/# \1/' ~/crontab-before-upgrade | crontab -
+pgrep -af 'dist/(index|cli/mnemosyne)\.js'
+sudo -u postgres psql -c "SELECT usename, state, query_start FROM pg_stat_activity WHERE datname = 'mnemosyne'"
 ```
 
 `pgrep` no debe imprimir nada y la consulta debe terminar con `(0 rows)`. Si no, algo sigue corriendo: un trabajo que no ha terminado, la API o la sesión de alguien. Espera a que acabe o ciérralo, y repite las dos últimas líneas.
@@ -63,9 +63,9 @@ sudo -u postgres psql -c "SELECT usename, state, query_start FROM pg_stat_activi
 Ahora, el respaldo al que volverías. Lo que se escribió después del paso 2 sólo está en éste.
 
 ```bash
-node dist/cli/mnemosine.js backup create --target ~/respaldos
+node dist/cli/mnemosyne.js backup create --target ~/respaldos
 BACKUP=$(ls -t ~/respaldos/*.dump | head -n 1)
-node dist/cli/mnemosine.js backup verify --restore "$BACKUP"
+node dist/cli/mnemosyne.js backup verify --restore "$BACKUP"
 echo "$BACKUP"
 ```
 
@@ -78,7 +78,7 @@ git switch --detach "$TAG"
 rm -rf dist
 npm ci --include=dev
 npm run build
-node dist/cli/mnemosine.js --version
+node dist/cli/mnemosyne.js --version
 git diff "$OLD_TAG" "$TAG" -- .env.example
 ```
 
@@ -97,12 +97,12 @@ grep '^BACKUP_KEY_FILE=' .env
 Si no, créala una sola vez:
 
 ```bash
-install -d -m 700 ~/mnemosine-keys
-node dist/cli/mnemosine.js vault key create --output ~/mnemosine-keys/backup.key
-printf '\nBACKUP_KEY_FILE=%s\n' "$HOME/mnemosine-keys/backup.key" >> .env
+install -d -m 700 ~/mnemosyne-keys
+node dist/cli/mnemosyne.js vault key create --output ~/mnemosyne-keys/backup.key
+printf '\nBACKUP_KEY_FILE=%s\n' "$HOME/mnemosyne-keys/backup.key" >> .env
 ```
 
-**Haz ahora dos copias de `~/mnemosine-keys/backup.key`**, fuera de este equipo y aparte de los respaldos. La llave necesita una carpeta propia: se rechaza la que está en la carpeta de los respaldos, o en una que la contiene, como tu carpeta personal.
+**Haz ahora dos copias de `~/mnemosyne-keys/backup.key`**, fuera de este equipo y aparte de los respaldos. La llave necesita una carpeta propia: se rechaza la que está en la carpeta de los respaldos, o en una que la contiene, como tu carpeta personal.
 
 ## 5. Las tablas
 
@@ -117,7 +117,7 @@ Aplica sólo las migraciones que tu base todavía no tiene, y termina con `All m
 ## 6. Comprobarlo, y volver a arrancar
 
 ```bash
-node dist/cli/mnemosine.js doctor
+node dist/cli/mnemosyne.js doctor
 ```
 
 Debe terminar con `Opera con avisos.` y sin ninguna ✘. Toda ✘ trae su remedio debajo.
@@ -127,8 +127,8 @@ Debe terminar con `Opera con avisos.` y sin ninguna ✘. Toda ✘ trae su remedi
 Después, un respaldo con la versión nueva, que además prueba que su llave sirve:
 
 ```bash
-node dist/cli/mnemosine.js backup create --target ~/respaldos
-node dist/cli/mnemosine.js backup verify --restore "$(ls -t ~/respaldos/*.dump | head -n 1)"
+node dist/cli/mnemosyne.js backup create --target ~/respaldos
+node dist/cli/mnemosyne.js backup verify --restore "$(ls -t ~/respaldos/*.dump | head -n 1)"
 ```
 
 Debe restaurarse con 0 hallazgos. Si dice que no hay llave de respaldos, vuelve a [La llave de los respaldos](#la-llave-de-los-respaldos): el respaldo de cada noche se detendría en el mismo lugar.
@@ -168,35 +168,35 @@ Corre otra vez las migraciones, desde el archivo que falló.
 
 ### Volver
 
-En la misma terminal. Si la cerraste, corre antes `cd ~/mnemosine` y vuelve a fijar `OLD_TAG` y `BACKUP` con lo que anotaste. Primero, el programa que tenías:
+En la misma terminal. Si la cerraste, corre antes `cd ~/mnemosyne` y vuelve a fijar `OLD_TAG` y `BACKUP` con lo que anotaste. Primero, el programa que tenías:
 
 ```bash
 git switch --detach "$OLD_TAG"
 rm -rf dist
 npm ci --include=dev
 npm run build
-node dist/cli/mnemosine.js --version
+node dist/cli/mnemosyne.js --version
 ```
 
 Después el respaldo, en **otra** base. La que falló no se toca.
 
 ```bash
-APP_PW=$(sed -n 's#^DATABASE_URL=postgresql://mnemosine_app:\([^@]*\)@.*#\1#p' .env)
-OWNER_PW=$(sed -n 's#^MIGRATION_DATABASE_URL=postgresql://mnemosine_owner:\([^@]*\)@.*#\1#p' .env)
-node dist/cli/mnemosine.js backup restore "$BACKUP" --target mnemosine_restored --yes
-sudo -u postgres psql -X -d mnemosine_restored -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY mnemosine_backup TO mnemosine_owner' -c 'ALTER DATABASE mnemosine_restored OWNER TO postgres' -c 'REVOKE ALL ON FUNCTION refresh_reporting_views(TEXT[], BOOLEAN) FROM PUBLIC'
-{ printf '\\set app_pw %s\n\\set owner_pw %s\n' "$APP_PW" "$OWNER_PW"; cat scripts/provision-roles.sql; } | sudo -u postgres psql -X -d mnemosine_restored
+APP_PW=$(sed -n 's#^DATABASE_URL=postgresql://mnemosyne_app:\([^@]*\)@.*#\1#p' .env)
+OWNER_PW=$(sed -n 's#^MIGRATION_DATABASE_URL=postgresql://mnemosyne_owner:\([^@]*\)@.*#\1#p' .env)
+node dist/cli/mnemosyne.js backup restore "$BACKUP" --target mnemosyne_restored --yes
+sudo -u postgres psql -X -d mnemosyne_restored -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY mnemosyne_backup TO mnemosyne_owner' -c 'ALTER DATABASE mnemosyne_restored OWNER TO postgres' -c 'REVOKE ALL ON FUNCTION refresh_reporting_views(TEXT[], BOOLEAN) FROM PUBLIC'
+{ printf '\\set app_pw %s\n\\set owner_pw %s\n' "$APP_PW" "$OWNER_PW"; cat scripts/provision-roles.sql; } | sudo -u postgres psql -X -d mnemosyne_restored
 ```
 
 `backup restore` abre el respaldo con la llave con la que se hizo, si tiene una, y crea la base con el orden de texto de la que se respaldó. Deja las tablas sin su dueño y los roles sin sus permisos, y termina con la lista de lo que falta. **Sigue esta página y no esa lista**: las dos últimas líneas hacen su primera parte, con las contraseñas que ya tienes en `.env`, y el bloque siguiente hace el resto sin cambiar `.env`.
 
-**Si alguna línea imprimió un error, detente.** Tus datos siguen en el respaldo y en la base que falló; para intentarlo otra vez, corre antes `sudo -u postgres dropdb mnemosine_restored`. Si no hubo ninguno, cambia las dos bases por nombre, para que `.env` siga siendo válido:
+**Si alguna línea imprimió un error, detente.** Tus datos siguen en el respaldo y en la base que falló; para intentarlo otra vez, corre antes `sudo -u postgres dropdb mnemosyne_restored`. Si no hubo ninguno, cambia las dos bases por nombre, para que `.env` siga siendo válido:
 
 ```bash
-FAILED=mnemosine_failed_$(date +%Y%m%d_%H%M)
-sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER DATABASE mnemosine RENAME TO $FAILED" -c 'ALTER DATABASE mnemosine_restored RENAME TO mnemosine'
+FAILED=mnemosyne_failed_$(date +%Y%m%d_%H%M)
+sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER DATABASE mnemosyne RENAME TO $FAILED" -c 'ALTER DATABASE mnemosyne_restored RENAME TO mnemosyne'
 npm run migrate
-node dist/cli/mnemosine.js doctor
+node dist/cli/mnemosyne.js doctor
 ```
 
 Con el programa viejo, `npm run migrate` no tiene nada que aplicar: todos los archivos deben decir `Skipping`. Está ahí por su última línea, que repone las políticas de aislamiento. `doctor` debe terminar como en el paso 6. Después enciende otra vez el `cron`, también como en el paso 6.

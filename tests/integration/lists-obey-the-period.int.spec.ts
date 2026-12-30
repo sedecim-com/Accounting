@@ -40,17 +40,17 @@ async function cli(...argv: string[]): Promise<Array<Record<string, unknown>>> {
   out = '';
   err = '';
   failure = undefined;
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const deps = {
     palette: { dim: pass, bold: pass, cyan: pass, red: pass, green: pass, yellow: pass },
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     shutdown: async () => undefined,
     reportError: (e: unknown) => { failure = e; },
   } as never;
   for (const register of [registerReceiptCommand, registerCreditNoteCommand, registerCfdiCommand, registerEntryCommand, registerBankCommand]) {
     register(program, deps);
   }
-  await program.parseAsync(['node', 'mnemosine', ...argv, '--json']);
+  await program.parseAsync(['node', 'mnemosyne', ...argv, '--json']);
   if (failure) throw failure as Error;
   const body = JSON.parse(out) as { rows: Array<Record<string, unknown>> } | Array<Record<string, unknown>>;
   return Array.isArray(body) ? body : body.rows;

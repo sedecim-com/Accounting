@@ -7,7 +7,7 @@ vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn() }));
 
 import type Anthropic from '@anthropic-ai/sdk';
 import type OpenAI from 'openai';
-import { MnemosineAgent } from '../../../src/ai/agent.js';
+import { MnemosyneAgent } from '../../../src/ai/agent.js';
 import type { AgentContext } from '../../../src/ai/context.js';
 import { UnusableSummaryError } from '../../../src/ai/compaction.js';
 import { classifyProviderError } from '../../../src/ai/providers/failover.js';
@@ -91,7 +91,7 @@ function anthropic(callbacks: SessionCallbacks, compaction: Options): Rig {
   };
   const client = { beta: { messages: { create, toolRunner } } } as unknown as Anthropic;
   return {
-    session: new MnemosineAgent(client, CTX, [], callbacks, 'm', 'anthropic', { compaction, grounding: { enabled: false } }),
+    session: new MnemosyneAgent(client, CTX, [], callbacks, 'm', 'anthropic', { compaction, grounding: { enabled: false } }),
     summary: (text, stop) => { answer = { text, stop }; },
     lastTurn: () => turns[turns.length - 1],
     summaries: () => create.mock.calls.map((c) => c[0]),

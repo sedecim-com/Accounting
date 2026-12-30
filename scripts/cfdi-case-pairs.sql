@@ -5,7 +5,7 @@
 -- and stops on an installation that holds one twice. This lists them before
 -- upgrading. It only reads: the whole script is one READ ONLY transaction.
 --
---   sudo -u postgres psql -X -d mnemosine < scripts/cfdi-case-pairs.sql
+--   sudo -u postgres psql -X -d mnemosyne < scripts/cfdi-case-pairs.sql
 --
 -- No rows: the migration will not stop. One line per row otherwise, the rows of
 -- one CFDI together: docs/RUNBOOK.md, «Un CFDI guardado dos veces», says what to

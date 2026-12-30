@@ -1,4 +1,4 @@
-# REGISTRY — the binding dictionaries of the mnemosine command tree
+# REGISTRY — the binding dictionaries of the mnemosyne command tree
 
 **Status: binding.** This file outranks all eleven section files. Where a section disagrees with this
 file, the section is wrong and must be rewritten. Where this file is silent, `research/cli-ux.md`
@@ -11,7 +11,7 @@ PART III (R1–R12) and §II.4/§II.7. (3) this file. (4) the section files.
 
 **Three global invariants this file exists to guarantee:**
 
-1. **Shape.** `mnemosine <noun> <verb> [<qualifier>] [args] [--flags]`, depth ≤ 3. The **last
+1. **Shape.** `mnemosyne <noun> <verb> [<qualifier>] [args] [--flags]`, depth ≤ 3. The **last
    token before the arguments is always a verb from §1**. There are no noun-final commands. There
    is no exception for "query" commands; `bank.md`'s prose exception is struck.
 2. **Bijection.** The English→Spanish verb map is a bijection: one English verb, exactly one
@@ -122,7 +122,7 @@ exactly that, and every catalog use of `pull`/`push` was a one-way fetch or send
 | `install` **EXT** | `instalar` | Add an external component to the local environment. Pinned by `platform.md`. | `skill`, `completion`, `daemon`, `integration` |
 | `start` **EXT** / `stop` **EXT** | `iniciar` / `detener` | Begin / halt a long-running local process. | `daemon`, `job`, `watch`, `session` |
 | `answer` **EXT** | `responder` | Supply the human answer to an open question, minting a precedent. Pinned by `platform.md`. | `question`, `pending`, `pbc` |
-| `review` **EXT** | `revisar` | **Open the interactive human approval queue.** Root-level only (`mnemosine review`), pinned by the shipping repo. No subcommand anywhere may use this verb — that is what freed `revisar` from the six English verbs it was carrying. | root only |
+| `review` **EXT** | `revisar` | **Open the interactive human approval queue.** Root-level only (`mnemosyne review`), pinned by the shipping repo. No subcommand anywhere may use this verb — that is what freed `revisar` from the six English verbs it was carrying. | root only |
 | `compact` **EXT** | `compactar` | Shrink a session or store while preserving meaning. Pinned by the repo (`compact\|compactar`). | `session`, `memory`, `log`, `prompt-size` |
 | `upgrade` **EXT** | `actualizar` | Move the installation to a newer version. Pinned by the repo (`upgrade\|actualizar`). | root only |
 
@@ -314,7 +314,7 @@ and `disclosure tie-out` all become `tie-out check --scope <subledger>`·`amarre
 `integration`·`integracion` `active \| inactive \| error \| expired \| revoked` (007:22) ·
 `ai-provider`·(no alias) (**was `provider`·`proveedor`, which collided with AP's supplier; technical term, no alias, precedent `chat`/`sat`/`doctor`**) ·
 `secret`·`secreto` · `vault`·`boveda` · `config`·`configuracion` · `profile`·`perfil` (**split out of `config`, which had two aliases**) ·
-`alias`·`alias` · `completion`·`completado` · `doc`·`doc` · `schema`·`esquema` (**`mnemosine explain <noun>` becomes `schema show <noun>`; `explain` is derivation only**) ·
+`alias`·`alias` · `completion`·`completado` · `doc`·`doc` · `schema`·`esquema` (**`mnemosyne explain <noun>` becomes `schema show <noun>`; `explain` is derivation only**) ·
 `log`·`bitacora` · `audit`·`auditoria` (**platform owns it; close-controls' `audit log` dies in favour of `audit list --actor`**) ·
 `backup`·`respaldo` (**platform owns it; close-controls' `backup`, `archive` and `restore` nouns die**) ·
 `inbox`·`bandeja` (**was `buzon`, now free of the fiscal mailbox**) · `outbox`·`envio` (**singular**) ·
@@ -364,10 +364,10 @@ one place, with a test — nowhere else.
 **Short-flag ruling.** The shipping repo pins the short forms and the repo wins. Where the repo
 itself pins one short flag to two long names, the higher-count, root-level use wins:
 
-- `-p` = `--provider` (mnemosine.ts:538, :560, :1072, :1179). **`-p, --period` at close-command.ts:75 loses and must be removed**; `--period` has no short form anywhere.
-- `-n` = `--limit` (mnemosine.ts:896, sat-commands.ts:205, webhooks-command.ts:158). **`-n, --note` at pending-command.ts:194 and :250 loses its short form**; **`-n, --dry-run` from §II.4 is overruled** — `--dry-run` has no short form.
-- `-l` = `--list` (mnemosine.ts:1276, :1417, close-command.ts:76). **`-l, --limit` from §II.4 is overruled.**
-- `-s` = `--status` (mnemosine.ts:957). `-s, --session` loses its short form.
+- `-p` = `--provider` (mnemosyne.ts:538, :560, :1072, :1179). **`-p, --period` at close-command.ts:75 loses and must be removed**; `--period` has no short form anywhere.
+- `-n` = `--limit` (mnemosyne.ts:896, sat-commands.ts:205, webhooks-command.ts:158). **`-n, --note` at pending-command.ts:194 and :250 loses its short form**; **`-n, --dry-run` from §II.4 is overruled** — `--dry-run` has no short form.
+- `-l` = `--list` (mnemosyne.ts:1276, :1417, close-command.ts:76). **`-l, --limit` from §II.4 is overruled.**
+- `-s` = `--status` (mnemosyne.ts:957). `-s, --session` loses its short form.
 - `-b, --search` (memory-command.ts:70) is grandfathered on `memory list` only, deprecated under R9; `--search` has no short form elsewhere.
 - `-T, --tenant <uuid>` collapses into `-t, --tenant`.
 - `-f` is never assigned. Not `--force`, not `--file`.
@@ -475,7 +475,7 @@ per-file schemes. Published **once**, in the catalog preamble, and repeated in n
 ### 4.1 The diagnostic convention — decided once
 
 **A `check` command that finds problems exits `4`, not `0`.** Findings are also in the payload;
-the exit code is not a substitute for them, it is what lets `mnemosine ledger check` drop into CI
+the exit code is not a substitute for them, it is what lets `mnemosyne ledger check` drop into CI
 and a `jobs` runner unchanged (`git diff --exit-code`'s trick, named at `cli-ux.md:759`).
 
 - clean → `0`
@@ -545,7 +545,7 @@ Every cross-file collision, the ruling, and the exact rewrite, addressed to the 
 | 29 | `doctor --scope` vs `<family> check` vs `<family> doctor` | `doctor --scope <family>` for system health; `<noun> check` for domain invariants | **assets-inventory.md:135, :215**: delete `asset doctor` / `inventory doctor`; fold into `asset check` / `inventory check`. **bank.md:192**: `doctor --check bank.*` → `doctor --scope bank`. **fiscal-mx.md:129**: → `doctor --scope fiscal-mx` |
 | 30 | 24 rows are one command with an argument | collapse | **ledger.md:183-191** → `tie-out check --scope <subledger>`·`amarre verificar` (one row, owned by report.md); delete `ledger tieout`, **close-controls.md:81** `close tie`, **close-controls.md:236** `tieout build`, **report.md:198** `disclosure tie-out`. **payroll.md:261-269** → `payroll export <report>`·`nomina exportar` with the nine names as an enumerated argument |
 | 31 | ~155 noun-final rows, legalized in prose by bank.md:50 | struck | **bank.md:50**: delete the exception paragraph. Every noun-final row in bank (25), ar (8), assets-inventory (18), ledger (24), report (17), fiscal-mx (28), close-controls (16), payroll (18) gets its verb appended — `list` for a set, `show` for one object |
-| 32 | `explain` means both derivation and schema introspection | `explain` = derivation only | **platform.md:220**: `mnemosine explain <noun>` → `mnemosine schema show <noun>`·`esquema ver`, with `--states` |
+| 32 | `explain` means both derivation and schema introspection | `explain` = derivation only | **platform.md:220**: `mnemosyne explain <noun>` → `mnemosyne schema show <noun>`·`esquema ver`, with `--states` |
 | 33 | `dr`, `pbc`, `je`, `recon`, `grni`, `rep`, `na` — abbreviations | R2's allowed list is extended to exactly `cfdi, sat, rfc, iva, isr, isn, diot, gl, ap, ar, fx, imss, ptu, sbc, ssn, sui, pac, rep, pbc, grni, kpi, utp, fbar, xbrl, sod, w2, w3, w4, w8, w9, efw2, inpc` | **close-controls.md**: `dr`→`continuity`·`continuidad`; `recon`→`reconciliation`; `close task na`→`closing task dismiss --reason not-applicable`; `requerimientos`→`pbc` |
 | 34 | Spanish alias morphology: infinitives vs conjugated imperatives, singular vs plural | infinitives, unaccented, one word; nouns singular | **tests/cli/bilingual-matrix.spec.ts:57-64**: `memory {add\|agregar, correct\|corregir, archive\|archivar, restore\|restaurar}` (a precedent is a master record, so `memory retire` still folds into `archive`; only `asset retire` keeps `retire`, see §1.3); drop `enseña`, `ensena`, `corrige`, `retira`, `restaura` under R9. `pending define\|definir` → `pending create\|crear` (this is what frees `definir`, which was covering two English verbs). **TOP_LEVEL** plural aliases (`entidades`, `borradores`, `tareas`, `sesiones`, `dudas`, `envios`, `habilidades`, `ganchos`, `aprobaciones`, `proveedores`, `pendientes`) become singular, the plurals staying as R9 stderr-warning aliases |
 | 35 | Colloquial and inconsistent Spanish for external retrieval | `download`·`descargar` for one artifact, `sync`·`sincronizar` for a catalog or feed | **platform.md:162**: `inbox pull`·`buzon jalar` → `inbox sync`·`bandeja sincronizar`. **ap.md:126**: delete (duplicate of fiscal-mx.md:98 `cfdi status sync`). **ap.md:125**: delete (`sat download` is a noun in fiscal-mx). **fiscal-mx.md:79, :174**, **ledger.md:155**, **bank.md:38, :67**: `fetch`→`download`·`descargar` |
@@ -557,9 +557,9 @@ Every cross-file collision, the ruling, and the exact rewrite, addressed to the 
 | 41 | `archivo`/`restauracion` nouns collide with the verbs `archive`/`restore` | verbs win | **close-controls.md**: delete the nouns `archive` and `restore`; their rows become `backup create\|list\|verify\|restore`·`respaldo …` in platform.md |
 | 42 | `config`·`configuracion` and `config`·`perfil` — one noun, two aliases | split the noun | **platform.md**: `config`·`configuracion` and a separate `profile`·`perfil` |
 | 43 | `writeoff` / `write-off` / `writedown`; `carryforward` / `carry-forward`; `desechar` on two verbs | one spelling each | **ap.md:145, :160**: `writeoff`→`write-off`. **assets-inventory.md:205-206**: `inventory writedown`→`inventory write-down`, both rows aliased on the noun (`inventario castigo aplicar` / `inventario castigo reversar`). **ledger.md:136**: `carryforward`→`carry-forward`. **assets-inventory.md:115**: `asset write-off`·`activo desechar` → `activo castigar`, leaving `desechar` to `inventory scrap` |
-| 44 | Two catch-all escape hatches (R10) | both deleted | **platform.md:29**: delete `entity run --entity-query -- <subcommand...>`; fan-out is `--all-entities [--entity-query <expr>]` on any command. **platform.md:219**: delete `mnemosine api <method> <path>` — an ungated REST hatch makes every backend endpoint reachable without appearing in the catalog, which is the whole point of an audited surface |
+| 44 | Two catch-all escape hatches (R10) | both deleted | **platform.md:29**: delete `entity run --entity-query -- <subcommand...>`; fan-out is `--all-entities [--entity-query <expr>]` on any command. **platform.md:219**: delete `mnemosyne api <method> <path>` — an ungated REST hatch makes every backend endpoint reachable without appearing in the catalog, which is the whole point of an audited surface |
 | 45 | No dimension master, 27 commands depend on one | ledger.md owns `dimension`·`dimension` | **ledger.md**: add `dimension create <type> <code>`·`dimension crear`, `dimension list [type]`·`dimension listar`, `dimension archive <type> <code>`·`dimension archivar`, `dimension policy set`·`dimension politica fijar` (the completeness lens proposed `define`/`retire`/`definir`: `define` is outside §1 — `create` — and `retire` is in §1 only for `asset retire`, so a dimension takes `archive`). Correct the Backend cell of the six self-blocked rows to name `dimension create` as the declared prerequisite |
-| 46 | `mnemosine ingest` carries opposite IA marks in two files | one row per invocation | **fiscal-mx.md:94**: riesgo `irreversible`, IA `✗`, delete `--auto-post`/`--no-auto-post`; platform.md:160 is the canonical row |
+| 46 | `mnemosyne ingest` carries opposite IA marks in two files | one row per invocation | **fiscal-mx.md:94**: riesgo `irreversible`, IA `✗`, delete `--auto-post`/`--no-auto-post`; platform.md:160 is the canonical row |
 | 47 | `ask` is `✗` at platform.md:96 and `✓` at report.md:213; `job run`/`job run-due` are `✓` | any command that opens an agent session is `✗` | **report.md:213**: IA `✗`. **platform.md:145-146**: IA `✗`. **platform.md:9** rule (e) extended to name `chat`, `ask`, `job run`, `job run-due`, `inbox watch` |
 | 48 | The IA tag and rung disagree for 12 commands and have no machine-readable home | one owning section per command; the tag ships in the generated catalog | **platform.md:231**: `doc export --format json` emits `agent: read\|draft\|never` alongside the rung. Add `tests/cli/catalog-consistency.spec.ts` asserting each canonical invocation maps to exactly one `(riesgo, IA)` pair. `period *` and `year *` owned by **ledger.md** (delete close-controls.md:33-36, :39-41) |
 | 49 | `--status` values differ per file for the same object | the schema's CHECK is the state machine (§2) | every section: rewrite `--status` value lists to match §2, and delete any invented state not in the CHECK unless the row explicitly proposes extending it and says so |

@@ -114,7 +114,7 @@ describe('MNE-001-863 · the adjusting entry', () => {
   });
 
   it('its producer and its reference are fixed: a later exception can name them', () => {
-    expect(SUBCENT_ADJUSTMENT_PRODUCER).toBe('mnemosine/subcent-adjustment');
+    expect(SUBCENT_ADJUSTMENT_PRODUCER).toBe('mnemosyne/subcent-adjustment');
     expect(subcentAdjustmentReference('E1')).toBe('subcent-adjust:E1');
   });
 });

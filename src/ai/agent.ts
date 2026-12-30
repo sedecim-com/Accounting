@@ -25,7 +25,7 @@ import { GroundingGuard, type GroundingOptions } from './grounding.js';
 import { sessionLanguage } from './session-language.js';
 
 // ============================================================
-// MNEMOSINE AGENT
+// MNEMOSYNE AGENT
 // One instance per CLI session. Each user turn runs the SDK's
 // BetaToolRunner (agentic loop: modelo → tools → modelo) with
 // streaming; conversation history persists across turns so the
@@ -66,7 +66,7 @@ export interface AgentOptions {
    * bandera manda igual que el operador.
    */
   compaction?: CompactionConfig & Pick<ResolvedCompactionConfig, 'umbralDerivable'>;
-  /** Directorio del mnemosine.config.json para resolver la ventana del perfil. */
+  /** Directorio del mnemosyne.config.json para resolver la ventana del perfil. */
   cwd?: string;
   /** Grounding backstop (see grounding.ts); enabled by default. */
   grounding?: GroundingOptions;
@@ -74,7 +74,7 @@ export interface AgentOptions {
   herramientas?: readonly string[];
 }
 
-export class MnemosineAgent implements LlmSession {
+export class MnemosyneAgent implements LlmSession {
   readonly label: string;
   private messages: Anthropic.Beta.BetaMessageParam[] = [];
   private readonly tools: ReturnType<typeof buildTools>;

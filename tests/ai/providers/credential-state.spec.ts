@@ -66,41 +66,41 @@ describe('credentialState — the five answers', () => {
   it('an api_key_cmd in the user file: named with its file, never run, its command never printed', () => {
     const marker = path.join(cwd, 'helper-ran');
     const cmd = `touch ${marker} && echo fake-token-from-helper`;
-    const userFile = path.join(home, '.mnemosine', 'config.json');
+    const userFile = path.join(home, '.mnemosyne', 'config.json');
     const s = credentialState(remote({ api_key_cmd: cmd }), { cwd, home, env: {}, source: userFile });
     expect(s.source).toEqual({ kind: 'helper', file: userFile, shared: false });
     expect(s.ready).toBe(true);
-    expect(s.label).toBe('api_key_cmd in ~/.mnemosine/config.json');
+    expect(s.label).toBe('api_key_cmd in ~/.mnemosyne/config.json');
     expect(s.label).not.toContain('touch');
     expect(fs.existsSync(marker)).toBe(false);
   });
 
   it('an api_key_cmd in a project file is unapproved until its person approves it (MNE-001-452)', () => {
-    const project = path.join(cwd, 'mnemosine.config.json');
+    const project = path.join(cwd, 'mnemosyne.config.json');
     const s = credentialState(remote({ api_key_cmd: 'echo x' }), { cwd, home, env: {}, source: project });
     expect(s.source).toEqual({ kind: 'unapproved', file: project, never: false });
     expect(s.ready).toBe(false);
   });
 
   it('an approved api_key_cmd in a project file is flagged as shared', () => {
-    const project = path.join(cwd, 'mnemosine.config.json');
+    const project = path.join(cwd, 'mnemosyne.config.json');
     fs.writeFileSync(project, JSON.stringify({ providers: { p: remote({ api_key_cmd: 'echo x' }) } }));
     approveProjectProfile('p', cwd, home);
     const s = credentialState(remote({ api_key_cmd: 'echo x' }), { cwd, home, env: {}, source: project });
     expect(s.source).toEqual({ kind: 'helper', file: project, shared: true });
-    expect(s.label).toMatch(/^api_key_cmd in .*mnemosine\.config\.json, a project file shared by everyone who runs mnemosine in that folder$/);
+    expect(s.label).toMatch(/^api_key_cmd in .*mnemosyne\.config\.json, a project file shared by everyone who runs mnemosyne in that folder$/);
   });
 
   it('the variable wins over the helper, as resolveProfile does', () => {
     const s = credentialState(remote({ api_key_cmd: 'echo x' }), {
-      cwd, home, env: { FAKE_PROVIDER_KEY: 'fake-value-2' }, source: path.join(home, '.mnemosine', 'config.json'),
+      cwd, home, env: { FAKE_PROVIDER_KEY: 'fake-value-2' }, source: path.join(home, '.mnemosyne', 'config.json'),
     });
     expect(s.source.kind).toBe('env');
   });
 
   it('a helper with no variable named still counts', () => {
     const s = credentialState(remote({ api_key_env: undefined, api_key_cmd: 'echo x' }), {
-      cwd, home, env: {}, source: path.join(home, '.mnemosine', 'config.json'),
+      cwd, home, env: {}, source: path.join(home, '.mnemosyne', 'config.json'),
     });
     expect(s.source.kind).toBe('helper');
   });
@@ -148,23 +148,23 @@ describe('credentialState — an installation secret is not a provider credentia
 });
 
 describe('credentialState — the folder\'s ./.env', () => {
-  it('warns when ./.env defines the variable: that key serves everyone who runs mnemosine there', () => {
+  it('warns when ./.env defines the variable: that key serves everyone who runs mnemosyne there', () => {
     writeApprovedEnv(cwd, 'OTHER=1\nFAKE_PROVIDER_KEY=fake-folder-key\n', home);
     const s = credentialState(remote(), { cwd, home, env: { FAKE_PROVIDER_KEY: 'fake-folder-key' } });
     expect(s.folderEnv).toBe('key');
     expect(s.label).toBe(
-      `FAKE_PROVIDER_KEY set; ${path.join(cwd, '.env')} defines it, so that key serves everyone who runs mnemosine in that folder`
+      `FAKE_PROVIDER_KEY set; ${path.join(cwd, '.env')} defines it, so that key serves everyone who runs mnemosyne in that folder`
     );
     expect(s.label).not.toContain('fake-folder-key');
   });
 
-  it('an empty definition in ./.env is named: it hides ~/.mnemosine/.env', () => {
+  it('an empty definition in ./.env is named: it hides ~/.mnemosyne/.env', () => {
     writeApprovedEnv(cwd, 'FAKE_PROVIDER_KEY=\n', home);
     const s = credentialState(remote(), { cwd, home, env: { FAKE_PROVIDER_KEY: '' } });
     expect(s.source.kind).toBe('missing');
     expect(s.folderEnv).toBe('empty');
     expect(s.label).toBe(
-      `FAKE_PROVIDER_KEY missing; the empty FAKE_PROVIDER_KEY= in ${path.join(cwd, '.env')} hides ~/.mnemosine/.env`
+      `FAKE_PROVIDER_KEY missing; the empty FAKE_PROVIDER_KEY= in ${path.join(cwd, '.env')} hides ~/.mnemosyne/.env`
     );
   });
 
@@ -182,7 +182,7 @@ describe('credentialState — the folder\'s ./.env', () => {
 
 describe('providerReadiness — every profile of the config that wins', () => {
   it('reads the project file and names it for a helper', () => {
-    const project = path.join(cwd, 'mnemosine.config.json');
+    const project = path.join(cwd, 'mnemosyne.config.json');
     fs.writeFileSync(project, JSON.stringify({
       default_provider: 'vault',
       providers: { vault: { type: 'openai-compatible', model: 'm', base_url: 'https://v.example.test/v1', api_key_cmd: 'echo x' } },

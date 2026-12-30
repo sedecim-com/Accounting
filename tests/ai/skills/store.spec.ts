@@ -98,15 +98,15 @@ describe('skill store — discovery, precedence, gating, disclosure', () => {
   let opts: SkillStoreOptions;
 
   beforeEach(() => {
-    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-skills-proj-'));
-    homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-skills-home-'));
-    // Home skills live under <home>/.mnemosine/skills — mirror that layout.
-    fs.mkdirSync(path.join(homeDir, '.mnemosine'), { recursive: true });
+    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-skills-proj-'));
+    homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-skills-home-'));
+    // Home skills live under <home>/.mnemosyne/skills — mirror that layout.
+    fs.mkdirSync(path.join(homeDir, '.mnemosyne'), { recursive: true });
     opts = { homeDir, env: {}, config: {} };
   });
 
   function makeHomeSkill(dirName: string, content: string): void {
-    const dir = path.join(homeDir, '.mnemosine', 'skills', dirName);
+    const dir = path.join(homeDir, '.mnemosyne', 'skills', dirName);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'SKILL.md'), content);
   }
@@ -223,8 +223,8 @@ describe('skillsPromptIndex — compact cached index', () => {
   let opts: SkillStoreOptions;
 
   beforeEach(() => {
-    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-skills-idx-'));
-    homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-skills-idxh-'));
+    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-skills-idx-'));
+    homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-skills-idxh-'));
     opts = { homeDir, env: {}, config: {} };
   });
 
@@ -279,17 +279,17 @@ describe('skillsPromptIndex — compact cached index', () => {
 // so does its `skills` allowlist.
 describe('skill store — the allowlist of a user profile beneath a project file', () => {
   it("a user profile's skills key still applies in a folder with a project file", () => {
-    const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-skills-proj-'));
-    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-skills-home-'));
+    const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-skills-proj-'));
+    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-skills-home-'));
     const spy = vi.spyOn(os, 'homedir').mockReturnValue(homeDir);
     try {
       makeSkill(projectDir, 'a', simpleSkill('a'));
       makeSkill(projectDir, 'b', simpleSkill('b'));
-      fs.mkdirSync(path.join(homeDir, '.mnemosine'), { recursive: true });
-      fs.writeFileSync(path.join(homeDir, '.mnemosine', 'config.json'), JSON.stringify({
+      fs.mkdirSync(path.join(homeDir, '.mnemosyne'), { recursive: true });
+      fs.writeFileSync(path.join(homeDir, '.mnemosyne', 'config.json'), JSON.stringify({
         providers: { mio: { type: 'openai-compatible', model: 'm', base_url: 'http://localhost:9/v1', skills: ['a'] } },
       }));
-      fs.writeFileSync(path.join(projectDir, 'mnemosine.config.json'), JSON.stringify({ default_provider: 'mio' }));
+      fs.writeFileSync(path.join(projectDir, 'mnemosyne.config.json'), JSON.stringify({ default_provider: 'mio' }));
       expect(visibleSkills(projectDir, { homeDir, env: {} }).map((s) => s.name)).toEqual(['a']);
     } finally {
       spy.mockRestore();

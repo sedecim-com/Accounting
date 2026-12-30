@@ -16,7 +16,7 @@ import { useThrowawayBackupKey, type BackupKeyForTests } from '../helpers/backup
  */
 const ADMIN = process.env.TEST_ADMIN_DATABASE_URL || (process.env.MIGRATION_DATABASE_URL as string);
 const ROOT = path.resolve(__dirname, '..', '..');
-const TERMINAL = 'src/cli/mnemosine.ts';
+const TERMINAL = 'src/cli/mnemosyne.ts';
 const MIGRATOR = 'src/database/migrate.ts';
 const TAG = randomBytes(4).toString('hex');
 const DATABASE = `mnem_1391_${TAG}`;
@@ -29,7 +29,7 @@ const NEXT = [`${LAST + 1}_a_table_this_copy_never_had.sql`, `${LAST + 2}_and_on
 
 const QUESTION = expect.stringContaining('FROM public.migrations WHERE') as string;
 const MESSAGE =
-  `A newer version of mnemosine migrated this database: it has 2 migrations this copy does not know, the last ${NEXT[1]}. ` +
+  `A newer version of mnemosyne migrated this database: it has 2 migrations this copy does not know, the last ${NEXT[1]}. ` +
   'This copy stops here and leaves it as it was.';
 const REMEDY =
   'Upgrade this copy to the version that migrated the database, or restore the backup made before that upgrade: ' +
@@ -39,7 +39,7 @@ const ABSENT = '00000000-0000-4000-8000-000000001391';
 const FIRM = /FROM tenants\s+WHERE id/;
 const SAID = `${MESSAGE}\n  → ${REMEDY}\n`;
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-1391-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-1391-'));
 let key: BackupKeyForTests;
 
 const at = (base: string): string => Object.assign(new URL(ADMIN), { pathname: `/${base}` }).toString();
@@ -58,15 +58,15 @@ const applied = (...files: string[]) => ask(DATABASE, 'INSERT INTO public.migrat
 const run = (entry: string, ...args: string[]) => runWith({}, entry, ...args);
 
 /** The same with something more in its environment: a firm, or what the preload breaks. */
-function runWith(more: { MNEMOSINE_TENANT?: string; BREAK?: 'no file' | 'no folder' | 'the question' }, entry: string, ...args: string[]) {
+function runWith(more: { MNEMOSYNE_TENANT?: string; BREAK?: 'no file' | 'no folder' | 'the question' }, entry: string, ...args: string[]) {
   const [url, log] = [at(DATABASE), path.join(dir, 'sent.log')];
   fs.writeFileSync(log, '');
   const { status: code, stdout, stderr } = spawnSync(process.execPath, ['--import', 'tsx', entry, ...args], {
     cwd: ROOT, encoding: 'utf8', timeout: 120_000,
     env: {
       ...process.env, DATABASE_URL: url, MIGRATION_DATABASE_URL: url, BACKUP_DATABASE_URL: url, PORT: '0', HOME: dir, NO_COLOR: '1',
-      MNEMOSINE_NO_BANNER: '1', MNEMOSINE_LOCALE: 'en-US', // Empty and not absent: an absent one is read again from the .env of the checkout.
-      MNEMOSINE_LANG: '', MNEMOSINE_TENANT: '', MNEMOSINE_ENTITY: '',
+      MNEMOSYNE_NO_BANNER: '1', MNEMOSYNE_LOCALE: 'en-US', // Empty and not absent: an absent one is read again from the .env of the checkout.
+      MNEMOSYNE_LANG: '', MNEMOSYNE_TENANT: '', MNEMOSYNE_ENTITY: '',
       STATEMENTS: log, NODE_OPTIONS: `--require ${path.join(dir, 'statements.cjs')}`, ...more,
     },
   });
@@ -161,7 +161,7 @@ describe('a database with two migrations above the last one of this copy', () =>
   it('a backup is made, listed, checked by restoring it, and restored: the documented way back, which looks up no firm first', async () => {
     // A firm of the shell or of the .env that this database does not have: it was looked up, and warned about, before.
     const way = (...args: string[]) => {
-      const r = runWith({ MNEMOSINE_TENANT: ABSENT }, TERMINAL, 'backup', ...args);
+      const r = runWith({ MNEMOSYNE_TENANT: ABSENT }, TERMINAL, 'backup', ...args);
       expect(r, args[0]).toMatchObject({ code: 0 });
       expect(r.stderr, args[0]).not.toContain(ABSENT);
       expect(r.sent.filter((s) => FIRM.test(s)), args[0]).toEqual([]);
@@ -183,7 +183,7 @@ describe('a database with two migrations above the last one of this copy', () =>
     const [{ id }] = (await ask(DATABASE, 'SELECT id FROM tenants')) as { id: string }[];
     const without = run(TERMINAL, 'providers', 'approve', 'none');
     for (const tenant of [id, ABSENT]) {
-      const r = runWith({ MNEMOSINE_TENANT: tenant }, TERMINAL, 'providers', 'approve', 'none');
+      const r = runWith({ MNEMOSYNE_TENANT: tenant }, TERMINAL, 'providers', 'approve', 'none');
       expect({ ...r, sent: [] }).toEqual({ ...without, sent: [] });
       // The role of the connection is all it asks, in a transaction that names the firm.
       expect(r.sent.filter((s) => s.includes('FROM'))).toEqual([expect.stringContaining('FROM pg_roles')]);

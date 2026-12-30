@@ -9,7 +9,7 @@ import { VERBS } from '../../src/cli/kernel/vocabulary.js';
 
 // ============================================================
 // The AP families against the rulebook, before the integrator
-// wires them into mnemosine.ts. Building the program is enough:
+// wires them into mnemosyne.ts. Building the program is enough:
 // declareRisk throws at REGISTRATION time, and auditProgram walks
 // the tree the same way the shipped CLI is walked.
 // ============================================================
@@ -57,7 +57,7 @@ const LEAVES = [
 ];
 
 beforeAll(() => {
-  program = new Command('mnemosine');
+  program = new Command('mnemosyne');
   registerVendorCommand(program, deps);
   registerBillCommand(program, deps);
   registerApCommand(program, deps);
@@ -159,7 +159,7 @@ describe('the bilingual surface', () => {
   });
 
   it('never claims the plural `proveedores`, which the AI-model command already owns', () => {
-    // The collision is real and deliberate: `mnemosine providers`·`proveedores`
+    // The collision is real and deliberate: `mnemosyne providers`·`proveedores`
     // lists MODEL providers. This family takes the singular only.
     const vendor = find('vendor');
     expect(vendor.aliases()).not.toContain('proveedores');

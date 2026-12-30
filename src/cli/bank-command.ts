@@ -158,7 +158,7 @@ import { isRealCalendarDate } from '../utils/calendar-date.js';
 import { AppError, textIn } from '../utils/errors.js';
 
 // ============================================================
-// mnemosine bank · banco
+// mnemosyne bank · banco
 //
 // Cinco objetos y diecisiete hojas. F05a trajo dos: la CUENTA como dato
 // maestro y el ESTADO DE CUENTA como documento. F05b trae los otros tres, que
@@ -254,7 +254,7 @@ import { AppError, textIn } from '../utils/errors.js';
 // TRABAJO —la sesión nace `in_progress` con `arithmetic_computed_at` en NULL, y
 // el CHECK `sesion_balanceada_con_aritmetica` de la 053 impide que llegue a
 // `balanced` por esta puerta— y `adjustment create` escribe un BORRADOR de
-// `ai_drafts` que espera a `mnemosine review`, con `journal_entry_id` en NULL
+// `ai_drafts` que espera a `mnemosyne review`, con `journal_entry_id` en NULL
 // hasta que F05d lo contabilice. Ninguna de las dos tiene camino al mayor por
 // ninguna bandera, y un criterio del plan lo verifica contra el servicio.
 //
@@ -1338,7 +1338,7 @@ function renglonComoFila(r: RenglonCuentaBancaria): Row {
     active: r.isActive,
     // El uuid completo va al final y es el `idField`: es lo que `-q` escupe y
     // lo que `bank account show` acepta, así que la tubería
-    // `list -q | xargs -n1 mnemosine bank account show` tiene que funcionar.
+    // `list -q | xargs -n1 mnemosyne bank account show` tiene que funcionar.
     id: r.id,
   };
 }
@@ -1695,7 +1695,7 @@ const EJEMPLOS = {
 Examples:
   # The peso operating account, mapped 1:1 to the cash account of the chart.
   # The CLABE is 18 digits and its check digit is verified before anything is written.
-  mnemosine bank account create "BBVA Operativa MXN" --bank "BBVA Mexico" --gl-account 1111 --currency MXN --clabe 012180001234567899
+  mnemosyne bank account create "BBVA Operativa MXN" --bank "BBVA Mexico" --gl-account 1111 --currency MXN --clabe 012180001234567899
   # A second peso account on its own GL account. --currency is re-checked
   # against the GL account, so a mismatch is refused and never converted.
   # HEADS UP, measured: the chart seeds 1112 "Banco Nacional - USD" with NO
@@ -1705,243 +1705,243 @@ Examples:
   # and is then REFUSED. Until the seed gives that account its own currency, no
   # dollar account is written here: a copyable example that does not run is
   # worse than no example at all.
-  mnemosine bank account create "Santander Operativa MXN" --bank "Santander Mexico" --gl-account 1115 --currency MXN --clabe 014180011223344558
+  mnemosyne bank account create "Santander Operativa MXN" --bank "Santander Mexico" --gl-account 1115 --currency MXN --clabe 014180011223344558
   # A company card is a LIABILITY and maps to a liability account. --dry-run
   # runs the real insert, unique 1:1 index included, and rolls it back.
-  mnemosine bank account create "Banorte Empresarial" --bank "Banorte" --gl-account 2110 --currency MXN --type credit-card --dry-run
+  mnemosyne bank account create "Banorte Empresarial" --bank "Banorte" --gl-account 2110 --currency MXN --type credit-card --dry-run
   # An account at a bank not resident in Mexico: its account number, no CLABE
   # and no SAT code, and the mark with the reason the audit trail keeps.
-  mnemosine bank account create "First Example Operativa" --bank "First Example Bank, N.A." --gl-account 1115 --currency MXN --account-number 000123456789 --foreign-bank --reason "Account opened in New York" --dry-run
+  mnemosyne bank account create "First Example Operativa" --bank "First Example Bank, N.A." --gl-account 1115 --currency MXN --account-number 000123456789 --foreign-bank --reason "Account opened in New York" --dry-run
 `,
   accountList: `
 Examples:
   # Every account of the active entity, with its GL mapping and both balances.
-  mnemosine bank account list
+  mnemosyne bank account list
   # Only the dollar ones, as JSON.
-  mnemosine bank account list --currency USD --json
+  mnemosyne bank account list --currency USD --json
   # Every entity of the firm at once; the tenant bound stays inside the SQL.
-  mnemosine bank account list --all-entities --format csv
+  mnemosyne bank account list --all-entities --format csv
 `,
   accountShow: `
 Examples:
   # One account: masked identifiers, SAT bank key and the reconciliation anchor.
-  mnemosine bank account show "BBVA Operativa MXN"
+  mnemosyne bank account show "BBVA Operativa MXN"
   # For a screen somebody else can see: not even the last four digits.
-  mnemosine bank account show "BBVA Operativa MXN" --redacted
+  mnemosyne bank account show "BBVA Operativa MXN" --redacted
 `,
   accountEdit: `
 Examples:
   # Rename it and record the branch: nothing sensitive changes here.
-  mnemosine bank account edit "BBVA Operativa MXN" --name "BBVA Operativa Principal" --branch "Polanco"
+  mnemosyne bank account edit "BBVA Operativa MXN" --name "BBVA Operativa Principal" --branch "Polanco"
   # The CLABE is the identifier the money leaves by, so --reason is required,
   # the before and after land MASKED in the append-only audit trail, and it
   # asks before writing. -y skips the question, never the reason.
-  mnemosine bank account edit "BBVA Operativa MXN" --clabe 012180001234567899 --reason "Cambio de CLABE notificado por el banco el 2026-07-01"
+  mnemosyne bank account edit "BBVA Operativa MXN" --clabe 012180001234567899 --reason "Cambio de CLABE notificado por el banco el 2026-07-01"
   # An empty value CLEARS the field; omitting the flag leaves it alone.
-  mnemosine bank account edit "Santander Operativa MXN" --swift ""
+  mnemosyne bank account edit "Santander Operativa MXN" --swift ""
   # The bank is not resident in Mexico: its vouchers declare c_Banco 999 and the
   # bank name. Only a person sets the mark, always with --reason, and an
   # account at a foreign bank keeps no SAT code and no CLABE.
-  mnemosine bank account edit "First Example USD" --sat-bank-code "" --foreign-bank --reason "Account opened in New York"
+  mnemosyne bank account edit "First Example USD" --sat-bank-code "" --foreign-bank --reason "Account opened in New York"
 `,
   accountSet: `
 Examples:
   # Point the account at the GL account it really is; refused when the old one
   # already carries posted entries.
-  mnemosine bank account set "BBVA Operativa MXN" --gl-account 1111
+  mnemosyne bank account set "BBVA Operativa MXN" --gl-account 1111
   # Remap over an account that DOES have posted entries: --force, and --force
   # is what makes --reason mandatory.
-  mnemosine bank account set "Santander Operativa MXN" --gl-account 1115 --force --reason "El mayor quedo mal asignado en la migracion de abril"
+  mnemosyne bank account set "Santander Operativa MXN" --gl-account 1115 --force --reason "El mayor quedo mal asignado en la migracion de abril"
 `,
   statementImport: `
 Examples:
   # A CAMT.053 the bank publishes: the format is sniffed and both balances come
   # inside it. Re-importing the same file adds nothing, because the dedupe is by
   # the content hash a trigger computes and not by an id the bank may not publish.
-  mnemosine bank statement import ./extractos/bbva-2026-07.xml --account "BBVA Operativa MXN"
+  mnemosyne bank statement import ./extractos/bbva-2026-07.xml --account "BBVA Operativa MXN"
   # A CSV carries no closing balance: assert it. If the file does carry one and
   # they differ the import is refused, which is what catches a truncated download.
-  mnemosine bank statement import ./extractos/santander-2026-07.csv --account "Santander Operativa MXN" --format csv --profile santander-mx --closing-balance 184320.55
+  mnemosyne bank statement import ./extractos/santander-2026-07.csv --account "Santander Operativa MXN" --format csv --profile santander-mx --closing-balance 184320.55
   # A whole folder, parsed and run through the seven checks, writing nothing.
-  mnemosine bank statement import ./extractos/julio/bbva-01.csv --dir ./extractos/julio --account "BBVA Operativa MXN" --dry-run
+  mnemosyne bank statement import ./extractos/julio/bbva-01.csv --dir ./extractos/julio --account "BBVA Operativa MXN" --dry-run
 `,
   statementList: `
 Examples:
   # Every statement imported for one account, with opening and closing balance.
-  mnemosine bank statement list --account "BBVA Operativa MXN"
+  mnemosyne bank statement list --account "BBVA Operativa MXN"
   # The third quarter across every account, as CSV for the audit file.
-  mnemosine bank statement list --since 2026-07-01 --until 2026-09-30 --format csv
+  mnemosyne bank statement list --since 2026-07-01 --until 2026-09-30 --format csv
 `,
   statementShow: `
 Examples:
   # The document: sequence number, date range, hash of the file and the profile used.
-  mnemosine bank statement show 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510
+  mnemosyne bank statement show 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510
   # With its lines, capped so a four-thousand-line statement does not fill the screen.
-  mnemosine bank statement show 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510 --lines --limit 200
+  mnemosyne bank statement show 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510 --lines --limit 200
 `,
   statementCheck: `
 Examples:
   # Bare --check lists the seven checks and touches no database.
-  mnemosine bank statement check --check
+  mnemosyne bank statement check --check
   # The latest statement of every account; exit 4 NAMES the check that broke.
-  mnemosine bank statement check
+  mnemosyne bank statement check
   # One statement, balance chain only, with warnings blocking as well.
-  mnemosine bank statement check 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510 --check cadena-de-saldos --strict
+  mnemosyne bank statement check 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510 --check cadena-de-saldos --strict
 `,
   txList: `
 Examples:
   # What the bank says happened in July and nobody has explained yet.
-  mnemosine bank transaction list --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --unmatched
+  mnemosyne bank transaction list --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --unmatched
   # hledger-style terms in one quoted argument: a bare word searches the
   # description, amt: compares the amount. Money out, over 10,000.
-  mnemosine bank transaction list "desc:CFE amt:>10000" --direction out --account "BBVA Operativa MXN"
+  mnemosyne bank transaction list "desc:CFE amt:>10000" --direction out --account "BBVA Operativa MXN"
   # Only what the BANK classified as a fee, which is its nature and not its direction.
-  mnemosine bank transaction list --type fee --account "BBVA Operativa MXN" --json
+  mnemosyne bank transaction list --type fee --account "BBVA Operativa MXN" --json
 `,
   txShow: `
 Examples:
   # One movement, the statement it came from and the live matches that explain it.
-  mnemosine bank transaction show 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
+  mnemosyne bank transaction show 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
   # With raw_data exactly as the bank published it: it can carry the
   # counterparty in the clear, so it is opt-in.
-  mnemosine bank transaction show 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --raw
+  mnemosyne bank transaction show 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --raw
 `,
   txReclassify: `
 Examples:
   # A commission the importer did not recognize, so \`bank fee post\` sees it.
-  mnemosine bank transaction reclassify 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --type fee --reason "Monthly account fee"
+  mnemosyne bank transaction reclassify 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --type fee --reason "Monthly account fee"
   # Check what would happen without writing.
-  mnemosine bank transaction reclassify 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --type debit --dry-run
+  mnemosyne bank transaction reclassify 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --type debit --dry-run
 `,
   bookList: `
 Examples:
   # What the books say went through the bank and the bank has not shown yet,
   # oldest first. The argument is the BANK account, not its GL code.
-  mnemosine bank book-item list "BBVA Operativa MXN"
+  mnemosyne bank book-item list "BBVA Operativa MXN"
   # Only what has been waiting more than 30 days: the outstanding-check candidates.
-  mnemosine bank book-item list "BBVA Operativa MXN" --over-days 30 --format csv
+  mnemosyne bank book-item list "BBVA Operativa MXN" --over-days 30 --format csv
 `,
   matchPreview: `
 Examples:
   # What the engine would propose for one movement, signal by signal and gate
   # by gate, applying nothing.
-  mnemosine bank match preview 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
+  mnemosyne bank match preview 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
   # Sweep July with the SAME gates run would use. Write them identically or the
   # preview stops predicting what the write will do.
-  mnemosine bank match preview --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --min-confidence 0.9 --max-amount 50000
+  mnemosyne bank match preview --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --min-confidence 0.9 --max-amount 50000
 `,
   matchRun: `
 Examples:
   # Apply only what clears every gate. A proposal decided by description
   # similarity alone is never applied, however high it scores.
-  mnemosine bank match run --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --min-confidence 0.9
+  mnemosyne bank match run --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --min-confidence 0.9
   # The same run, rolled back, to read what it would seal before sealing it.
-  mnemosine bank match run --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --dry-run
+  mnemosyne bank match run --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --dry-run
   # Tie the matches to the open session so the arithmetic of the month counts them.
-  mnemosine bank match run --account "BBVA Operativa MXN" --session 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --max-amount 25000
+  mnemosyne bank match run --account "BBVA Operativa MXN" --session 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --max-amount 25000
 `,
   matchApply: `
 Examples:
   # Apply the engine proposal for two movements, in ONE database transaction.
-  mnemosine bank match apply 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 7a1d09f4-6b28-4c31-8e05-9f42d7c1a63b
+  mnemosyne bank match apply 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 7a1d09f4-6b28-4c31-8e05-9f42d7c1a63b
   # The whole effect, rolled back.
-  mnemosine bank match apply 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --dry-run
+  mnemosyne bank match apply 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --dry-run
   # Ids from a file: --stdin eats standard input, so no TTY is left to ask on
   # and the confirmation has to be given by name with -y.
-  mnemosine bank match apply --stdin -y < movimientos-julio.txt
+  mnemosyne bank match apply --stdin -y < movimientos-julio.txt
 `,
   matchCreate: `
 Examples:
   # One deposit that settles two invoices. The group is refused unless
   # the bank side, the book side and the adjustments add up to each other.
-  mnemosine bank match create --account "BBVA Operativa MXN" --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --book-item invoice:2e6c94b1-7d05-4f83-a219-64bd8c30f7a5,invoice:3d91e7a5-24bf-4c68-9013-8ad5f6207e4c
+  mnemosyne bank match create --account "BBVA Operativa MXN" --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --book-item invoice:2e6c94b1-7d05-4f83-a219-64bd8c30f7a5,invoice:3d91e7a5-24bf-4c68-9013-8ad5f6207e4c
   # A short payment: the wire fee the bank kept is DECLARED as an adjustment and
   # written off. Declaring it is not posting it: no journal entry is created here.
-  mnemosine bank match create --account "BBVA Operativa MXN" --transaction 7a1d09f4-6b28-4c31-8e05-9f42d7c1a63b --book-item 2e6c94b1-7d05-4f83-a219-64bd8c30f7a5 --adjust "comision por transferencia=-35.00" --residual write-off --write-off-account 6310
+  mnemosyne bank match create --account "BBVA Operativa MXN" --transaction 7a1d09f4-6b28-4c31-8e05-9f42d7c1a63b --book-item 2e6c94b1-7d05-4f83-a219-64bd8c30f7a5 --adjust "comision por transferencia=-35.00" --residual write-off --write-off-account 6310
 `,
   matchUnapply: `
 Examples:
   # Undo a match with its typed reason: the whole group goes with it and the
   # book-item seal is released. It refuses once the session is approved or posted.
-  mnemosine bank match unapply 1f8b47c9-90d2-4e35-b6a1-c73f025d8e91 --reason cotejo-erroneo
+  mnemosyne bank match unapply 1f8b47c9-90d2-4e35-b6a1-c73f025d8e91 --reason cotejo-erroneo
   # A movement the bank published twice, without the confirmation prompt.
-  mnemosine bank match unapply 1f8b47c9-90d2-4e35-b6a1-c73f025d8e91 --reason duplicado -y
+  mnemosyne bank match unapply 1f8b47c9-90d2-4e35-b6a1-c73f025d8e91 --reason duplicado -y
 `,
   reconRun: `
 Examples:
   # The guided monthly pass over one account: statement, matching engine,
   # session and reconciling items. It ALWAYS stops before approve and post,
   # and prints what is still missing.
-  mnemosine bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --file ./extractos/bbva-2026-07.xml
+  mnemosyne bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --file ./extractos/bbva-2026-07.xml
   # Stop after the matching step to look before anything is opened, and roll back.
-  mnemosine bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --stop-at cotejo --dry-run
+  mnemosyne bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --stop-at cotejo --dry-run
   # Continue the session already open for the period instead of refusing.
-  mnemosine bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --resume --min-confidence 0.9
+  mnemosyne bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --resume --min-confidence 0.9
 `,
   reconOpen: `
 Examples:
   # Open July: the opening balance must equal the previous session closing, and
   # a gap or an overlap of dates is refused.
-  mnemosine bank reconciliation open "BBVA Operativa MXN" --period 2026-07
+  mnemosyne bank reconciliation open "BBVA Operativa MXN" --period 2026-07
   # Assert the closing balance you were given: it is COMPARED against the
   # statement, never substituted for it.
-  mnemosine bank reconciliation open "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --closing-balance 1284730.18
+  mnemosyne bank reconciliation open "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --closing-balance 1284730.18
   # The account's FIRST session, from the migrated opening: only July is left to
   # explain. Refused, with the difference, if the books at June 30 disagree.
-  mnemosine bank reconciliation open "BBVA Operativa MXN" --period 2026-07 --baseline 260000.00 --dry-run
+  mnemosyne bank reconciliation open "BBVA Operativa MXN" --period 2026-07 --baseline 260000.00 --dry-run
 `,
   reconList: `
 Examples:
   # The sessions of one account with their FROZEN variance and open items.
-  mnemosine bank reconciliation list --account "BBVA Operativa MXN"
+  mnemosyne bank reconciliation list --account "BBVA Operativa MXN"
   # The quarter, still open ones only. An EMPTY variance column means nobody
   # computed the arithmetic; it is never printed as a zero.
-  mnemosine bank reconciliation list --since 2026-07-01 --until 2026-09-30 --status in_progress --format csv
+  mnemosyne bank reconciliation list --since 2026-07-01 --until 2026-09-30 --status in_progress --format csv
 `,
   reconStatus: `
 Examples:
   # Recompute the variance LIVE and print both sides item by item. The frozen
   # column is shown apart and labelled: it is never the answer.
-  mnemosine bank reconciliation status --account "BBVA Operativa MXN"
+  mnemosyne bank reconciliation status --account "BBVA Operativa MXN"
   # One session by id, as JSON, with the residual a close could absorb.
-  mnemosine bank reconciliation status 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --tolerance 0.50 --json
+  mnemosyne bank reconciliation status 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --tolerance 0.50 --json
 `,
   itemList: `
 Examples:
   # Everything that explains the difference, with age, owner and escalation.
-  mnemosine bank reconciling-item list 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
+  mnemosyne bank reconciling-item list 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # Outstanding checks that have been waiting more than 30 days.
-  mnemosine bank reconciling-item list 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type cheque-en-circulacion --over-days 30
+  mnemosyne bank reconciling-item list 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type cheque-en-circulacion --over-days 30
 `,
   itemAssign: `
 Examples:
   # Give it an owner and the date it is expected to settle. close refuses to
   # sign while a single item has no expected date, and nothing invents one:
   # neither the statement nor the ledger knows when a check will be cashed.
-  mnemosine bank reconciling-item assign 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --owner "Tesoreria" --expected 2026-08-15
+  mnemosyne bank reconciling-item assign 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --owner "Tesoreria" --expected 2026-08-15
   # Mark one that already went past its date, with the note that goes with it.
-  mnemosine bank reconciling-item assign 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --escalation vencido --note "Segundo aviso al proveedor"
+  mnemosyne bank reconciling-item assign 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --escalation vencido --note "Segundo aviso al proveedor"
 `,
   itemCorrect: `
 Examples:
   # The automatic classification proposes by SIGN, and a sign cannot tell a
   # bank charge from a bank ERROR. That is what decides who gets billed.
-  mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-del-banco --reason "El banco cobro una comision que habia condonado"
+  mnemosyne bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-del-banco --reason "El banco cobro una comision que habia condonado"
   # Moving it to the other side needs its new contribution, signed.
-  mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-de-libros --amount "-1250.00"
+  mnemosyne bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-de-libros --amount "-1250.00"
 `,
   adjCreate: `
 Examples:
   # The fee the reconciliation uncovered, created AS A DRAFT for review: this
   # leaf posts nothing and exits 11 because it is waiting for a person.
   # --amount is SIGNED by its effect on the bank account, so a charge is negative.
-  mnemosine bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type comision --amount "-348.00" --gl-account 6310
+  mnemosyne bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type comision --amount "-348.00" --gl-account 6310
   # The interest the statement credited: 4310 and not 4300, so the only income
   # line a treasurer reads does not get mixed with the occasional.
-  mnemosine bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type interes --amount 1275.40 --gl-account 4310
+  mnemosyne bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type interes --amount 1275.40 --gl-account 4310
   # The ISR the bank withheld on that interest is a SEPARATE adjustment, it
   # LEAVES the account, and it needs no account: its role is already seeded.
-  mnemosine bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type isr-retenido --amount "-15.94" --item 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c
+  mnemosyne bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type isr-retenido --amount "-15.94" --item 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c
 `,
   reconClose: `
 Examples:
@@ -1949,55 +1949,55 @@ Examples:
   # really balances. balanced is what the period-close checklist reads as the
   # evidence that this account was verified against the bank: it is not a word
   # that gets written, it is one that gets earned.
-  mnemosine bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
+  mnemosyne bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # Read the arithmetic and roll it back, before answering the question it asks.
-  mnemosine bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
+  mnemosyne bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
   # Absorb a residual of half a peso, only where the tolerance policy admits
   # one. The tolerance is stored with the session, so the signature later reads
   # the tolerance it was closed with and not today's.
-  mnemosine bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --tolerance 0.50 --note "Diferencia de redondeo del extracto"
+  mnemosyne bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --tolerance 0.50 --note "Diferencia de redondeo del extracto"
 `,
   reconApprove: `
 Examples:
   # Sign the balanced session: the approver may not be the preparer, and the
   # snapshot freezes with a hash of its members and its balances.
-  mnemosine bank reconciliation approve 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "Revisada contra el estado de cuenta de julio"
+  mnemosyne bank reconciliation approve 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "Revisada contra el estado de cuenta de julio"
   # A signature is not withdrawn: read what would be frozen before freezing it.
-  mnemosine bank reconciliation approve 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
+  mnemosyne bank reconciliation approve 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
 `,
   reconReopen: `
 Examples:
   # Take a signed session back to in_progress to correct a wrong item or match.
   # The signature leaves the session but not the audit trail, which keeps its hash.
-  mnemosine bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "El cargo del 20 era un error de libros"
+  mnemosyne bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "El cargo del 20 era un error de libros"
   # See which signature would be withdrawn, writing nothing. On a posted session
   # it also names each adjustment entry it would reverse (never delete).
-  mnemosine bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
+  mnemosyne bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
   # A closed fiscal period wins: the refusal names the \`period reopen\` to run
   # first, and --force as well when the month is hard-closed.
-  mnemosine bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "Cotejo equivocado en julio" --yes
+  mnemosyne bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "Cotejo equivocado en julio" --yes
 `,
   reconPost: `
 Examples:
   # Post the adjustment entries the signature froze and seal the book lines
   # they produced. \`bank reconciliation reopen\` reverses what this posts;
   # \`bank fee post\` and \`bank interest post\` book entries of their own.
-  mnemosine bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
+  mnemosyne bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # Rehearsed: the real act runs and is rolled back, so what it prints is the
   # entry that would exist and not a description of it.
-  mnemosine bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
+  mnemosyne bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
   # A retry with the same key and the same payload returns the RECORDED result
   # instead of posting a second time.
-  mnemosine bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --idempotency-key conciliacion-bbva-2026-07
+  mnemosyne bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --idempotency-key conciliacion-bbva-2026-07
 `,
   reconGenerate: `
 Examples:
   # The two-sided reconciliation statement for the audit file, as text to print.
-  mnemosine bank reconciliation generate 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
+  mnemosyne bank reconciliation generate 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # The whole document as json. There is no pdf and no xlsx: this leaf refuses
   # them by name instead of writing a file that would sit in an audit file
   # pretending to be one.
-  mnemosine bank reconciliation generate 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --json --output conciliacion-bbva-2026-07.json
+  mnemosyne bank reconciliation generate 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --json --output conciliacion-bbva-2026-07.json
 `,
   feePost: `
 Examples:
@@ -2005,11 +2005,11 @@ Examples:
   # moves its VAT to creditable. --iva-rate is the VAT the charge already
   # carries INSIDE it, as a fraction, and it has no default: a rate written
   # into the code is a tax decision nobody takes and nobody sees.
-  mnemosine bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0.16
+  mnemosyne bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0.16
   # An exempt fee: 0 is a legitimate answer, and it has to be typed.
-  mnemosine bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0
+  mnemosyne bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0
   # Leave the unusually large charges for human eyes, and rehearse first.
-  mnemosine bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0.16 --max-amount 5000 --dry-run
+  mnemosyne bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0.16 --max-amount 5000 --dry-run
 `,
   interestPost: `
 Examples:
@@ -2018,11 +2018,11 @@ Examples:
   # --withheld is the ISR withheld that the bank's CFDI states: the bank
   # withholds on the capital (LISR art. 54), so it is read, never computed
   # from the interest. 7,583.33 credited + 750.00 withheld = 8,333.33 income.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 750.00
+  mnemosyne bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 750.00
   # A month in which the bank withheld nothing, rehearsed first.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 0 --dry-run
+  mnemosyne bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 0 --dry-run
   # Several credits in the month: the CFDI's withholding of each one, by id.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld <id-1>=500.00 --withheld <id-2>=250.00
+  mnemosyne bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld <id-1>=500.00 --withheld <id-2>=250.00
 `,
   checkReconcile: `
 Examples:
@@ -2030,15 +2030,15 @@ Examples:
   # payment counts when the bank actually paid, so the reclassification posts IN
   # THE MONTH IT CLEARED: a check signed in January and cashed in March belongs
   # to March, and to March's return.
-  mnemosine bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38
+  mnemosyne bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38
   # Name the movement by hand when several charges of the account could be it.
-  mnemosine bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38 --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
+  mnemosyne bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38 --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
   # Assert the clearing date: it is CONTRASTED against the movement and never
   # imposed on it. The bank dates the clearing.
-  mnemosine bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38 --as-of 2026-03-10 --dry-run
+  mnemosyne bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38 --as-of 2026-03-10 --dry-run
   # A customer's cheque: its receipt held the VAT in 2125, and the bank credit
   # that cashed it moves it to 2120 on the credit's date.
-  mnemosine bank check reconcile --receipt PMT-2026-00042 --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
+  mnemosyne bank check reconcile --receipt PMT-2026-00042 --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
 `,
 } as const;
 
@@ -4813,7 +4813,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
   // ESCRITURA + IA ✓ con `draftOnly`, y aquí también es literal: lo que se
   // escribe es una fila en `reconciliation_adjustments` con
   // `journal_entry_id` NULL y un BORRADOR en `ai_drafts` que espera a
-  // `mnemosine review`. La columna se rellena en F05d, al contabilizar detrás
+  // `mnemosyne review`. La columna se rellena en F05d, al contabilizar detrás
   // de una firma; ninguna bandera de esta hoja abre ese camino. Es lo que el
   // catálogo promete en negritas («crea **como borradores**; nunca contabiliza
   // por su cuenta») y lo que `bank reconciliation status` deja COMPROBAR fila a
@@ -5461,7 +5461,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
          *
          * Salen del ENSAYO, así que llevan el número de póliza que la escritura
          * real va a asignar y la distinción entre POSTEAR y ADOPTAR ya resuelta
-         * —adoptar es reconocer el asiento que `mnemosine review` ya creó por
+         * —adoptar es reconocer el asiento que `mnemosyne review` ya creó por
          * este mismo ajuste, y contarlo como posteado diría que este acto
          * escribió algo que no escribió—.
          *
@@ -5472,7 +5472,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
          * Esta capa no lee `ai_drafts`: inventar aquí un código de cuenta
          * «probable» sería adivinar en la pantalla que alguien mira antes de
          * mover el mayor. La imprimió `bank adjustment create` línea a línea, y
-         * la vuelve a imprimir `mnemosine review` sobre el borrador.
+         * la vuelve a imprimir `mnemosyne review` sobre el borrador.
          */
         const mostrarAsientos = (r: ResultadoContabilizacion): void => {
           const out = process.stdout;

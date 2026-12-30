@@ -9,7 +9,7 @@ import { restoreNextSteps } from '../../../src/services/backup/backup-service.js
  * against a scratch cluster; here is what can be held without one.
  */
 const ROOT = path.resolve(__dirname, '..', '..', '..');
-const steps = restoreNextSteps('restored_db', 'mnemosine_backup', false);
+const steps = restoreNextSteps('restored_db', 'mnemosyne_backup', false);
 const command = (step: string): string => steps.find((s) => s.step === step)!.run!;
 
 describe('what a restore leaves to do', () => {

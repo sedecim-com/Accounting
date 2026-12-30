@@ -18,7 +18,7 @@ import { logOperatorError } from '../src/utils/safe-error-log.js';
 // Alone it lists the census and writes nothing. With --plan it shows the
 // draft each bill would get and the bills that cannot be dated. With --draft
 // and a reason, and only when the panel key non_deductible_vat_correction says
-// draft_correction, it writes one draft per bill for `mnemosine review`. It
+// draft_correction, it writes one draft per bill for `mnemosyne review`. It
 // never posts an entry. A person runs it, never the agent.
 //
 //   npm run correct:non-deductible-vat -- --tenant <uuid> --entity <uuid>
@@ -37,7 +37,7 @@ function printCensus(census: NonDeductibleVatCensus): void {
     console.log(`\n  ${x.billNumber}  reclassified by ${x.reclassEntries}: moved ${x.moved} out of 1135, payments released ${x.released}`);
     console.log(`    in 1130 ${x.inCreditable}  corrected ${x.corrected}  open ${x.open}`);
     for (const m of x.byMonth) console.log(`    credited ${m.month}  ${m.amount.padStart(12)}  ${m.filed ? 'its IVA return is filed: a complementary return is the accountant\'s call' : 'no return recorded'}`);
-    if (x.pendingDraft) console.log(`    correction awaiting mnemosine review: draft ${x.pendingDraft}`);
+    if (x.pendingDraft) console.log(`    correction awaiting mnemosyne review: draft ${x.pendingDraft}`);
     for (const r of x.reasons) console.log(`    not corrected here (${r.code}): ${r.detail}`);
   }
   if (census.findings.length === 0) console.log('\n  None.');
@@ -72,14 +72,14 @@ async function main(): Promise<void> {
   if (process.argv.includes('--draft')) {
     const { drafts, plan } = await draftNonDeductibleVatCorrection(scope, { reason: arg('reason') ?? '' });
     printPlan(plan);
-    console.log(`\n${'─'.repeat(72)}\n${drafts.length} draft(s) await mnemosine review: ${drafts.map((d) => `${d.billNumber} ${d.draftId}`).join(', ')}. Nothing was posted: a person reviews each and posts it there.`);
+    console.log(`\n${'─'.repeat(72)}\n${drafts.length} draft(s) await mnemosyne review: ${drafts.map((d) => `${d.billNumber} ${d.draftId}`).join(', ')}. Nothing was posted: a person reviews each and posts it there.`);
     return;
   }
   if (process.argv.includes('--plan')) {
     const plan = await planNonDeductibleVatCorrection(scope);
     printCensus(plan.census);
     printPlan(plan);
-    console.log(`\n${'─'.repeat(72)}\nDry run: nothing was written. To write these drafts for mnemosine review: --draft --reason "<why>".`);
+    console.log(`\n${'─'.repeat(72)}\nDry run: nothing was written. To write these drafts for mnemosyne review: --draft --reason "<why>".`);
     return;
   }
   printCensus(await censusNonDeductibleVat(scope));

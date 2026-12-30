@@ -37,7 +37,7 @@ describe('prDe — las dos formas en que un PR entra a `main`', () => {
   });
 
   it('un commit directo a `main` no es un error: son los trece de la línea base', () => {
-    expect(prDe('Línea base del sistema contable mnemosine')).toBeNull();
+    expect(prDe('Línea base del sistema contable mnemosyne')).toBeNull();
     expect(prDe('E0.3: el motor de posteo deja rastro, y el rastro es atómico')).toBeNull();
   });
 

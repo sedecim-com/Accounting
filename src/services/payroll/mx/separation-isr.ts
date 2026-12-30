@@ -63,7 +63,7 @@ export async function readSeparationIsrUsmoComparison(ctx: PolicyContext): Promi
     throw new AccountingError(
       'POLICY_VALUE_UNKNOWN',
       `${SEPARATION_ISR_USMO_COMPARISON_POLICY} = "${value}" is not a value this system knows ` +
-        `(${KNOWN_COMPARISONS.join(', ')}); nothing was calculated. Correct it with mnemosine pending.`
+        `(${KNOWN_COMPARISONS.join(', ')}); nothing was calculated. Correct it with mnemosyne pending.`
     );
   }
   return known;

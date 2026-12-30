@@ -64,7 +64,7 @@ afterAll(async () => {
 type Rows = Array<Record<string, string>>;
 
 async function show(): Promise<{ code: number; rows: Rows; err: string }> {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   let code = -1;
   const out: string[] = [];
   const err: string[] = [];
@@ -86,7 +86,7 @@ async function show(): Promise<{ code: number; rows: Rows; err: string }> {
       },
     });
     await program.parseAsync(
-      ['node', 'mnemosine', 'report', 'income-statement', 'show', '--since', '2026-01-01', '--until', '2026-12-31',
+      ['node', 'mnemosyne', 'report', 'income-statement', 'show', '--since', '2026-01-01', '--until', '2026-12-31',
        '--tenant', f.tenantId, '--entity', f.entityId, '--json'],
       { from: 'node' }
     );

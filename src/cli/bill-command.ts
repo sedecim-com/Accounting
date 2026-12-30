@@ -83,7 +83,7 @@ import { showInventoryItem } from '../services/inventory/item-service.js';
 import { recostNotices } from './inventory-command.js';
 
 // ============================================================
-// mnemosine bill
+// mnemosyne bill
 // Vendor bills from the terminal, on services/ap/bill-service.ts
 // — the same path the REST API takes.
 //
@@ -379,65 +379,65 @@ const EJEMPLOS = {
   list: `
 Examples:
   # Everything still owed to one vendor.
-  mnemosine bill list --vendor "Papeleria del Centro" --open
+  mnemosyne bill list --vendor "Papeleria del Centro" --open
   # What falls due on or before the 15th and is already approved.
-  mnemosine bill list --due-before 2026-07-15 --status approved --limit 20
+  mnemosyne bill list --due-before 2026-07-15 --status approved --limit 20
 `,
   show: `
 Examples:
   # The bill with its lines and their account coding.
-  mnemosine bill show BILL-2026-00007
+  mnemosyne bill show BILL-2026-00007
   # Add the journal entry the approval produced and the CFDI it came from.
-  mnemosine bill show BILL-2026-00007 --journal --cfdi
+  mnemosyne bill show BILL-2026-00007 --journal --cfdi
 `,
   create: `
 Examples:
   # One line, coded to administrative expense, with 2,000.00 of IVA.
   # Inside --line the pairs are separated by ";", as in invoice and entry.
-  mnemosine bill create "Papeleria del Centro" --vendor-invoice-number A-4471 --bill-date 2026-07-08 --line "account=6100;qty=1;price=12500.00;tax-amount=2000.00;description=Papeleria de oficina"
+  mnemosyne bill create "Papeleria del Centro" --vendor-invoice-number A-4471 --bill-date 2026-07-08 --line "account=6100;qty=1;price=12500.00;tax-amount=2000.00;description=Papeleria de oficina"
   # Two lines, one of them capital equipment; the due date comes from the vendor terms.
-  mnemosine bill create --vendor "Papeleria del Centro" --description "Compras de julio" --line "account=6100;price=8600.00;tax-amount=1376.00" --line "account=1220;qty=2;price=15900.00;tax-amount=5088.00"
+  mnemosyne bill create --vendor "Papeleria del Centro" --description "Compras de julio" --line "account=6100;price=8600.00;tax-amount=1376.00" --line "account=1220;qty=2;price=15900.00;tax-amount=5088.00"
 `,
   lineSet: `
 Examples:
   # Re-code line 2 to utilities; only a bill that is not approved yet accepts this.
-  mnemosine bill line set BILL-2026-00007 --line 2 --account 6130
+  mnemosyne bill line set BILL-2026-00007 --line 2 --account 6130
   # Re-code it and fix its text in the same call.
-  mnemosine bill line set BILL-2026-00007 --line 2 --account 6130 --description "Energia electrica de la bodega"
+  mnemosyne bill line set BILL-2026-00007 --line 2 --account 6130 --description "Energia electrica de la bodega"
   # The freight of line 1 belongs to the goods line 2 of another bill received.
-  mnemosine bill line set BILL-2026-00009 --line 1 --account 1140 --landed BILL-2026-00007:2
+  mnemosyne bill line set BILL-2026-00009 --line 1 --account 1140 --landed BILL-2026-00007:2
   # This line serves only exempt acts, whatever its account says: its VAT is not credited (any live bill).
-  mnemosine bill line set BILL-2026-00007 --line 1 --iva-credit exempt_only --reason "Renta de la casa habitacion"
+  mnemosyne bill line set BILL-2026-00007 --line 1 --iva-credit exempt_only --reason "Renta de la casa habitacion"
 `,
   approve: `
 Examples:
   # Recognize the liability in the ledger: DR expense + IVA / CR payables.
-  mnemosine bill approve BILL-2026-00007
+  mnemosyne bill approve BILL-2026-00007
   # Show the entry it would post, writing nothing.
-  mnemosine bill approve BILL-2026-00007 --dry-run
+  mnemosyne bill approve BILL-2026-00007 --dry-run
 `,
   inboxList: `
 Examples:
   # What arrived as CFDI and is ready to become a bill.
-  mnemosine bill inbox list --status ready
+  mnemosyne bill inbox list --status ready
   # Only what is held waiting for a prior approval, for one vendor.
-  mnemosine bill inbox list --requires-approval --vendor "Papeleria del Centro"
+  mnemosyne bill inbox list --requires-approval --vendor "Papeleria del Centro"
 `,
   inboxEdit: `
 Examples:
   # Code line 1 of a CFDI the model never classified, then post it with \`bill inbox run\`.
-  mnemosine bill inbox edit 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --line 1 --account 6130
+  mnemosyne bill inbox edit 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --line 1 --account 6130
   # One account for every line that has none of its own.
-  mnemosine bill inbox edit 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --account 6130
+  mnemosyne bill inbox edit 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --account 6130
 `,
   inboxRun: `
 Examples:
   # Turn one pre-registration into a vendor bill.
-  mnemosine bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90
+  mnemosyne bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90
   # Approve in bulk what --query selects, after seeing the whole effect first.
-  mnemosine bill inbox run --bulk --query "status=ready,mode=batch" --action approve --dry-run
+  mnemosyne bill inbox run --bulk --query "status=ready,mode=batch" --action approve --dry-run
   # Reject one, with the reason that lands in the audit trail.
-  mnemosine bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --action reject --reason "CFDI de otro contribuyente"
+  mnemosyne bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --action reject --reason "CFDI de otro contribuyente"
 `,
 } as const;
 
@@ -1170,7 +1170,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           total,
           // El id COMPLETO se queda en la fila aunque no se pinte: `--quiet`
           // lee del renglón, no de las columnas elegidas, así que
-          // `bill inbox list -q | xargs -n1 mnemosine bill inbox run` funciona.
+          // `bill inbox list -q | xargs -n1 mnemosyne bill inbox run` funciona.
           idField: 'id',
           fields:
             opts.fields ??

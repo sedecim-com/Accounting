@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Writable } from 'node:stream';
 import winston from 'winston';
-import { prepareCliProcess, runChatTurn } from '../../src/cli/mnemosine.js';
+import { prepareCliProcess, runChatTurn } from '../../src/cli/mnemosyne.js';
 import { logger } from '../../src/utils/logger.js';
 
 // ============================================================

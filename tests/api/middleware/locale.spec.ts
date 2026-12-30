@@ -24,7 +24,7 @@ import { errorHandler } from '../../../src/api/rest/middleware/error-handler.js'
 //      from the source, the way tests/api/superficie-graphql-retirada.spec.ts
 //      reads it.
 //
-// The vitest config pins MNEMOSINE_LOCALE=en-US. That variable belongs to the
+// The vitest config pins MNEMOSYNE_LOCALE=en-US. That variable belongs to the
 // CLI resolver and must not reach the HTTP negotiation: the cases that fall back
 // to es-MX (no header, only unsupported languages) are what catch it leaking in.
 // ============================================================

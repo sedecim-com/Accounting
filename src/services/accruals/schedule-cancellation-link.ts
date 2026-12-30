@@ -9,7 +9,7 @@ import { DEVENGADO_VIGENTE, type PrepaidKind } from './prepaid-service.js';
 // MNE-001-888 (#111) · A SCHEDULE ENDS WHEN ITS CANCELLATION IS APPROVED,
 // NOT WHEN IT IS PROPOSED.
 //
-// `prepaid cancel` and `deferred-revenue cancel` leave a draft in `mnemosine
+// `prepaid cancel` and `deferred-revenue cancel` leave a draft in `mnemosyne
 // review` for what the ledger still holds of the schedule; the schedule keeps
 // running as it was. When a person approves that draft, `draft-service` posts
 // its entry and calls `closeCancelledSchedule` in the same transaction, as it
@@ -21,7 +21,7 @@ import { DEVENGADO_VIGENTE, type PrepaidKind } from './prepaid-service.js';
 // ============================================================
 
 /** What `ai_drafts.ai_model` says produced a cancellation draft. The agent cannot set it. */
-export const SCHEDULE_CANCELLATION_PRODUCER = 'mnemosine/schedule-cancellation';
+export const SCHEDULE_CANCELLATION_PRODUCER = 'mnemosyne/schedule-cancellation';
 
 /** The reference that ties a cancellation draft, and its entry, to its schedule. */
 export function cancellationReference(scheduleId: string): string {

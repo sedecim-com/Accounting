@@ -19,7 +19,7 @@
 -- one; but decision MNE-001-376 (#196, 18 Nov 2026) says that with no zone
 -- declared the calculation uses the general minimum AND SAYS SO. A default
 -- alone cannot tell «declared general» from «nobody said»: the date can.
--- `mnemosine entity create|edit --minimum-wage-zone` sets both.
+-- `mnemosyne entity create|edit --minimum-wage-zone` sets both.
 --
 -- WHAT IT DOES NOT TOUCH. No row is written: every existing entity reads
 -- 'general', undeclared, which is the figure it was already computed with, so

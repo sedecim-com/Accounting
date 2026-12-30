@@ -1,5 +1,5 @@
-export const API_CONFIG_STORAGE_KEY = 'mnemosine_api_config_v1';
-export const GATEWAY_CSRF_HEADER = 'X-Mnemosine-Request';
+export const API_CONFIG_STORAGE_KEY = 'mnemosyne_api_config_v1';
+export const GATEWAY_CSRF_HEADER = 'X-Mnemosyne-Request';
 
 export interface ApiConfig {
   mode: 'demo' | 'live';
@@ -115,7 +115,7 @@ export function buildHeaders(
     headers['X-Dry-Run'] = 'true';
   }
   if (config.useGatewayCookie) {
-    // CONTRACT: src/gateway/request-guards.ts requires X-Mnemosine-Request: 1 on all /v1 and /auth/logout calls.
+    // CONTRACT: src/gateway/request-guards.ts requires X-Mnemosyne-Request: 1 on all /v1 and /auth/logout calls.
     headers[GATEWAY_CSRF_HEADER] = '1';
   } else if (config.token.trim()) {
     headers.Authorization = `Bearer ${config.token.trim()}`;
@@ -167,7 +167,7 @@ export async function logoutGatewaySession(baseUrl: string): Promise<ApiExecutio
   }
 }
 
-export async function executeMnemosineRequest(
+export async function executeMnemosyneRequest(
   config: ApiConfig,
   method: string,
   path: string,
@@ -195,7 +195,7 @@ export async function executeMnemosineRequest(
       headers: {
         'content-type': 'application/json',
         'content-language': config.language,
-        'x-mnemosine-mode': 'demo-sandbox',
+        'x-mnemosyne-mode': 'demo-sandbox',
         ...(extra?.idempotencyKey ? { 'idempotency-key': extra.idempotencyKey } : {}),
         ...(extra?.dryRun ? { 'x-dry-run': 'true' } : {}),
       },
@@ -291,12 +291,12 @@ export async function executeMnemosineRequest(
       method: normalizedMethod,
       headers: {},
       data: null,
-      error: err instanceof Error ? err.message : 'Error de conexión con Mnemosine API',
+      error: err instanceof Error ? err.message : 'Error de conexión con Mnemosyne API',
     };
   }
 }
 
-export async function pingMnemosineProbe(
+export async function pingMnemosyneProbe(
   baseUrl: string,
   probePath: '/healthz' | '/health' | '/live' | '/ready' = '/healthz',
 ): Promise<{ ok: boolean; status: number; detail: string; durationMs: number }> {

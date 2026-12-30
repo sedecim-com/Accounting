@@ -8,7 +8,7 @@ import pg from 'pg';
  * La 025 sembró cero filas y lo confesó la 026; la 043 volvió a sembrar cero
  * y se supo por una colisión de folio; entre ambas, la 037 dejó rellenos sin
  * hacer y la 040 dejó 15 blobs con el secreto que decía purgar. Mismo
- * mecanismo las cuatro veces: el corredor conecta como mnemosine_owner, que
+ * mecanismo las cuatro veces: el corredor conecta como mnemosyne_owner, que
  * bajo FORCE ROW LEVEL SECURITY está SUJETO a las políticas, y sin GUC de
  * inquilino el predicado es falso para toda fila — el INSERT...SELECT
  * «termina bien» habiendo leído nada.

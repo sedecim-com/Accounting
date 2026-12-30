@@ -111,7 +111,7 @@ async function check(w: World, month: number) {
 }
 
 async function cli(w: World, ...argv: string[]) {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[] };
   const same = (text: string) => text;
   registerInventoryCommand(program, {
@@ -124,7 +124,7 @@ async function cli(w: World, ...argv: string[]) {
   try {
     // The leaf enters its tenant; inside this scope, so the next world keeps its own.
     await withTenant(w.f.tenantId, () =>
-      program.parseAsync(['node', 'mnemosine', 'inventory', 'reconcile', ...argv, '--entity', w.f.entityId, '--tenant', w.f.tenantId])
+      program.parseAsync(['node', 'mnemosyne', 'inventory', 'reconcile', ...argv, '--entity', w.f.entityId, '--tenant', w.f.tenantId])
     );
   } finally {
     stdout.mockRestore();
@@ -372,6 +372,6 @@ describe('an entity that did not adopt the engine', () => {
     expect((await check(w, 1)).box).toBeUndefined();
     const said = await cli(w, '--as-of', '2026-01-31');
     expect(said).toMatchObject({ exitCode: 0, errors: [] });
-    expect(said.out).toContain('mnemosine annual inventory close');
+    expect(said.out).toContain('mnemosyne annual inventory close');
   }, 240_000);
 });

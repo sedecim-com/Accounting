@@ -75,7 +75,7 @@ import {
 import { changePolicyHint } from '../services/policy/policy-hint.js';
 
 // ============================================================
-// mnemosine account
+// mnemosyne account
 // The chart of accounts from the terminal. Every command here goes
 // through services/accounting/account-service.ts, the same path the
 // REST API takes, so the two surfaces cannot drift.
@@ -137,109 +137,109 @@ const EJEMPLOS = {
   list: `
 Examples:
   # Every active expense account.
-  mnemosine account list --type expense
+  mnemosyne account list --type expense
   # The children of Caja y Bancos (1110), which is where bank accounts hang.
-  mnemosine account list --parent 1110
+  mnemosyne account list --parent 1110
   # Retired accounts only, as CSV.
-  mnemosine account list --inactive --format csv
+  mnemosyne account list --inactive --format csv
 `,
   show: `
 Examples:
   # One account with its parent, its governance flags and its lifetime activity.
-  mnemosine account show 1130
+  mnemosyne account show 1130
   # Skip the balance lookup, which is the slow part.
-  mnemosine account show 1130 --no-balance
+  mnemosyne account show 1130 --no-balance
 `,
   // MNE-001-229: by key, with the command lines as parameters (`help.account.create.examples`).
   create: () =>
     t('help.account.create.examples', {
       comment: '#',
-      expense: 'mnemosine account create 6150 "Mantenimiento de oficina" --type expense --parent 6100',
-      header: 'mnemosine account create 1250 "Activo Intangible" --type asset --parent 1200 --header',
+      expense: 'mnemosyne account create 6150 "Mantenimiento de oficina" --type expense --parent 6100',
+      header: 'mnemosyne account create 1250 "Activo Intangible" --type asset --parent 1200 --header',
     }),
   edit: `
 Examples:
   # Rename an account. Its code, its type and its normal balance do not change here.
-  mnemosine account edit 6150 --name "Mantenimiento y conservacion"
+  mnemosyne account edit 6150 --name "Mantenimiento y conservacion"
   # Move it to another financial-statement caption.
-  mnemosine account edit 6150 --fs-category operating_expenses --subtype operating_expense
+  mnemosyne account edit 6150 --fs-category operating_expenses --subtype operating_expense
 `,
   archive: `
 Examples:
   # Retire an account. It is an undo verb, so --reason is required and audited.
-  mnemosine account archive 6150 --reason "Sustituida por 6151 en el catalogo del despacho"
+  mnemosyne account archive 6150 --reason "Sustituida por 6151 en el catalogo del despacho"
   # Run the checks and report first; --dry-run needs no reason because it writes nothing.
-  mnemosine account archive 6150 --dry-run
+  mnemosyne account archive 6150 --dry-run
 `,
   set: `
 Examples:
   # Make receivables a control account whose detail lives in the subledger.
-  mnemosine account set 1120 control-account=true require-subsidiary=true
+  mnemosyne account set 1120 control-account=true require-subsidiary=true
   # Restrict the dollar bank account to USD, validating before writing.
-  mnemosine account set 1112 currency=USD --dry-run
+  mnemosyne account set 1112 currency=USD --dry-run
   # A dollar advance is not a monetary item: it keeps its historical rate at the close.
-  mnemosine account set 1150 monetary=false
+  mnemosyne account set 1150 monetary=false
   # The VAT paid on this expense serves only exempt acts: never credited (LIVA art. 5o. fr. V inc. b).
-  mnemosine account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
+  mnemosyne account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
   # Interest earned on bank deposits: on NIF books the cash-flow statement presents it in investing (NIF B-2).
-  mnemosine account set 4310 cash-flow-interest=received
+  mnemosyne account set 4310 cash-flow-interest=received
 `,
   balanceShow: `
 Examples:
   # The bank account period by period: beginning, debits, credits, ending.
-  mnemosine account balance show 1111
+  mnemosyne account balance show 1111
   # Only the period that contains a date.
-  mnemosine account balance show 1111 --as-of 2026-07-31
+  mnemosyne account balance show 1111 --as-of 2026-07-31
 `,
   roleList: `
 Examples:
   # Every semantic role and the account automatic posting will use for it.
-  mnemosine account role list
+  mnemosyne account role list
   # Just the creditable-VAT role.
-  mnemosine account role list --role iva_acreditable
+  mnemosyne account role list --role iva_acreditable
 `,
   roleSet: `
 Examples:
   # Repoint the creditable-VAT role at another account.
-  mnemosine account role set iva_acreditable 1130 --note "Catalogo del despacho"
+  mnemosyne account role set iva_acreditable 1130 --note "Catalogo del despacho"
   # Validate the change without writing it.
-  mnemosine account role set banco 1111 --dry-run
+  mnemosyne account role set banco 1111 --dry-run
 `,
   roleSeed: `
 Examples:
   # Create the base accounts that are missing and map every UNMAPPED role.
   # It never overwrites a role someone pointed by hand.
-  mnemosine account role seed
+  mnemosyne account role seed
   # Do it on a named entity instead of the active one.
-  mnemosine account role seed --entity "Molinos del Bajio SA de CV"
+  mnemosyne account role seed --entity "Molinos del Bajio SA de CV"
 `,
   roleSync: `
 Examples:
   # What would move for the withholding layout the panel chose, without writing.
-  mnemosine account role sync --dry-run
+  mnemosyne account role sync --dry-run
   # Create the missing accounts and repoint the roles, audited.
-  mnemosine account role sync --entity "Molinos del Bajio SA de CV"
+  mnemosyne account role sync --entity "Molinos del Bajio SA de CV"
 `,
   mapSet: `
 Examples:
   # Give the creditable-VAT account its SAT agrupador code (Anexo 24).
-  mnemosine account map set 1130 --scheme sat-agrupador --value 118.01
+  mnemosyne account map set 1130 --scheme sat-agrupador --value 118.01
   # Clear a mapping: an empty --value.
-  mnemosine account map set 1130 --scheme sat-agrupador --value ""
+  mnemosyne account map set 1130 --scheme sat-agrupador --value ""
 `,
   mapList: `
 Examples:
   # Every active account with its statutory mappings.
-  mnemosine account map list
+  mnemosyne account map list
   # The SAT agrupador codes as the CSV that account map import reads.
-  mnemosine account map list --scheme sat-agrupador --fields code,sat-agrupador --format csv
+  mnemosyne account map list --scheme sat-agrupador --fields code,sat-agrupador --format csv
 `,
   mapImport: `
 Examples:
   # Parse the CSV (one "code,value" per line) and resolve every account; write nothing.
-  mnemosine account map import ./agrupador.csv --scheme sat-agrupador --dry-run
+  mnemosyne account map import ./agrupador.csv --scheme sat-agrupador --dry-run
   # Load it for real, replay-safe: the same key and file return the first result.
-  mnemosine account map import ./agrupador.csv --scheme sat-agrupador --idempotency-key agrupador-2026
+  mnemosyne account map import ./agrupador.csv --scheme sat-agrupador --idempotency-key agrupador-2026
 `,
   // SIN --level, y no es un detalle de estilo: F07a la retiró y hoy la hoja la
   // RECHAZA con salida 2. Estos dos ejemplos llegaron de S-UX cuando la bandera
@@ -251,16 +251,16 @@ Examples:
   mapCheck: `
 Examples:
   # The coverage gate before any Anexo 24 catalog XML: what still lacks a code.
-  mnemosine account map check --scheme sat-agrupador
+  mnemosyne account map check --scheme sat-agrupador
   # Same, but exit 4 on any gap so CI can block on it.
-  mnemosine account map check --scheme sat-agrupador --strict
+  mnemosyne account map check --scheme sat-agrupador --strict
 `,
   restore: `
 Examples:
   # Put a retired account back in service.
-  mnemosine account restore 6150
+  mnemosyne account restore 6150
   # Do it on a named entity instead of the active one.
-  mnemosine account restore 6150 --entity "Molinos del Bajio SA de CV"
+  mnemosyne account restore 6150 --entity "Molinos del Bajio SA de CV"
 `,
 } as const;
 

@@ -94,7 +94,7 @@ describe('bill --line: tax es MONTO y tax-amount lo dice sin ambigüedad', () =>
 
   it('la ayuda de bill create documenta cada clave de --line, tax-amount incluida', () => {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerBillCommand(program, deps);
     const help = fullHelp(find(program, 'bill create'));
     // Las claves que el comando acepta y que el help enumeraba a medias:
@@ -112,7 +112,7 @@ describe('bill --line: tax es MONTO y tax-amount lo dice sin ambigüedad', () =>
 
   it('la ayuda de invoice aclara que SU tax= es TASA, no monto', () => {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerInvoiceCommand(program, deps);
     const create = find(program, 'invoice create');
     const lineOpt = create.options.find((o) => o.long === '--line');
@@ -124,7 +124,7 @@ describe('bill --line: tax es MONTO y tax-amount lo dice sin ambigüedad', () =>
 describe('sat --help ya no promete la descarga de CFDI que no existe', () => {
   it('la descripción habla de credenciales y confiesa que la descarga no está', () => {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerSatCommands(program, {
       color: deps.palette,
       colorErr: deps.palette,

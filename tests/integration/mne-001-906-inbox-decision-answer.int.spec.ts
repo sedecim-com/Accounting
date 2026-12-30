@@ -92,7 +92,7 @@ interface TrailDecision { id: string; answer?: string; answered_by?: string; ans
 const decisionsOf = async (uuid: string) => (await getClassificationTrail(f.entityId, uuid)).decisions as TrailDecision[];
 
 async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string; err: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   const same = (s: string) => s;
   const err: string[] = [];
@@ -108,7 +108,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string;
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
   } finally {
     process.stdout.write = stdout;
     process.stderr.write = stderr;
@@ -151,7 +151,7 @@ describe('cash above the limit: the person answers efectivo_no_deducible for one
     const held = await run(doc.id).catch((e: Error) => e);
     expect(held).toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
     expect((held as Error).message).toContain('Requires a decision: efectivo_no_deducible');
-    expect((held as Error).message).toContain(`mnemosine bill inbox answer ${doc.id} <decision> <value>`);
+    expect((held as Error).message).toContain(`mnemosyne bill inbox answer ${doc.id} <decision> <value>`);
     expect((held as Error).message).toContain('efectivo_no_deducible = no_deducible | gasto');
     expect(await entryOf(doc.id)).toEqual([]);
 
@@ -204,7 +204,7 @@ describe('the same verb answers any blocking decision whose options say where th
     const answered = await cli('bill', 'inbox', 'answer', doc.id, 'gasto_vs_activo', 'gasto');
     expect(answered.exitCode ?? 0, answered.err).toBe(0);
     expect(answered.out).toContain('gasto_vs_activo = gasto');
-    expect(answered.err).toContain(`mnemosine bill inbox run ${doc.id}`);
+    expect(answered.err).toContain(`mnemosyne bill inbox run ${doc.id}`);
 
     expect((await cli('bill', 'inbox', 'run', doc.id, '--yes')).exitCode ?? 0).toBe(0);
     expect(await entryOf(doc.id)).toEqual(['1135 4000.00/0.00', '2110 0.00/29000.00', '6100 25000.00/0.00']);

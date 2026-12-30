@@ -15,7 +15,7 @@ DER):
     openssl rsa -in fiel.pem -outform DER -out fiel.key
 
 La regla del repositorio para material REAL no cambia: una e.firma real jamás
-entra al repo ni al chat — sólo por el prompt oculto de `mnemosine sat cred
+entra al repo ni al chat — sólo por el prompt oculto de `mnemosyne sat cred
 add`, a la bóveda.
 
 `efirma-sat-serial.cer`/`.key` (EFIRMA-4, #442) is the same kind of synthetic

@@ -54,7 +54,7 @@ async function cli(argv: string[], fx: Fixture = f, family = 'pay-run'): Promise
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const deps = {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
@@ -63,7 +63,7 @@ async function cli(argv: string[], fx: Fixture = f, family = 'pay-run'): Promise
     };
     registerPayRunCommand(p, deps);
     registerPayCalendarCommand(p, deps);
-    await p.parseAsync(['node', 'mnemosine', family, ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', family, ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;
@@ -226,7 +226,7 @@ describe('pay-run create · calculate · approve from the terminal', () => {
   });
 
   // #586: the leaves above run in this process, whose module graph is the
-  // spec's. Only a spawned binary proves that `mnemosine` itself loads the
+  // spec's. Only a spawned binary proves that `mnemosyne` itself loads the
   // calculators: before the fix this exited with `No tax calculator
   // registered for MX:isr`.
   it('the real binary calculates a second fortnight, with ISR, IMSS and INFONAVIT', async () => {
@@ -236,15 +236,15 @@ describe('pay-run create · calculate · approve from the terminal', () => {
     const secondRun = String(rowsOf(created)[0].id);
 
     const root = resolve(__dirname, '..', '..');
-    // The source entry, not dist/cli/mnemosine.js: the package bin is compiled
+    // The source entry, not dist/cli/mnemosyne.js: the package bin is compiled
     // from this same module, and a spec must not depend on a prior build.
-    const r = spawnSync('npx', ['tsx', join(root, 'src', 'cli', 'mnemosine.ts'),
+    const r = spawnSync('npx', ['tsx', join(root, 'src', 'cli', 'mnemosyne.ts'),
       'pay-run', 'calculate', secondRun, '--file', inputsFile, '--json',
       '-e', f.entityId, '-t', f.tenantId, '-u', email], {
       cwd: root,
       encoding: 'utf-8',
       timeout: 120_000,
-      env: { ...process.env, HOME: mkdtempSync(join(tmpdir(), 'mne068-home-')), NO_COLOR: '1', MNEMOSINE_LOCALE: 'en-US' },
+      env: { ...process.env, HOME: mkdtempSync(join(tmpdir(), 'mne068-home-')), NO_COLOR: '1', MNEMOSYNE_LOCALE: 'en-US' },
     });
     expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
     expect(await runStatus(secondRun)).toBe('calculated');

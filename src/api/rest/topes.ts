@@ -55,7 +55,7 @@ import { keyedIssueParams } from '../../utils/zod-client-errors.js';
  * tope por debajo rechazaría el mes de una cuenta operativa movida. 5 000
  * y no más: es donde el peor caso —diez mil viajes -- sigue siendo un
  * incidente de segundos y no de minutos. Un extracto mayor se carga por
- * `mnemosine bank statement import`, que sí lotea.
+ * `mnemosyne bank statement import`, que sí lotea.
  */
 export const MAX_MOVIMIENTOS_POR_IMPORTACION = 5_000;
 

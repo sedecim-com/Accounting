@@ -18,7 +18,7 @@ import { query } from '../../../src/database/connection.js';
 import { ImportSection } from '../../../src/cli/init/s5-import.js';
 import { detectSetupState, type DetectDeps } from '../../../src/cli/first-run.js';
 import { providerLines, tickCredentialLine } from '../../../src/cli/provider-readiness.js';
-import { repairCommandFor } from '../../../src/cli/mnemosine.js';
+import { repairCommandFor } from '../../../src/cli/mnemosyne.js';
 import { englishUserStrings } from '../../../scripts/language/lanes/cli-strings.js';
 
 const mockQuery = query as unknown as Mock;
@@ -66,7 +66,7 @@ describe('under es-MX the import step prints Spanish', () => {
     await section().configure(c);
     expect(c.lines).toEqual([
       '',
-      '  Por qué pregunto: mnemosine sirve más cuando ve tu contabilidad real.',
+      '  Por qué pregunto: mnemosyne sirve más cuando ve tu contabilidad real.',
       '  Qué hago: todo llega como borradores por revisar — nada se contabiliza sin ti.',
       '',
       '  ¿Cómo quieres empezar?',
@@ -74,7 +74,7 @@ describe('under es-MX the import step prints Spanish', () => {
       '    2) Ingerir archivos XML de CFDI desde una carpeta',
       '    3) Empezar desde cero — puedes importar cuando quieras',
       '',
-      '  Modo no interactivo: se empieza desde cero. Puedes importar cuando quieras: mnemosine onboard --help',
+      '  Modo no interactivo: se empieza desde cero. Puedes importar cuando quieras: mnemosyne onboard --help',
     ]);
     expect(section().title).toBe('Trae tu contabilidad');
   });
@@ -103,7 +103,7 @@ describe('under es-MX the import step prints Spanish', () => {
       '  La balanza de comprobación remota no cuadra (diferencia 10).',
       '  ✔ Se creó 1 cuenta.',
       '  ✔ Saldo inicial en el borrador D1 (ref onboarding:contalink:2026-06-30).',
-      '  Revisa los borradores: mnemosine review',
+      '  Revisa los borradores: mnemosyne review',
     ]));
   });
 
@@ -112,28 +112,28 @@ describe('under es-MX the import step prints Spanish', () => {
   it.each([
     ['no attestation', { hasCredential: async () => false }, { text: ['1', 'contalink'], secrets: ['k'], confirms: [false] }, [
       '  No se registró: una clave de otra empresa escribiría en sus libros.',
-      '  La sección queda incompleta. Vuelve a correr para registrarla: mnemosine init --section import',
+      '  La sección queda incompleta. Vuelve a correr para registrarla: mnemosyne init --section import',
     ]],
     ['a bad cutoff', {}, { text: ['1', 'contalink', '30/06/2026'] }, [
       '  El corte debe ser AAAA-MM-DD. No se importó nada — vuelve a correr cuando estés listo:',
-      '    mnemosine init --section import',
+      '    mnemosyne init --section import',
     ]],
     ['a failed plan', { planOnboarding: fail('ETIMEDOUT') }, { text: ['1', 'contalink', '2026-06-30'] }, [
       '  No pude planear la importación: ETIMEDOUT',
-      '  No se creó nada. Control completo de la importación: mnemosine onboard --help',
+      '  No se creó nada. Control completo de la importación: mnemosyne onboard --help',
     ]],
     ['a failed import', { executeOnboarding: fail('rechazo') }, { text: ['1', 'contalink', '2026-06-30', '3200'] }, [
       '  Falló la importación: rechazo',
-      '  Reintenta con control completo: mnemosine onboard --help',
+      '  Reintenta con control completo: mnemosyne onboard --help',
     ]],
     ['no folder', {}, { text: ['2', null] }, [
-      '  No diste una carpeta. Puedes ingerir cuando quieras: mnemosine ingest <files…>',
+      '  No diste una carpeta. Puedes ingerir cuando quieras: mnemosyne ingest <files…>',
     ]],
     ['the first-run cap and a failed run', { listXmlFiles: () => many, resolveReviewer: fail('sin revisor') }, { text: ['2', '/x'] }, [
       '  Encontré 51 archivos; tomo los primeros 50 en esta primera corrida para que la revisión siga ' +
-        'siendo manejable. Ingiere el resto con: mnemosine ingest <files…>',
+        'siendo manejable. Ingiere el resto con: mnemosyne ingest <files…>',
       '  Falló la ingesta: sin revisor',
-      '  Reintenta cuando quieras: mnemosine ingest <files…>',
+      '  Reintenta cuando quieras: mnemosyne ingest <files…>',
     ]],
   ] as const)('the way out after %s', async (_name, deps, answers, tail) => {
     setLanguage('es');
@@ -150,11 +150,11 @@ describe('under es-MX the import step prints Spanish', () => {
     };
     const [empty] = await verify(0, 0, 0);
     expect(empty.detail).toBe('Todavía no hay datos contables');
-    expect(empty.fix).toBe('Importa con `mnemosine onboard` o ingiere CFDI con `mnemosine ingest`');
+    expect(empty.fix).toBe('Importa con `mnemosyne onboard` o ingiere CFDI con `mnemosyne ingest`');
     const [one, draft] = await verify(1, 1, 1);
     expect(one.detail).toBe('1 póliza, 1 CFDI ingerido');
     expect(draft.detail).toBe('1 borrador de saldo inicial en espera de aprobación');
-    expect(draft.fix).toBe('Apruébalo o recházalo con `mnemosine review`');
+    expect(draft.fix).toBe('Apruébalo o recházalo con `mnemosyne review`');
     const [many, drafts] = await verify(5, 2, 3);
     expect(many.detail).toBe('5 pólizas, 2 CFDI ingeridos');
     expect(drafts.detail).toBe('3 borradores de saldo inicial en espera de aprobación');
@@ -178,7 +178,7 @@ describe('under es-MX the first run names its gaps in Spanish, and each keeps it
     probeDb: async () => undefined, countActiveEntities: async () => 1, resolveProvider: () => ({ name: 'a' }),
   };
   const cases: Array<[string, DetectDeps, string]> = [
-    ['fresh', { ...healthy, fileExists: () => false, env: {} }, 'no hay archivo .env en esta carpeta ni en ~/.mnemosine; si el programa ya se configuró en otra carpeta, ábrelo desde ahí'],
+    ['fresh', { ...healthy, fileExists: () => false, env: {} }, 'no hay archivo .env en esta carpeta ni en ~/.mnemosyne; si el programa ya se configuró en otra carpeta, ábrelo desde ahí'],
     ['no url', { ...healthy, env: {} }, 'DATABASE_URL no está definida (agrégala a tu .env)'],
     ['db down', { ...healthy, probeDb: async () => { throw new Error('ECONNREFUSED'); } },
       'sin conexión con la base de datos: ECONNREFUSED'],
@@ -209,7 +209,7 @@ describe('under es-MX the provider list and the tick line print Spanish', () => 
   beforeEach(() => {
     [cwd, home] = ['cwd', 'home'].map((n) => fs.mkdtempSync(path.join(os.tmpdir(), `init-799-${n}-`)));
     vi.spyOn(os, 'homedir').mockReturnValue(home);
-    vi.stubEnv('MNEMOSINE_PROVIDER', '');
+    vi.stubEnv('MNEMOSYNE_PROVIDER', '');
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -223,8 +223,8 @@ describe('under es-MX the provider list and the tick line print Spanish', () => 
     expect(out.join('\n')).toMatch(/ · herramientas · /);
     expect(out.join('\n')).toMatch(/ · sin herramientas · /);
     expect(out.at(-1)).toBe(
-      '\nSe usan los perfiles integrados. Personalízalos con mnemosine.config.json (o ~/.mnemosine/config.json) ' +
-        'y elige el predeterminado con "default_provider", MNEMOSINE_PROVIDER o --provider.'
+      '\nSe usan los perfiles integrados. Personalízalos con mnemosyne.config.json (o ~/.mnemosyne/config.json) ' +
+        'y elige el predeterminado con "default_provider", MNEMOSYNE_PROVIDER o --provider.'
     );
   });
 
@@ -232,11 +232,11 @@ describe('under es-MX the provider list and the tick line print Spanish', () => 
     setLanguage('es');
     const line = tickCredentialLine({ cwd, home, env: {} });
     expect(line).toMatch(/^proveedor anthropic · .+ · la credencial del usuario que corre esta pasada$/);
-    fs.mkdirSync(path.join(home, '.mnemosine'));
-    fs.writeFileSync(path.join(home, '.mnemosine', 'config.json'), JSON.stringify({ default_provider: 'fantasma' }));
-    expect(tickCredentialLine({ cwd, home, env: {} })).toBe('el proveedor fantasma no existe (mnemosine doctor dice más)');
-    fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), '{ no');
-    expect(tickCredentialLine({ cwd, home, env: {} })).toBe('proveedor: la configuración no carga (mnemosine doctor dice por qué)');
+    fs.mkdirSync(path.join(home, '.mnemosyne'));
+    fs.writeFileSync(path.join(home, '.mnemosyne', 'config.json'), JSON.stringify({ default_provider: 'fantasma' }));
+    expect(tickCredentialLine({ cwd, home, env: {} })).toBe('el proveedor fantasma no existe (mnemosyne doctor dice más)');
+    fs.writeFileSync(path.join(cwd, 'mnemosyne.config.json'), '{ no');
+    expect(tickCredentialLine({ cwd, home, env: {} })).toBe('proveedor: la configuración no carga (mnemosyne doctor dice por qué)');
   });
 });
 

@@ -23,7 +23,7 @@ const deps = {
 
 function build(): Command {
   resetDeclarations();
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   registerCustomerCommand(program, deps);
   registerInvoiceCommand(program, deps);
   return program;

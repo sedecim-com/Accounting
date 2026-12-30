@@ -29,7 +29,7 @@
 --
 -- THE KEYS OF THE TWO NEW LINKS ARE NOT VALID. The column is born NULL in every row, so there is nothing
 -- to check, and new rows are always checked. Validating it would read a table
--- under FORCE ROW LEVEL SECURITY, which stops mnemosine_owner with 42501 on a
+-- under FORCE ROW LEVEL SECURITY, which stops mnemosyne_owner with 42501 on a
 -- database already migrated once (docs/migraciones.md, «El piso»).
 --
 -- WHAT IT DOES TO EXISTING DATA: nothing. Both columns are born NULL, and no

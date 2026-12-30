@@ -302,30 +302,30 @@ describe('3 · la superficie REST contra la del binario', () => {
   // ruta que hace lo mismo. La columna de la izquierda sale de
   // src/cli/**/*.ts; la de la derecha, del censo.
   it.each([
-    ['mnemosine entry post',        'irreversible', 'post /v1/journal-entries/:id/post'],
-    ['mnemosine entry reverse',     'irreversible', 'post /v1/journal-entries/:id/reverse'],
-    ['mnemosine entry void',        'irreversible', 'post /v1/journal-entries/:id/void'],
-    ['mnemosine bill approve',      'irreversible', 'post /v1/bills/:id/approve'],
-    ['mnemosine payment create',    'irreversible', 'post /v1/bills/payments'],
-    ['mnemosine receipt record',    'irreversible', 'post /v1/invoices/:id/payments'],
-    ['mnemosine close',             'irreversible', 'post /v1/fiscal-periods/:id/hard-close'],
-    ['mnemosine close',             'irreversible', 'post /v1/fiscal-periods/:id/soft-close'],
-    ['mnemosine bank recon approve','irreversible', 'post /v1/bank-accounts/reconciliations/:id/complete'],
-    ['mnemosine review approve',    'irreversible', 'post /v1/ai/drafts/:id/approve'],
-    ['mnemosine invoice issue',     'irreversible', 'post /v1/invoices/:id/send'],
-    // EL PAR QUE FALLABA. `mnemosine ingest` declara irreversible con
+    ['mnemosyne entry post',        'irreversible', 'post /v1/journal-entries/:id/post'],
+    ['mnemosyne entry reverse',     'irreversible', 'post /v1/journal-entries/:id/reverse'],
+    ['mnemosyne entry void',        'irreversible', 'post /v1/journal-entries/:id/void'],
+    ['mnemosyne bill approve',      'irreversible', 'post /v1/bills/:id/approve'],
+    ['mnemosyne payment create',    'irreversible', 'post /v1/bills/payments'],
+    ['mnemosyne receipt record',    'irreversible', 'post /v1/invoices/:id/payments'],
+    ['mnemosyne close',             'irreversible', 'post /v1/fiscal-periods/:id/hard-close'],
+    ['mnemosyne close',             'irreversible', 'post /v1/fiscal-periods/:id/soft-close'],
+    ['mnemosyne bank recon approve','irreversible', 'post /v1/bank-accounts/reconciliations/:id/complete'],
+    ['mnemosyne review approve',    'irreversible', 'post /v1/ai/drafts/:id/approve'],
+    ['mnemosyne invoice issue',     'irreversible', 'post /v1/invoices/:id/send'],
+    // EL PAR QUE FALLABA. `mnemosyne ingest` declara irreversible con
     // «xml_documents, pre_registrations, bills; y con auto-posteo, asientos
-    // POSTEADOS» (src/cli/mnemosine.ts). La ruta gemela declaraba
+    // POSTEADOS» (src/cli/mnemosyne.ts). La ruta gemela declaraba
     // `escritura` y decía escribir «xml_documents + pre_registrations»,
     // callando las dos mitades que no se deshacen: processXMLUpload entra
     // en processToAccounting cuando la regla del inquilino puso el
     // pre-registro en modo automático, y processToAccounting llama a
     // createJournalEntry con autoPost: true.
-    ['mnemosine ingest',            'irreversible', 'post /v1/xml/upload'],
-    ['mnemosine ingest',            'irreversible', 'post /v1/upload'],
+    ['mnemosyne ingest',            'irreversible', 'post /v1/xml/upload'],
+    ['mnemosyne ingest',            'irreversible', 'post /v1/upload'],
     // Externo: hablar con un tercero.
-    ['mnemosine sat add',           'externo',      'put /v1/admin/integrations/:provider'],
-    ['mnemosine outbox run',        'externo',      'post /v1/webhooks/deliveries/:id/retry'],
+    ['mnemosyne sat add',           'externo',      'put /v1/admin/integrations/:provider'],
+    ['mnemosyne outbox run',        'externo',      'post /v1/webhooks/deliveries/:id/retry'],
   ])('%s (%s) ↔ %s', (_hoja, claseCli, ruta) => {
     expect(clases.get(ruta), `la ruta ${ruta} no está en el censo`).toBeDefined();
     expect(clases.get(ruta)).toBe(claseCli);

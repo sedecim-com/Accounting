@@ -2080,7 +2080,7 @@ export const E1_2: Criterio[] = [
         porque: 'vuelve el vicio de F05c en su forma pura: un CFDI pendiente de NOVIEMBRE bloquearía el cierre de AGOSTO, porque la casilla contaría sin filtro de periodo',
       },
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: 'registerClosingCommand(program, { palette: c, shutdown, reportError });',
         a: '// registerClosingCommand fuera del binario',
         porque: 'cuarta repetición del defecto de la casa: la lectura del cierre pasa sus pruebas sobre un programa que sólo construye el spec, y el binario no la carga',
@@ -2114,7 +2114,7 @@ export const E1_2: Criterio[] = [
       //    la entidad A sobre el periodo de B devolvía «0 ofensores» limpio, y
       //    la ruta REST servía can_close:true sobre un UUID inventado.
       const guard = /throw new NotFoundError\('Fiscal period', periodId\)/.test(pc);
-      const entregada = /registerClosingCommand\(program/.test(codigoDe('src/cli/mnemosine.ts'));
+      const entregada = /registerClosingCommand\(program/.test(codigoDe('src/cli/mnemosyne.ts'));
       if (!guard) {
         return falla('el checklist volvió a contestar sobre periodos que no son de la entidad: un UUID inventado recibiría can_close verdadero');
       }
@@ -2142,7 +2142,7 @@ export const E1_2: Criterio[] = [
         porque: 'la guarda deja pasar TODO estado: un lote staged se postearía sin verificar, que es exactamente lo que el flujo de la 045 existe para impedir',
       },
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: 'registerBatchCommand(program, { palette: c, shutdown, reportError });',
         a: '// registerBatchCommand fuera del binario',
         porque: 'tercera repetición del defecto de la casa: la familia pasa sus 72 pruebas sobre un programa que sólo construye el spec, y el staging de F01 vuelve a no tener salida',
@@ -2177,8 +2177,8 @@ export const E1_2: Criterio[] = [
       //    todo o nada — y no N transacciones sueltas.
       const enBloque = /await reverseWithinTransaction\(/.test(svc);
       // 4. Y está en el binario: tercera vez que una familia entera pasa sus
-      //    pruebas sin que mnemosine la cargue.
-      const entregada = /registerBatchCommand\(program/.test(codigoDe('src/cli/mnemosine.ts'));
+      //    pruebas sin que mnemosyne la cargue.
+      const entregada = /registerBatchCommand\(program/.test(codigoDe('src/cli/mnemosyne.ts'));
       if (!enBloque) {
         return falla('la reversa del lote dejó de usar la transacción compartida: N espejos en N transacciones puede dejar medio lote reversado');
       }
@@ -2880,7 +2880,7 @@ export const E1_2: Criterio[] = [
         porque: 'el espejo pierde el lado extranjero: reversar un asiento en dólares vuelve a parir un asiento sólo-funcional, y el importe original muere en silencio por la puerta de atrás',
       },
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: 'registerFxCommand(program, { palette: c, shutdown, reportError });',
         a: '// registerFxCommand fuera del binario',
         porque: 'quinta repetición del defecto de la casa: fx-command.ts pasa su spec sobre un Command propio mientras el binario no lo carga — el segundo verificador de R4 lo encontró exactamente así',
@@ -2916,7 +2916,7 @@ export const E1_2: Criterio[] = [
       if (!/utilidad_cambiaria: '4320'/.test(seed) || !/perdida_cambiaria: '6320'/.test(seed)) {
         return falla('los roles cambiarios volvieron a compartir cuenta: la fluctuación deja de poder identificarse (NIF B-15)');
       }
-      const entregada = /registerFxCommand\(program/.test(codigoDe('src/cli/mnemosine.ts'));
+      const entregada = /registerFxCommand\(program/.test(codigoDe('src/cli/mnemosyne.ts'));
       return entregada
         ? ok('las cuatro columnas se escriben, la conversión se verifica con los tres números, la reversa cruza el origen, la fluctuación tiene cuenta propia y la familia está en el binario')
         : falla('registerFxCommand no está en el binario: R4 quedó verificada y no entregada');
@@ -3061,7 +3061,7 @@ export const E1_2: Criterio[] = [
         porque: 'el último renglón deja de absorber la diferencia de redondeo: 100.000 a 36 meses vuelve a acumular 100.000,0008 y el activo nunca llega a cero exacto',
       },
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: 'registerAssetCommand(program, { palette: c, shutdown, reportError });',
         a: '// registerAssetCommand fuera del binario',
         porque: 'el alta se queda verificada y no entregada: sin ficha no hay activo, y sin activo toda la aritmética de este criterio es letra muerta',
@@ -3091,7 +3091,7 @@ export const E1_2: Criterio[] = [
       // Y EL ALTA ESTÁ EN EL BINARIO. Sin ficha no hay activo, y sin activo
       // toda la aritmética de arriba es letra muerta — el «verde no es
       // entregado» que F05a enseñó y F06a repitió con la otra familia.
-      const entregada = /registerAssetCommand\(program/.test(codigoDe('src/cli/mnemosine.ts'));
+      const entregada = /registerAssetCommand\(program/.test(codigoDe('src/cli/mnemosyne.ts'));
       return entregada
         ? ok('el tapón cierra las dos series al peso, el dinero viaja como cadena y el alta está en el binario')
         : falla('registerAssetCommand no está en el binario: el alta quedó verificada y no entregada, y nadie puede crear la ficha');

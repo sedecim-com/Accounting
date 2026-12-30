@@ -36,7 +36,7 @@ describe('payroll_wages_recognition', () => {
       'The policy payroll_wages_recognition is set to "at_payment" and this engine only understands ' +
         'accrue_at_period_end, on_payment_date. None is chosen for you: that answer decides on which date a pay ' +
         "run's wages are expensed and whether its net is owed in wages payable. Correct it with " +
-        '`mnemosine pending define payroll_wages_recognition <accrue_at_period_end|on_payment_date>`.'
+        '`mnemosyne pending define payroll_wages_recognition <accrue_at_period_end|on_payment_date>`.'
     );
     expect((err as ValidationError).localized('es')).toContain('La política payroll_wages_recognition vale "at_payment"');
   });

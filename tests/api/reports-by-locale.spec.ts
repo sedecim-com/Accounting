@@ -190,7 +190,7 @@ beforeAll(async () => {
   // Pin the PROCESS language to English. The language on the wire has to come
   // from the request: a route that rendered with `getLanguage()` would answer
   // the Spanish and the header-less requests in English and fail below.
-  // vitest.config.ts already sets MNEMOSINE_LOCALE=en-US; this pin keeps the
+  // vitest.config.ts already sets MNEMOSYNE_LOCALE=en-US; this pin keeps the
   // file from depending on that.
   setLanguage('en');
 

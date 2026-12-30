@@ -85,7 +85,7 @@ async function closeYear(f: Fixture): Promise<void> {
 }
 
 async function run(f: Fixture, argv: string[]): Promise<{ code: number; rows: Rows; err: string }> {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   let code = -1;
   const out: string[] = [];
   const err: string[] = [];
@@ -107,7 +107,7 @@ async function run(f: Fixture, argv: string[]): Promise<{ code: number; rows: Ro
       },
     });
     await program.parseAsync(
-      ['node', 'mnemosine', 'statement', 'equity', 'show', ...argv, '--tenant', f.tenantId, '--entity', f.entityId, '--json'],
+      ['node', 'mnemosyne', 'statement', 'equity', 'show', ...argv, '--tenant', f.tenantId, '--entity', f.entityId, '--json'],
       { from: 'node' }
     );
   } finally {

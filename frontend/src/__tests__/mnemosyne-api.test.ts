@@ -3,14 +3,14 @@ import {
   API_CONFIG_STORAGE_KEY,
   GATEWAY_CSRF_HEADER,
   buildHeaders,
-  executeMnemosineRequest,
+  executeMnemosyneRequest,
   getGatewayLoginUrl,
   loadApiConfigFromStorage,
   logoutGatewaySession,
-  pingMnemosineProbe,
+  pingMnemosyneProbe,
   serializeApiConfigForStorage,
   type ApiConfig,
-} from '@/services/mnemosine-api';
+} from '@/services/mnemosyne-api';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -25,7 +25,7 @@ const baseConfig: ApiConfig = {
   useGatewayCookie: true,
 };
 
-describe('mnemosine-api authentication, storage hygiene, and gateway alignment', () => {
+describe('mnemosyne-api authentication, storage hygiene, and gateway alignment', () => {
   it('never persists bearer tokens to localStorage', () => {
     const serialized = serializeApiConfigForStorage(baseConfig);
     expect('token' in serialized).toBe(false);
@@ -60,7 +60,7 @@ describe('mnemosine-api authentication, storage hygiene, and gateway alignment',
     expect(store.get(API_CONFIG_STORAGE_KEY)).not.toContain('leaked-legacy-jwt');
   });
 
-  it('sends X-Mnemosine-Request: 1 and omits Authorization header in gateway cookie mode', () => {
+  it('sends X-Mnemosyne-Request: 1 and omits Authorization header in gateway cookie mode', () => {
     const headers = buildHeaders(baseConfig);
     expect(headers[GATEWAY_CSRF_HEADER]).toBe('1');
     expect(headers.Authorization).toBeUndefined();
@@ -75,7 +75,7 @@ describe('mnemosine-api authentication, storage hygiene, and gateway alignment',
 
   it('enforces src/gateway/routes.ts read-only policy on mutating calls in gateway cookie mode', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    const result = await executeMnemosineRequest(baseConfig, 'POST', '/v1/journal-entries', { foo: 'bar' });
+    const result = await executeMnemosyneRequest(baseConfig, 'POST', '/v1/journal-entries', { foo: 'bar' });
 
     expect(result.ok).toBe(false);
     expect(result.status).toBe(405);
@@ -91,7 +91,7 @@ describe('mnemosine-api authentication, storage hygiene, and gateway alignment',
       }),
     );
 
-    const res = await executeMnemosineRequest(baseConfig, 'GET', '/v1/portfolio', undefined, undefined, {
+    const res = await executeMnemosyneRequest(baseConfig, 'GET', '/v1/portfolio', undefined, undefined, {
       includeEntityHeader: false,
     });
     expect(res.ok).toBe(true);
@@ -105,7 +105,7 @@ describe('mnemosine-api authentication, storage hygiene, and gateway alignment',
   });
 
   it('builds /auth/login URL and sends CSRF header on POST /auth/logout', async () => {
-    expect(getGatewayLoginUrl('https://mnemosine.web.app/')).toBe('https://mnemosine.web.app/auth/login');
+    expect(getGatewayLoginUrl('https://mnemosyne.web.app/')).toBe('https://mnemosyne.web.app/auth/login');
     expect(getGatewayLoginUrl('')).toBe('/auth/login');
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -119,11 +119,11 @@ describe('mnemosine-api authentication, storage hygiene, and gateway alignment',
     expect((init?.headers as Record<string, string>)[GATEWAY_CSRF_HEADER]).toBe('1');
   });
 
-  it('supports /healthz gateway probe in pingMnemosineProbe', async () => {
+  it('supports /healthz gateway probe in pingMnemosyneProbe', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ status: 'ok' }), { status: 200 }),
     );
-    const res = await pingMnemosineProbe('http://localhost:3001/', '/healthz');
+    const res = await pingMnemosyneProbe('http://localhost:3001/', '/healthz');
     expect(res.ok).toBe(true);
     expect(res.status).toBe(200);
     expect(fetchSpy).toHaveBeenCalledWith('http://localhost:3001/healthz');

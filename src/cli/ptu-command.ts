@@ -22,7 +22,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine ptu close — MNE-001-298 (#111, option (b)); its alias below
+// mnemosyne ptu close — MNE-001-298 (#111, option (b)); its alias below
 //
 // The accountant types the three figures of LISR art. 9 from the annual
 // computation, with their source; the leaf proposes the PTU of the year as a
@@ -33,7 +33,7 @@ import {
 // writes nothing; `ptu run` pays it and `ptu void` undoes that (ptu-run-command.ts).
 // Every flag is refused here, in words, before any query.
 //
-// mnemosine ptu accrue — MNE-001-849 (#111, point 5 of the plan)
+// mnemosyne ptu accrue — MNE-001-849 (#111, point 5 of the plan)
 //
 // With the monthly PTU key of the panel turned on, the month (--period
 // YYYY-MM) and the firm's estimate of the year's PTU (--estimated-ptu, to the cent): the leaf

@@ -47,7 +47,7 @@ async function run(argv: string[]): Promise<{ exitCode?: number; err: string }> 
   process.stdout.write = (() => true) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const deps = {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
@@ -56,7 +56,7 @@ async function run(argv: string[]): Promise<{ exitCode?: number; err: string }> 
     registerReceiptCommand(p, deps);
     registerPaymentCommands(p, deps);
     try {
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
     } catch (e) {
       err.push(`${(e as Error).message}\n`);
       exitCode = exitCodeFor(e);

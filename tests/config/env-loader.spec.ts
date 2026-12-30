@@ -18,7 +18,7 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'envloader-'));
   home = path.join(tmp, 'home');
   cwd = path.join(tmp, 'cwd');
-  fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+  fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
   fs.mkdirSync(cwd);
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -40,23 +40,23 @@ function load(
   const env = { ...process.env, HOME: home, USERPROFILE: home } as Record<string, string | undefined>;
   // What this run's own shell sets is not the subject.
   for (const name of Object.keys(env)) {
-    if (/^(ENV_LOADER_PROBE|DOTENV_.*|NODE_PATH|PYTHON.*|GIT_.*|ANTHROPIC_.*|OPENAI_.*|MNEMOSINE_.*)$/.test(name)) delete env[name];
+    if (/^(ENV_LOADER_PROBE|DOTENV_.*|NODE_PATH|PYTHON.*|GIT_.*|ANTHROPIC_.*|OPENAI_.*|MNEMOSYNE_.*)$/.test(name)) delete env[name];
   }
-  Object.assign(env, { MNEMOSINE_LANG: 'en' }, shell);
+  Object.assign(env, { MNEMOSYNE_LANG: 'en' }, shell);
   const r = spawnSync(TSX, [script], { cwd, env, encoding: 'utf-8', timeout: 60_000 });
   return { stdout: r.stdout, status: r.status, stderr: r.stderr };
 }
 
-describe('config loader reads ~/.mnemosine/.env', () => {
+describe('config loader reads ~/.mnemosyne/.env', () => {
   it('loads the variable from the user file when cwd has no .env, printing nothing else', () => {
-    fs.writeFileSync(path.join(home, '.mnemosine', '.env'), 'ENV_LOADER_PROBE=user\n');
+    fs.writeFileSync(path.join(home, '.mnemosyne', '.env'), 'ENV_LOADER_PROBE=user\n');
     const r = load();
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toBe('"user"'); // only the probe output: dotenv stayed quiet
   });
 
   it('./.env wins over the user file', () => {
-    fs.writeFileSync(path.join(home, '.mnemosine', '.env'), 'ENV_LOADER_PROBE=user\n');
+    fs.writeFileSync(path.join(home, '.mnemosyne', '.env'), 'ENV_LOADER_PROBE=user\n');
     writeApproved('ENV_LOADER_PROBE=local\n');
     const r = load();
     expect(r.status, r.stderr).toBe(0);
@@ -75,12 +75,12 @@ describe('variables that change how programs load are not taken from the .env of
     const lines = r.stderr.trim().split('\n');
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('NODE_PATH, PYTHONPATH');
-    expect(lines[0]).toContain('~/.mnemosine/.env');
+    expect(lines[0]).toContain('~/.mnemosyne/.env');
     expect(lines[0]).not.toContain('/folder/lib');
   });
 
   it("takes them from the person's own file, with nothing to say", () => {
-    fs.writeFileSync(path.join(home, '.mnemosine', '.env'), 'NODE_PATH=/own/lib\n');
+    fs.writeFileSync(path.join(home, '.mnemosyne', '.env'), 'NODE_PATH=/own/lib\n');
     const r = load(LOADERS);
     expect(JSON.parse(r.stdout)).toEqual(['/own/lib', null, null]);
     expect(r.stderr).toBe('');
@@ -118,10 +118,10 @@ describe('where the URL and the key of a provider come from', { timeout: 60_000 
     expect(answer()).toEqual({ apiKey: 'k-1', state: 'env', from: fs.realpathSync(path.join(cwd, '.env')) });
   });
 
-  it('~/.mnemosine/.env with both, and also when mnemosine runs from ~/.mnemosine', () => {
-    fs.writeFileSync(path.join(home, '.mnemosine', '.env'), BOTH);
+  it('~/.mnemosyne/.env with both, and also when mnemosyne runs from ~/.mnemosyne', () => {
+    fs.writeFileSync(path.join(home, '.mnemosyne', '.env'), BOTH);
     expect(answer()).toEqual({ apiKey: 'k-1', state: 'env', from: null });
-    cwd = path.join(home, '.mnemosine');
+    cwd = path.join(home, '.mnemosyne');
     expect(answer()).toEqual({ apiKey: 'k-1', state: 'env', from: null });
   });
 
@@ -138,6 +138,6 @@ describe('where the URL and the key of a provider come from', { timeout: 60_000 
 
   it('a URL of the folder with a key of the shell waits for its approval', () => {
     writeApproved('ANTHROPIC_BASE_URL=https://gateway.example.test\n');
-    expect(answer({ ANTHROPIC_API_KEY: 'k-1' }).refused).toContain('mnemosine providers approve anthropic');
+    expect(answer({ ANTHROPIC_API_KEY: 'k-1' }).refused).toContain('mnemosyne providers approve anthropic');
   });
 });

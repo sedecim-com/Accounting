@@ -20,7 +20,7 @@ import { t, type MessageParams, type TranslationKey } from '../../i18n/index.js'
 //
 // Una descripción de comando o de bandera tiene HOY dos lectores distintos:
 //
-//   · EL HUMANO, que lee `mnemosine bank --help` y merece leerlo en su idioma.
+//   · EL HUMANO, que lee `mnemosyne bank --help` y merece leerlo en su idioma.
 //   · LA MÁQUINA, que lee `Command.description()` y `Option.description` en
 //     proceso: el censo de superficie (`scripts/ux-status.ts`, en `prosaDe` y
 //     en el ayudante que arma la ayuda para `tieneEjemplo`) —que además ACUSA

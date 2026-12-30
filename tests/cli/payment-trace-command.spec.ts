@@ -72,7 +72,7 @@ const completion = (over: Partial<TraceCompletion> = {}): TraceCompletion => ({
 
 function program(): Command {
   resetDeclarations();
-  const p = new Command('mnemosine').exitOverride();
+  const p = new Command('mnemosyne').exitOverride();
   registerPaymentCommands(p, deps);
   return p;
 }
@@ -84,17 +84,17 @@ const leaf = (p: Command): Command =>
 
 async function trace(args: string[]): Promise<{ out: string; err: string; errs: Error[] }> {
   const errs: Error[] = [];
-  const p = new Command('mnemosine').exitOverride();
+  const p = new Command('mnemosyne').exitOverride();
   resetDeclarations();
   registerPaymentCommands(p, {
-    ...deps, home: '/tmp/mnemosine-tests-no-home', reportError: (e: unknown) => { errs.push(e as Error); },
+    ...deps, home: '/tmp/mnemosyne-tests-no-home', reportError: (e: unknown) => { errs.push(e as Error); },
   } as never);
   let out = '';
   let err = '';
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { out += String(chunk); return true; });
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => { err += String(chunk); return true; });
   try {
-    await p.parseAsync(['node', 'mnemosine', 'payment', 'trace', 'record', 'VPMT-2026-00001', '--entity', 'ent-1', ...args]);
+    await p.parseAsync(['node', 'mnemosyne', 'payment', 'trace', 'record', 'VPMT-2026-00001', '--entity', 'ent-1', ...args]);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();

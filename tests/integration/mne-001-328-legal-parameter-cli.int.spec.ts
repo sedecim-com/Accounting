@@ -38,13 +38,13 @@ async function cli(argv: string[]): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerLegalParameterCommand(p, {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
     });
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;
@@ -151,6 +151,6 @@ describe('doctor and the law in force today', () => {
     const after = await checkLegalParametersInForce('2026-12-01');
     expect(after.level).toBe('fail');
     expect(after.detail).toContain('MX aguinaldo.minimum_days (never loaded)');
-    expect(after.fix).toContain('mnemosine legal-parameter import');
+    expect(after.fix).toContain('mnemosyne legal-parameter import');
   });
 });

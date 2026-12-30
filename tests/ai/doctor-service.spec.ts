@@ -57,7 +57,7 @@ function mockDb(over: Partial<Record<string, unknown[]>> = {}) {
     // Por omisión el rol NO existe, que es como nace un clúster:
     // `provision-roles.sql` no lo crea y `rol-auditor.sql` es un acto aparte
     // del operador.
-    if (q.includes('mnemosine_auditor')) {
+    if (q.includes('mnemosyne_auditor')) {
       if (q.includes('pg_roles')) return Promise.resolve({ rows: over.auditor ?? [] });
       if (q.includes('privilege_type IN')) return Promise.resolve({ rows: over.auditorEscribe ?? [] });
       // El censo de lo que lee SIN aislamiento va antes que la cobertura: las
@@ -90,7 +90,7 @@ beforeEach(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-'));
   // A copy without a migration reads nothing else of the database (MNE-001-1391).
   fs.writeFileSync(path.join(tmpDir, '001_a.sql'), '');
-  delete process.env.MNEMOSINE_PROVIDER;
+  delete process.env.MNEMOSYNE_PROVIDER;
   process.env.ENCRYPTION_KEY = 'a'.repeat(64);
 });
 afterEach(() => {
@@ -191,7 +191,7 @@ describe('runDoctor — tenant isolation', () => {
     const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'Tenant isolation');
     expect(c.level).toBe('warn');
     expect(c.detail).toMatch(/SUPERUSER/);
-    expect(c.fix).toMatch(/mnemosine_app/);
+    expect(c.fix).toMatch(/mnemosyne_app/);
   });
 
   it('also warns with BYPASSRLS', async () => {
@@ -238,7 +238,7 @@ describe('runDoctor — fiscal credentials', () => {
 
 describe('runDoctor — model provider', () => {
   function config(cfg: unknown) {
-    fs.writeFileSync(path.join(tmpDir, 'mnemosine.config.json'), JSON.stringify(cfg));
+    fs.writeFileSync(path.join(tmpDir, 'mnemosyne.config.json'), JSON.stringify(cfg));
   }
   // An empty home: approvals and the user's file are read from it (MNE-001-452).
   let ownHome: string;
@@ -300,7 +300,7 @@ describe('runDoctor — model provider', () => {
       expect(c.level).toBe('fail');
       expect(c.detail).toMatch(/not approved here/);
       expect(c.fix).toBe(
-        `Read providers.vault.api_key_cmd in ${path.join(tmpDir, 'mnemosine.config.json')}; if you trust it: mnemosine providers approve vault`
+        `Read providers.vault.api_key_cmd in ${path.join(tmpDir, 'mnemosyne.config.json')}; if you trust it: mnemosyne providers approve vault`
       );
       expect(JSON.stringify(c)).not.toMatch(/touch|fake-helper-stderr|helper-script/);
       expect(fs.existsSync(marker)).toBe(false);
@@ -310,7 +310,7 @@ describe('runDoctor — model provider', () => {
       approveProjectProfile('vault', tmpDir);
       const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'Model provider');
       expect(c.level).toBe('ok');
-      expect(c.detail).toMatch(/^vault · m \(api_key_cmd in .*mnemosine\.config\.json, a project file shared by everyone/);
+      expect(c.detail).toMatch(/^vault · m \(api_key_cmd in .*mnemosyne\.config\.json, a project file shared by everyone/);
       expect(JSON.stringify(c)).not.toMatch(/touch|fake-helper-stderr|helper-script/);
       expect(fs.existsSync(marker)).toBe(false);
     });
@@ -341,7 +341,7 @@ describe('runDoctor — model provider', () => {
     expect(find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'Model provider').level).toBe('fail');
   });
 
-  it('warns when the folder\'s ./.env holds the key: it serves everyone who runs mnemosine there', async () => {
+  it('warns when the folder\'s ./.env holds the key: it serves everyone who runs mnemosyne there', async () => {
     mockDb();
     process.env.SOME_KEY = 'fake-folder-key';
     writeApprovedEnv(tmpDir, 'SOME_KEY=fake-folder-key\n');
@@ -352,8 +352,8 @@ describe('runDoctor — model provider', () => {
     approveProjectProfile('remoto', tmpDir);
     const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'Model provider');
     expect(c.level).toBe('warn');
-    expect(c.detail).toMatch(/SOME_KEY set; .*\.env defines it, so that key serves everyone who runs mnemosine in that folder/);
-    expect(c.fix).toMatch(/~\/\.mnemosine\/\.env/);
+    expect(c.detail).toMatch(/SOME_KEY set; .*\.env defines it, so that key serves everyone who runs mnemosyne in that folder/);
+    expect(c.fix).toMatch(/~\/\.mnemosyne\/\.env/);
     expect(JSON.stringify(c)).not.toContain('fake-folder-key');
   });
 
@@ -366,7 +366,7 @@ describe('runDoctor — model provider', () => {
     });
     const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'Model provider');
     expect(c.level).toBe('fail');
-    expect(c.fix).toBe('If you trust https://x.example.test with SOME_KEY: mnemosine providers approve remoto');
+    expect(c.fix).toBe('If you trust https://x.example.test with SOME_KEY: mnemosyne providers approve remoto');
     expect(JSON.stringify(c)).not.toContain('clave-falsa');
   });
 
@@ -378,8 +378,8 @@ describe('runDoctor — model provider', () => {
     try {
       const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'Model provider');
       expect(c.level).toBe('warn');
-      expect(c.detail).toMatch(/sets ANTHROPIC_BASE_URL, which serve everyone who runs mnemosine in that folder/);
-      expect(c.fix).toBe('Set ANTHROPIC_BASE_URL in your shell or ~/.mnemosine/.env if you need them, and remove them from ./.env');
+      expect(c.detail).toMatch(/sets ANTHROPIC_BASE_URL, which serve everyone who runs mnemosyne in that folder/);
+      expect(c.fix).toBe('Set ANTHROPIC_BASE_URL in your shell or ~/.mnemosyne/.env if you need them, and remove them from ./.env');
     } finally {
       delete process.env.ANTHROPIC_API_KEY;
     }
@@ -388,7 +388,7 @@ describe('runDoctor — model provider', () => {
   it('FAILS when the default requires a missing key, and suggests a viable alternative', async () => {
     mockDb();
     delete process.env.SOME_KEY;
-    fs.writeFileSync(path.join(tmpDir, 'mnemosine.config.json'), JSON.stringify({
+    fs.writeFileSync(path.join(tmpDir, 'mnemosyne.config.json'), JSON.stringify({
       default_provider: 'remoto',
       providers: {
         remoto: { type: 'openai-compatible', model: 'm', base_url: 'http://x/v1', api_key_env: 'SOME_KEY' },
@@ -398,7 +398,7 @@ describe('runDoctor — model provider', () => {
     const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'Model provider');
     expect(c.level).toBe('fail');
     expect(c.detail).toMatch(/SOME_KEY/);
-    expect(c.fix).toMatch(/^Set SOME_KEY in your shell or ~\/\.mnemosine\/\.env, or use --provider \S+$/);
+    expect(c.fix).toMatch(/^Set SOME_KEY in your shell or ~\/\.mnemosyne\/\.env, or use --provider \S+$/);
   });
 
   it('the fix of a missing key names where to get it', async () => {
@@ -407,7 +407,7 @@ describe('runDoctor — model provider', () => {
     config({ default_provider: 'openai' });
     const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'Model provider');
     expect(c.level).toBe('fail');
-    expect(c.fix).toMatch(/^Set OPENAI_API_KEY in your shell or ~\/\.mnemosine\/\.env \(get it at https:\/\/platform\.openai\.com\/api-keys\)/);
+    expect(c.fix).toMatch(/^Set OPENAI_API_KEY in your shell or ~\/\.mnemosyne\/\.env \(get it at https:\/\/platform\.openai\.com\/api-keys\)/);
   });
 
   // MNE-001-448 (#644 P8): NVIDIA's hosted catalog is a trial that records what it receives.
@@ -475,7 +475,7 @@ describe('runDoctor — retired CONTALINK_API_KEY (#357)', () => {
     const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'Retired Contalink key');
     expect(c.level).toBe('warn');
     expect(c.detail).toMatch(/retired by #357 and not read/);
-    expect(c.fix).toMatch(/mnemosine init --section import/);
+    expect(c.fix).toMatch(/mnemosyne init --section import/);
     expect(c.detail).not.toMatch(/left-over/);
   });
 
@@ -567,7 +567,7 @@ describe('runDoctor — rol de auditor', () => {
   it('fail si lee una vista materializada: la RLS no la filtra y la refresca un BYPASSRLS', async () => {
     // `GRANT SELECT ON ALL TABLES` las alcanza y una vista materializada no
     // está sujeta a políticas: sus filas ya están escritas, y las escribe
-    // `mnemosine_refresher`, que ignora la RLS a propósito. Es la fuga cara
+    // `mnemosyne_refresher`, que ignora la RLS a propósito. Es la fuga cara
     // del rol, y no la delataba nada.
     mockDb({
       auditor: AUDITOR_SANO,
@@ -635,7 +635,7 @@ describe('runDoctor — aggregated severity', () => {
       auditor: [{ rolcanlogin: false, rolbypassrls: false, rolsuper: false, rolcreaterole: false }],
     });
     fs.writeFileSync(path.join(tmpDir, '001_a.sql'), '');
-    fs.writeFileSync(path.join(tmpDir, 'mnemosine.config.json'), JSON.stringify({
+    fs.writeFileSync(path.join(tmpDir, 'mnemosyne.config.json'), JSON.stringify({
       default_provider: 'local', providers: { local: { type: 'openai-compatible', model: 'm', base_url: 'http://x/v1' } },
     }));
     expect((await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir })).worst).toBe('warn');
@@ -715,7 +715,7 @@ describe('the identity of every check', () => {
   it('doctor --json publishes the id NEXT TO the name', async () => {
     mockDb();
     const report = await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir });
-    // This is literally what `mnemosine doctor --json` prints:
+    // This is literally what `mnemosyne doctor --json` prints:
     // JSON.stringify(report). If anyone starts picking fields there, or the id
     // leaves the type, this test goes red.
     const published = JSON.parse(JSON.stringify(report)) as DoctorReport;
@@ -778,7 +778,7 @@ describe('checkAccountRoles', () => {
     const r = await checkAccountRoles();
     expect(r.level).toBe('fail');
     expect(r.detail).toContain('Nueva SA');
-    expect(r.fix).toBe('mnemosine init --section identity');
+    expect(r.fix).toBe('mnemosyne init --section identity');
   });
 
   it('reporta el total mapeado cuando todas están sembradas', async () => {

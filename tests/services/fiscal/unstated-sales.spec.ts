@@ -27,9 +27,9 @@ describe('unstatedSaleFinding', () => {
       + 'Invoice (lines): INV-1 (1, 3). Only those at 0 % count as taxed in the proportion that credits the VAT paid (LIVA art. 5o. fr. V inc. c). '
       + 'Counted at 0 %, 960.00 is credited; if they were exempt or not subject, 640.00. '
       + 'The VAT paid is credited in a proportion, so there is no figure to declare until each line says it, with '
-      + '`mnemosine invoice line set <invoice> --line <n> --vat 0|exento|no_objeto --reason "<why>"`. It does not touch the entry.'
+      + '`mnemosyne invoice line set <invoice> --line <n> --vat 0|exento|no_objeto --reason "<why>"`. It does not touch the entry.'
     );
-    expect(textIn(f.mensaje, 'es')).toContain('no hay cifra que declarar hasta que cada renglón lo diga, con `mnemosine invoice line set <factura> --line <n> --vat 0|exento|no_objeto --reason "<motivo>"`');
+    expect(textIn(f.mensaje, 'es')).toContain('no hay cifra que declarar hasta que cada renglón lo diga, con `mnemosyne invoice line set <factura> --line <n> --vat 0|exento|no_objeto --reason "<motivo>"`');
   });
 
   it('warns a month that does not, and says no figure when none would change', () => {

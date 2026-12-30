@@ -21,7 +21,7 @@ import type { AgentContext } from '../../src/ai/context.js';
  * 'always' and one 'once', both with a cap far above the drafts' amount.
  * The year-end income tax draft (MNE-001-300) and the payroll benefit
  * correction (MNE-001-878) stay pending: no policy approves them, none is
- * spent or touched, and a person approves them in `mnemosine review`. The
+ * spent or touched, and a person approves them in `mnemosyne review`. The
  * same policies still approve a draft the AI ingest proposed.
  */
 
@@ -96,7 +96,7 @@ describe('MNE-001-1018 · no graduated policy approves a close or a correction d
         NoMatchingApprovalPolicyError
       );
       await expect(autoApproveDraftByPolicy(ctx, draftId, { configuredMaxAmount: 40000 })).rejects.toThrow(
-        /only a person approves it in mnemosine review/
+        /only a person approves it in mnemosyne review/
       );
       expect(
         await wouldMatchApproval(ctx, 'draft', { kind: 'journal_entry', amount: '17000.00', producer }, { configuredMaxAmount: 40000 })

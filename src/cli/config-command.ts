@@ -11,12 +11,12 @@ import {
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 
 // ============================================================
-// mnemosine config approve (the Spanish aliases are in the registration)
+// mnemosyne config approve (the Spanish aliases are in the registration)
 //
 // The settings of a folder's ./.env are taken once the person has approved
 // them, as `direnv allow` does with an .envrc: the file by its real path and
 // with its content, so a changed one asks again. It opens no database
-// (NO_DB_COMMAND_PATHS in mnemosine.ts), because DATABASE_URL may be in there.
+// (NO_DB_COMMAND_PATHS in mnemosyne.ts), because DATABASE_URL may be in there.
 //
 // SECURITY: it prints the names of the variables, never a value; and what is
 // recorded is the content that was shown, not a second reading of the file.
@@ -56,7 +56,7 @@ export function registerConfigCommand(program: Command, deps: ConfigCommandDeps)
     risk: 'escritura',
     agent: false,
     remote: 'local-only',
-    writes: "~/.mnemosine/project-approvals.json, the person's own (never the folder's .env); no database row",
+    writes: "~/.mnemosyne/project-approvals.json, the person's own (never the folder's .env); no database row",
   });
   approve.addHelpText('after', () => `\n${t('help.config.approve.footer')}\n`);
   approve.action(async (opts: { yes?: boolean }) => {

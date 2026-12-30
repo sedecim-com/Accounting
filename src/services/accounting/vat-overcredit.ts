@@ -469,8 +469,8 @@ export async function correctVatOvercredit(
     const option = optionOf.get(x.entityId) as CorrectionPeriod;
     if (option === 'ask') {
       skip(
-        `${CORRECTION_PERIOD_KEY} is "ask": choose \`mnemosine pending define ${CORRECTION_PERIOD_KEY} current_period\` ` +
-          `(one entry today) or \`mnemosine pending define ${CORRECTION_PERIOD_KEY} payment_month\` ` +
+        `${CORRECTION_PERIOD_KEY} is "ask": choose \`mnemosyne pending define ${CORRECTION_PERIOD_KEY} current_period\` ` +
+          `(one entry today) or \`mnemosyne pending define ${CORRECTION_PERIOD_KEY} payment_month\` ` +
           `(one per month paid, a closed month reopened with --reopen)`
       );
       continue;

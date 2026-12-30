@@ -71,7 +71,7 @@ export async function readImssQuotaRounding(
     throw new AccountingError(
       'IMSS_QUOTA_ROUNDING_UNKNOWN',
       `The policy ${IMSS_QUOTA_ROUNDING_POLICY} is "${policy.value}" and this reader only knows ` +
-        `${IMSS_QUOTA_ROUNDINGS.join(', ')}. Correct it in mnemosine pending.`
+        `${IMSS_QUOTA_ROUNDINGS.join(', ')}. Correct it in mnemosyne pending.`
     );
   }
   return value;

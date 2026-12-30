@@ -9,14 +9,14 @@ import type { ProviderProfile, ResolvedProfile } from '../ai/providers/types.js'
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// The readiness answer, as `mnemosine providers` and the
+// The readiness answer, as `mnemosyne providers` and the
 // `jobs run-due` tick print it (MNE-001-443). Both read
 // credential-state, the module doctor, status and init read too,
 // so every surface gives the same answer. Neither runs a helper.
 //
 // MNE-001-444 adds what chat and ask say when the credential is
 // missing: the same answer, with where to get it, the alternative
-// and `mnemosine init --section ai`, and chat's `/provider`, which
+// and `mnemosyne init --section ai`, and chat's `/provider`, which
 // keeps the current session instead of switching to a profile that
 // cannot answer.
 // ============================================================
@@ -34,7 +34,7 @@ function mark(state: CredentialState): string {
   return state.source.kind === 'none' && !state.source.local ? '○' : '✔';
 }
 
-/** The lines of `mnemosine providers`: every profile with its credential answer. */
+/** The lines of `mnemosyne providers`: every profile with its credential answer. */
 export function providerLines(c: ReadinessPalette, options: ReadinessOptions = {}): string[] {
   const { profiles, states, defaultName, source } = providerReadiness(options);
   const out: string[] = [];
@@ -52,7 +52,7 @@ export function providerLines(c: ReadinessPalette, options: ReadinessOptions = {
 }
 
 /**
- * What `mnemosine providers approve <name>` prints (MNE-001-452, #645): what
+ * What `mnemosyne providers approve <name>` prints (MNE-001-452, #645): what
  * was approved, for which file and host, and never the command itself.
  */
 export function approveProfileLines(name: string, c: Pick<ReadinessPalette, 'dim'>, cwd?: string): string[] {
@@ -109,11 +109,11 @@ export function tickCredentialLine(options: ReadinessOptions = {}): string {
     readiness = providerReadiness(options);
   } catch {
     // Fixed text: the loader's error names files, and the tick's output is logged.
-    return t('provider.tick.no_config', { command: 'mnemosine doctor' });
+    return t('provider.tick.no_config', { command: 'mnemosyne doctor' });
   }
   const { defaultName, states } = readiness;
   const state = states[defaultName];
-  if (!state) return t('provider.tick.missing', { name: defaultName, command: 'mnemosine doctor' });
+  if (!state) return t('provider.tick.missing', { name: defaultName, command: 'mnemosyne doctor' });
   return t('provider.tick.line', { name: defaultName, credential: state.label });
 }
 
@@ -124,8 +124,8 @@ export function tickCredentialLine(options: ReadinessOptions = {}): string {
  * credential at all (chat's `/provider` refuses it; startup does not).
  *
  * Every hint names `api_key_env`, `api_key_cmd` or Anthropic, so the broken
- * startup's repair line (repairCommandFor in mnemosine.ts) maps it to
- * `mnemosine init --section ai` in either language.
+ * startup's repair line (repairCommandFor in mnemosyne.ts) maps it to
+ * `mnemosyne init --section ai` in either language.
  */
 export function missingCredentialHint(
   name: string,
@@ -174,7 +174,7 @@ export function missingCredentialHint(
 /**
  * The lines chat and ask print when a session could not start, or its first
  * turn could not authenticate, for lack of a credential: the hint and
- * `mnemosine init --section ai`. Null for any other error, or when the
+ * `mnemosyne init --section ai`. Null for any other error, or when the
  * readiness answer sees a credential (then the error is printed as it came).
  */
 export function credentialErrorHint(

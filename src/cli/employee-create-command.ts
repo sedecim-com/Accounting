@@ -112,11 +112,11 @@ Examples:
   #   {"employee_number":"E-0042","first_name":"Ana","last_name":"Ruiz",
   #    "rfc":"RUAA900101AB1","curp":"RUAA900101MDFZNN09","nss":"12345678901",
   #    "sbc":450.25,"salary_type":"salary","annual_salary":180000}
-  mnemosine employee create --file ana.json --country MX --hire-date 2026-10-01
+  mnemosyne employee create --file ana.json --country MX --hire-date 2026-10-01
   # Rehearse it: the real writer runs and is rolled back. Nothing is saved.
-  mnemosine employee create --file ana.json --country MX --hire-date 2026-10-01 --dry-run
+  mnemosyne employee create --file ana.json --country MX --hire-date 2026-10-01 --dry-run
   # Join a pay schedule of this same entity (another entity's is refused).
-  mnemosine employee create --file ana.json --pay-schedule 0b7e2c9a-5d41-4f3e-8a6b-1c2d3e4f5a6b
+  mnemosyne employee create --file ana.json --pay-schedule 0b7e2c9a-5d41-4f3e-8a6b-1c2d3e4f5a6b
 `;
 
 export function registerEmployeeCreate(family: Command, kit: EmployeeLeafKit): void {

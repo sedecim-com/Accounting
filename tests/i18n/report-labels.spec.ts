@@ -27,7 +27,7 @@ import { ACCOUNT_FS_CATEGORIES } from '../../src/database/enums.js';
 // thing measured is that the map is a map.
 //
 // WHY EVERY CASE NAMES ITS LANGUAGE. `vitest.config.ts` pins
-// MNEMOSINE_LOCALE=en-US for this suite on purpose, so a case that never says
+// MNEMOSYNE_LOCALE=en-US for this suite on purpose, so a case that never says
 // which language it wants is asserting English without admitting it — and
 // would keep passing if the Spanish catalog were emptied. Every call below
 // passes the language explicitly, except the two cases that exist precisely to

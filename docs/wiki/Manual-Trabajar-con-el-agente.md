@@ -4,27 +4,27 @@ Esta es la parte del producto que no tiene equivalente en CONTPAQi ni en Aspel: 
 
 La frase que gobierna todo lo demás: **el agente propone y una persona dispone.** No es una política que alguien pueda cambiar desde un menú. El modelo no tiene ninguna herramienta que escriba en el mayor, ni que timbre, ni que mueva dinero. Lo que hace es dejar propuestas en una bandeja. El mecanismo por el que eso se garantiza está en [[El-agente-y-sus-limites]]; aquí sólo lo vas a usar.
 
-> Si al teclear `mnemosine` tu terminal responde «command not found», todo lo de esta página se escribe `npm run mnemosine -- <comando>`, con los dos guiones. Ver [[Puesta-en-marcha]].
+> Si al teclear `mnemosyne` tu terminal responde «command not found», todo lo de esta página se escribe `npm run mnemosyne -- <comando>`, con los dos guiones. Ver [[Puesta-en-marcha]].
 
 ---
 
 ## Antes de nada: el idioma
 
-Los nombres de comando tienen alias en español —`revisar`, `borradores`, `pendientes`, `memoria`, `duda`— y funcionan siempre. El idioma en que te hablan **el CLI y el agente** es uno solo, y `mnemosine lang` (o `idioma`) te dice cuál es y qué lo decidió:
+Los nombres de comando tienen alias en español —`revisar`, `borradores`, `pendientes`, `memoria`, `duda`— y funcionan siempre. El idioma en que te hablan **el CLI y el agente** es uno solo, y `mnemosyne lang` (o `idioma`) te dice cuál es y qué lo decidió:
 
 ```bash
-mnemosine lang
+mnemosyne lang
 ```
 
 ```text
 Idioma: español (es-MX), el del CLI y el del agente. Lo decide el idioma de la entidad Comercializadora Sintética SA.
-Cámbialo con: mnemosine lang es|en|es-MX|en-US (o con la variable de entorno MNEMOSINE_LANG)
-Quita tu elección guardada con: mnemosine lang --unset
+Cámbialo con: mnemosyne lang es|en|es-MX|en-US (o con la variable de entorno MNEMOSYNE_LANG)
+Quita tu elección guardada con: mnemosyne lang --unset
 ```
 
 Si no has elegido ninguno, el CLI y el agente siguen el idioma de la entidad con la que trabajas: el que alguien le configuró o, si nadie lo hizo, el de su jurisdicción (español para una mexicana, inglés para una estadounidense). El agente usa el de la entidad de su sesión; la ayuda, el de la entidad fijada con `entity use` o el de la única que haya; y un comando con `--entity`, el de esa entidad. Cuando `entity use` cambia el idioma de los siguientes comandos, te lo dice. Sin entidad, el valor por omisión es `es`.
 
-Para leer siempre en el mismo idioma, elígelo: `mnemosine lang en` guarda tu elección en `~/.mnemosine/config.json`, y desde el siguiente comando la ayuda, los mensajes que ya tienen traducción y las respuestas del agente salen en ese idioma; `mnemosine lang --unset` la quita y deja decidir a lo siguiente (el `mnemosine.config.json` de la carpeta, el idioma de la entidad o el valor por omisión). Una parte de los mensajes todavía sale en inglés: es una brecha conocida y está registrada en [[Auditorias]].
+Para leer siempre en el mismo idioma, elígelo: `mnemosyne lang en` guarda tu elección en `~/.mnemosyne/config.json`, y desde el siguiente comando la ayuda, los mensajes que ya tienen traducción y las respuestas del agente salen en ese idioma; `mnemosyne lang --unset` la quita y deja decidir a lo siguiente (el `mnemosyne.config.json` de la carpeta, el idioma de la entidad o el valor por omisión). Una parte de los mensajes todavía sale en inglés: es una brecha conocida y está registrada en [[Auditorias]].
 
 ---
 
@@ -35,17 +35,17 @@ Dos formas, misma capacidad.
 **Una pregunta suelta, sin abrir sesión:**
 
 ```bash
-mnemosine ask "¿cómo va la balanza de agosto?"
-mnemosine ask "¿qué clientes me deben y desde cuándo?"
+mnemosyne ask "¿cómo va la balanza de agosto?"
+mnemosyne ask "¿qué clientes me deben y desde cuándo?"
 ```
 
 **Una conversación:**
 
 ```bash
-mnemosine chat
+mnemosyne chat
 ```
 
-`chat` es además el comando por omisión: `mnemosine` a secas abre la conversación. Dentro de ella hay seis órdenes que empiezan con diagonal:
+`chat` es además el comando por omisión: `mnemosyne` a secas abre la conversación. Dentro de ella hay seis órdenes que empiezan con diagonal:
 
 | Orden | Qué hace |
 |---|---|
@@ -61,9 +61,9 @@ El agente lee tu contabilidad de verdad: catálogo, pólizas, mayor, balanza, es
 **Las sesiones se guardan y se pueden retomar:**
 
 ```bash
-mnemosine sessions
-mnemosine chat --resume <id>
-mnemosine chat --continue
+mnemosyne sessions
+mnemosyne chat --resume <id>
+mnemosyne chat --continue
 ```
 
 Aquí hay una honestidad que ahorra frustración: **`--continue` te devuelve la transcripción, no la memoria del modelo.** Vuelves a ver los últimos intercambios en pantalla, y la fila de auditoría sigue siendo la misma sesión, pero el modelo arranca en blanco. La propia salida lo dice. Si en la sesión de ayer le explicaste un criterio, hoy hay que volver a dárselo —o mejor, sembrarlo como precedente, que es la sección de más abajo.
@@ -75,8 +75,8 @@ Aquí hay una honestidad que ahorra frustración: **`--continue` te devuelve la 
 La mayoría del trabajo del agente no nace de una conversación sino de un lote de CFDI:
 
 ```bash
-mnemosine ingest ./cfdis/*.xml --dry-run
-mnemosine ingest ./cfdis/*.xml
+mnemosyne ingest ./cfdis/*.xml --dry-run
+mnemosyne ingest ./cfdis/*.xml
 ```
 
 Corre en tres capas, en ese orden:
@@ -98,9 +98,9 @@ El día a día del agente pasa por dos comandos.
 ### Ver la cola
 
 ```bash
-mnemosine drafts
-mnemosine drafts -s pending_review
-mnemosine drafts -s rejected
+mnemosyne drafts
+mnemosyne drafts -s pending_review
+mnemosyne drafts -s rejected
 ```
 
 Cada renglón trae fecha, descripción, número de renglones, confianza, estatus e identificador. **No trae el importe**, y no hay filtros ni `--json`: es una lista, no una herramienta de triaje. Si la cola trae 200 borradores y quieres atacar primero los grandes, hoy no se puede desde aquí. Es la brecha más señalada de esta familia en [[Auditorias]].
@@ -108,7 +108,7 @@ Cada renglón trae fecha, descripción, número de renglones, confianza, estatus
 ### Trabajar la cola
 
 ```bash
-mnemosine review
+mnemosyne review
 ```
 
 Recorre uno por uno los borradores pendientes. De cada uno ves: identificador, fecha, **confianza de la IA**, descripción, referencia (serie, folio y UUID del CFDI cuando viene de una ingesta), el **razonamiento** del modelo, y la póliza completa renglón por renglón con cargos, abonos y su suma al pie.
@@ -130,37 +130,37 @@ Si el catálogo de cuentas cambió desde que se creó el borrador y ya no valida
 
 **Un borrador que viene de un CFDI recibido crea la factura del proveedor al aprobarlo** (#318). La ingesta liga el borrador al pre-registro de ese CFDI —lo hace el sistema, no el modelo— y `review` te muestra el UUID, el emisor, el método de pago y el total de la factura que va a nacer. Al aprobar, en una sola transacción, nacen la factura (`bills`, con su `cfdi_uuid` y su saldo), la póliza —con la factura como origen, igual que la de `bill inbox run`— y el pre-registro queda en `completed`, así que la bandeja ya no lo vuelve a contabilizar. La huella que apruebas incluye también el CFDI. La aprobación revisa el CFDI y tu póliza, una cosa tras otra. Si alguna falla, se revierte entera, el borrador sigue pendiente y el mensaje nombra la primera que falló; corregida ésa, puede aparecer la siguiente. Éstos son los motivos, en el orden en que se revisan:
 
-- **el CFDI ya no está abierto**: ya se convirtió en factura (por la bandeja o por otro borrador del mismo CFDI), se rechazó en la bandeja, o no es una factura recibida. También pasa si cambia mientras apruebas. No hay nada que aprobar: recházalo con `r` en `mnemosine review`;
-- **sustituye a un gasto vivo**: el CFDI trae relación `04` con otro cuyo gasto sigue en los libros, directamente o a través de otros CFDI de la cadena. Anula ese gasto con `mnemosine bill void <gasto> --reason "..."` y vuelve a aprobar (abajo, el detalle);
-- **otro lo sustituyó**: ya llegó del mismo proveedor una factura con relación `04` que lo nombra. Recházalo en la bandeja con `mnemosine bill inbox run <id> --action reject --reason "..."` (abajo, el detalle);
+- **el CFDI ya no está abierto**: ya se convirtió en factura (por la bandeja o por otro borrador del mismo CFDI), se rechazó en la bandeja, o no es una factura recibida. También pasa si cambia mientras apruebas. No hay nada que aprobar: recházalo con `r` en `mnemosyne review`;
+- **sustituye a un gasto vivo**: el CFDI trae relación `04` con otro cuyo gasto sigue en los libros, directamente o a través de otros CFDI de la cadena. Anula ese gasto con `mnemosyne bill void <gasto> --reason "..."` y vuelve a aprobar (abajo, el detalle);
+- **otro lo sustituyó**: ya llegó del mismo proveedor una factura con relación `04` que lo nombra. Recházalo en la bandeja con `mnemosyne bill inbox run <id> --action reject --reason "..."` (abajo, el detalle);
 - **aplica un anticipo**: el CFDI trae relación `07`. Aplicar un anticipo a proveedor todavía no tiene puerta, así que espera;
-- **viene en otra moneda y el despacho no ha elegido el tipo de cambio**: `received_cfdi_exchange_rate` está en `hold`, que es la respuesta por omisión. Se contesta con `mnemosine pending define received_cfdi_exchange_rate document_rate` o `published_rate` (abajo, el detalle);
+- **viene en otra moneda y el despacho no ha elegido el tipo de cambio**: `received_cfdi_exchange_rate` está en `hold`, que es la respuesta por omisión. Se contesta con `mnemosyne pending define received_cfdi_exchange_rate document_rate` o `published_rate` (abajo, el detalle);
 - **el despacho eligió `document_rate` y el CFDI no declara TipoCambio, o declara 1**: no hay tipo con qué convertirlo. Pide al proveedor un CFDI que lo declare, o recházalo en la bandeja;
-- **el despacho eligió `published_rate` y no hay tipo publicado para la fecha del CFDI**: captúralo con `mnemosine fx rate set` y vuelve a aprobar;
-- **el panel guarda una respuesta que el sistema no conoce** en `lineas_factura_desde` o en `proveedor_desconocido_al_aprobar`: el mensaje nombra la clave y las respuestas válidas; contéstala con `mnemosine pending define <clave>`;
-- **la póliza no cuadra con el XML** en el total (abono a proveedores, o a bancos si es PUE pagado), el IVA trasladado, las retenciones o el subtotal menos descuento: el mensaje dice qué cifra y por cuánto. En libros mexicanos, donde el IVA se acredita al pagarse, se cuenta en `iva_pendiente_acreditar`, o en `iva_acreditable` si la póliza paga un PUE desde el banco. La tolerancia por cifra es `cfdi_tolerancia_cuadre` (un centavo por omisión); la diferencia nunca se mueve a otra cuenta. Corrige el borrador. Si el total del CFDI deja algo fuera de esas cifras, como pasa con el IEPS o un impuesto local (el de hospedaje), el mensaje dice cuánto. Si el borrador no puede quedar dentro de la tolerancia, recházalo en `mnemosine review` y registra el CFDI con `mnemosine bill inbox run <id>`;
+- **el despacho eligió `published_rate` y no hay tipo publicado para la fecha del CFDI**: captúralo con `mnemosyne fx rate set` y vuelve a aprobar;
+- **el panel guarda una respuesta que el sistema no conoce** en `lineas_factura_desde` o en `proveedor_desconocido_al_aprobar`: el mensaje nombra la clave y las respuestas válidas; contéstala con `mnemosyne pending define <clave>`;
+- **la póliza no cuadra con el XML** en el total (abono a proveedores, o a bancos si es PUE pagado), el IVA trasladado, las retenciones o el subtotal menos descuento: el mensaje dice qué cifra y por cuánto. En libros mexicanos, donde el IVA se acredita al pagarse, se cuenta en `iva_pendiente_acreditar`, o en `iva_acreditable` si la póliza paga un PUE desde el banco. La tolerancia por cifra es `cfdi_tolerancia_cuadre` (un centavo por omisión); la diferencia nunca se mueve a otra cuenta. Corrige el borrador. Si el total del CFDI deja algo fuera de esas cifras, como pasa con el IEPS o un impuesto local (el de hospedaje), el mensaje dice cuánto. Si el borrador no puede quedar dentro de la tolerancia, recházalo en `mnemosyne review` y registra el CFDI con `mnemosyne bill inbox run <id>`;
 - **con `lineas_factura_desde = conceptos_cfdi`, tu póliza no reparte uno a uno con los conceptos del CFDI**: tantos cargos que no son impuesto como conceptos, y cada concepto, neto de su descuento, igual a un cargo distinto. Nada se prorratea: corrige el borrador o contesta `poliza`, la respuesta por omisión, con la que los renglones de la factura son esos cargos;
 - **viene en otra moneda y tu póliza lo paga desde el banco**: el pago tiene el tipo de cambio de su propio día. Corrige el borrador para que abone al proveedor y registra el pago con `payment create`;
-- **lo emitió la propia entidad**: es una venta, nunca un gasto. Recházalo con `r` en `mnemosine review`;
-- **el emisor no está en tu catálogo de proveedores**: dalo de alta con `mnemosine vendor create '<razón social>' --tax-id <RFC>` y vuelve a aprobar. Si tu despacho respondió `preguntar` en `proveedor_desconocido_al_aprobar`, `review` te pregunta «¿Dar de alta al proveedor X (RFC Y)? [s/N]»: con «s» nacen el proveedor, la factura y la póliza en la misma transacción; con «N» o sin terminal, se rechaza igual. Las aprobaciones sin persona (auto-posteo, políticas de aprobación, REST) nunca preguntan: rechazan.
+- **lo emitió la propia entidad**: es una venta, nunca un gasto. Recházalo con `r` en `mnemosyne review`;
+- **el emisor no está en tu catálogo de proveedores**: dalo de alta con `mnemosyne vendor create '<razón social>' --tax-id <RFC>` y vuelve a aprobar. Si tu despacho respondió `preguntar` en `proveedor_desconocido_al_aprobar`, `review` te pregunta «¿Dar de alta al proveedor X (RFC Y)? [s/N]»: con «s» nacen el proveedor, la factura y la póliza en la misma transacción; con «N» o sin terminal, se rechaza igual. Las aprobaciones sin persona (auto-posteo, políticas de aprobación, REST) nunca preguntan: rechazan.
 
 Además, como cualquier borrador, pasa por la huella y el catálogo de cuentas que se explican arriba, y sólo se contabiliza en un periodo abierto.
 
-**Si el CFDI viene en otra moneda** (MNE-001-894), la aprobación pregunta primero a la clave `received_cfdi_exchange_rate` del panel, igual que `bill inbox run`, las rutas REST de la bandeja y una regla en modo automático. Con `hold`, que es la respuesta por omisión, nada se contabiliza: la aprobación se revierte, el borrador sigue pendiente y el mensaje dice la moneda del CFDI, su tipo de cambio y cómo elige el despacho, con `mnemosine pending define received_cfdi_exchange_rate document_rate` (el TipoCambio del propio CFDI) o `published_rate` (el que publicó la fuente de `fuente_tipo_cambio` para la fecha del CFDI; si ese día no tiene tipo publicado, el CFDI espera y el mensaje nombra `mnemosine fx rate set`). Con cualquiera de las dos, el borrador se escribe y se aprueba **con las cifras del CFDI en su moneda** y abonando al proveedor: 1,000.00 + 160.00 = 1,160.00 USD. Al contabilizar, cada renglón se convierte —a 18.50 son 18,500.00 de gasto, 2,960.00 de IVA y 21,460.00 al proveedor— y guarda su importe en dólares y el tipo de cambio; la factura queda en USD con ese tipo. Un borrador que paga ese CFDI desde el banco se rechaza: el pago tiene el tipo de cambio de su propio día, así que se registra con `payment create`, que lo convierte y manda la diferencia a utilidad o pérdida cambiaria.
+**Si el CFDI viene en otra moneda** (MNE-001-894), la aprobación pregunta primero a la clave `received_cfdi_exchange_rate` del panel, igual que `bill inbox run`, las rutas REST de la bandeja y una regla en modo automático. Con `hold`, que es la respuesta por omisión, nada se contabiliza: la aprobación se revierte, el borrador sigue pendiente y el mensaje dice la moneda del CFDI, su tipo de cambio y cómo elige el despacho, con `mnemosyne pending define received_cfdi_exchange_rate document_rate` (el TipoCambio del propio CFDI) o `published_rate` (el que publicó la fuente de `fuente_tipo_cambio` para la fecha del CFDI; si ese día no tiene tipo publicado, el CFDI espera y el mensaje nombra `mnemosyne fx rate set`). Con cualquiera de las dos, el borrador se escribe y se aprueba **con las cifras del CFDI en su moneda** y abonando al proveedor: 1,000.00 + 160.00 = 1,160.00 USD. Al contabilizar, cada renglón se convierte —a 18.50 son 18,500.00 de gasto, 2,960.00 de IVA y 21,460.00 al proveedor— y guarda su importe en dólares y el tipo de cambio; la factura queda en USD con ese tipo. Un borrador que paga ese CFDI desde el banco se rechaza: el pago tiene el tipo de cambio de su propio día, así que se registra con `payment create`, que lo convierte y manda la diferencia a utilidad o pérdida cambiaria.
 
-**Si el CFDI sustituye a otro o aplica un anticipo** (MNE-001-999), la aprobación también se detiene, igual que `bill inbox run`, las rutas REST de la bandeja y una regla en modo automático. Una factura recibida con relación `04` cuyo CFDI sustituido sigue como gasto vivo en los libros sería la misma compra dos veces: con un gasto de 1,160.00 ya registrado, quedarían 2,320.00 por pagar. El mensaje nombra los dos CFDI y el gasto; se anula con `mnemosine bill void <gasto> --reason "..."` y se aprueba de nuevo. Si el CFDI sustituido nunca entró a los libros, o su gasto ya está anulado, se contabiliza normal. Una factura con relación `07` aplica un anticipo ya pagado y espera en la bandeja: aplicar un anticipo a proveedor todavía no tiene puerta.
+**Si el CFDI sustituye a otro o aplica un anticipo** (MNE-001-999), la aprobación también se detiene, igual que `bill inbox run`, las rutas REST de la bandeja y una regla en modo automático. Una factura recibida con relación `04` cuyo CFDI sustituido sigue como gasto vivo en los libros sería la misma compra dos veces: con un gasto de 1,160.00 ya registrado, quedarían 2,320.00 por pagar. El mensaje nombra los dos CFDI y el gasto; se anula con `mnemosyne bill void <gasto> --reason "..."` y se aprueba de nuevo. Si el CFDI sustituido nunca entró a los libros, o su gasto ya está anulado, se contabiliza normal. Una factura con relación `07` aplica un anticipo ya pagado y espera en la bandeja: aplicar un anticipo a proveedor todavía no tiene puerta.
 
-**Si el CFDI fue sustituido por otro** (MNE-001-1027), también se detiene mientras siga en la bandeja sin contabilizar: cuando ya llegó del mismo proveedor una factura con relación `04` que lo nombra, la compra es la del sustituto, contabilizado o no, y el original queda cancelado ante el SAT. Con las dos de 1,160.00 en la bandeja, antes quedaban 2,320.00 por pagar; ahora el original espera y el mensaje nombra el UUID que lo sustituye. Se rechaza con `mnemosine bill inbox run <id> --action reject --reason "..."`. Si el que sobra es el sustituto, se rechaza ése y el original se corre de nuevo.
+**Si el CFDI fue sustituido por otro** (MNE-001-1027), también se detiene mientras siga en la bandeja sin contabilizar: cuando ya llegó del mismo proveedor una factura con relación `04` que lo nombra, la compra es la del sustituto, contabilizado o no, y el original queda cancelado ante el SAT. Con las dos de 1,160.00 en la bandeja, antes quedaban 2,320.00 por pagar; ahora el original espera y el mensaje nombra el UUID que lo sustituye. Se rechaza con `mnemosyne bill inbox run <id> --action reject --reason "..."`. Si el que sobra es el sustituto, se rechaza ése y el original se corre de nuevo.
 
-**Si anulas un gasto que entró por la bandeja** (MNE-001-1011), su CFDI deja de verse `completed`: vuelve a la bandeja en `draft` y `needs_review`, con un motivo que nombra el gasto anulado, y queda una fila de auditoría con el motivo de la anulación. Ninguna puerta lo contabiliza otra vez por su cuenta: ni el mismo XML subido de nuevo, ni `--retry`, ni un lote, ni las rutas REST. Si se anuló por error, una persona lo vuelve a procesar por su id y con su motivo, `mnemosine bill inbox run <id> --reason "..."`: nace un gasto nuevo con su póliza, una sola vez, y otra fila de auditoría nombra el gasto anulado, el nuevo y el motivo. `bill inbox run --bulk` lo salta. Si el SAT reporta el CFDI cancelado, no se vuelve a ofrecer: al anular queda `rejected`, y volver a procesarlo se niega.
+**Si anulas un gasto que entró por la bandeja** (MNE-001-1011), su CFDI deja de verse `completed`: vuelve a la bandeja en `draft` y `needs_review`, con un motivo que nombra el gasto anulado, y queda una fila de auditoría con el motivo de la anulación. Ninguna puerta lo contabiliza otra vez por su cuenta: ni el mismo XML subido de nuevo, ni `--retry`, ni un lote, ni las rutas REST. Si se anuló por error, una persona lo vuelve a procesar por su id y con su motivo, `mnemosyne bill inbox run <id> --reason "..."`: nace un gasto nuevo con su póliza, una sola vez, y otra fila de auditoría nombra el gasto anulado, el nuevo y el motivo. `bill inbox run --bulk` lo salta. Si el SAT reporta el CFDI cancelado, no se vuelve a ofrecer: al anular queda `rejected`, y volver a procesarlo se niega.
 
 ### Lo que conviene mirar antes de aprobar
 
 La pantalla de revisión no trae el CFDI al lado —eso está pendiente—, así que para un borrador que no te cuadre, la referencia trae el UUID y con él, en otra terminal:
 
 ```bash
-mnemosine cfdi show <uuid>
-mnemosine cfdi explain <uuid>
+mnemosyne cfdi show <uuid>
+mnemosyne cfdi explain <uuid>
 ```
 
 `cfdi explain` es la mejor herramienta del producto para esto: reconstruye **por qué** el documento se registró como se registró —el caso, los hechos y las decisiones que el clasificador dejó anotadas—. Es material de papel de trabajo: es lo que enseñas cuando alguien pregunta por qué una cuenta quedó donde quedó.
@@ -168,7 +168,7 @@ mnemosine cfdi explain <uuid>
 Y para una póliza ya posteada, las siete reglas NIF sin escribir nada:
 
 ```bash
-mnemosine entry check --entry <numero>
+mnemosyne entry check --entry <numero>
 ```
 
 ### Sobre las compuertas de confirmación
@@ -186,18 +186,18 @@ Aquí está la parte que más cambia la relación con el agente, y la que menos 
 Lo que sí entra al conocimiento permanente del agente son los **precedentes**. Se siembran a mano:
 
 ```bash
-mnemosine memory teach "facturas de Telmex" "van a 6130 Servicios, no a 6110"
-mnemosine memory teach "consumos en restaurante" "8.5% deducible; el resto a gastos no deducibles" --topic gastos
+mnemosyne memory teach "facturas de Telmex" "van a 6130 Servicios, no a 6110"
+mnemosyne memory teach "consumos en restaurante" "8.5% deducible; el resto a gastos no deducibles" --topic gastos
 ```
 
 Y se administran:
 
 ```bash
-mnemosine memory                       # los precedentes vigentes del despacho
-mnemosine memory --search restaurante
-mnemosine memory correct <id> "<respuesta nueva>"   # la anterior queda en el historial
-mnemosine memory retire <id>                        # deja de usarse; no se borra
-mnemosine memory restore <id>
+mnemosyne memory                       # los precedentes vigentes del despacho
+mnemosyne memory --search restaurante
+mnemosyne memory correct <id> "<respuesta nueva>"   # la anterior queda en el historial
+mnemosyne memory retire <id>                        # deja de usarse; no se borra
+mnemosyne memory restore <id>
 ```
 
 Los precedentes vigentes se inyectan en el contexto de **todas** las sesiones futuras, automáticamente. Por eso son controlables: se corrigen, se retiran y se restauran, y cada cambio deja historial. Es la única palanca de aprendizaje real que tienes hoy, y por eso la regla práctica es corta: **cada vez que rechaces un borrador por un criterio que se va a repetir, siembra el criterio con `memory teach` en el mismo momento.** Son dos comandos en lugar de uno, y es la diferencia entre corregir una vez y corregir cada mes.
@@ -209,13 +209,13 @@ Los precedentes vigentes se inyectan en el contexto de **todas** las sesiones fu
 Cuando el agente no sabe, la respuesta correcta es que pregunte, no que adivine. Esas preguntas se acumulan:
 
 ```bash
-mnemosine question list
-mnemosine question answer            # recorre la cola pendiente, una por una
-mnemosine question answer <id> "<respuesta>"
-mnemosine question answer <id> 2     # cuando la pregunta trae opciones numeradas
+mnemosyne question list
+mnemosyne question answer            # recorre la cola pendiente, una por una
+mnemosyne question answer <id> "<respuesta>"
+mnemosyne question answer <id> 2     # cuando la pregunta trae opciones numeradas
 ```
 
-**Cada respuesta se guarda como precedente.** Eso es lo que la distingue de contestar por chat: contestar en el chat resuelve el turno; contestar una pregunta resuelve el criterio, y el criterio viaja a todas las sesiones siguientes y se ve en `mnemosine memory`.
+**Cada respuesta se guarda como precedente.** Eso es lo que la distingue de contestar por chat: contestar en el chat resuelve el turno; contestar una pregunta resuelve el criterio, y el criterio viaja a todas las sesiones siguientes y se ve en `mnemosyne memory`.
 
 `question list` sí tiene el contrato de salida completo (`--format`, `-o`, `--fields`, `-q`), así que la cola de preguntas sí se puede volcar a CSV o a JSON para repartirla en el despacho.
 
@@ -226,9 +226,9 @@ mnemosine question answer <id> 2     # cuando la pregunta trae opciones numerada
 Hay bifurcaciones que el sistema no puede resolver por su cuenta porque no son técnicas sino de criterio del despacho: desde qué monto se capitaliza un activo, qué se hace con un CFDI de un periodo ya cerrado, cuánta diferencia entre un REP y el pago registrado sigue siendo redondeo. Todas viven en un solo lugar:
 
 ```bash
-mnemosine pending          # trabajo por resolver + decisiones por definir
-mnemosine pending -v       # con impacto, opciones y por qué esa omisión
-mnemosine pending -a       # incluidas las ya resueltas y las descartadas
+mnemosyne pending          # trabajo por resolver + decisiones por definir
+mnemosyne pending -v       # con impacto, opciones y por qué esa omisión
+mnemosyne pending -a       # incluidas las ya resueltas y las descartadas
 ```
 
 La propiedad importante: **el sistema nunca se bloquea por falta de definición.** Mientras nadie conteste, se opera con la omisión declarada y la pregunta queda visible con la leyenda «operando con: <valor>». No hay pantallas que se atoren esperando una política.
@@ -236,10 +236,10 @@ La propiedad importante: **el sistema nunca se bloquea por falta de definición.
 Definir, descartar y reabrir:
 
 ```bash
-mnemosine pending define umbral_capitalizacion_mxn 15000 -n "acuerdo con el cliente, junta de marzo"
-mnemosine pending define politica_restaurantes        # sin valor: pregunta y muestra las opciones
-mnemosine pending dismiss tratamiento_ieps            # no aplica a este despacho
-mnemosine pending reopen rep_tolerancia_importe       # la política cambió
+mnemosyne pending define umbral_capitalizacion_mxn 15000 -n "acuerdo con el cliente, junta de marzo"
+mnemosyne pending define politica_restaurantes        # sin valor: pregunta y muestra las opciones
+mnemosyne pending dismiss tratamiento_ieps            # no aplica a este despacho
+mnemosyne pending reopen rep_tolerancia_importe       # la política cambió
 ```
 
 La nota (`-n`) no es decorativa: es lo que explica, meses después, por qué el umbral es el que es.
@@ -247,7 +247,7 @@ La nota (`-n`) no es decorativa: es lo que explica, meses después, por qué el 
 **Un truco que vale la pena conocer.** El panel de `pending -v` te da impacto, opciones, por qué se pregunta, qué hace el sistema con cada respuesta, qué pasa si la dejas abierta y, donde la hay, una **vista previa contra tus propios datos** («con un umbral de 20,000 te habría interrumpido 8 veces el año pasado; con 50,000, dos»). El asistente recorre lo mismo pregunta por pregunta:
 
 ```bash
-mnemosine init --section policies
+mnemosyne init --section policies
 ```
 
 El día del alta esa vista previa sale vacía, porque todavía no hay historia que mirar. **Vuelve a correrla a los dos o tres meses**, cuando ya ingeriste un par de cierres: ahí es cuando de verdad sirve, y ahí es cuando las decisiones que tomaste a ciegas el primer día se pueden revisar con datos.
@@ -273,7 +273,7 @@ No es una simulación aparte. El modo real y el modo sombra usan el mismo evalua
 Encenderla:
 
 ```bash
-mnemosine pending define ingest_auto_post shadow -n "medimos un trimestre antes de decidir"
+mnemosyne pending define ingest_auto_post shadow -n "medimos un trimestre antes de decidir"
 ```
 
 ### Por qué encender no es un interruptor
@@ -291,7 +291,7 @@ Hay un segundo piso, de importe: aunque el despacho configure un tope más alto,
 ### Ver la evidencia antes de decidir
 
 ```bash
-mnemosine ai stats
+mnemosyne ai stats
 ```
 
 Su última línea, en cuanto hay veredictos, es la evidencia que `on` exige: los veredictos de la sombra, sus días y el acuerdo, junto a los pisos. La tabla es otra lectura, y no abre la compuerta: la aprobación **de una persona** por **bucket de confianza** y el **delta** entre lo que el modelo creyó y lo que la persona confirmó. Lo que contabilizó el umbral, lo que aprobó una política y lo que rechazó el sistema salen aparte y no entran a la tasa. Un delta positivo grande significa que el modelo se cree más de lo que acierta, y es la señal de no encender todavía. También trae cuánto de la cola sigue pasando por un humano, el costo de la ingesta y el costo por borrador, la duración de las llamadas, y el conteo de eventos —documentos marcados como sospechosos, correcciones de fundamentación, cambios de proveedor por fallo—.
@@ -299,7 +299,7 @@ Su última línea, en cuanto hay veredictos, es la evidencia que `on` exige: los
 Admite el contrato de salida completo, así que se puede archivar:
 
 ```bash
-mnemosine ai stats --format csv -o evidencia/2026-08-calibracion.csv
+mnemosyne ai stats --format csv -o evidencia/2026-08-calibracion.csv
 ```
 
 ### Cuando ya está encendido
@@ -307,8 +307,8 @@ mnemosine ai stats --format csv -o evidencia/2026-08-calibracion.csv
 Los umbrales se resuelven en este orden: **bandera de la corrida > archivo del operador > política del despacho > omisión del código**.
 
 ```bash
-mnemosine ingest ./cfdis/*.xml --auto-post --min-confidence 0.95 --max-amount 8000
-mnemosine ingest ./cfdis/*.xml --no-auto-post     # apaga el auto-posteo para esta corrida
+mnemosyne ingest ./cfdis/*.xml --auto-post --min-confidence 0.95 --max-amount 8000
+mnemosyne ingest ./cfdis/*.xml --no-auto-post     # apaga el auto-posteo para esta corrida
 ```
 
 Y cada póliza que llegó al mayor sin humano lo dice en sus notas de revisión, con la **fuente** del umbral que la dejó pasar. «Lo encendió la política del despacho» y «lo encendió un archivo local de esta máquina» son responsabilidades distintas, y meses después la diferencia importa.
@@ -322,15 +322,15 @@ El modo sombra, en cambio, sólo lo enciende el panel: no hay bandera ni archivo
 El agente consume tokens y los tokens se pagan. Hay dos miradas.
 
 ```bash
-mnemosine usage
-mnemosine usage --since 30d --by day
-mnemosine usage --by model
-mnemosine usage --by session
+mnemosyne usage
+mnemosyne usage --since 30d --by day
+mnemosyne usage --by model
+mnemosyne usage --by session
 ```
 
 Sale del registro local: no hace llamadas a la API. El propio comando lo etiqueta como **estimación local, no facturación**, y arrastra la fecha de la tabla de precios con la que calculó; los modelos cuyo precio no conoce salen marcados en vez de descartarse en silencio. Los importes son en dólares.
 
-Y un tope, si lo quieres, en la sección `budget` de `mnemosine.config.json` (`daily_usd`, `monthly_usd`, `on_exceed`). Se aplica en el punto donde nace toda sesión, así que lo heredan el chat, la ingesta, los trabajos programados y el asistente sin código propio. Dos detalles que conviene conocer: en una corrida **desatendida** el comportamiento por omisión al excederse es **bloquear** —en una corrida sin nadie mirando, «sólo avisa» significa que no hay tope—, y si el gasto no se puede consultar, en modo aviso se abre diciéndolo y en modo bloqueo la sesión no arranca. Un tope que no puede medirse no finge que midió.
+Y un tope, si lo quieres, en la sección `budget` de `mnemosyne.config.json` (`daily_usd`, `monthly_usd`, `on_exceed`). Se aplica en el punto donde nace toda sesión, así que lo heredan el chat, la ingesta, los trabajos programados y el asistente sin código propio. Dos detalles que conviene conocer: en una corrida **desatendida** el comportamiento por omisión al excederse es **bloquear** —en una corrida sin nadie mirando, «sólo avisa» significa que no hay tope—, y si el gasto no se puede consultar, en modo aviso se abre diciéndolo y en modo bloqueo la sesión no arranca. Un tope que no puede medirse no finge que midió.
 
 Lo que **no** hay hoy: el resumen que imprime `ingest` al terminar no incluye el costo de la corrida, aunque el número se calculó y se guardó. Para verlo hay que ir a `usage` o a `ai stats`.
 
@@ -340,7 +340,7 @@ Lo que **no** hay hoy: el resumen que imprime `ingest` al terminar no incluye el
 
 Esta lista existe para que no la descubras en un cierre.
 
-- **No conduce el cierre de mes.** Sabe qué periodo toca y qué le falta —incluidas las colas de la IA: borradores esperando revisión, que bloquean el cierre por cualquier puerta, preguntas sin contestar, operaciones encoladas— y te lo puede decir. Pero `mnemosine close` está declarado irreversible y por construcción no puede ser una herramienta suya. El cierre lo teclea una persona. Ver [[Manual-El-cierre-de-mes]].
+- **No conduce el cierre de mes.** Sabe qué periodo toca y qué le falta —incluidas las colas de la IA: borradores esperando revisión, que bloquean el cierre por cualquier puerta, preguntas sin contestar, operaciones encoladas— y te lo puede decir. Pero `mnemosyne close` está declarado irreversible y por construcción no puede ser una herramienta suya. El cierre lo teclea una persona. Ver [[Manual-El-cierre-de-mes]].
 - **No aprende de tus rechazos.** Ya está dicho arriba: el ciclo de aprendizaje pasa por `question answer` y `memory teach` (o por el precedente que `review` te ofrece sembrar), no por el motivo del rechazo.
 - **`--continue` no le devuelve la memoria**, sólo te devuelve la transcripción a ti.
 - **`review` no filtra ni aprueba en lote.** Es una cola primero-en-entrar, completa y sin cota. Con 200 borradores son 200 decisiones a mano.
@@ -357,10 +357,10 @@ Cada uno de estos huecos está registrado con su evidencia en [[Auditorias]] y p
 **Cada día que llegan comprobantes**
 
 ```bash
-mnemosine entity use <RFC del cliente>
-mnemosine ingest ./cfdis/*.xml
-mnemosine question answer      # primero las preguntas: sus respuestas son criterio
-mnemosine review               # después la cola de borradores
+mnemosyne entity use <RFC del cliente>
+mnemosyne ingest ./cfdis/*.xml
+mnemosyne question answer      # primero las preguntas: sus respuestas son criterio
+mnemosyne review               # después la cola de borradores
 ```
 
 Contestar antes de revisar no es capricho: la respuesta se vuelve precedente y mejora lo que el agente proponga en las siguientes corridas.
@@ -368,17 +368,17 @@ Contestar antes de revisar no es capricho: la respuesta se vuelve precedente y m
 **Cada semana**
 
 ```bash
-mnemosine pending              # qué hay por resolver y qué decisiones siguen abiertas
-mnemosine memory               # ¿los precedentes vigentes siguen siendo el criterio del despacho?
-mnemosine usage --since 7d
+mnemosyne pending              # qué hay por resolver y qué decisiones siguen abiertas
+mnemosyne memory               # ¿los precedentes vigentes siguen siendo el criterio del despacho?
+mnemosyne usage --since 7d
 ```
 
 **Cada mes, antes de cerrar**
 
 ```bash
-mnemosine drafts -s pending_review    # que la cola quede en cero
-mnemosine ledger stale-draft list --days 7
-mnemosine ai stats                    # la evidencia, si estás midiendo en sombra
+mnemosyne drafts -s pending_review    # que la cola quede en cero
+mnemosyne ledger stale-draft list --days 7
+mnemosyne ai stats                    # la evidencia, si estás midiendo en sombra
 ```
 
 ---

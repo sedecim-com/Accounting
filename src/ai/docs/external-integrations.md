@@ -7,19 +7,19 @@ and to its RFC (ADR-0004: one writer per Contalink company): each entity reads
 and writes only with the key registered for it, which lives in the vault. With
 no key, or with a key registered for another RFC, every read, queue and
 execution for that entity is refused before any call to Contalink. The
-human registers the key with `mnemosine init --section import` (option 1);
+human registers the key with `mnemosyne init --section import` (option 1);
 the RFC is their attestation of the company it opens, re-checked against
 the entity's current RFC at every use. An approved op refused for a missing
 key goes back to pending with the reason, ready to approve again.
 
 ## Safety rule
 Direct READS with your tools; WRITES to the external system ALWAYS
-queued (external_push → outbox) — the human reviews with `mnemosine outbox
-list` and executes with `mnemosine outbox run --live` (no sandbox exists, so
+queued (external_push → outbox) — the human reviews with `mnemosyne outbox
+list` and executes with `mnemosyne outbox run --live` (no sandbox exists, so
 the real effect is opt-in). Never claim something was already applied over
 there: it was "queued".
 
-When you report the result of `mnemosine outbox run --live`, its exit code says
+When you report the result of `mnemosyne outbox run --live`, its exit code says
 what to do next and you should say it too: **8** = the remote service failed or
 was unreachable — transient, running it again is reasonable; **9** = the remote
 service REFUSED (bad credentials, a rejected payload, its own `status: 0`) —
@@ -28,7 +28,7 @@ retrying unchanged will refuse again, so something has to change first. **5**
 another RFC); the op is back in pending with the reason, and the human must
 register the key before approving it again. It is
 also **5** when a `CONTALINK_BASE_URL` of the folder's `./.env` waits for
-`mnemosine providers approve contalink`: tell the human the host it names and
+`mnemosyne providers approve contalink`: tell the human the host it names and
 never approve it for them. An **8** that says «no answer … may have landed»
 is the exception to running again: look the document up in Contalink first.
 Any other non-zero is a local
@@ -72,10 +72,10 @@ failure, not the provider's.
 - Mirror into Contalink: after a relevant local journal entry is approved, queue
   the equivalent create_policy (map the codes to the remote chart).
 - CFDI acquisition: external_pull documents to know what the other system has;
-  the XMLs are ingested locally with `mnemosine ingest`.
+  the XMLs are ingested locally with `mnemosyne ingest`.
 
 ## Onboarding: importing a new client's books
-The human runs `mnemosine onboard --provider contalink --cutoff YYYY-MM-DD`
+The human runs `mnemosyne onboard --provider contalink --cutoff YYYY-MM-DD`
 (--dry-run to see the plan). The wizard: (1) reads the remote trial balance at the
 cutoff, and REFUSES (with --dry-run too, before writing anything) a balance on a
 receivable or payable control account — the cxc/cxp role's account, or the

@@ -48,7 +48,7 @@ WHAT STAYS MANUAL
 HOW WE STORE IT
   · Encrypted in a dedicated custody service (not in our database).
   · Every use is logged with date, purpose, and origin; you can audit it
-    at any time with "mnemosine sat cred audit".
+    at any time with "mnemosyne sat cred audit".
   · You can revoke it whenever you want; deletion is cryptographic and immediate.
 
 WHAT YOU SHOULD KNOW (IMPORTANT)
@@ -276,7 +276,7 @@ export async function withCredential<T>(
   const row = found.rows[0];
   if (!row) {
     throw new CredentialError(
-      'There is no active e.firma for this entity. Upload it with: mnemosine sat cred add'
+      'There is no active e.firma for this entity. Upload it with: mnemosyne sat cred add'
     );
   }
 

@@ -79,11 +79,11 @@ Un documento de referencia que se equivoca por uno se lee igual de mal que uno q
 
 **Hay más filas que rutas únicas,** porque algunas rutas están catalogadas en más de una sección: `close`, por ejemplo. Ninguna fila se borra: cada sección describe el comando desde su dominio y el registro reparte la propiedad. Pero **el total de filas no es un total de comandos**, y presupuestar por fila contaría dos veces esas rutas.
 
-**Dos filas no son comandos en absoluto.** El documento tiene filas-contrato —del tipo `mnemosine <noun> <verb> --format <fmt>`— cuya propia celda dice «no es un comando». El medidor las contaba como comandos, y peor, como **invocables de fase 1**, porque su ruta colapsa a la cadena vacía y la vacía cuenta como la invocación desnuda. Hoy quedan fuera del conteo por una firma precisa: la ruta colapsa a vacía sin ser la invocación desnuda. Un `<noun>` como argumento de un comando real, como `schema show <noun>`, no cae ahí.
+**Dos filas no son comandos en absoluto.** El documento tiene filas-contrato —del tipo `mnemosyne <noun> <verb> --format <fmt>`— cuya propia celda dice «no es un comando». El medidor las contaba como comandos, y peor, como **invocables de fase 1**, porque su ruta colapsa a la cadena vacía y la vacía cuenta como la invocación desnuda. Hoy quedan fuera del conteo por una firma precisa: la ruta colapsa a vacía sin ser la invocación desnuda. Un `<noun>` como argumento de un comando real, como `schema show <noun>`, no cae ahí.
 
 **El objetivo comprometible es menor que el catálogo.** Las filas de fase 3 cuyo motor no existe quedan declaradas fuera: analítica y consolidación sobre motores inexistentes no es deuda, es aspiración. No se borran, se conservan como respaldo. El corte es **mecánico** —fase 3 más tache—, así que una fila de fase 3 que gane motor vuelve a contarse sola, sin que nadie edite una lista.
 
-**Los menús no son comandos, pero sí pueden tener fila.** `mnemosine report` no ejecuta nada: imprime su ayuda. El árbol del binario separa hojas de grupos porque contar los menús como comandos inflaba la cifra de portada y, peor, hacía aparecer treinta menús como «comandos vivos sin fila», convirtiendo 39 desajustes reales en 69. Aun así, el conteo de *invocables* incluye los grupos a propósito: el catálogo tiene filas para algunos de ellos —`sat cred` es un grupo con fila propia— y marcarlas como no invocables sería falso.
+**Los menús no son comandos, pero sí pueden tener fila.** `mnemosyne report` no ejecuta nada: imprime su ayuda. El árbol del binario separa hojas de grupos porque contar los menús como comandos inflaba la cifra de portada y, peor, hacía aparecer treinta menús como «comandos vivos sin fila», convirtiendo 39 desajustes reales en 69. Aun así, el conteo de *invocables* incluye los grupos a propósito: el catálogo tiene filas para algunos de ellos —`sat cred` es un grupo con fila propia— y marcarlas como no invocables sería falso.
 
 **Las tuberías dentro de las celdas.** Partir una fila de markdown con `split('|')` rompía 133 filas: las celdas llevan tuberías dentro de comillas invertidas, como `--status <active|dormant>`, y escapadas. El parser cuenta solo las tuberías reales.
 
@@ -145,7 +145,7 @@ La referencia se regenera con:
 npx tsx scripts/generate-cli-reference.ts
 ```
 
-Se genera recorriendo el objeto `program` y emitiendo el `helpInformation()` de cada comando —idéntico a lo que imprime `mnemosine <cmd> --help`— sin lanzar un proceso por comando y sin parsear texto de ayuda; los dos fueron modos de fallo del generador anterior.
+Se genera recorriendo el objeto `program` y emitiendo el `helpInformation()` de cada comando —idéntico a lo que imprime `mnemosyne <cmd> --help`— sin lanzar un proceso por comando y sin parsear texto de ayuda; los dos fueron modos de fallo del generador anterior.
 
 Su cabecera le ordena al agente **«never invent a flag that is not listed here»**, y ese contrato la vuelve peligrosa cuando se desfasa. Se desfasó: llegó a tener 49 secciones contra 137 reales, y entre las 88 ausentes estaban **catorce familias contables enteras** — `entry`, `invoice`, `payment`, `receipt`, `report`, `account`, `period`, `year`, `vendor`, `bill`, `customer`, `entity`, `skills`, `webhooks`. Con ese contrato y ese contenido, el agente no podía guiar a nadie hacia `entry post`: para él no existía. Y ninguna prueba lo veía, porque la que parecía cubrirlo solo comprobaba que el archivo existiera y no fuera trivial — un alcance que excluye por construcción el defecto presente.
 
@@ -189,7 +189,7 @@ npx tsx scripts/catalogo-estado.ts --json
 
 Una superficie de este tamaño escrita por muchas manos se vuelve inaprendible sin un diccionario vinculante. Ése es [`docs/cli-command-registry.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/cli-command-registry.md), y **supera en autoridad a las once secciones del catálogo**: donde una sección lo contradiga, la sección está equivocada.
 
-Garantiza tres invariantes: la **forma** (`mnemosine <sustantivo> <verbo> [calificador] [args] [--flags]`, profundidad máxima 3, y el último token antes de los argumentos es siempre un verbo de la lista cerrada de 76); la **biyección** inglés–español, un verbo inglés con exactamente una palabra española y ninguna palabra española usada por dos verbos; y **un dueño por sustantivo**, definido en un solo archivo.
+Garantiza tres invariantes: la **forma** (`mnemosyne <sustantivo> <verbo> [calificador] [args] [--flags]`, profundidad máxima 3, y el último token antes de los argumentos es siempre un verbo de la lista cerrada de 76); la **biyección** inglés–español, un verbo inglés con exactamente una palabra española y ninguna palabra española usada por dos verbos; y **un dueño por sustantivo**, definido en un solo archivo.
 
 Lo que hace verificable todo eso es una prueba, no una convención: `auditProgram` recorre el árbol de comandos real y rechaza verbos fuera de la lista, sustantivos en plural, profundidad mayor a 3, el uso de `-f` —que jamás se asigna, porque se lee como `--file` y como `--force` a la vez— y listas sin `--limit` o `--format`. Ver [[Pruebas-y-CI]].
 

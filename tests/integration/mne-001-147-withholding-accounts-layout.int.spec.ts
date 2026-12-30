@@ -149,7 +149,7 @@ describe('withholding_accounts_existing on an entity whose roles sit on 2140', (
     const doctor = await checkWithholdingAccounts({ tenantId: e.tenantId });
     expect(doctor.level).toBe('warn');
     expect(doctor.detail).toContain('Legacy warn (create 2141 ISR Retenido por Enterar; create 2142');
-    expect(doctor.fix).toContain('mnemosine account role sync');
+    expect(doctor.fix).toContain('mnemosyne account role sync');
     const item = await checklistItem(e);
     expect(item).toMatchObject({ is_complete: false, severity: 'warning' });
     expect(item?.details).toContain('isr_retenido_por_pagar: 2140 → 2141');

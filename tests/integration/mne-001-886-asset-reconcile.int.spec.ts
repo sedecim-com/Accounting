@@ -165,7 +165,7 @@ describe('without the opening accumulated depreciation, it differs by the 72,000
     expect(e.renglones[0]).toMatchObject({
       account: '1290', role: 'accumulated', assets: 1, register: '2000.00', ledger: '74000.00', difference: '72000.00',
     });
-    expect(e.remedio).toMatch(/^mnemosine asset reconcile --as-of/);
+    expect(e.remedio).toMatch(/^mnemosyne asset reconcile --as-of/);
   });
 });
 

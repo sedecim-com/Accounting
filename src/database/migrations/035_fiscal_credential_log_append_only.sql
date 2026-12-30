@@ -17,7 +17,7 @@
 --
 --   1. Su único REVOKE es FROM PUBLIC (014:91). Quitarle un privilegio a
 --      PUBLIC no toca el GRANT explícito que rls-policies.sql le hace a
---      mnemosine_app: nunca detuvo al rol con el que corre la aplicación,
+--      mnemosyne_app: nunca detuvo al rol con el que corre la aplicación,
 --      que es exactamente el actor del que habla ese comentario.
 --   2. rls-policies.sql se aplica DESPUÉS de todas las migraciones
 --      (migrate.ts) y su array `append_only` sólo contenía 'audit_log'.
@@ -83,9 +83,9 @@ REVOKE UPDATE, DELETE, TRUNCATE ON public.fiscal_credential_access_log FROM PUBL
 
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_app') THEN
-    REVOKE UPDATE, DELETE, TRUNCATE ON public.fiscal_credential_access_log FROM mnemosine_app;
-    GRANT INSERT, SELECT ON public.fiscal_credential_access_log TO mnemosine_app;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosyne_app') THEN
+    REVOKE UPDATE, DELETE, TRUNCATE ON public.fiscal_credential_access_log FROM mnemosyne_app;
+    GRANT INSERT, SELECT ON public.fiscal_credential_access_log TO mnemosyne_app;
   END IF;
 END $$;
 

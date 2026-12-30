@@ -9,7 +9,7 @@ import { ExitCode } from '../../src/cli/kernel/exit.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
-// MNE-001-328 (#123) · `mnemosine legal-parameter list|import`: the family is
+// MNE-001-328 (#123) · `mnemosyne legal-parameter list|import`: the family is
 // born with keys, list is a read the agent may call, import is a write it may
 // not, and import refuses before any query when --source or the file is missing.
 
@@ -25,7 +25,7 @@ function usage(fn: () => unknown): CliError {
   throw new Error('it did not refuse');
 }
 
-describe('mnemosine legal-parameter, help by key', () => {
+describe('mnemosyne legal-parameter, help by key', () => {
   it('the lane finds no description without key, and every key is in the family format', () => {
     expect(unkeyedInFamilies(['legal-parameter'])).toEqual([]);
     expectEveryKeyInFormat(describedIn(node('legal-parameter')), 'legal_parameter');

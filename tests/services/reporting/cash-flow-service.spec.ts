@@ -983,7 +983,7 @@ describe('one balance layer: the statement reads through report-service (MNE-001
     expect(nonCashReader).toHaveBeenCalledTimes(1);
     expect(nonCashReader.mock.calls[0][1].withLineOn).toEqual(['id-1210', 'id-3100', 'id-2210']);
     expect(disposalReader.mock.calls).toEqual([
-      [ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31', excludeAccountIds: ['id-1111'], producer: 'mnemosine/asset-disposal' }],
+      [ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31', excludeAccountIds: ['id-1111'], producer: 'mnemosyne/asset-disposal' }],
     ]);
   });
 

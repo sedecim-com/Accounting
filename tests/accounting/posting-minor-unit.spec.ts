@@ -159,7 +159,7 @@ describe('createJournalEntry · the one named exception: the adjustment of `ledg
 
   it('refuses the same lines from any other producer, even under its reference', async () => {
     harness.current = rules();
-    const e = await refusal(create(adjustment({ producer: 'mnemosine/ieps-release' }), { reference: subcentAdjustmentReference(ID.entidad) }));
+    const e = await refusal(create(adjustment({ producer: 'mnemosyne/ieps-release' }), { reference: subcentAdjustmentReference(ID.entidad) }));
     expect(e?.code).toBe('LINE_FINER_THAN_MINOR_UNIT');
 
     harness.current = rules();

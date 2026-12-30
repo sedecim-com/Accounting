@@ -11,7 +11,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 // generate.
 // ============================================================
 
-export const AUDIENCE = 'https://api.mnemosine.test';
+export const AUDIENCE = 'https://api.mnemosyne.test';
 
 export interface RecordedCall {
   url: string;

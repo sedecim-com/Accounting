@@ -489,7 +489,7 @@ describe('get_general_ledger', () => {
     // The 100-movement cap is now a BOUND parameter (101 = one row past the
     // cap, which is how truncation is detected) rather than a literal in the
     // SQL: the query moved to services/reporting/report-service.ts, shared
-    // with /v1/reports/general-ledger and `mnemosine report general-ledger`.
+    // with /v1/reports/general-ledger and `mnemosyne report general-ledger`.
     expect(params).toEqual([CTX.entityId, '1101', 101, 0]);
   });
 });

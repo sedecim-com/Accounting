@@ -79,7 +79,7 @@ Cuando un PR cierra el último ítem de un sprint (milestone), añade su fila a 
 
 ## 7. Estados de una issue, y la capacidad de quien revisa
 
-Una issue está en **un solo** estado, que es su etiqueta `status:*`. En la operación con Hermes, **`default`** orquesta el tablero Kanban `mnemosine` (`default` → `wright` → `warden`) y refleja cada transición en las etiquetas `status:*` de GitHub Issues (con comentario `[claim]` al tomar `status:agent-working`), de modo que GitHub sea la fuente única de verdad compartida con Claude Code Desktop (`claude/*`) y Antigravity (`feat/*`). Si una issue tiene `status:agent-working` con actividad `< 24 h`, ninguna otra herramienta la toma.
+Una issue está en **un solo** estado, que es su etiqueta `status:*`. En la operación con Hermes, **`default`** orquesta el tablero Kanban `mnemosyne` (`default` → `wright` → `warden`) y refleja cada transición en las etiquetas `status:*` de GitHub Issues (con comentario `[claim]` al tomar `status:agent-working`), de modo que GitHub sea la fuente única de verdad compartida con Claude Code Desktop (`claude/*`) y Antigravity (`feat/*`). Si una issue tiene `status:agent-working` con actividad `< 24 h`, ninguna otra herramienta la toma.
 
 | Estado | Etiqueta | Quién la pone | Sale cuando |
 |---|---|---|---|

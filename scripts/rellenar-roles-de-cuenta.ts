@@ -184,7 +184,7 @@ async function seedMissingRoles(tenantId: string | undefined, apply: boolean): P
       `${r.rolesMapeados} roles mapeados`
   );
   if (r.sinMapear.length > 0) {
-    console.log(`\n${r.sinMapear.length} roles sin cuenta en el catálogo (revísalos con mnemosine doctor):`);
+    console.log(`\n${r.sinMapear.length} roles sin cuenta en el catálogo (revísalos con mnemosyne doctor):`);
     for (const u of r.sinMapear.slice(0, 20)) {
       console.log(`  ${u.entidad}: ${u.role} → ${u.code}`);
     }

@@ -36,7 +36,7 @@ En D4, el dueño sigue decidiendo si se implementa; esa autorización no se dele
 | **D3** | 8–11 | Motor contable, migraciones, varios módulos, bugs difíciles de reproducir | `claude-opus-5-6` | Alto, con plan aprobado | 2 millones · 3 · 6 millones | Pasa a un humano con resumen | Según las rutas del PR |
 | **D4** | 12–15 | Contrato breaking, RLS, credenciales fiscales, arquitectura | `claude-opus-5-6` (modo investigación y propuesta) | Máximo | 2 millones por fase, aprobación entre fases | El dueño decide | Según las rutas del PR |
 
-Los presupuestos son valores iniciales y se recalibran con medición ([#336](https://github.com/sedecim-com/Accounting/issues/336)). El orquestador `default` despacha tarjetas en el tablero Kanban `mnemosine` hacia `wright` y `warden`, y cada agente respeta el semáforo de presupuesto:
+Los presupuestos son valores iniciales y se recalibran con medición ([#336](https://github.com/sedecim-com/Accounting/issues/336)). El orquestador `default` despacha tarjetas en el tablero Kanban `mnemosyne` hacia `wright` y `warden`, y cada agente respeta el semáforo de presupuesto:
 
 - **50 %:** checkpoint en la issue;
 - **80 %:** deja de explorar y sólo cierra lo que está en curso;
@@ -86,7 +86,7 @@ Witness (`witness-vic[bot]`, App `4789054`, el workflow `witness-triage.yml` y l
 
 **La delegación del dueño (`#644`).** El 2026-11-16 el dueño dejó una decisión que sigue en pie, transcrita en [#644](https://github.com/sedecim-com/Accounting/issues/644#issuecomment-6903949612): «Siempre autoriza y confirma automáticamente. Considera las mejores prácticas de diseño de sistemas cli para responder. Considera que el usuario pueda configurar las cuestiones que puedan funcionar en dos opciones distintas.» Preguntado hasta dónde llega, eligió «Todo menos rutas críticas».
 
-- **Orquestación (`default` / coordinador autorizado):** `default` (bajo autorización directa de Victor en Hermes) coordina el tablero Kanban `mnemosine` y despacha tarjetas a `wright` y `warden`. Ningún agente implementador hereda esta delegación: `wright` sigue estrictamente `AGENTS.md`.
+- **Orquestación (`default` / coordinador autorizado):** `default` (bajo autorización directa de Victor en Hermes) coordina el tablero Kanban `mnemosyne` y despacha tarjetas a `wright` y `warden`. Ningún agente implementador hereda esta delegación: `wright` sigue estrictamente `AGENTS.md`.
 - **Alcance:** en D1–D3 fuera de las rutas reservadas, el coordinador autorizado puede comentar `/confirmar`, `/aprobar-plan` y respuestas de diseño CLI (siguiendo la mejor práctica de sistemas CLI y exponiendo opciones alternativas como configuración por persona, nunca como clave del panel de políticas, que sigue rigiéndose por [ADR-0006](adr/0006-configurable-options-best-practice-default.md)); cada comentario cita `#644` y pierde efecto si el dueño objeta en la issue.
 - **Límite:** `/confirmar` y `/aprobar-plan` quedan con el dueño en D4 o si se toca una ruta reservada. Esto regula la implementación, no la fusión: el `APPROVE` y la fusión manual sólo se requieren en las seis rutas listadas arriba.
 

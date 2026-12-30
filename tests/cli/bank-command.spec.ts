@@ -179,7 +179,7 @@ const F05D = [
 ];
 
 beforeAll(() => {
-  program = new Command('mnemosine');
+  program = new Command('mnemosyne');
   registerBankCommand(program, deps);
   violations = auditProgram(program);
   for (const path of LEAVES) risks.set(path, riskOf(find(path)));
@@ -657,9 +657,9 @@ async function run(
     return true;
   }) as typeof process.stdout.write;
   try {
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     registerBankCommand(p, { ...behaviorDeps, ...extra });
-    await p.parseAsync(['node', 'mnemosine', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv]);
   } finally {
     process.stdout.write = original;
   }
@@ -737,7 +737,7 @@ const lector =
   };
 
 beforeEach(() => {
-  process.env.MNEMOSINE_ENTITY = 'E1';
+  process.env.MNEMOSYNE_ENTITY = 'E1';
 });
 
 describe('la frontera de entidad va DENTRO del SQL', () => {
@@ -924,10 +924,10 @@ describe('las escrituras piden lo que el catálogo promete', () => {
     // algo; una cuenta bancaria sin él nace inservible. Es `requiredOption`
     // justo por eso, y esta prueba fija que lo siga siendo.
     responder = lector();
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     registerBankCommand(p, behaviorDeps);
     await expect(
-      p.parseAsync(['node', 'mnemosine', 'bank', 'account', 'create', 'Nueva',
+      p.parseAsync(['node', 'mnemosyne', 'bank', 'account', 'create', 'Nueva',
         '--bank', 'BBVA', '--currency', 'MXN'])
     ).rejects.toThrow(/--gl-account/);
   });
@@ -1167,7 +1167,7 @@ describe('bank statement import', () => {
   let archivo: string;
 
   beforeAll(() => {
-    dir = mkdtempSync(join(tmpdir(), 'mnemosine-bank-'));
+    dir = mkdtempSync(join(tmpdir(), 'mnemosyne-bank-'));
     archivo = join(dir, 'julio.csv');
     writeFileSync(
       archivo,
@@ -1299,8 +1299,8 @@ describe('bank statement import', () => {
 
   /** What an import warns on stderr under `locale`. */
   const warningsOf = async (locale: string, file: string, ...flags: string[]): Promise<string> => {
-    const previous = process.env.MNEMOSINE_LOCALE;
-    process.env.MNEMOSINE_LOCALE = locale;
+    const previous = process.env.MNEMOSYNE_LOCALE;
+    process.env.MNEMOSYNE_LOCALE = locale;
     const chunks: string[] = [];
     const original = process.stderr.write.bind(process.stderr);
     process.stderr.write = ((c: string | Uint8Array) => chunks.push(String(c)) > 0) as typeof process.stderr.write;
@@ -1310,8 +1310,8 @@ describe('bank statement import', () => {
       expect(r.exitCode).toBe(0);
     } finally {
       process.stderr.write = original;
-      if (previous === undefined) delete process.env.MNEMOSINE_LOCALE;
-      else process.env.MNEMOSINE_LOCALE = previous;
+      if (previous === undefined) delete process.env.MNEMOSYNE_LOCALE;
+      else process.env.MNEMOSYNE_LOCALE = previous;
     }
     return chunks.join('');
   };
@@ -1987,10 +1987,10 @@ describe('bank match run · la mitad de escritura', () => {
 
   it('sin --account no corre: una escritura no barre «lo que haya»', async () => {
     responder = lectorCotejo();
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     registerBankCommand(p, behaviorDeps);
     await expect(
-      p.parseAsync(['node', 'mnemosine', 'bank', 'match', 'run'])
+      p.parseAsync(['node', 'mnemosyne', 'bank', 'match', 'run'])
     ).rejects.toThrow(/--account/);
   });
 
@@ -2011,7 +2011,7 @@ describe('bank match apply', () => {
       lectorCotejo(),
       { readStdin: () => Promise.resolve(`${TX}\n`) }
     );
-    // Es lo que hace existir `bank match preview -q | mnemosine bank match apply --stdin`.
+    // Es lo que hace existir `bank match preview -q | mnemosyne bank match apply --stdin`.
     expect(r.errs).toEqual([]);
     expect(r.sql.some((s) => /INSERT INTO reconciliation_matches/.test(s.text))).toBe(true);
     expect(r.out).toMatch(/1 applied/);
@@ -2107,11 +2107,11 @@ describe('bank match create · el grupo explícito', () => {
 
   it('--adjust mal escrito es error de USO y no llega a la base', async () => {
     responder = lectorCotejo();
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     registerBankCommand(p, behaviorDeps);
     await expect(
       p.parseAsync([
-        'node', 'mnemosine', 'bank', 'match', 'create', '--account', ACC,
+        'node', 'mnemosyne', 'bank', 'match', 'create', '--account', ACC,
         '--transaction', TX, '--book-item', JEL, '--adjust', 'comision',
       ])
     ).rejects.toThrow(/<concept>=<amount>/);
@@ -3291,7 +3291,7 @@ describe('bank reconciliation reopen · MNE-001-044', () => {
       })
     );
     expect(r.exitCode).toBe(6);
-    expect((r.errs[0] as Error).message).toMatch(/mnemosine period reopen "July 2026"/);
+    expect((r.errs[0] as Error).message).toMatch(/mnemosyne period reopen "July 2026"/);
     expect(reopenWrites(r)).toEqual([]);
   });
 
@@ -3348,7 +3348,7 @@ describe('bank reconciliation post · la hoja que mueve el mayor', () => {
     expect(r.out).toMatch(/ENTRIES ABOUT TO BE CREATED/);
     expect(r.out).toMatch(/comision\s+-35\.00\s+adopted · entry P-0009/);
     // ADOPTAR NO ES POSTEAR, y la pregunta lo dice: el asiento ya existía
-    // porque alguien aprobó el borrador en `mnemosine review`.
+    // porque alguien aprobó el borrador en `mnemosyne review`.
     expect(pregunta).toMatch(/POST 0 new entries/);
     expect(motor.asientos, 'no se postea un segundo asiento por el mismo hecho').toEqual([]);
   });
@@ -3798,7 +3798,7 @@ describe('bank check reconcile · el mes en que cae el asiento', () => {
 // I7 · EL PILOTO BILINGÜE, Y POR QUÉ ESTE BLOQUE EXISTE
 //
 // El resto de este archivo afirma el INGLÉS, porque `vitest.config.ts` fija
-// `MNEMOSINE_LOCALE=en-US` para toda la suite y eso es lo que la familia
+// `MNEMOSYNE_LOCALE=en-US` para toda la suite y eso es lo que la familia
 // imprime bajo ese locale. Sin este bloque, el catálogo español —que es el que
 // ve el usuario por omisión— no tendría una sola aserción encima: TODO EL RESTO
 // de este archivo quedaría en verde con `es.ts` vacío —182 bloques `it` al
@@ -3812,13 +3812,13 @@ describe('bank check reconcile · el mes en que cae el asiento', () => {
 // ============================================================
 describe('I7 · el piloto bilingüe: la misma hoja en los dos locales', () => {
   const withLocale = async <T>(locale: string, fn: () => Promise<T>): Promise<T> => {
-    const previousLocale = process.env.MNEMOSINE_LOCALE;
-    process.env.MNEMOSINE_LOCALE = locale;
+    const previousLocale = process.env.MNEMOSYNE_LOCALE;
+    process.env.MNEMOSYNE_LOCALE = locale;
     try {
       return await fn();
     } finally {
-      if (previousLocale === undefined) delete process.env.MNEMOSINE_LOCALE;
-      else process.env.MNEMOSINE_LOCALE = previousLocale;
+      if (previousLocale === undefined) delete process.env.MNEMOSYNE_LOCALE;
+      else process.env.MNEMOSYNE_LOCALE = previousLocale;
     }
   };
 

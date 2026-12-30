@@ -7,7 +7,7 @@ a sí mismo, no de una lista genérica.
 Antes de nada: hay un comando que responde por casi todas ellas de una vez.
 
 ```bash
-npm run mnemosine -- doctor
+npm run mnemosyne -- doctor
 ```
 
 Comprueba base, migraciones, entidades, roles de cuenta, transporte de la
@@ -51,7 +51,7 @@ limpia de que una tubería verde mienta.
 listado vacío donde ayer había datos, o un `report` que sale sin renglones.
 
 **Causa.** Falta el contexto de inquilino. La aplicación conecta como
-`mnemosine_app`, un rol **sujeto a RLS**, y sin `app.current_tenant` puesto la
+`mnemosyne_app`, un rol **sujeto a RLS**, y sin `app.current_tenant` puesto la
 política no devuelve nada. Bajo RLS «no existe» y «no es tuyo» son
 indistinguibles desde la consulta: eso es a propósito —un 403 confirmaría que el
 recurso existe— pero significa que un olvido de contexto se parece a una base
@@ -59,27 +59,27 @@ vacía.
 
 **Arreglo.** Fija el inquilino. La precedencia es `--tenant` (en cualquiera de
 sus tres grafías: `-T` antes del comando, `--tenant` o `-t` después) >
-`MNEMOSINE_TENANT` > la clave `tenant` de `mnemosine.config.json` > lo que ya
+`MNEMOSYNE_TENANT` > la clave `tenant` de `mnemosyne.config.json` > lo que ya
 traiga la entidad resuelta.
 
 ```bash
-npm run mnemosine -- -T <uuid-del-inquilino> entity list
+npm run mnemosyne -- -T <uuid-del-inquilino> entity list
 ```
 
-O déjalo en `.env` como `MNEMOSINE_TENANT=<uuid>`; `mnemosine init` lo escribe
-ahí solo. Si no sabes cuál es tu UUID, `mnemosine doctor` lo dice indirectamente:
+O déjalo en `.env` como `MNEMOSYNE_TENANT=<uuid>`; `mnemosyne init` lo escribe
+ahí solo. Si no sabes cuál es tu UUID, `mnemosyne doctor` lo dice indirectamente:
 la comprobación «Entidades legales» cuenta activas, y si el rol ignora RLS las verá
 todas.
 
 El propio mensaje distingue los dos casos y merece leerse entero: cuando **no**
-hay contexto dice «indica uno con `--tenant` o `MNEMOSINE_TENANT`»; cuando sí
+hay contexto dice «indica uno con `--tenant` o `MNEMOSYNE_TENANT`»; cuando sí
 lo hay dice «no hay entidades activas en este inquilino». Son diagnósticos
 distintos.
 
 **Variante.** «No hay ningún inquilino con id <uuid>» (código 3). El inquilino que pediste
 **no existe**, y eso ya no se parece a una base vacía: se rechaza en vez de
 devolver un informe de cero filas. Si en cambio dice «El inquilino debe ser un UUID»
-(código 2), es una errata en la bandera o en `MNEMOSINE_TENANT`.
+(código 2), es una errata en la bandera o en `MNEMOSYNE_TENANT`.
 
 **Variante.** `La entidad X pertenece al inquilino A y el contexto activo es B`.
 Ahí el contexto está puesto y está **mal**: corrígelo o quítalo. En el servidor,
@@ -96,7 +96,7 @@ falla con `permission denied` sobre esa tabla —o sobre su secuencia—, mientr
 **Causa.** El bloque de auto-reparación de privilegios de
 [`src/database/rls-policies.sql`](https://github.com/sedecim-com/Accounting/blob/main/src/database/rls-policies.sql)
 recorre las tablas del esquema `public` **cuyo dueño es el rol que está
-corriendo** (`c.relowner = current_user`) y les otorga a `mnemosine_app`. Una
+corriendo** (`c.relowner = current_user`) y les otorga a `mnemosyne_app`. Una
 tabla creada por **otro** rol no entra en ese recorrido: nace invisible para la
 aplicación y el síntoma aparece mucho después. Es exactamente lo que le pasó a
 siete tablas de este repositorio mientras `MIGRATION_DATABASE_URL` no existía.
@@ -107,7 +107,7 @@ migrar; el endurecimiento se reaplica **después de cada corrida de migraciones*
 así que basta con eso:
 
 ```bash
-psql "$MIGRATION_DATABASE_URL" -c 'ALTER TABLE public.<tabla> OWNER TO mnemosine_owner'
+psql "$MIGRATION_DATABASE_URL" -c 'ALTER TABLE public.<tabla> OWNER TO mnemosyne_owner'
 ```
 
 ```bash
@@ -127,7 +127,7 @@ tocas RLS o migraciones, reproduce el job de aislamiento en local antes del PR
 ## Las migraciones no aplican, o el rol no puede crear nada
 
 **Síntoma.** `npm run migrate` falla con un error de permisos de Postgres al
-crear una tabla, un tipo o un índice. O corre «bien» y `mnemosine doctor` sigue
+crear una tabla, un tipo o un índice. O corre «bien» y `mnemosyne doctor` sigue
 diciendo «Migraciones: N sin aplicar».
 
 **Causa.** Confusión entre las dos cadenas de conexión. Son dos roles distintos
@@ -136,8 +136,8 @@ del aislamiento.
 
 | Variable | Rol | Para qué |
 |---|---|---|
-| `DATABASE_URL` | `mnemosine_app` | Lo que corre la aplicación y el CLI. Sujeto a RLS, sólo DML, **no posee nada** |
-| `MIGRATION_DATABASE_URL` | `mnemosine_owner` | Sólo `npm run migrate`. Posee el esquema y puede hacer DDL |
+| `DATABASE_URL` | `mnemosyne_app` | Lo que corre la aplicación y el CLI. Sujeto a RLS, sólo DML, **no posee nada** |
+| `MIGRATION_DATABASE_URL` | `mnemosyne_owner` | Sólo `npm run migrate`. Posee el esquema y puede hacer DDL |
 
 [`src/database/migrate.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/database/migrate.ts)
 abre su **propio** pool contra `migrationUrl` y no importa el de la aplicación a
@@ -158,7 +158,7 @@ psql "$SUPERUSER_URL" -v app_pw=... -v owner_pw=... -f scripts/provision-roles.s
 ```
 
 ```bash
-export MIGRATION_DATABASE_URL=postgresql://mnemosine_owner:...@localhost:5432/mnemosine
+export MIGRATION_DATABASE_URL=postgresql://mnemosyne_owner:...@localhost:5432/mnemosyne
 ```
 
 ```bash
@@ -168,7 +168,7 @@ npm run migrate
 **Si el error es «must be owner of function …».** La base se migró primero con otro
 rol (el administrador, casi siempre) y sus funciones siguen siendo suyas:
 Postgres sólo deja borrar o sustituir una función a su dueño. Vuelve a correr
-`scripts/provision-roles.sql`, que las pasa a `mnemosine_owner`, con las mismas
+`scripts/provision-roles.sql`, que las pasa a `mnemosyne_owner`, con las mismas
 contraseñas que ya tienes en `.env`, porque el guion las fija; después,
 `npm run migrate`. La migración que falló no dejó nada a medias.
 
@@ -194,7 +194,7 @@ o, en su defecto, MIGRATION_DATABASE_URL / DATABASE_URL.
 [`tests/integration/global-setup.ts`](https://github.com/sedecim-com/Accounting/blob/main/tests/integration/global-setup.ts)
 **crea y destruye una base efímera por corrida**, con nombre aleatorio. Para eso
 necesita un rol con `CREATE DATABASE`, que deliberadamente **no** es
-`mnemosine_owner`: crear bases no es atribución del dueño del esquema.
+`mnemosyne_owner`: crear bases no es atribución del dueño del esquema.
 
 **Arreglo.**
 
@@ -214,13 +214,13 @@ Dos cosas más de esa suite, dichas por si te sorprenden: corre **en serie** a
 propósito, porque varias pruebas cuentan filas sobre una base compartida; y corre
 como superusuario también a propósito, porque varias pruebas necesitan verificar
 que un disparador rebota incluso al rol más privilegiado. El aislamiento se
-prueba en otro job, conectando como `mnemosine_app` — ver [[Pruebas-y-CI]].
+prueba en otro job, conectando como `mnemosyne_app` — ver [[Pruebas-y-CI]].
 
 ---
 
 ## El agente conversa pero nunca consulta el mayor
 
-**Síntoma.** `mnemosine chat` responde con soltura sobre contabilidad, pero no
+**Síntoma.** `mnemosyne chat` responde con soltura sobre contabilidad, pero no
 lee documentación, no consulta saldos y no deja borradores. O peor: cita cifras y
 comandos que suenan razonables y no existen.
 
@@ -241,13 +241,13 @@ usa.
 **Arreglo.** Pregúntale al CLI qué perfiles hay y qué declara cada uno:
 
 ```bash
-npm run mnemosine -- providers
+npm run mnemosyne -- providers
 ```
 
 Cada renglón imprime `tools` o `no tools` (en español, `herramientas` o
 `sin herramientas`) junto al tipo, el modelo, la URL base y si la variable de la
 credencial está puesta. Si el tuyo dice `no tools` o `sin herramientas`, cambia
-de perfil (`--provider`, `MNEMOSINE_PROVIDER` o `default_provider`). Si dice
+de perfil (`--provider`, `MNEMOSYNE_PROVIDER` o `default_provider`). Si dice
 `tools` (o `herramientas`) y aun así el modelo no las llama, el problema es el modelo: elige uno
 instalado que soporte funciones.
 
@@ -260,7 +260,7 @@ la red cierra el peor modo de fallo, no persigue al modelo en bucle— y **queda
 registrada**:
 
 ```bash
-npm run mnemosine -- ai stats
+npm run mnemosyne -- ai stats
 ```
 
 El renglón de eventos cuenta `nudge(s) de grounding`. Un número alto ahí quiere
@@ -290,14 +290,14 @@ masiva, un cambio de estado que no sea un posteo— deja las vistas atrás.
 **Arreglo.** Primero pregunta, que es barato y no toma candados:
 
 ```bash
-npm run mnemosine -- report view show
+npm run mnemosyne -- report view show
 ```
 
 Compara los totales de cada vista contra el mayor vivo y **dice de cuánto es la
 deriva**, con signo. Si algo está caduco, avisa. Después reconstruye:
 
 ```bash
-npm run mnemosine -- report view sync
+npm run mnemosyne -- report view sync
 ```
 
 Ese sí está declarado `escritura` y **cerrado al agente**: toma candados, cuesta
@@ -342,7 +342,7 @@ escritura**. Cambiarla después vuelve ilegible el texto cifrado que ya existe.
 
 La comprobación se dispara al **importar**, no al arrancar el servidor, así que
 también alcanza al CLI y al corredor de migraciones: un operador que corra
-`mnemosine` contra producción sin `ENCRYPTION_KEY` escribiría las mismas filas
+`mnemosyne` contra producción sin `ENCRYPTION_KEY` escribiría las mismas filas
 desprotegidas que escribiría la API.
 
 **(b) Un rol que ignora RLS.**
@@ -358,7 +358,7 @@ normal y la suite de integración lo hace a propósito.
 
 ```bash
 # Lo correcto: conectar como el rol sujeto a políticas
-export DATABASE_URL=postgresql://mnemosine_app:...@host:5432/mnemosine
+export DATABASE_URL=postgresql://mnemosyne_app:...@host:5432/mnemosyne
 ```
 
 ```bash
@@ -400,7 +400,7 @@ inquilino con varias entidades legales no acota nada, y ese es justo el eje que
 nombre>`:
 
 ```bash
-npm run mnemosine -- entity list
+npm run mnemosyne -- entity list
 ```
 
 Si tienes varias entidades activas y no seleccionas ninguna, el CLI te lo dice
@@ -435,7 +435,7 @@ sólo lo usan la caché y el limitador de la API.
 Corre el diagnóstico y guarda su salida legible por máquina:
 
 ```bash
-npm run mnemosine -- doctor --json
+npm run mnemosyne -- doctor --json
 ```
 
 Y el estado del plan, que dice qué está cerrado y qué no en este árbol:
@@ -447,7 +447,7 @@ npm run plan:status
 **Qué adjuntar a un issue** en
 [github.com/sedecim-com/Accounting/issues](https://github.com/sedecim-com/Accounting/issues):
 
-- La salida de `mnemosine doctor --json`.
+- La salida de `mnemosyne doctor --json`.
 - El comando exacto que corriste y su **código de salida** (`echo $?`).
 - La versión de Node (`node -v`) y de Postgres (la imprime la comprobación
   «Base de datos» de `doctor`).
@@ -474,7 +474,7 @@ contable.
 ## Para seguir
 
 - [[Puesta-en-marcha]] — el arranque limpio, si lo que quieres es empezar de cero.
-- [[Aislamiento-multi-inquilino]] — por qué el 404 y el rol `mnemosine_app` son
+- [[Aislamiento-multi-inquilino]] — por qué el 404 y el rol `mnemosyne_app` son
   el diseño y no un obstáculo.
 - [[Base-de-datos-y-migraciones]] — numeración, rangos y los cuatro duplicados
   históricos.

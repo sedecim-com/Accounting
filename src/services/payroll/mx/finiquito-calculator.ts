@@ -330,7 +330,7 @@ function unknownValue(key: string, value: string, known: readonly string[]): Acc
   return new AccountingError(
     'POLICY_VALUE_UNKNOWN',
     `${key} = "${value}" is not a value this system knows (${known.join(', ')}); nothing was calculated. ` +
-      'Correct it with mnemosine pending.'
+      'Correct it with mnemosyne pending.'
   );
 }
 
@@ -669,7 +669,7 @@ export async function calculateFiniquito(
       note: zone.declaredBy
         ? `${zone.zone} zone, declared by the ${zone.declaredBy}`
         : 'General zone by default: the entity has not declared its minimum wage zone. Declare it with ' +
-          'mnemosine entity edit <entity> --minimum-wage-zone general|northern_border',
+          'mnemosyne entity edit <entity> --minimum-wage-zone general|northern_border',
     },
     separation_isr: separationIsr,
     total: d.total,

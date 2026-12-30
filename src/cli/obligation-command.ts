@@ -29,7 +29,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine obligation list (#1321)
+// mnemosyne obligation list (#1321)
 //
 // The monthly returns to the SAT of one month: which apply and why, when each
 // is due and by what text, the acknowledgement that satisfies it, and whether it

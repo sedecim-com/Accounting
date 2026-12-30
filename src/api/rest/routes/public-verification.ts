@@ -348,7 +348,7 @@ async function periodBound(
   // slips by a day would be the same silent-wrong answer this fix is about.
   //
   // Y consultaPublica, no `query`: TODO lo que sirve este router pasa por el
-  // rol mnemosine_verifier. Bajo RLS forzada, `query` con mnemosine_app y sin
+  // rol mnemosyne_verifier. Bajo RLS forzada, `query` con mnemosyne_app y sin
   // contexto de inquilino devolvería cero filas y este helper contestaría
   // «no es un periodo de esta entidad» a un id perfectamente válido.
   const period = await consultaPublica<{ start_date: string; end_date: string }>(

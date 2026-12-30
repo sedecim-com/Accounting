@@ -85,7 +85,7 @@ describe('exigirSegregacion', () => {
     // remedio no está a mano de quien lo lee.
     await expect(exigirSegregacion(ARGS)).rejects.toThrow(/LOTE-2026-0007/);
     await expect(exigirSegregacion(ARGS)).rejects.toThrow(/segregacion_de_funciones/);
-    await expect(exigirSegregacion(ARGS)).rejects.toThrow(/mnemosine pending/);
+    await expect(exigirSegregacion(ARGS)).rejects.toThrow(/mnemosyne pending/);
   });
 
   it('con la política en «alertar» deja pasar y devuelve la nota', async () => {

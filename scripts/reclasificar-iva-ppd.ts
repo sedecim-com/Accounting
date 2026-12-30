@@ -69,7 +69,7 @@ function imprimirCenso(hallazgos: HallazgoIvaPpd[]): void {
     const entidades = [...new Set(sinCuenta.map((h) => h.entity_name))];
     console.log(
       `\n⚠ ${sinCuenta.length} asientos de ${entidades.join(', ')} no tienen cuenta ` +
-        '«IVA Pendiente de Acreditar» (1135). Siémbrala con: mnemosine init --section identity'
+        '«IVA Pendiente de Acreditar» (1135). Siémbrala con: mnemosyne init --section identity'
     );
   }
 }
@@ -86,7 +86,7 @@ function printLegacyPue(findings: HallazgoIvaPpd[], month: string): void {
   }
   console.log(`${findings.length} bills · ${dinero(total.toNumber())} to move to 1135`);
   const noAccount = findings.filter((h) => !h.cuenta_pendiente_id).length;
-  if (noAccount > 0) console.log(`⚠ ${noAccount} bills have no pending-VAT account (1135): mnemosine init --section identity`);
+  if (noAccount > 0) console.log(`⚠ ${noAccount} bills have no pending-VAT account (1135): mnemosyne init --section identity`);
 }
 
 function printResult(r: ResultadoReclasificacion): void {

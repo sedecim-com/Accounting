@@ -137,7 +137,7 @@ describe('censo de riesgo de rutas', () => {
     expect(porClase).toEqual({
       lectura: 4,
       // 46 y no 47: `POST /upload` se movió a `irreversible` cuando el ataque
-      // lo comparó con su hoja gemela del binario. `mnemosine ingest` declara
+      // lo comparó con su hoja gemela del binario. `mnemosyne ingest` declara
       // irreversible «con auto-posteo, asientos POSTEADOS», y la ruta hace
       // exactamente eso — processXMLUpload → processToAccounting →
       // createJournalEntry({ autoPost: true }) — mientras se declaraba
@@ -274,7 +274,7 @@ describe('las clases que más importa no equivocar', () => {
     ['post /v1/journal-entries/:id/post', 'irreversible'],
     // La ingesta postea cuando la regla del inquilino puso el pre-registro en
     // automático, así que es irreversible por sus dos direcciones — igual que
-    // `mnemosine ingest`, que es la misma cosa por la otra puerta.
+    // `mnemosyne ingest`, que es la misma cosa por la otra puerta.
     ['post /v1/xml/upload', 'irreversible'],
     ['post /v1/upload', 'irreversible'],
     ['post /v1/payroll/pay-runs/:id/post-to-gl', 'irreversible'],

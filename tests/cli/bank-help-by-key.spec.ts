@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import { helpKeyOf } from '../../src/cli/kernel/help.js';
 import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
 import type { TranslationKey } from '../../src/i18n/index.js';
@@ -138,7 +138,7 @@ describe('the bank family, help by key, group by group (#314, MNE-001-231 to 233
     expectSpanishHelp(path, key);
   });
 
-  it('the family row of `mnemosine --help` is in Spanish', () => {
+  it('the family row of `mnemosyne --help` is in Spanish', () => {
     setLanguage('es');
     expect(flat(program.helpInformation())).toContain(t('help.bank.description', {}, 'es'));
   });
