@@ -3933,7 +3933,7 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
     if (veredicto.tipo === 'canonico') argv[2] = veredicto.nombre;
     // Before anything can refuse the line: the hook that records the parsed
     // options does not run for a line that is refused (MNE-001-787).
-    setErrorOutput(outputFlagsOf(argv.slice(2), program));
+    setErrorOutput(outputFlagsOf(argv.slice(2), program, veredicto.tipo !== 'desconocido'));
     if (veredicto.tipo === 'desconocido') {
       // Antes de abrir base o túnel alguno: un tecleo desconocido termina aquí
       // con el contrato de USAGE, en vez de viajar hasta chat y morir con un

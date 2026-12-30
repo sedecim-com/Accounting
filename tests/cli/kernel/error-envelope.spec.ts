@@ -1,3 +1,4 @@
+import { Command } from 'commander';
 import { describe, it, expect, afterEach } from 'vitest';
 import {
   errorEnvelope,
@@ -218,6 +219,79 @@ describe('MNE-001-787 · the output flags of a line nobody has parsed yet', () =
   ])('%j → %s', (argv, expected) => {
     setErrorOutput(outputFlagsOf(argv, program));
     expect(machineErrorOutput()).toBe(expected);
+  });
+
+  // A line that names no command goes to `chat`, whose options are the ones to read it with.
+  it.each<[string[], boolean]>([
+    [['--entity', '--json', '--nope'], false],
+    [['--entity=--json', '--nope'], false],
+    [['--entity', '--', '--json'], true],
+    [['--entity=--', '--json'], true],
+    [['--entity', 'X', '--', '--json'], false],
+    [['--entity', 'X', '--json'], true],
+    [['--entity', 'bill', '--json'], true],
+    [['--resume', '--format=json', '--nope'], false],
+    [['--resume', '--format', 'json'], false],
+    [['-e', '--json', '--nope'], false],
+    [['-e--json', '--nope'], false],
+    [['-ep', '--json'], true],
+    [['-p', '--', '--format', 'ndjson'], true],
+    [['--no-banner', '--continue', '--json'], true],
+    [['--nope', '--entity', '--json'], false],
+    [['--nope', '--', '--json'], false],
+    [['--json'], true],
+    [['--', '--json'], false],
+  ])('%j → %s, with `chat` typed and without it', (line, expected) => {
+    for (const argv of [line, ['chat', ...line], ['--locale', 'es-MX', ...line], ['--locale', 'es-MX', 'chat', ...line]]) {
+      setErrorOutput(outputFlagsOf(argv, program));
+      expect(machineErrorOutput(), argv.join(' ')).toBe(expected);
+    }
+  });
+
+  it('every short line of options reads the same with `chat` typed and without it', () => {
+    const words = ['--entity', '-e', '-ep', '--entity=--json', '--resume', '--continue', '--no-banner', '--nope', '--json', '--format', '--format=json', 'json', '--', '--locale'];
+    let lines: string[][] = [[]];
+    for (let length = 1; length <= 3; length++) {
+      lines = lines.flatMap((line) => words.map((word) => [...line, word]));
+      for (const line of lines) expect(outputFlagsOf(line, program), line.join(' ')).toEqual(outputFlagsOf(['chat', ...line], program));
+    }
+  });
+
+  it.each<[string[], boolean, boolean]>([
+    // The root gate refuses it, so no command reads its options.
+    [['nosuch', '--entity', '--json'], false, true],
+    // Behind an option of the root the gate lets it by, and it is an argument of `chat`.
+    [['--locale', 'es-MX', 'nosuch', '--entity', '--json'], true, false],
+    // `help` is not `chat`, nor is a family without its subcommand.
+    [['help', 'nosuch', '--entity', '--json'], true, true],
+    [['bill', '--entity', '--json'], true, true],
+  ])('%j, to the default command: %s → %s', (argv, toDefault, expected) => {
+    setErrorOutput(outputFlagsOf(argv, program, toDefault));
+    expect(machineErrorOutput()).toBe(expected);
+  });
+
+  // The three shapes of an option no command of the program has together.
+  it.each<[string[], boolean]>([
+    [['--check', '--json'], true],
+    [['--check', 'x', '--json'], true],
+    [['--check=--json'], false],
+    [['--check', '--', '--json'], false],
+    [['--type', '--json', 'b', '--nope'], false],
+    [['--type', 'a', 'b', '--json'], true],
+    [['--type', 'a', '--', '--json'], false],
+    [['--type', '--', '--json'], true],
+    [['-qt', '--json'], false],
+    [['-qc', '--json'], true],
+    [['-qj'], true],
+    [['-qtj'], false],
+  ])('optional, variadic and combined short options of the default command: %j → %s', (line, expected) => {
+    const root = new Command('p');
+    root.command('talk', { isDefault: true }).alias('charla')
+      .option('-c, --check [names]').option('-t, --type <type...>').option('-q, --quiet').option('-j, --json');
+    for (const argv of [line, ['talk', ...line], ['charla', ...line]]) {
+      setErrorOutput(outputFlagsOf(argv, root));
+      expect(machineErrorOutput(), argv.join(' ')).toBe(expected);
+    }
   });
 
   it('reading a line sets no option of the command', () => {

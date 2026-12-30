@@ -78,6 +78,13 @@ interface OptionReader {
   optionMissingArgument(): void;
 }
 
+/** Where Commander sends a line, as `_parseCommand` asks it. It publishes no reader of its default command (15.1.0). */
+interface Dispatcher {
+  _findCommand(name: string | undefined): Command | undefined;
+  _getHelpCommand(): Command | null;
+  readonly _defaultCommandName: string | null;
+}
+
 /**
  * The output flags of a line, read before Commander parses it: a line it
  * refuses has no parsed options to ask. The reader is Commander's own
@@ -86,10 +93,14 @@ interface OptionReader {
  * option is not taken for a flag (`--output --json`), what follows `--` is
  * data, and the last `--format` wins.
  *
- * Nobody declares what is left over (a family, an unknown command), so there
- * the text decides, as typed.
+ * A line that names no command is one of the default command (`chat`), as for
+ * Commander: `--entity --json` and `chat --entity --json` are the same line.
+ * `toDefault` is false for a line the root gate refuses, which never gets there.
+ *
+ * Nobody declares what is left over (a family, an unknown command, `help`), so
+ * there the text decides, as typed.
  */
-export function outputFlagsOf(argv: readonly string[], root: Command): { readonly json: boolean; readonly format?: string } {
+export function outputFlagsOf(argv: readonly string[], root: Command, toDefault = true): { readonly json: boolean; readonly format?: string } {
   let json = false;
   let format: string | undefined;
   let command: Command | undefined = root;
@@ -107,9 +118,11 @@ export function outputFlagsOf(argv: readonly string[], root: Command): { readonl
     const read = reader.parseOptions(rest);
     operands = [...operands, ...read.operands];
     rest = read.unknown;
-    const [name] = operands;
-    command = name === undefined ? undefined : command.commands.find((c) => c.name() === name || c.aliases().includes(name));
-    if (command) operands = operands.slice(1);
+    const at: Dispatcher = command as unknown as Dispatcher;
+    const named = at._findCommand(operands[0]);
+    if (named) operands = operands.slice(1);
+    const helps = operands[0] !== undefined && operands[0] === at._getHelpCommand()?.name();
+    command = named ?? (toDefault && !helps && at._defaultCommandName ? at._findCommand(at._defaultCommandName) : undefined);
   }
   for (const [i, arg] of rest.entries()) {
     if (arg === '--') break;

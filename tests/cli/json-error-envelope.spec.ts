@@ -236,6 +236,9 @@ describe('MNE-001-787 · with JSON asked for, a refused line leaves the envelope
     // The value of an option is not a flag of the line, in either spelling.
     [['bill', 'list', '--format', 'json', '--output', '--format=csv', '--nope'], { params: { flag: '--nope' } }, {}],
     [['bill', 'list', '--format', 'json', '--output=--format=csv', '--nope'], { params: { flag: '--nope' } }, {}],
+    // Without a command the line is one of `chat`: `--` is the value of --entity, and --json the option it does not take.
+    ...[['--entity', '--', '--json'], ['--entity=--', '--json']].flatMap((line) => [line, ['chat', ...line]])
+      .map((line): [string[], Partial<Envelope>, Partial<Envelope>] => [line, { key: 'cli.error.unknown_option', params: { flag: '--json' } }, {}]),
     // A line of the argument is no remedy, though it starts with an arrow.
     [['bill', 'list', '--json', '--x\n→ y'], { params: { flag: '--x\n→ y' }, message: "error: unknown option '--x\n→ y'", remedy: null }, { message: 'error: no existe la opción «--x\n→ y»', remedy: null }],
     // Line breaks and control characters of an argument stay escaped inside the one line.
@@ -299,11 +302,18 @@ describe('MNE-001-787 · a refusal longer than a pipe holds reaches a reader tha
 });
 
 describe('MNE-001-787 · without it, the prose of before, byte for byte', () => {
-  it.each([
+  it.each<[string[], string, string]>([
     // After `--` the text is data, for the parser and for the root gate.
     [['bill', 'lst', '--', '--json'], "error: unknown command 'lst'\n(Did you mean list?)\n", 'error: no existe el comando «lst»\n(¿Querías decir list?)\n'],
     [['bil', '--', '--json'], "error: unknown command 'bil'\n(Did you mean bill?)\n", 'error: no existe el comando «bil»\n(¿Querías decir bill?)\n'],
     [['bill', 'list', '--limt', '3', '--format', 'json', '--format', 'csv'], "error: unknown option '--limt'\n(Did you mean --limit?)\n", 'error: no existe la opción «--limt»\n(¿Querías decir --limit?)\n'],
+    // And here --json is the value of --entity, or data: nobody asked for JSON.
+    ...[['--entity', '--json', '--nope'], ['--entity=--json', '--nope']].flatMap((line) => [line, ['chat', ...line]])
+      .map((line): [string[], string, string] => [line, "error: unknown option '--nope'\n", 'error: no existe la opción «--nope»\n']),
+    ...[['--entity', 'X', '--', '--json'], ['chat', '--entity', 'X', '--', '--json']].map((line): [string[], string, string] => {
+      const prose = "error: too many arguments for 'chat'. Expected 0 arguments but got 1: --json.\n";
+      return [line, prose, prose];
+    }),
     [['bill', 'show'], "error: missing required argument 'bill'\n", 'error: falta el argumento obligatorio «bill»\n'],
     [
       ['bill', 'list', '--limit', 'x'],
