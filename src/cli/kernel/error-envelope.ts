@@ -102,14 +102,14 @@ function isServiceError(err: unknown): err is ServiceError {
  * What the PostgreSQL driver and its pool throw with text alone, no code, severity nor syscall: each one from its start,
  * as they write it, so that a sentence of this code that speaks of a connection is not taken for one of them.
  */
-const DRIVER_TEXT = new RegExp(
-  '^(?:Connection terminated(?:$| unexpectedly| due to connection timeout)'
-  + '|Client (?:was closed|has encountered a connection error) and is not queryable'
-  + '|timeout expired$|timeout exceeded when trying to connect|Query read timeout'
-  + '|The server does not support SSL connections|There was an error establishing an SSL connection'
-  + '|Received unexpected \\w+ message from backend|Unknown authenticationOk message type|SASL(?: channel binding)?: '
-  + '|Cannot use a pool after calling end on the pool)'
-);
+const DRIVER_TEXT = [
+  /^Connection terminated(?:$| unexpectedly| due to connection timeout)/,
+  /^Client (?:was closed|has encountered a connection error) and is not queryable/,
+  /^(?:timeout expired$|timeout exceeded when trying to connect|Query read timeout)/,
+  /^(?:The server does not support SSL connections|There was an error establishing an SSL connection)/,
+  /^(?:Received unexpected \w+ message from backend|Unknown authenticationOk message type|SASL(?: channel binding)?: )/,
+  /^Cannot use a pool after calling end on the pool/,
+];
 /** The codes Node gives a certificate it does not accept: they do not start with E, and carry no syscall. */
 const CERTIFICATE_CODE = /^(?:CERT|CRL|UNABLE_TO|DEPTH_ZERO|SELF_SIGNED|ERROR_IN_C|HOSTNAME_MISMATCH|INVALID_CA|INVALID_PURPOSE|PATH_LENGTH)/;
 
@@ -125,7 +125,7 @@ export function asInternal(err: unknown): unknown {
 /** A failure of the database driver or of the system, not of this code. */
 export function isInternal(err: unknown): boolean {
   if (typeof err !== 'object' || err === null) return false;
-  if (known.has(err) || (err instanceof Error && DRIVER_TEXT.test(err.message))) return true;
+  if (known.has(err) || (err instanceof Error && DRIVER_TEXT.some((text) => text.test(err.message)))) return true;
   const { code, severity, syscall } = err as { code?: unknown; severity?: unknown; syscall?: unknown };
   // pg's DatabaseError: a severity and a five-character SQLSTATE.
   if (typeof severity === 'string' && typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) return true;
