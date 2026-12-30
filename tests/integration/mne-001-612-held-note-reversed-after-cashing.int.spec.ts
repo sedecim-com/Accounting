@@ -14,6 +14,7 @@ import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-se
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { JournalEntryType } from '../../src/types/index.js';
+import { textIn } from '../../src/utils/errors.js';
 
 /**
  * MNE-001-612 (#792, risk 1 of #905) · A CREDIT NOTE ON A HELD CHEQUE,
@@ -155,7 +156,7 @@ async function vat(b: Book, month?: number): Promise<[string, string, string]> {
 const paper = (b: Book, month: number): Promise<IvaWorkpaper> =>
   buildIvaWorkpaper({ tenantId: b.f.tenantId, entityId: b.f.entityId, year: 2026, month });
 const at16 = (wp: IvaWorkpaper) => [Number(wp.figures.charged.tasa16.base).toFixed(2), Number(wp.figures.charged.tasa16.iva).toFixed(2)];
-const tieOut = (wp: IvaWorkpaper) => wp.findings.find((h) => h.codigo === TIE_OUT);
+const tieOut = (wp: IvaWorkpaper) => wp.findings.filter((h) => h.codigo === TIE_OUT).map((h) => textIn(h.mensaje, 'es'))[0];
 const silent = (wp: IvaWorkpaper) => expect(wp.findings.map((h) => h.codigo)).not.toContain(TIE_OUT);
 
 afterAll(async () => {
@@ -199,13 +200,13 @@ describe('the note reversed after the cashing', () => {
     const june = await paper(b, 6);
     expect(at16(june)).toEqual(['1000.00', '160.00']);
     expect(june.ledger.iva_trasladado).toBe('-128.0000');
-    expect(tieOut(june)?.mensaje).toContain('CFF art. 32');
-    expect(tieOut(june)?.mensaje).toContain(KEY);
+    expect(tieOut(june)).toContain('CFF art. 32');
+    expect(tieOut(june)).toContain(KEY);
     // The void is dated today, so the pair's month is today's.
     const [{ date }] = await pairs(b);
     const month = await paper(b, Number(date.slice(5, 7)));
     expect(month.ledger.iva_trasladado).toBe('-32.0000');
-    expect(tieOut(month)?.mensaje).toContain(KEY);
+    expect(tieOut(month)).toContain(KEY);
   }, 240_000);
 
   it('C3 · applied again for 928.00 on 06-05, then N reversed 07-10: 2150 keeps 200.00, the cash of the 232.00 now carrying 32.00, and July ties at 200.00 / 32.00', async () => {

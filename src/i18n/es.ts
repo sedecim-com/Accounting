@@ -46,7 +46,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.FX_REVALUATION_KEY_LOCKED':
     '{policy} no puede cambiar ahora: {entity} revaluó {period}, que aún no tiene cierre definitivo, y los meses de su ejercicio que faltan por revaluar se medirían con el valor nuevo. Cambia cuando los meses revaluados estén sellados, o al inicio de un ejercicio: cuando el ejercicio siguiente esté abierto, sin revaluación todavía, y cada mes anterior esté revaluado o con cierre definitivo.',
   'error.FX_RATE_MISSING':
-    'No hay tipo de cambio {from}→{to} de la fuente {source} para {date}. Captúralo con: mnemosine fx rate set {from}/{to} {date} TASA --source {source}, o descárgalo con: mnemosine fx rate download. No se toma otra fuente ni otra fecha en silencio: la fuente la eligió el panel de políticas, y es un criterio del despacho.',
+    'No hay tipo de cambio {from}→{to} de la fuente {source} para {date}. Captúralo con: mnemosine fx rate set {from}/{to} {date} TASA --source {source}. No se toma otra fuente ni otra fecha en silencio: la fuente la eligió el panel de políticas, y es un criterio del despacho.',
   // ---- MNE-001-154 · the AccountingError of src/services/accounting; see en.ts ----
   'error.MISSING_ROLE_ACCOUNT.unmapped':
     'No hay cuenta mapeada al rol "{role}" en esta entidad. Siembra la contabilidad con: mnemosine init --section identity (o revisa qué falta con: mnemosine doctor)',
@@ -115,7 +115,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.FX_RATE_RECORDER_UNKNOWN':
     'No hay un usuario {user} en esta instalación: un tipo de cambio es del despacho de quien lo registra, así que no se registra.',
   'error.FX_RATE_MISSING.policy_source':
-    "No hay tipo de cambio {from}→{to} de la fuente '{source}' para {date}. Captúralo con: mnemosine fx rate set {from}/{to} {date} <tasa> --source {source} — o descárgalo con: mnemosine fx rate download. No se toma otra fuente ni otra fecha en silencio: la política fuente_tipo_cambio ({policy}) es un criterio fiscal del despacho, no una preferencia de esta función.",
+    "No hay tipo de cambio {from}→{to} de la fuente '{source}' para {date}. Captúralo con: mnemosine fx rate set {from}/{to} {date} <tasa> --source {source}. No se toma otra fuente ni otra fecha en silencio: la política fuente_tipo_cambio ({policy}) es un criterio fiscal del despacho, no una preferencia de esta función.",
   'error.TENANT_NO_RESUELTO.close':
     'No se pudo determinar el inquilino de la entidad {entity}: el cierre no se registra sin rastro.',
   'error.CIERRE_YA_EMITIDO':
@@ -323,7 +323,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.FORBIDDEN.sat_unattended_not_admin':
     'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
-    'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
+    'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con el permiso settings:manage Y acceso a esta entidad. Esta versión no tiene un comando que dé ese acceso: quien opera la base de datos escribe el id de la entidad en users.accessible_entities.',
   'filing.workpaper.iva.finding_proration_by_destination':
     'Del IVA pagado del mes ({paid}), {taxedOnly} es de gastos usados sólo para actos gravados o al 0 % y se acredita completo (LIVA art. 5o. fr. V inc. a), {exemptOnly} de gastos usados sólo para actos por los que no se paga el impuesto y no se acredita (inc. b), y {mixed} de gastos mixtos, que se acredita en la proporción {factor} ({taxedActs} de actos gravados de {totalActs}, del {from} al {to}; inc. c): {creditable} acreditable. Las comisiones bancarias, las notas de crédito recibidas y los renglones de gasto que nadie clasificó van por la proporción. La parte no acreditable ({notCreditable}) sigue en iva_acreditable hasta que una persona postea el borrador de cierre que lleva la de cada gasto a su cuenta (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
@@ -1548,6 +1548,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'El comprobante es de {issuer} para {receiver} y la entidad es {entity}: no es parte de la operación. Revisa si se subió a la entidad equivocada.',
   'error.CFDI_REQUIERE_DECISION.missing_accounts':
     'La entidad no tiene cuenta para: {missing}. Siembra la contabilidad con: mnemosine init --section identity',
+  'error.CFDI_RECONCILIATION_FAILED.received':
+    'La póliza aprobada no cuadra con el CFDI {uuid}: {figures}. Tolerancia por cifra: {tolerance} (cfdi_tolerancia_cuadre). No se contabilizó nada. {other, select, none {Corrige el borrador (e en `mnemosine review`) y vuelve a aprobarlo.} other {El propio total del CFDI deja {other} fuera de estas cifras, como hacen el IEPS o un impuesto local (hospedaje). Si el borrador puede quedar dentro de la tolerancia, corrígelo (e en `mnemosine review`) y vuelve a aprobarlo; si no, recházalo ahí y registra el CFDI con `mnemosine bill inbox run {id}`.}}',
+  'error.CFDI_RECONCILIATION_FAILED.received_figure':
+    '{figure, select, total_paid {el total (abono a bancos, PUE pagada)} total_owed {el total (abono a proveedores)} vat {el IVA trasladado} withheld {las retenciones (ISR + IVA, misma cuenta)} isr_withheld {el ISR retenido} vat_withheld {el IVA retenido} other {el subtotal menos el descuento (cargos que no son impuestos)}}: {entry} en la póliza y {cfdi} en el CFDI (diferencia {difference}){counted, select, paid {, contado en iva_acreditable, porque la póliza paga la PUE} owed {, contado en iva_pendiente_acreditar, donde espera hasta que se pague} other {}}',
   'error.CFDI_REQUIERE_DECISION.unbalanced': 'El asiento propuesto no cuadra: cargos {debits} vs abonos {credits}.',
   'error.VALIDATION_ERROR.cfdi.forbidden_character':
     'CFDI inválido: el archivo trae el carácter {character}, que XML no permite. Pide el archivo otra vez a quien lo emitió.',
@@ -1724,6 +1728,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'no se devenga: la renuncia paga prima de antigüedad sólo con quince años cumplidos (LFT art. 162 fr. III)',
   'payroll.finiquito.seniority_premium.not_calculated':
     'SIN CALCULAR: faltó el salario mínimo de la zona, del que cuelga el tope del art. 486. Se deben {days} días de prima de antigüedad y NO están en este total',
+  'payroll.finiquito.indemnity.not_included':
+    'NO INCLUIDA: este total no lleva indemnización, y esta versión no la calcula. {reason, select, despido {En un despido injustificado el trabajador elige entre que lo reinstalen y tres meses de salario (LFT art. 48). El patrón que el art. 49 exime de reinstalar debe, en su lugar, la indemnización del art. 50, que ya trae esos tres meses: no se cuentan dos veces.} other {Si se debe o no, compruébalo tú: quien se separa dentro de los treinta días siguientes a una causa del art. 51 tiene derecho a la indemnización del art. 50 (LFT art. 52), y esta versión no comprueba ni la causa ni el plazo.}}',
   'payroll.finiquito.seniority_premium.calculated':
     '{days} días × {base} (LFT art. 162 fr. I, base topada por el 486 con un mínimo de {minimumWage})',
   // ---- MNE-001-822 · I9 by folder, part 7c: the SUA cross-check and the data gaps of src/services/payroll; see en.ts ----
@@ -3184,6 +3190,9 @@ export const ES: Record<keyof typeof EN, string> = {
   /** `taken` and `left`: `none`, or a list of `month, rate: base + IVA`. */
   'filing.workpaper.iva.finding_note_remainder':
     'Las notas de crédito se restan hasta el valor de los actos gravados del mes, tasa por tasa, y lo que sobra pasa a los meses siguientes (RLIVA art. 24: «hasta por el valor de las actividades por las que se deba pagar el Impuesto. En el caso de resultar remanentes se deducirán en las siguientes declaraciones de pagos mensuales hasta agotarlos»). Restado aquí de meses anteriores (mes, tasa: base + IVA): {taken, select, none {nada} other {{taken}}}. Queda para los meses siguientes: {left, select, none {nada} other {{left}}}. El artículo no dice en qué orden se restan los remanentes de varios meses: este papel empieza por el más antiguo.',
+  'filing.workpaper.iva.finding_tie_out':
+    'El {side, select, charged {IVA trasladado cobrado por tasa} creditable {IVA acreditable pagado por tasa} other {IVA retenido que las ventas del mes registraron al emitirse}} suma {facts} y el movimiento del mes de la cuenta de rol {role}{side, select, withheld { (cargos)} other {}} es {ledger}. Revisa las pólizas del mes antes de declarar. {side, select, withheld {Un asiento manual, una venta registrada sin su retención o una retención registrada con el cobro pueden explicar la diferencia: el primer importe suma sólo lo que se registró al emitir las facturas del mes, y el segundo todos los cargos de la cuenta. Ninguno es por sí solo el IVA retenido del mes: concilia cada cobro con su póliza, sea cual sea el mes en que se emitió su factura.} other {Una nota de crédito, un asiento manual, un documento sin renglones o uno en otra moneda cobrado o pagado a otro tipo de cambio que el suyo pueden explicar la diferencia. Concilia cada documento con su póliza antes de tomar cualquiera de los dos importes.}}{causes, select, none {} other { De la diferencia de {gap}, estos documentos explican {named}: {list}.}}',
+  'filing.workpaper.iva.tie_out_cause': '{cause} ({amount})',
   'filing.workpaper.iva.line_note_remainder': 'notas de crédito de {month}, remanente',
   'filing.workpaper.iva.cause_note_remainder':
     'las notas de crédito de {month} {way, select, left {pasan de los actos gravados de su mes, y lo que sobra va a los siguientes} other {dejaron un remanente que este mes resta, y 2120 ya se había movido con sus pólizas}} (RLIVA art. 24)',
@@ -5082,19 +5091,19 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.reconciliation_tolerance.question':
     '¿Una conciliación bancaria tiene que llegar exactamente a cero, o se puede arrastrar un residuo pequeño?',
   'policy.reconciliation_tolerance.impact':
-    'Gobierna `bank reconciliation close`. Con «cero_exacto» la sesión sólo llega a `balanced` cuando los dos lados coinciden al centavo, y la lista de verificación del cierre se puede leer como prueba de que el efectivo se verificó. Con una tolerancia, lo que quede por debajo se arrastra como una partida en conciliación con nombre en vez de bloquear: se cierra más rápido, y el residuo hay que perseguirlo después o envejece.',
+    'Gobierna `bank reconciliation close`. Con «cero_exacto» la sesión sólo llega a `balanced` cuando los dos lados coinciden al centavo, y la lista de verificación del cierre se puede leer como prueba de que el efectivo se verificó. Con una tolerancia, una diferencia de hasta el importe dado con --tolerance no bloquea: queda escrita en la sesión, sin partida, responsable ni fecha con que perseguirla.',
   'policy.reconciliation_tolerance.rationale':
     'La lista de verificación del cierre lee una sesión cuadrada como evidencia de que el saldo del efectivo se verificó. Una tolerancia hace esa evidencia más débil de lo que parece, así que hay que pedirla, nunca suponerla.',
   'policy.reconciliation_tolerance.why':
     'Una conciliación bancaria que «casi» cuadra es el escondite más viejo para un error: el residuo es pequeño cada mes y nunca es la misma cosa pequeña. Si tu despacho cierra en cero exacto es una política real: algunos lo hacen, otros arrastran una tolerancia y la persiguen.',
   'policy.reconciliation_tolerance.what':
-    'Con «cero_exacto» me niego a cerrar una sesión cuyos dos lados difieren por un centavo, y te digo qué falta explicar. Con una tolerancia la cierro y dejo el residuo como partida en conciliación con responsable y fecha, para que no envejezca en silencio.',
+    'Con «cero_exacto» me niego a cerrar una sesión cuyos dos lados difieren por un centavo, y te digo qué falta explicar. Con una tolerancia la cierro y escribo la diferencia en la sesión. No abro ninguna partida: quien cierra tiene que darle seguimiento.',
   'policy.reconciliation_tolerance.if_skipped':
     'Exijo cero exacto. Nada se rompe; algunos meses tendrás que perseguir un centavo antes de que cierre.',
   'policy.reconciliation_tolerance.option.cero_exacto':
     'Cero exacto: nada cierra hasta que los dos lados coinciden al centavo',
   'policy.reconciliation_tolerance.option.tolerancia_con_residual':
-    'Permitir un residuo por debajo de la tolerancia, arrastrado como partida con nombre',
+    'Permitir una diferencia de hasta la tolerancia, escrita en la sesión',
 
   'policy.unexplained_bank_line_at_close.question':
     'Al cierre, ¿qué pasa con un renglón del banco que no tiene una póliza que lo explique?',
@@ -9315,7 +9324,7 @@ QUÉ QUEDA REGISTRADO
   'init.import.check.drafts':
     '{count, plural, one {# borrador de saldo inicial en espera de aprobación} other {# borradores de saldo inicial en espera de aprobación}}',
   'init.import.check.drafts_fix': 'Apruébalo o recházalo con `{command}`',
-  'init.first_run.no_env': 'no hay archivo .env (nunca se configuró)',
+  'init.first_run.no_env': 'no hay archivo .env en esta carpeta ni en ~/.mnemosine; si el programa ya se configuró en otra carpeta, ábrelo desde ahí',
   'init.first_run.no_database_url': '{variable} no está definida (agrégala a tu .env)',
   'init.first_run.database_unreachable': 'sin conexión con la base de datos: {message}',
   'init.first_run.timed_out': 'se agotó el tiempo de espera tras {ms} ms',
@@ -9767,7 +9776,7 @@ QUÉ QUEDA REGISTRADO
   'payroll.isn_rate_set.reaches_nobody': 'NADIE: ningún trabajador vivo de esta entidad lleva "{state}" en {source}',
   'payroll.isn_rate_set.keys_in_use': 'claves que sí se usan: {keys}',
   'payroll.isn_rate_set.blank_key': '(vacía)',
-  'payroll.isn_rate_set.key_too_long': 'employees.work_state es VARCHAR(2) y esta clave tiene 3 letras: nunca puede coincidir. Captura la clave de 2 letras que llevan tus trabajadores, o corrige a los trabajadores.',
+  'payroll.isn_rate_set.key_not_three_letters': 'La clave del estado de un trabajador mexicano es la de tres letras del SAT (JAL, CMX, NLE). Con {state} la tasa nunca alcanza a nadie: captura la clave de tres letras.',
   'payroll.isn_rate_set.overlap': 'SOLAPE',
   'payroll.isn_rate_set.overlap_detail': '{state} {from} -> {to} a {rate}: el disparador trg_isn_sin_solape va a rechazar esta escritura.',
   'payroll.isn_rate_set.heading': 'Por capturar una tasa de ISN',
@@ -9801,13 +9810,15 @@ QUÉ QUEDA REGISTRADO
   'payroll.tax_deposit.none': 'No hay nada acumulado que coincida. `employer_tax_liabilities` se escribe cuando una corrida de nómina CIERRA (aprobada o pagada), no cuando se calcula: una lista vacía casi siempre quiere decir que todavía no se ha cerrado ninguna corrida en esta ventana, no que no se deba nada.',
   'payroll.tax_deposit.summary': '{shown} de {total, plural, one {# renglón} other {# renglones}} · {amount} MXN a la vista · estado {statuses}{scope, select, all { · todas las entidades} other {}}',
   'payroll.tax_deposit.overdue': '{count, plural, one {# renglón ya pasó su fecha límite y sigue abierto} other {# renglones ya pasaron su fecha límite y siguen abiertos}}. El impuesto patronal vencido causa recargos y actualización por ley; la fecha es la fecha.',
+  'payroll.tax_deposit.overdue_mx':
+    '{count, plural, one {# de ellos es mexicano} other {# de ellos son mexicanos}} (IMSS, INFONAVIT o impuesto sobre nómina). Esta versión no registra ese pago, así que el renglón sigue abierto aquí después de pagado: cotéjalo con el comprobante.',
   'payroll.tax_deposit.due_date_rule':
     'Las fechas del IMSS y del INFONAVIT son el día 17 de la ley y el impuesto sobre nómina lleva el día de su estado. Ninguna se recorre al día hábil: el artículo 12 del CFF necesita un calendario de días inhábiles que este sistema no tiene.',
   'payroll.tax_deposit.not_computed':
     '{count} renglón(es) no tienen fecha límite: {jurisdictions}. El calendario de depósito de un estado de EE. UU. todavía no se calcula, y un estado mexicano cuya ley no se leyó no lleva fecha; se listan con --until cualquiera que sea la fecha, para que ninguno quede fuera.',
   'payroll.employee.create.file_missing': 'Falta --file: los identificadores se leen de un archivo, nunca de banderas.',
   'payroll.employee.create.file_not_json': '--file no es JSON válido.',
-  'payroll.employee.create.file_not_object': '--file tiene que traer UN empleado como objeto JSON; la carga masiva es `{command}`.',
+  'payroll.employee.create.file_not_object': '--file tiene que traer UN empleado como objeto JSON. Esta versión no tiene carga masiva: corre el comando una vez por empleado.',
   'payroll.employee.create.file_scoped': '--file no puede fijar {fields}: la entidad es la que se nombra con -e/--entity.',
   'payroll.employee.create.file_unknown_fields': '--file trae campos desconocidos: {fields}.',
   'payroll.employee.create.missing': 'Falta {fields}.',
@@ -9834,10 +9845,10 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.garnishment.maintenance_takes_no_ccpa':
     '{flags}: una pension_alimenticia no lleva ninguna. Contestan los topes del título III de la CCPA y la exención de la Pub 1494 de una orden estadounidense; la LFT no pone tope a la pensión alimenticia, y la cifra que escribió el juez es la orden. Quítalas. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.maintenance_above_net':
-    'Se rechaza el recibo de {employee}: sus órdenes de pensión alimenticia retienen {withheld} y le quedan {available} después de los impuestos y de los demás descuentos. La ley no pone tope a la pensión alimenticia (LFT arts. 97 fr. I y 110 fr. V), así que no se recorta, y no se puede retener dinero que no existe. Órdenes: {orders}. Coteja el importe registrado con el oficio del juzgado, o archiva la orden que ya no aplica. No se escribió nada.',
+    'Se rechaza el recibo de {employee}: sus órdenes de pensión alimenticia retienen {withheld} y le quedan {available} después de los impuestos y de los demás descuentos. La ley no pone tope a la pensión alimenticia (LFT arts. 97 fr. I y 110 fr. V), así que no se recorta, y no se puede retener dinero que no existe. Órdenes: {orders}. {earned, select, no {El trabajador no ganó nada en este periodo, así que la orden puede estar bien: no la cambies por esto. Déjalo fuera del archivo de la corrida y registra aparte lo que la empresa todavía deba por él.} other {Coteja el importe registrado con el oficio del juzgado, o archiva la orden que ya no aplica.}} No se escribió nada.',
   // MNE-001-1221 (#1330): a Mexican net below zero; see en.ts.
   'error.VALIDATION_ERROR.payroll.negative_net':
-    'Se rechaza el recibo de {employee}: paga {income} y {count, plural, =0 {no lleva ningún descuento} other {sus descuentos suman {withheld}}}, así que su neto sería {net}. {count, plural, =0 {} other {Descuentos, del mayor al menor: {deductions}. }}Un recibo no puede pagar menos de cero, y ningún descuento se recorta solo. Baja o quita el descuento que no cabe, o corrige las percepciones, y vuelve a calcular la corrida. No se escribió nada.',
+    'Se rechaza el recibo de {employee}: paga {income} y {count, plural, =0 {no lleva ningún descuento} other {sus descuentos suman {withheld}}}, así que su neto sería {net}. {count, plural, =0 {} other {Descuentos, del mayor al menor: {deductions}. }}Un recibo no puede pagar menos de cero, y ningún descuento se recorta solo. Baja o quita el descuento que no cabe, o corrige las percepciones, y vuelve a calcular la corrida. El crédito INFONAVIT y la pensión alimenticia fija salen del expediente del trabajador y aquí no se bajan: si no ganó nada en todo el periodo, déjalo fuera del archivo de la corrida y registra aparte lo que la empresa todavía deba por él. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.negative_net.item':
     '{type, select, isr {ISR} imss_employee {cuota obrera del IMSS} infonavit_credit {crédito INFONAVIT} employment_subsidy_recovered {subsidio para el empleo del mes que se recupera} other {{type}}} {amount}',
   'payrun.type_unknown': 'se esperaba uno de {types}',
@@ -12454,7 +12465,7 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.payroll.benefit_terms.not_mx':
     'El empleado {employee} está en la nómina de {country}: el aguinaldo y la prima vacacional son prestaciones de la LFT mexicana. No se escribió nada.',
   'error.FORBIDDEN.employee_benefit_terms_not_admin':
-    'Las condiciones de prestaciones propias de un trabajador ({code}) las declara el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
+    'Las condiciones de prestaciones propias de un trabajador ({code}) las declara el administrador de la entidad: hace falta un usuario con el permiso settings:manage Y acceso a esta entidad. Esta versión no tiene un comando que dé ese acceso: quien opera la base de datos escribe el id de la entidad en users.accessible_entities.',
   // ---- end of decision review #1502 (benefit terms) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',

@@ -96,6 +96,11 @@ provides:
     # `annual_salary` whose `sbc` is at the LSS art. 28 ceiling (25 UMA) on the termination date.
     # `basis.daily_wage_estimate` (boolean) is true when the daily wage was reconstructed from
     # the SBC. Additive field; a call that answered 0.00 now answers 422. Rollback: revert.
+    # CONTRACT (MNE-001-1437, compatible): POST /v1/payroll/finiquito returns `indemnity_note`, a
+    # text in the response's language or null: when `termination_reason` is a dismissal or a
+    # rescission by the worker, it says that `total` carries no indemnity (LFT arts. 48 to 52). Of a
+    # rescission it does not say that one is owed: neither the cause nor its term is checked.
+    # No amount changes. Rollback: revert the commit.
     # CONTRACT: the 422 of validateBody and validateQuery is written by catalog key
     # (MNE-001-152, #151). With no supported Accept-Language (none, `*`, or only
     # unsupported languages) it stays English, and under Accept-Language en, and in

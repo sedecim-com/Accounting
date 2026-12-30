@@ -71,7 +71,7 @@ export const EN = {
     '{policy} cannot change now: {entity} revalued {period}, which is not hard-closed yet, and the months still to be revalued in its fiscal year would be measured under the new value. It changes once the revalued months are sealed, or at the start of a fiscal year: when the next fiscal year is open, has no revaluation yet, and every month before it is revalued or hard-closed.',
   /** `AccountingError('FX_RATE_MISSING')` when the source was chosen by a panel key other than fuente_tipo_cambio (the closing revaluation). */
   'error.FX_RATE_MISSING':
-    'There is no {from}→{to} rate from the source {source} for {date}. Enter it with: mnemosine fx rate set {from}/{to} {date} RATE --source {source}, or download it with: mnemosine fx rate download. No other source or date is taken silently: the source was chosen on the policy panel, and it is a criterion of the firm.',
+    'There is no {from}→{to} rate from the source {source} for {date}. Enter it with: mnemosine fx rate set {from}/{to} {date} RATE --source {source}. No other source or date is taken silently: the source was chosen on the policy panel, and it is a criterion of the firm.',
 
   // ---- MNE-001-154 · the AccountingError of src/services/accounting that were Spanish prose (issue #151) ----
   // `error.<CODE>` when the code has one text in the folder, `error.<CODE>.<case>`
@@ -151,7 +151,7 @@ export const EN = {
   'error.FX_RATE_RECORDER_UNKNOWN':
     'No user {user} on this installation: a rate belongs to the firm of whoever records it, so it is not recorded.',
   'error.FX_RATE_MISSING.policy_source':
-    "There is no {from}→{to} rate from the source '{source}' for {date}. Enter it with: mnemosine fx rate set {from}/{to} {date} <rate> --source {source}, or download it with: mnemosine fx rate download. No other source or date is taken silently: the policy fuente_tipo_cambio ({policy}) is a tax criterion of the firm, not a preference of this function.",
+    "There is no {from}→{to} rate from the source '{source}' for {date}. Enter it with: mnemosine fx rate set {from}/{to} {date} <rate> --source {source}. No other source or date is taken silently: the policy fuente_tipo_cambio ({policy}) is a tax criterion of the firm, not a preference of this function.",
   // period-close.ts
   'error.TENANT_NO_RESUELTO.close':
     'The tenant of entity {entity} could not be determined: the close is not recorded without a trail.',
@@ -385,7 +385,7 @@ export const EN = {
   'error.FORBIDDEN.sat_unattended_not_admin':
     'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
-    'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with settings:manage on this entity.',
+    'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with the permission settings:manage AND access to this entity. This version has no command that grants that access: whoever runs the database writes the entity id in users.accessible_entities.',
   'filing.workpaper.iva.finding_proration_by_destination':
     'Of the VAT paid in the month ({paid}), {taxedOnly} is on expenses used only for taxed or 0 % acts and is credited whole (LIVA art. 5o. fr. V inc. a), {exemptOnly} on expenses used only for acts that pay no VAT and is not credited (inc. b), and {mixed} on mixed expenses, credited in the proportion {factor} ({taxedActs} of taxed acts out of {totalActs}, from {from} to {to}; inc. c): {creditable} credited. Bank fees, received credit notes and the bill lines nobody classified go by the proportion. The non-creditable share ({notCreditable}) stays in iva_acreditable until a person posts the close draft that moves the share of each bill to its expense (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
@@ -1739,6 +1739,14 @@ export const EN = {
   // cfdi-posting-plan.ts
   'error.CFDI_REQUIERE_DECISION.missing_accounts':
     'The entity has no account for: {missing}. Seed the books with: mnemosine init --section identity',
+  /**
+   * The approval of a received draft whose entry does not carry the CFDI's figures. `figures` is a list of
+   * the key below; `other` is what the CFDI's own total leaves outside them, or `none` within the tolerance.
+   */
+  'error.CFDI_RECONCILIATION_FAILED.received':
+    'The approved entry does not match CFDI {uuid}: {figures}. Tolerance per figure: {tolerance} (cfdi_tolerancia_cuadre). Nothing was posted. {other, select, none {Correct the draft (e in `mnemosine review`) and approve again.} other {The CFDI\'s own total leaves {other} outside these figures, as IEPS or a local tax (lodging) does. If the draft can be brought within the tolerance, correct it (e in `mnemosine review`) and approve again; if not, reject it there and record the CFDI with `mnemosine bill inbox run {id}`.}}',
+  'error.CFDI_RECONCILIATION_FAILED.received_figure':
+    '{figure, select, total_paid {total (credit to bank, paid PUE)} total_owed {total (credit to accounts payable)} vat {transferred VAT} withheld {withholdings (ISR + VAT, same account)} isr_withheld {ISR withheld} vat_withheld {VAT withheld} other {subtotal minus discount (non-tax debits)}} is {entry} in the entry and {cfdi} in the CFDI (difference {difference}){counted, select, paid {, counted in iva_acreditable, as the entry pays the PUE} owed {, counted in iva_pendiente_acreditar, where it waits until paid} other {}}',
   'error.CFDI_REQUIERE_DECISION.unbalanced': 'The proposed entry does not balance: debits {debits} vs credits {credits}.',
   // cfdi-query-service.ts
   // cfdi-parser.ts: what a CFDI must hold to come in. {character} is the character's code, U+001B.
@@ -1952,6 +1960,8 @@ export const EN = {
     'not earned: a resignation pays a seniority premium only after fifteen full years of service (LFT art. 162 fr. III)',
   'payroll.finiquito.seniority_premium.not_calculated':
     'NOT CALCULATED: the minimum wage of the zone is missing, and the cap of art. 486 hangs on it. {days} days of seniority premium are owed and are NOT in this total',
+  'payroll.finiquito.indemnity.not_included':
+    'NOT INCLUDED: this total carries no indemnity, and this version does not calculate it. {reason, select, despido {In an unjustified dismissal the worker chooses between being reinstated and three months of wages (LFT art. 48). An employer released from reinstating by art. 49 owes the indemnity of art. 50 instead, which already has those three months in it: they are not counted twice.} other {Whether one is owed is for you to check: a worker who leaves within thirty days of a cause of art. 51 is entitled to the indemnity of art. 50 (LFT art. 52), and this version checks neither the cause nor the term.}}',
   'payroll.finiquito.seniority_premium.calculated':
     '{days} days × {base} (LFT art. 162 fr. I, base capped by art. 486 with a minimum wage of {minimumWage})',
 
@@ -3535,6 +3545,10 @@ export const EN = {
   /** `taken` and `left`: `none`, or a list of `month, rate: base + IVA`. */
   'filing.workpaper.iva.finding_note_remainder':
     'Credit notes are subtracted up to the value of the taxed acts of the month, rate by rate, and the rest goes to the following months (RLIVA art. 24: «hasta por el valor de las actividades por las que se deba pagar el Impuesto. En el caso de resultar remanentes se deducirán en las siguientes declaraciones de pagos mensuales hasta agotarlos»). Subtracted here from earlier months (month, rate: base + IVA): {taken}. Left for the following months: {left}. The article does not say in which order the remainders of several months go: this paper starts with the oldest.',
+  // MNE-001-1437 · `role` is the account's role; the amounts are data, and a cause with no key reads as it was written.
+  'filing.workpaper.iva.finding_tie_out':
+    'The {side, select, charged {IVA charged and collected, by rate,} creditable {creditable IVA paid, by rate,} other {IVA withheld from the entity that the sales of the month recorded when issued}} adds up to {facts}, and the movement of the month in the account with the role {role}{side, select, withheld { (debits)} other {}} is {ledger}. Review the entries of the month before filing. {side, select, withheld {A manual entry, a sale recorded without its withholding or a withholding recorded with a collection can explain the difference: the first amount adds only what was recorded when the invoices of the month were issued, and the second every debit of the account. Neither is by itself the IVA withheld in the month: reconcile each collection with its entry, whenever its invoice was issued.} other {A credit note, a manual entry, a document without lines, or one in another currency collected or paid at a different rate from its own can explain the difference. Reconcile each document with its entry before you take either amount.}}{causes, select, none {} other { Of the difference of {gap}, these documents explain {named}: {list}.}}',
+  'filing.workpaper.iva.tie_out_cause': '{cause} ({amount})',
   'filing.workpaper.iva.line_note_remainder': 'credit notes of {month}, remainder',
   'filing.workpaper.iva.cause_note_remainder':
     'the credit notes of {month} {way, select, left {exceed the taxed acts of their month, and the rest goes to the following ones} other {left a remainder that this month subtracts, and 2120 had moved with their entries}} (RLIVA art. 24)',
@@ -5513,19 +5527,19 @@ export const EN = {
   'policy.reconciliation_tolerance.question':
     'Must a bank reconciliation come to exactly zero, or may a small residual be carried?',
   'policy.reconciliation_tolerance.impact':
-    'Governs `bank reconciliation close`. With "cero_exacto" the session only reaches `balanced` when the two sides agree to the cent, and the close checklist can be read as proof the cash was verified. With a tolerance, anything under it is carried as a named reconciling item instead of blocking — faster to close, and the residual has to be chased later or it ages.',
+    'Governs `bank reconciliation close`. With "cero_exacto" the session only reaches `balanced` when the two sides agree to the cent, and the close checklist can be read as proof the cash was verified. With a tolerance, a difference up to the amount given with --tolerance does not block: it stays written on the session, with no item, owner or date to chase it by.',
   'policy.reconciliation_tolerance.rationale':
     'The close checklist reads a balanced session as evidence the cash balance was verified. A tolerance makes that evidence weaker than it looks, so it has to be asked for, never assumed.',
   'policy.reconciliation_tolerance.why':
     'A bank reconciliation that "almost" agrees is the oldest place for an error to hide: the residual is small every month and never the same small thing. Whether your firm closes on an exact zero is a real policy — some do, some carry a tolerance and chase it.',
   'policy.reconciliation_tolerance.what':
-    'With "cero_exacto" I refuse to close a session whose two sides differ by a cent, and tell you what is unexplained. With a tolerance I close it and leave the residual as a reconciling item with an owner and a date, so it cannot quietly age.',
+    'With "cero_exacto" I refuse to close a session whose two sides differ by a cent, and tell you what is unexplained. With a tolerance I close it and write the difference on the session. I open no item for it: whoever closes has to follow it up.',
   'policy.reconciliation_tolerance.if_skipped':
     'I demand an exact zero. Nothing breaks; some months you will have to chase a cent before I close.',
   'policy.reconciliation_tolerance.option.cero_exacto':
     'Exactly zero: nothing closes until the two sides agree to the cent',
   'policy.reconciliation_tolerance.option.tolerancia_con_residual':
-    'Allow a residual under the tolerance, carried as a named item',
+    'Allow a difference up to the tolerance, written on the session',
 
   'policy.unexplained_bank_line_at_close.question':
     'At close, what happens to a bank line with no book entry to explain it?',
@@ -10416,7 +10430,7 @@ WHAT IS RECORDED
   'init.import.check.no_data_fix': 'Import with `{onboard}` or ingest CFDIs with `{ingest}`',
   'init.import.check.drafts': '{count} opening-balance draft(s) awaiting approval',
   'init.import.check.drafts_fix': 'Approve or reject with `{command}`',
-  'init.first_run.no_env': 'no .env file (never configured)',
+  'init.first_run.no_env': 'no .env file in this folder or in ~/.mnemosine; if the program was already set up in another folder, open it from there',
   'init.first_run.no_database_url': '{variable} is not set (add it to your .env)',
   'init.first_run.database_unreachable': 'database unreachable: {message}',
   'init.first_run.timed_out': 'timed out after {ms}ms',
@@ -10911,7 +10925,7 @@ WHAT IS RECORDED
   'payroll.isn_rate_set.reaches_nobody': 'NOBODY: no live worker of this entity carries "{state}" in {source}',
   'payroll.isn_rate_set.keys_in_use': 'keys actually in use: {keys}',
   'payroll.isn_rate_set.blank_key': '(blank)',
-  'payroll.isn_rate_set.key_too_long': 'employees.work_state is VARCHAR(2) and this key is 3 letters: it can never match. Capture the 2-letter key your workers carry, or fix the workers.',
+  'payroll.isn_rate_set.key_not_three_letters': 'The state key of a Mexican worker is the three-letter one of the SAT (JAL, CMX, NLE). With {state} the rate never reaches anybody: enter the three-letter key.',
   /** A preview label, and the mark that paints the line yellow. */
   'payroll.isn_rate_set.overlap': 'OVERLAP',
   'payroll.isn_rate_set.overlap_detail': '{state} {from} -> {to} at {rate}: the trigger trg_isn_sin_solape will refuse this write.',
@@ -10951,13 +10965,15 @@ WHAT IS RECORDED
   /** `scope` is `all` with --all-entities. */
   'payroll.tax_deposit.summary': '{shown} of {total} row(s) · {amount} MXN shown · status {statuses}{scope, select, all { · all entities} other {}}',
   'payroll.tax_deposit.overdue': '{count} row(s) are past their due date and still open. Overdue employer tax accrues surcharges and updating by law; the date is the date.',
+  'payroll.tax_deposit.overdue_mx':
+    '{count, plural, one {# of them is Mexican} other {# of them are Mexican}} (IMSS, INFONAVIT or state payroll tax). This version does not record that payment, so the row stays open here after it is paid: check it against the receipt.',
   'payroll.tax_deposit.due_date_rule':
     'The IMSS and INFONAVIT dates are the 17th of the law and a state payroll tax carries the day of its own state. None is adjusted to a business day: article 12 of the CFF needs a holiday calendar this system does not have.',
   'payroll.tax_deposit.not_computed':
     '{count} row(s) have no due date: {jurisdictions}. The deposit schedule of a US state is not computed yet, and a Mexican state whose law was not read gets no date; they are listed under --until whatever the date, so that none is left out.',
   'payroll.employee.create.file_missing': 'Missing --file: identifiers are read from a file, never from flags.',
   'payroll.employee.create.file_not_json': '--file is not valid JSON.',
-  'payroll.employee.create.file_not_object': '--file must hold ONE employee as a JSON object; bulk loading is `{command}`.',
+  'payroll.employee.create.file_not_object': '--file must hold ONE employee as a JSON object. This version has no bulk load: run the command once per employee.',
   'payroll.employee.create.file_scoped': '--file may not set {fields}: the entity is the one named with -e/--entity.',
   'payroll.employee.create.file_unknown_fields': '--file has unknown fields: {fields}.',
   'payroll.employee.create.missing': 'Missing {fields}.',
@@ -10984,10 +11000,10 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.garnishment.maintenance_takes_no_ccpa':
     '{flags}: a pension_alimenticia takes none of them. They answer the CCPA Title III caps and the Pub 1494 exemption of a US order; the LFT sets no ceiling on a maintenance order, and the figure the judge wrote is the order. Leave them out. Nothing was written.',
   'error.VALIDATION_ERROR.payroll.maintenance_above_net':
-    'The paycheck of {employee} is refused: its maintenance orders take {withheld} and it has {available} left after the taxes and every other deduction. The law sets no ceiling on a maintenance order (LFT arts. 97 fr. I and 110 fr. V), so it is not trimmed, and money that is not there cannot be withheld. Orders: {orders}. Check the amount filed against the order of the court, or archive the order that no longer applies. Nothing was written.',
+    'The paycheck of {employee} is refused: its maintenance orders take {withheld} and it has {available} left after the taxes and every other deduction. The law sets no ceiling on a maintenance order (LFT arts. 97 fr. I and 110 fr. V), so it is not trimmed, and money that is not there cannot be withheld. Orders: {orders}. {earned, select, no {The worker earned nothing in this period, so the order may well be right: do not change it for this. Leave the worker out of the run\'s file, and record apart what the company still owes for them.} other {Check the amount filed against the order of the court, or archive the order that no longer applies.}} Nothing was written.',
   // MNE-001-1221 (#1330): a Mexican net below zero.
   'error.VALIDATION_ERROR.payroll.negative_net':
-    'The paycheck of {employee} is refused: it pays {income} and {count, plural, =0 {it takes no deduction} other {its deductions take {withheld}}}, so its net would be {net}. {count, plural, =0 {} other {Deductions, the largest first: {deductions}. }}A paycheck cannot pay less than zero, and no deduction is trimmed on its own. Lower or leave out the deduction that does not fit, or correct the perceptions, and calculate the run again. Nothing was written.',
+    'The paycheck of {employee} is refused: it pays {income} and {count, plural, =0 {it takes no deduction} other {its deductions take {withheld}}}, so its net would be {net}. {count, plural, =0 {} other {Deductions, the largest first: {deductions}. }}A paycheck cannot pay less than zero, and no deduction is trimmed on its own. Lower or leave out the deduction that does not fit, or correct the perceptions, and calculate the run again. An INFONAVIT credit and a fixed maintenance order come from the worker\'s record and cannot be lowered here: if the worker earned nothing in the whole period, leave them out of the run\'s file and record apart what the company still owes for them. Nothing was written.',
   /** One deduction: `type` is a stored code, and `amount` is money. */
   'error.VALIDATION_ERROR.payroll.negative_net.item':
     "{type, select, isr {ISR} imss_employee {IMSS quota of the worker} infonavit_credit {INFONAVIT credit} employment_subsidy_recovered {employment subsidy of the month taken back} other {{type}}} {amount}",
@@ -13713,7 +13729,7 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.payroll.benefit_terms.not_mx':
     'Employee {employee} is on the {country} payroll: aguinaldo and vacation premium are benefits of the Mexican LFT. Nothing was written.',
   'error.FORBIDDEN.employee_benefit_terms_not_admin':
-    "The administrator of the entity declares a worker's own benefit terms ({code}): it takes a user with settings:manage on this entity.",
+    "The administrator of the entity declares a worker's own benefit terms ({code}): it takes a user with the permission settings:manage AND access to this entity. This version has no command that grants that access: whoever runs the database writes the entity id in users.accessible_entities.",
   // ---- end of decision review #1502 (benefit terms) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   //

@@ -9,6 +9,7 @@ import { recordCustomerPayment } from '../../src/services/payments/payment-servi
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
+import { textIn } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-565 (#799, part 1 of 2) · THE IVA PAPER TAKES AN ISSUED CREDIT
@@ -150,7 +151,8 @@ const box = (wp: IvaWorkpaper, rate: 'tasa16' | 'tasa0' | 'exento') => ({
   iva: Number(wp.figures.charged[rate].iva).toFixed(2),
 });
 const lineOf = (wp: IvaWorkpaper, key: string) => wp.contributions.charged.find((c) => c.documentId === notes[key].id);
-const chargedGap = (wp: IvaWorkpaper) => wp.findings.find((h) => h.codigo === 'IVA-WP-CHARGED-VS-LEDGER');
+const chargedGap = (wp: IvaWorkpaper, language: 'en' | 'es' = 'es') =>
+  wp.findings.filter((h) => h.codigo === 'IVA-WP-CHARGED-VS-LEDGER').map((h) => textIn(h.mensaje, language))[0];
 
 /** Net movement of one account over the entity's posted entries, debit positive. */
 async function balance(code: string): Promise<string> {
@@ -232,7 +234,8 @@ describe('an issued credit note in the IVA paper (LIVA art. 7)', () => {
     const june = papers[6];
     expect(box(june, 'tasa16')).toEqual({ base: '1500.00', iva: '240.00' });
     expect(june.ledger.iva_trasladado).toBe('-80.0000');
-    expect(chargedGap(june)?.mensaje).toContain(`explican 160.0000: la nota de crédito ${notes.N7.number}`);
+    expect(chargedGap(june)).toContain(`explican 160.0000: la nota de crédito ${notes.N7.number}`);
+    expect(chargedGap(june, 'en')).toContain(`these documents explain 160.0000: credit note ${notes.N7.number} moves 2120`);
     expect(lineOf(june, 'N2')?.breakdown.tasa16).toEqual({ base: '-300.0000', iva: '-48.0000' });
     expect(codes(june)).not.toContain('DIOT-TASA-MEDIDA'); // its own figures state 16 %
     expect(lineOf(june, 'N7')).toBeUndefined();
@@ -263,7 +266,7 @@ describe('an issued credit note in the IVA paper (LIVA art. 7)', () => {
     expect(aug.ledger.iva_trasladado).toBe('-448.0000');
     expect(lineOf(aug, 'N8')).toBeUndefined();
     expect(lineOf(aug, 'N9')).toBeUndefined();
-    const gap = chargedGap(aug)?.mensaje ?? '';
+    const gap = chargedGap(aug) ?? '';
     expect(gap).toContain(notes.N9.number);
     expect(gap).toContain('32.0000');
     expect(gap).toContain('CFF art. 32');
@@ -272,8 +275,8 @@ describe('an issued credit note in the IVA paper (LIVA art. 7)', () => {
     const sep = papers[9];
     expect(box(sep, 'tasa16')).toEqual({ base: '0.00', iva: '0.00' });
     expect(sep.ledger.iva_trasladado).toBe('-32.0000');
-    expect(chargedGap(sep)?.mensaje).toContain(notes.N9.number);
-    expect(chargedGap(sep)?.mensaje).toContain('-32.0000');
+    expect(chargedGap(sep)).toContain(notes.N9.number);
+    expect(chargedGap(sep)).toContain('-32.0000');
   });
 
   it('C6 · an anticipo note is no return, but its IVA leaves the month: the advance is not caused twice', () => {
@@ -292,7 +295,7 @@ describe('an issued credit note in the IVA paper (LIVA art. 7)', () => {
     expect(box(nov, 'tasa16')).toEqual({ base: '2000.00', iva: '320.00' });
     expect(lineOf(nov, 'N10')).toBeUndefined();
     expect(lineOf(nov, 'N11')).toBeUndefined();
-    expect(chargedGap(nov)?.mensaje).toContain(`explican 16.0000: la nota de crédito ${notes.N10.number}`);
+    expect(chargedGap(nov)).toContain(`explican 16.0000: la nota de crédito ${notes.N10.number}`);
     const after = nov.findings.filter((h) => h.codigo === 'IVA-WP-CREDIT-NOTE-AFTER-COLLECTION');
     expect(after.map((h) => h.documentId)).toEqual([notes.N11.id]);
     expect(after[0].mensaje).toContain('0.0000 sin cobrar, con 0.0000 de IVA aparcado');
