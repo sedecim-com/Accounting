@@ -98,9 +98,39 @@ interface Dispatcher {
  * `toDefault` is false for a line the root gate refuses, which never gets there.
  *
  * Nobody declares what is left over (a family, an unknown command, `help`), so
- * there the text decides, as typed.
+ * there the text decides, as typed: the value of a `--format` is the argument
+ * after it on the line, not the one left after it once Commander took what lay
+ * between (`--format --continue json` asks for no JSON).
  */
 export function outputFlagsOf(argv: readonly string[], root: Command, toDefault = true): { readonly json: boolean; readonly format?: string } {
+  const line = walk(argv, root, toDefault);
+  let { json, format } = line;
+  if (!line.rest.some((arg) => FORMAT_FLAG.test(arg))) return { json: json || typed(line.rest).includes('--json'), format };
+  // The same line again, each of its `--format` carrying its own place instead
+  // of a value. No command on the way declares it, or it would not be left, so
+  // Commander does the same with it and what is left tells the places.
+  const placed = walk(argv.map((arg, at) => (FORMAT_FLAG.test(arg) ? `--format=${String(at)}` : arg)), root, toDefault);
+  for (const arg of typed(placed.rest)) {
+    if (arg === '--json') json = true;
+    else if (FORMAT_FLAG.test(arg)) {
+      const at = Number(arg.slice('--format='.length));
+      format = (argv[at] === '--format' ? argv[at + 1] : argv[at].slice('--format='.length)) ?? format;
+    }
+  }
+  return { json, format };
+}
+
+/** `--format`, with its value attached or not. */
+const FORMAT_FLAG = /^--format(?:=|$)/;
+
+/** What is left of a line up to its `--`: after it everything is data. */
+function typed(rest: readonly string[]): readonly string[] {
+  const end = rest.indexOf('--');
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+/** A line read by the commands Commander sends it through: the flags they declare, and what none of them does. */
+function walk(argv: readonly string[], root: Command, toDefault: boolean): { json: boolean; format?: string; rest: string[] } {
   let json = false;
   let format: string | undefined;
   let command: Command | undefined = root;
@@ -124,13 +154,7 @@ export function outputFlagsOf(argv: readonly string[], root: Command, toDefault 
     const helps = operands[0] !== undefined && operands[0] === at._getHelpCommand()?.name();
     command = named ?? (toDefault && !helps && at._defaultCommandName ? at._findCommand(at._defaultCommandName) : undefined);
   }
-  for (const [i, arg] of rest.entries()) {
-    if (arg === '--') break;
-    if (arg === '--json') json = true;
-    else if (arg === '--format') format = rest[i + 1] ?? format;
-    else if (arg.startsWith('--format=')) format = arg.slice('--format='.length);
-  }
-  return { json, format };
+  return { json, format, rest };
 }
 
 /**

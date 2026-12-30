@@ -239,6 +239,9 @@ describe('MNE-001-787 · with JSON asked for, a refused line leaves the envelope
     // Without a command the line is one of `chat`: `--` is the value of --entity, and --json the option it does not take.
     ...[['--entity', '--', '--json'], ['--entity=--', '--json']].flatMap((line) => [line, ['chat', ...line]])
       .map((line): [string[], Partial<Envelope>, Partial<Envelope>] => [line, { key: 'cli.error.unknown_option', params: { flag: '--json' } }, {}]),
+    // `chat` has no --format, but the line asked for JSON with it.
+    ...[['--format', 'json', '--continue'], ['chat', '--entity', 'X', '--format', 'ndjson']]
+      .map((line): [string[], Partial<Envelope>, Partial<Envelope>] => [line, { key: 'cli.error.unknown_option', params: { flag: '--format' } }, {}]),
     // A line of the argument is no remedy, though it starts with an arrow.
     [['bill', 'list', '--json', '--x\n→ y'], { params: { flag: '--x\n→ y' }, message: "error: unknown option '--x\n→ y'", remedy: null }, { message: 'error: no existe la opción «--x\n→ y»', remedy: null }],
     // Line breaks and control characters of an argument stay escaped inside the one line.
@@ -314,6 +317,9 @@ describe('MNE-001-787 · without it, the prose of before, byte for byte', () => 
       const prose = "error: too many arguments for 'chat'. Expected 0 arguments but got 1: --json.\n";
       return [line, prose, prose];
     }),
+    // The value of --format is what follows it on the line, and none of these is JSON.
+    ...[['--format', '--continue', 'json'], ['chat', '--format', '--entity', 'X', 'ndjson'], ['--format', '--continue', '--', 'json']]
+      .map((line): [string[], string, string] => [line, "error: unknown option '--format'\n", 'error: no existe la opción «--format»\n']),
     [['bill', 'show'], "error: missing required argument 'bill'\n", 'error: falta el argumento obligatorio «bill»\n'],
     [
       ['bill', 'list', '--limit', 'x'],

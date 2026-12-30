@@ -241,6 +241,22 @@ describe('MNE-001-787 · the output flags of a line nobody has parsed yet', () =
     [['--nope', '--', '--json'], false],
     [['--json'], true],
     [['--', '--json'], false],
+    // `chat` declares no --format: its value is what follows it on the line, not what is left after it.
+    [['--format', '--continue', 'json'], false],
+    [['--format', '--entity', 'X', 'ndjson'], false],
+    [['--format', '--entity=X', 'json'], false],
+    [['--format', '-p', 'X', 'json'], false],
+    [['--format', '-ep', 'json'], false],
+    [['--format', '--continue', '--', 'json'], false],
+    [['--format', 'json', '--continue'], true],
+    [['--format', 'json', '--entity', 'X'], true],
+    [['--entity', 'X', '--format', 'ndjson'], true],
+    [['--entity', '--format', 'json'], false],
+    [['--format', 'json', '--format', '--continue', 'json'], false],
+    [['--format', '--continue', 'json', '--format', 'json'], true],
+    [['--format', '--continue', '--format=json'], true],
+    [['--continue', '--format'], false],
+    [['--format', 'json', '--continue', '--format'], true],
   ])('%j → %s, with `chat` typed and without it', (line, expected) => {
     for (const argv of [line, ['chat', ...line], ['--locale', 'es-MX', ...line], ['--locale', 'es-MX', 'chat', ...line]]) {
       setErrorOutput(outputFlagsOf(argv, program));
@@ -255,6 +271,42 @@ describe('MNE-001-787 · the output flags of a line nobody has parsed yet', () =
       lines = lines.flatMap((line) => words.map((word) => [...line, word]));
       for (const line of lines) expect(outputFlagsOf(line, program), line.join(' ')).toEqual(outputFlagsOf(['chat', ...line], program));
     }
+  });
+
+  // The rule of the table above, written apart from Commander: a word that is the
+  // value of an option is no flag; the value of a --format nobody declares is the
+  // next word of the line, whatever it is, and that word still counts as itself.
+  const asksForJson = (line: readonly string[]): boolean => {
+    let json = false;
+    let format = '';
+    for (let at = 0; at < line.length && line[at] !== '--'; at++) {
+      if (['--entity', '-e', '-p'].includes(line[at])) at++;
+      else if (line[at] === '--json') json = true;
+      else if (line[at] === '--format') format = line[at + 1] ?? format;
+      else if (line[at].startsWith('--format=')) format = line[at].slice('--format='.length);
+    }
+    return json || format === 'json' || format === 'ndjson';
+  };
+
+  it('every short line with a --format reads it where it was typed', () => {
+    const words = ['--format', '--format=json', '--format=csv', 'json', 'ndjson', 'x', '--continue', '-ep', '--entity', '--', '--json'];
+    let lines: string[][] = [[]];
+    let asked = 0;
+    let checked = 0;
+    for (let length = 1; length <= 4; length++) {
+      lines = lines.flatMap((line) => words.map((word) => [...line, word]));
+      for (const line of lines) {
+        if (!line.some((word) => word.startsWith('--format'))) continue;
+        for (const argv of [line, ['chat', ...line]]) {
+          setErrorOutput(outputFlagsOf(argv, program));
+          if (machineErrorOutput() !== asksForJson(line)) expect.fail(`${argv.join(' ')}: ${String(machineErrorOutput())}`);
+        }
+        checked++;
+        if (asksForJson(line)) asked++;
+      }
+    }
+    expect(asked).toBeGreaterThan(1000);
+    expect(checked - asked).toBeGreaterThan(1000);
   });
 
   it.each<[string[], boolean, boolean]>([
