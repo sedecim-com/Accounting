@@ -4,7 +4,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
-import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
+import { seedPolicies, reopenPolicy, resolvePolicy } from '../../src/services/policy/policy-service.js';
+import { seedAccountRoles } from '../../src/services/xml-ingestion/account-roles-seed.js';
 import { createVendor } from '../../src/services/ap/vendor-service.js';
 import { answerHeldDecision } from '../../src/services/xml-ingestion/decision-answers.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
@@ -37,15 +38,18 @@ const NAMESPACES = 'xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:pago20="http:
 let f: Fixture;
 let taxId: string;
 
-function invoice(uuid: string, rfc: string, sold: Sold[], method: 'PPD' | 'PUE' = 'PPD'): string {
+/** `cash`: paid in cash (FormaPago 01). `ieps`: a rate of IEPS on every concept, which the VAT is computed on too. */
+interface Paid { cash?: true; ieps?: number }
+function invoice(uuid: string, rfc: string, sold: Sold[], method: 'PPD' | 'PUE' = 'PPD', { cash, ieps = 0 }: Paid = {}): string {
   const gross = Number(sold.reduce((s, c) => s + c[2], 0).toFixed(2));
   const discount = sold.reduce((s, c) => s + (c[3] ?? 0), 0);
   const base = gross - discount;
-  const vat = Number(sold.reduce((s, [, , amount, less = 0, exempt]) => s + (exempt ? 0 : (amount - less) * 0.16), 0).toFixed(4));
-  return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante ${NAMESPACES} Serie="B" Folio="${uuid.slice(0, 8)}" Fecha="2026-08-10T09:00:00" ${method === 'PPD' ? 'FormaPago="99"' : 'FormaPago="04"'} MetodoPago="${method}" TipoDeComprobante="I" Moneda="MXN" SubTotal="${two(gross)}" ${discount ? `Descuento="${two(discount)}" ` : ''}Total="${two(Number((base + Number(two(vat))).toFixed(4)))}" LugarExpedicion="06600">
+  const vat = Number(sold.reduce((s, [, , amount, less = 0, exempt]) => s + (exempt ? 0 : (amount - less) * (1 + ieps) * 0.16), 0).toFixed(4));
+  const excise = Number((base * ieps).toFixed(2));
+  return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante ${NAMESPACES} Serie="B" Folio="${uuid.slice(0, 8)}" Fecha="2026-08-10T09:00:00" ${method === 'PPD' ? 'FormaPago="99"' : `FormaPago="${cash ? '01' : '04'}"`} MetodoPago="${method}" TipoDeComprobante="I" Moneda="MXN" SubTotal="${two(gross)}" ${discount ? `Descuento="${two(discount)}" ` : ''}Total="${two(Number((base + excise + Number(two(vat))).toFixed(4)))}" LugarExpedicion="06600">
 <cfdi:Emisor Rfc="${rfc}" Nombre="Proveedor ${rfc}" RegimenFiscal="601"/><cfdi:Receptor Rfc="${taxId}" Nombre="Demo" UsoCFDI="G03" DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="601"/>
-<cfdi:Conceptos>${sold.map(([key, text, amount, less = 0, exempt]) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="${text}" Cantidad="1" ValorUnitario="${stated(amount)}" Importe="${stated(amount)}" ${less ? `Descuento="${stated(less)}" ` : ''}ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${stated(amount - less)}" Impuesto="002" ${exempt ? 'TipoFactor="Exento"' : `TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${((amount - less) * 0.16).toFixed(4)}"`}/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
-<cfdi:Impuestos TotalImpuestosTrasladados="${two(vat)}"/><cfdi:Complemento>${stamp(uuid, '2026-08-10')}</cfdi:Complemento></cfdi:Comprobante>`;
+<cfdi:Conceptos>${sold.map(([key, text, amount, less = 0, exempt]) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="${text}" Cantidad="1" ValorUnitario="${stated(amount)}" Importe="${stated(amount)}" ${less ? `Descuento="${stated(less)}" ` : ''}ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados>${ieps ? `<cfdi:Traslado Base="${stated(amount - less)}" Impuesto="003" TipoFactor="Tasa" TasaOCuota="${ieps.toFixed(6)}" Importe="${((amount - less) * ieps).toFixed(4)}"/>` : ''}<cfdi:Traslado Base="${stated((amount - less) * (1 + ieps))}" Impuesto="002" ${exempt ? 'TipoFactor="Exento"' : `TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${((amount - less) * (1 + ieps) * 0.16).toFixed(4)}"`}/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
+<cfdi:Impuestos TotalImpuestosTrasladados="${two(Number(two(vat)) + excise)}"/><cfdi:Complemento>${stamp(uuid, '2026-08-10')}</cfdi:Complemento></cfdi:Comprobante>`;
 }
 
 /** The REP of one half of the hotel bill. */
@@ -56,8 +60,8 @@ function halfPaid(bill: string, installment: number, date: string, before: numbe
 <cfdi:Complemento><pago20:Pagos Version="2.0"><pago20:Totales MontoTotalPagos="6090.00"/><pago20:Pago FechaPago="${date}T12:00:00" FormaDePagoP="03" MonedaP="MXN" TipoCambioP="1" Monto="6090.00"><pago20:DoctoRelacionado IdDocumento="${bill}" MonedaDR="MXN" EquivalenciaDR="1" NumParcialidad="${installment}" ImpSaldoAnt="${two(before)}" ImpPagado="6090.00" ImpSaldoInsoluto="${two(before - 6090)}" ObjetoImpDR="02"><pago20:ImpuestosDR><pago20:TrasladosDR><pago20:TrasladoDR BaseDR="5250.00" ImpuestoDR="002" TipoFactorDR="Tasa" TasaOCuotaDR="0.160000" ImporteDR="840.00"/></pago20:TrasladosDR></pago20:ImpuestosDR></pago20:DoctoRelacionado></pago20:Pago></pago20:Pagos>${stamp(uuidv4().toUpperCase(), date)}</cfdi:Complemento></cfdi:Comprobante>`;
 }
 
-async function upload(uuid: string, rfc: string, sold: Sold[], method: 'PPD' | 'PUE' = 'PPD'): Promise<string> {
-  const up = await service.processXMLUpload(f.entityId, invoice(uuid, rfc, sold, method), 'api', f.userId);
+async function upload(uuid: string, rfc: string, sold: Sold[], method: 'PPD' | 'PUE' = 'PPD', paid: Paid = {}): Promise<string> {
+  const up = await service.processXMLUpload(f.entityId, invoice(uuid, rfc, sold, method, paid), 'api', f.userId);
   const id = String(up.preRegistration.id);
   await query(
     `UPDATE pre_registrations SET status = 'ready', default_account_id = $3 WHERE id = $1 AND entity_id = $2`,
@@ -185,7 +189,7 @@ describe('MNE-001-1435 · the answer about the catering leaves the merchandise b
   const CATERING: Sold = ['90101600', 'Banquete', 500];
   const EXPECTED: Record<string, { entry: string[]; catering: string }> = {
     gasto: { entry: ['1135 240.00/0.00', '2110 0.00/1740.00', '5100 1000.00/0.00', '5100 500.00/0.00'], catering: '5100 500.00' },
-    no_deducible: { entry: ['1135 160.00/0.00', '2110 0.00/1740.00', '5100 1000.00/0.00', '6900 580.00/0.00'], catering: '6100 500.00' },
+    no_deducible: { entry: ['1135 160.00/0.00', '2110 0.00/1740.00', '5100 1000.00/0.00', '6900 580.00/0.00'], catering: '6900 500.00' },
     split_85: { entry: ['1135 166.80/0.00', '2110 0.00/1740.00', '5100 1000.00/0.00', '6100 42.50/0.00', '6900 530.70/0.00'], catering: '6100 500.00' },
   };
   it.each(['PPD', 'PUE'] as const)('%s: in the entry and in the bill lines, with the three answers and in either order', async (method) => {
@@ -318,4 +322,79 @@ describe('MNE-001-1435 · a firm whose panel answered no_deducible for restauran
     await query(`UPDATE pre_registrations SET status = 'ready' WHERE id = $1 AND entity_id = $2`, [id, f.entityId]);
     expect((await run(id)).lines).toEqual(['2110 0.00/23200.00', '6900 23200.00/0.00']);
   }, 60_000);
+});
+
+// In cash, of a vendor of merchandise on periodic books, with the VAT of a refused asset sent to 6900 by the panel.
+describe('MNE-001-1435 · paid in cash, each concept keeps the account of its own rule', () => {
+  beforeAll(() => firm('MNE-001-1435 paid in cash', { capitalized_purchase_not_deductible: 'vat_to_non_deductible_expense' }), 300_000);
+  /** The decisions the run left on the CFDI: `id` when it asks, `id=answer` when a person answered it. */
+  const trail = async (id: string): Promise<string[]> => (await query<{ d: string }>(
+    `SELECT d->>'id' || COALESCE('=' || (d->>'answer'), '') AS d
+       FROM pre_registrations pr JOIN xml_documents x ON x.id = pr.xml_document_id AND x.entity_id = pr.entity_id
+       JOIN cfdi_classifications cc ON cc.entity_id = pr.entity_id AND lower(cc.cfdi_uuid) = lower(x.cfdi_uuid)
+       CROSS JOIN LATERAL jsonb_array_elements(cc.decisions) AS d
+      WHERE pr.id = $1 AND pr.entity_id = $2 ORDER BY 1`,
+    [id, f.entityId]
+  )).rows.map((r) => r.d);
+  /** Held, answered and posted: what it asked, what it took, the entry, and the account of each bill line. */
+  const post = async (sold: Sold[], answers: Record<string, string>, paid: Paid) => {
+    const id = await upload(uuidv4().toUpperCase(), 'PET010101AB1', sold, 'PUE', paid);
+    if (Object.keys(answers).length > 0) await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+    const asked = await trail(id);
+    for (const [decision, answer] of Object.entries(answers)) await answerHeldDecision(f.entityId, id, { decision, answer }, f.userId);
+    const { bill, lines } = await run(id);
+    return { asked, taken: await trail(id), lines, bill: await billLines(bill) };
+  };
+  const COMPUTER: Sold = ['43211500', 'Equipo de cómputo', 30000];
+  const CATERING: Sold = ['90101600', 'Banquete', 500];
+  const GOODS: Sold = ['10121800', 'Alimento para aves', 3000];
+
+  // Equipment 30,000.00 + 4,800.00 and catering 500.00 + 80.00 = 35,380.00: 5,380.00 is not deductible. The catering was in 1210.
+  it('case A: equipment and catering, both refused: 30,000.00 on 1210 and 5,380.00 on 6900, in either order, and on the bill', async () => {
+    const answers = { gasto_vs_activo: 'activo_fijo', efectivo_no_deducible: 'no_deducible', food_service_kind: 'no_deducible' };
+    const expected = {
+      asked: ['efectivo_no_deducible', 'food_service_kind', 'gasto_vs_activo'],
+      taken: ['efectivo_no_deducible=no_deducible', 'food_service_kind=no_deducible', 'gasto_vs_activo=activo_fijo'],
+      lines: ['1210 30000.00/0.00', '2110 0.00/35380.00', '6900 5380.00/0.00'],
+    };
+    expect(await post([COMPUTER, CATERING], answers, { cash: true })).toEqual({ ...expected, bill: ['1210 30000.00', '6900 500.00'] });
+    expect(await post([CATERING, COMPUTER], answers, { cash: true })).toEqual({ ...expected, bill: ['6900 500.00', '1210 30000.00'] });
+  }, 120_000);
+
+  // Merchandise 3,000.00 + 480.00 more: 38,860.00. In cash it is refused too, 5,380.00 + 3,480.00; by card only the catering is.
+  it('case A with a third line of merchandise: refused with the rest in cash, and on 5100 by card, in either order', async () => {
+    const byCard = { gasto_vs_activo: 'activo_fijo', food_service_kind: 'no_deducible' };
+    for (const sold of [[COMPUTER, CATERING, GOODS], [GOODS, CATERING, COMPUTER]]) {
+      const bill = (goods: string) => sold.map((c) => (c === COMPUTER ? '1210 30000.00' : c === CATERING ? '6900 500.00' : `${goods} 3000.00`));
+      expect(await post(sold, { ...byCard, efectivo_no_deducible: 'no_deducible' }, { cash: true })).toEqual({
+        asked: ['efectivo_no_deducible', 'food_service_kind', 'gasto_vs_activo'],
+        taken: ['efectivo_no_deducible=no_deducible', 'food_service_kind=no_deducible', 'gasto_vs_activo=activo_fijo'],
+        lines: ['1210 30000.00/0.00', '2110 0.00/38860.00', '6900 8860.00/0.00'], bill: bill('6900'),
+      });
+      expect(await post(sold, byCard, {})).toEqual({
+        asked: ['food_service_kind', 'gasto_vs_activo'], taken: ['food_service_kind=no_deducible', 'gasto_vs_activo=activo_fijo'],
+        lines: ['1135 5280.00/0.00', '1210 30000.00/0.00', '2110 0.00/38860.00', '5100 3000.00/0.00', '6900 580.00/0.00'], bill: bill('5100'),
+      });
+    }
+  }, 180_000);
+
+  // Merchandise 3,000.00, IEPS 8 % 240.00, VAT 3,240.00 x 0.16 = 518.40: 3,758.40. Stated, `costo` took it to 6100.
+  it('case B: merchandise with IEPS stays on 5100, whether the panel states the treatment or not, in cash with the form corrected and by card', async () => {
+    const scope = { tenantId: f.tenantId, entityId: f.entityId };
+    const inCash = () => post([GOODS], { efectivo_no_deducible: 'gasto' }, { cash: true, ieps: 0.08 });
+    const card = () => post([GOODS], {}, { ieps: 0.08 });
+    const COST = { lines: ['1135 518.40/0.00', '2110 0.00/3758.40', '5100 3240.00/0.00'], bill: ['5100 3000.00'] };
+    // Not stated, the treatment is a question of the panel and the default posts; stated, the run no longer asks it.
+    expect(await inCash()).toMatchObject({ ...COST, asked: ['efectivo_no_deducible', 'ieps_acreditable'], taken: ['efectivo_no_deducible=gasto', 'ieps_acreditable'] });
+    expect(await card()).toMatchObject(COST);
+    await resolvePolicy(scope, 'tratamiento_ieps', 'costo', f.userId);
+    expect(await inCash()).toEqual({ ...COST, asked: ['efectivo_no_deducible'], taken: ['efectivo_no_deducible=gasto'] });
+    expect(await card()).toMatchObject({ ...COST, taken: [] });
+    await reopenPolicy(scope, 'tratamiento_ieps');
+    await resolvePolicy(scope, 'tratamiento_ieps', 'acreditable', f.userId);
+    await seedAccountRoles(f.entityId, f.tenantId, f.userId);
+    const CREDITED = { lines: ['1135 518.40/0.00', '1166 240.00/0.00', '2110 0.00/3758.40', '5100 3000.00/0.00'], bill: ['5100 3000.00'] };
+    expect(await inCash()).toEqual({ ...CREDITED, asked: ['efectivo_no_deducible'], taken: ['efectivo_no_deducible=gasto'] });
+    expect(await card()).toMatchObject({ ...CREDITED, taken: [] });
+  }, 180_000);
 });

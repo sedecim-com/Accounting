@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { billedConcepts, partOfConcepts, type CfdiFacts, type ConceptFacts } from './cfdi-facts.js';
+import { billedConcepts, isAdvance, partOfConcepts, type CfdiFacts, type ConceptFacts } from './cfdi-facts.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { getPolicySpec } from '../policy/pending-catalog.js';
@@ -312,8 +312,27 @@ export interface ConceptRule {
   lines: number[];
   /** `null`: the answer keeps them whole. `route`: on the account they would have had without the question. */
   share: string | null;
-  role: 'route' | 'gasto' | 'answer';
+  role: 'route' | 'gasto';
+  /** The concepts have a fixed-asset key, and only a word on them made them food: an asset answer is about them too. */
+  assetKey?: true;
 }
+
+/** The question on an advance, whose answer «an expense» says that the service was already received (MNE-001-1002). */
+export const ADVANCE_OR_EXPENSE = 'anticipo_o_gasto';
+/** The question on fuel paid in cash. */
+const FUEL_IN_CASH = 'combustible_efectivo';
+
+/**
+ * MNE-001-1435 · The questions whose answer says what some concepts are, or how much of them is deducted, and nothing of
+ * the others: `conceptRules` carries it to their own concepts. Every other question is about the whole CFDI, and none of
+ * those asks what was bought: how it was paid (`efectivo_no_deducible`), whose it is (`por_cuenta_terceros`), in which
+ * month it is an expense (`gasto_vs_anticipado`), where its IEPS goes (`ieps_acreditable`), which expense account its
+ * lines have (`cuenta_ambigua`), its vendor, its period, its status at the SAT. So «an expense» answered to one of
+ * those names no account: merchandise stays at cost of sales.
+ */
+export const ABOUT_CONCEPTS: ReadonlySet<string> = new Set([
+  EXPENSE_OR_ASSET, ADVANCE_OR_EXPENSE, FUEL_IN_CASH, RESTAURANT_MEAL, FOOD_TO_CONFIRM,
+]);
 
 /**
  * MNE-001-1435 · The rules of this CFDI that are about some of its concepts, each with those concepts and what its
@@ -321,9 +340,9 @@ export interface ConceptRule {
  * at most, the first that names it. `asked` are the questions raised, `answers` theirs and the panel's.
  *
  * - A bar and a meal, by LISR art. 28 fr. XX and XXI; fuel paid in cash, by art. 27 fr. III second paragraph.
- * - An asset, only where the vendor's other concepts are merchandise by the inventory key: there the product key alone
- *   raises the question. Elsewhere it is about the disbursement, since what is billed with a good (its freight, its
- *   installation) may be part of its cost (NIF C-6), and no key says so.
+ * - An asset, and an advance for a service already received, only where the vendor's other concepts are merchandise by the
+ *   inventory key: there the product key alone raises the first. Elsewhere the asset is of the disbursement, since what is
+ *   billed with a good (its freight, its installation) may be part of its cost (NIF C-6), and no key says so.
  */
 export function conceptRules(
   f: CfdiFacts, asked: ReadonlySet<string>, answers: Readonly<Record<string, string>>, t: PolicyThresholds, restaurantRate: () => string
@@ -332,6 +351,7 @@ export function conceptRules(
   const linesOf = (is: (c: ConceptFacts) => boolean) => (f.concepts ?? []).flatMap((c, i) => (read.has(c) && is(c) ? [i + 1] : []));
   const meals = mealLines(f);
   const assets = linesOf((c) => isAssetKey(c.key));
+  const toCostOfSales = f.vendorSuppliesMerchandise === true && purchasesToCostOfSales(t.inventoryPolicy);
   const shareOf = (answer: string | undefined) => (answer === RESTAURANT_SPLIT ? restaurantRate() : answer === 'no_deducible' ? '0' : null);
   const concepts = f.concepts ?? [];
   const food = meals[FOOD_TO_CONFIRM].length === 0 ? null : shareOf(answers[FOOD_TO_CONFIRM]);
@@ -345,15 +365,17 @@ export function conceptRules(
       id: FOOD_TO_CONFIRM, share: food, role: food === null ? 'route' as const : 'gasto' as const,
       lines: food === null ? meals[FOOD_TO_CONFIRM].filter(stillFood) : meals[FOOD_TO_CONFIRM],
     }] : []),
-    ...(asked.has(EXPENSE_OR_ASSET) && f.vendorSuppliesMerchandise === true && purchasesToCostOfSales(t.inventoryPolicy)
-      ? [{ id: EXPENSE_OR_ASSET, lines: assets, share: null, role: 'answer' as const }] : []),
+    ...(toCostOfSales && asked.has(EXPENSE_OR_ASSET)
+      ? [{ id: EXPENSE_OR_ASSET, lines: assets, share: null, role: answers[EXPENSE_OR_ASSET] === 'gasto' ? 'gasto' as const : 'route' as const }] : []),
+    ...(toCostOfSales && asked.has(ADVANCE_OR_EXPENSE) ? [{ id: ADVANCE_OR_EXPENSE, lines: linesOf(isAdvance), share: null, role: 'gasto' as const }] : []),
   ];
   const taken = new Set<number>();
-  return rules.map((rule) => {
+  return rules.flatMap((rule) => {
     const lines = rule.lines.filter((n) => !taken.has(n));
     lines.forEach((n) => taken.add(n));
-    return { ...rule, lines };
-  });
+    if (rule.id !== FOOD_TO_CONFIRM) return [{ ...rule, lines }];
+    return [{ ...rule, lines: lines.filter((n) => !assets.includes(n)) }, { ...rule, lines: lines.filter((n) => assets.includes(n)), assetKey: true as const }];
+  }).filter((rule) => rule.lines.length > 0);
 }
 
 /**
@@ -465,8 +487,6 @@ const ASKED_FOOD_PREFIXES = ['901016', '901017'];
 const COMBUSTIBLE_PREFIXES = ['1510', '15111510', '15111511', '15111512'];
 const isFuelKey = (key: string): boolean => COMBUSTIBLE_PREFIXES.some((p) => key.startsWith(p));
 const isAssetKey = (key: string): boolean => ACTIVO_FIJO_PREFIXES.some((p) => key.startsWith(p));
-/** The question on fuel paid in cash. */
-const FUEL_IN_CASH = 'combustible_efectivo';
 /** Decision review #1511 · The answer that sends a fuel back to the general cash limit. */
 export const NOT_VEHICLE_FUEL = 'not_vehicle_fuel';
 
@@ -721,7 +741,7 @@ export const DECISIONS: DecisionPoint[] = [
 
   // ── Advance payments ──
   {
-    id: 'anticipo_o_gasto',
+    id: ADVANCE_OR_EXPENSE,
     severity: 'blocking',
     question: 'Is it an advance payment to the vendor, or an expense already accrued?',
     context: (f) =>

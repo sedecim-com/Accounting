@@ -103,8 +103,9 @@ describe.each(METHODS)('merchandise beside catering on periodic books, %s', (met
       expect(unfollowed(p, { food_service_kind: answer })).toBeNull();
       const goods = cs.indexOf(GOODS) + 1;
       expect(p.movedToRoleAccount).toContainEqual({ line_number: goods, account_id: '5100' });
-      // The banquet's bill line goes to 5100 only when the banquet does.
-      expect(p.movedToRoleAccount?.some((m) => m.line_number !== goods)).toBe(answer === 'gasto');
+      // The banquet's bill line says where the banquet went: cost of sales, all of it on 6900, or the account it was coded to.
+      const banquet = p.movedToRoleAccount?.filter((m) => m.line_number !== goods).map((m) => m.account_id);
+      expect(banquet).toEqual({ gasto: ['5100'], no_deducible: ['6900'], split_85: [] }[answer]);
     }
   });
 

@@ -470,11 +470,18 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
 
   // MNE-001-1191: an expense posted whole is on one account, whatever its lines were coded to. A split
   // meal has two, and its lines say the deductible part's, as when that part is opened by line.
-  if (desglose === 'generica') {
+  // CONTRACT (MNE-001-1435): a concept that keeps nothing of its amount is on the non-deductible account, beside others as alone.
+  const refusedCode = clasificacion.lines.find((l) => l.role === 'gasto_no_deducible')?.accountCode;
+  const refusedAccount = refusedCode ? porCodigo.get(refusedCode) : undefined;
+  if (desglose !== 'sin_gasto') {
     const whole = lineasGasto.length > 0 ? lineasGasto : clasificacion.lines.filter((l) => ROLES_DE_GASTO.has(l.role));
     for (const [k, r] of opts.renglones.entries()) {
-      // Of several lines, each concept is of its own, and one that keeps nothing of its amount is of none.
-      if (whole.length > 1 && lineAmounts[k].isZero()) continue;
+      if (refusedAccount && lineAmounts[k].isZero() && !conceptAmounts[k].isZero()) {
+        if (cuentaDe(r) !== refusedAccount) movedToRoleAccount.push({ line_number: r.line_number, account_id: refusedAccount });
+        continue;
+      }
+      // Of several lines, each concept is of its own, and one given away is of none.
+      if (desglose === 'abierta' || (whole.length > 1 && lineAmounts[k].isZero())) continue;
       const code = whole[whole.length > 1 ? lineOf[k] : 0]?.accountCode;
       const account = code ? porCodigo.get(code) : undefined;
       if (account && cuentaDe(r) !== account) movedToRoleAccount.push({ line_number: r.line_number, account_id: account });

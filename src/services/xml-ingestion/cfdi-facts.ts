@@ -316,7 +316,7 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
     relations: cfdi.cfdiRelacionados,
 
     usoCfdi: cfdi.receptor.usoCFDI,
-    esAnticipo: detectAnticipo(billed),
+    esAnticipo: billed.some(isAdvance),
     clavesProdServ: billed.map((c) => c.key).filter(Boolean),
     conceptosDescripcion: billed.map((c) => c.description).join(' | ').slice(0, 500),
     concepts,
@@ -557,9 +557,5 @@ export function relatedUuids(f: WithRelations, ...tipos: string[]): string[] {
     .flatMap((r) => r.uuids);
 }
 
-function detectAnticipo(billed: readonly ConceptFacts[]): boolean {
-  if (billed.some((c) => c.key === CLAVE_ANTICIPO)) return true;
-  // Matches the Spanish word "anticipo" in real invoice data — do not translate.
-  const desc = billed.map((c) => c.description).join(' ').toLowerCase();
-  return /\banticipo\b/.test(desc);
-}
+/** A concept that is an advance by its key, or by its description: the Spanish word "anticipo" of real invoice data, not to be translated. */
+export const isAdvance = (c: ConceptFacts): boolean => c.key === CLAVE_ANTICIPO || /\banticipo\b/i.test(c.description);
