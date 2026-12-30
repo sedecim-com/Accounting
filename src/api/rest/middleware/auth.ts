@@ -354,6 +354,28 @@ function namedIn(source: EntitySource, value: unknown): NamedEntity[] {
     .map((v) => ({ source, value: canonicalEntityId(v) }));
 }
 
+/** The entity of a body, written as the schemas and the handlers after it read an id. Any other value stays as it came. */
+export function canonicalBodyEntity(req: Request): void {
+  const body = req.body as { entity_id?: unknown } | undefined;
+  if (typeof body?.entity_id === 'string') req.body = { ...body, entity_id: canonicalEntityId(body.entity_id) };
+}
+
+/**
+ * CONTRACT (MNE-001-1403): the one entity a request names is what its handler
+ * reads too. The routes take `?entity_id=` and the body again, as they came: the
+ * same id sent twice reached the database as a list, and one in braces or with
+ * no hyphens did not pass the schema of the body.
+ */
+function leaveOneEntity(req: Request, entityId: string): void {
+  if (namedIn('query', req.query.entity_id).length > 0) {
+    // An own property: the getter of Express 5 parses the URL again on every read (`validateQuery`).
+    Object.defineProperty(req, 'query', {
+      value: { ...req.query, entity_id: entityId }, writable: true, enumerable: true, configurable: true,
+    });
+  }
+  canonicalBodyEntity(req);
+}
+
 /** The sources a request named, each in `language`, joined with '; ' in every language. */
 function namedList(named: readonly NamedEntity[], language: Language | undefined): string {
   return named
@@ -441,6 +463,7 @@ export function requireEntityAccess(req: Request, _res: Response, next: NextFunc
   // atribución falsa que el rechazo de arriba evita en el otro caso.
   if (distintas.length === 1) {
     req.entityId = distintas[0];
+    leaveOneEntity(req, distintas[0]);
   }
 
   for (const entityId of new Set([...distintas, req.entityId].filter((v): v is string => !!v))) {

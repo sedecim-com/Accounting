@@ -186,6 +186,27 @@ describe('requireEntityAccess ante fuentes que se contradicen', () => {
     ).not.toThrow();
   });
 
+  it('the one entity named is what the handler reads after, whatever its spelling and however many times it came', () => {
+    const named = 'abcdef01-2345-6789-abcd-ef0123456789';
+    const bare = named.replaceAll('-', '');
+    for (const spelled of [named, named.toUpperCase(), bare, `{${named}}`]) {
+      const req = peticion({
+        user: { ...usuario, entities: [named] }, query: { entity_id: [spelled, named], page: '2' }, body: { entity_id: spelled, code: 'x' },
+      }) as unknown as { query: unknown; body: unknown };
+      requireEntityAccess(req as never, {} as never, nada);
+      expect([req.query, req.body]).toEqual([{ entity_id: named, page: '2' }, { entity_id: named, code: 'x' }]);
+    }
+  });
+
+  it('nothing is written where the request named none, and what is no text is left to the schema', () => {
+    const query = { page: '2' };
+    const body = { entity_id: [MIA] };
+    const req = peticion({ query, body }) as unknown as { query: unknown; body: unknown };
+    requireEntityAccess(req as never, {} as never, nada);
+    expect([req.query, req.body]).toEqual([{ page: '2' }, { entity_id: [MIA] }]);
+    expect(req.query).toBe(query);
+  });
+
   it('?entity_id=a&entity_id=b sí lo es, aunque llegue por una sola fuente', () => {
     expect(() =>
       requireEntityAccess(peticion({ query: { entity_id: [MIA, OTRA_MIA] } }), {} as never, nada)

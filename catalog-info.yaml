@@ -130,7 +130,10 @@ provides:
     # CONTRACT (MNE-001-1403, breaking by refusal): an HS256 token reaches only the entities it names
     # that its user can reach at that moment (`mnemosine user access add`, #1306). With either kind of
     # token the spelling of an id does not matter (capitals, braces, no hyphens), neither between its
-    # lists nor in what the request names: the id `user show` prints is accepted. A request that names no entity works on the first
+    # lists nor in what the request names: the id `user show` prints is accepted. On those same
+    # routes the body and the query string may carry it in any of those spellings, and the query
+    # string may repeat it: the body took only the hyphenated form, and a repeated one ended in an error.
+    # What is written holds the canonical id. A request that names no entity works on the first
     # one the token names, and answers 403 FORBIDDEN when its user cannot reach it: it never moves to
     # another. One that names a single entity, in x-entity-id, in the query string or in the body,
     # works on that one, on the routes that work on one entity: GET /v1/portfolio answers its whole

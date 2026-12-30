@@ -594,6 +594,44 @@ describe('taking an entity away', () => {
     }
   }, 120_000);
 
+  it('the same entity named twice in the query string, or in any spelling in the body, is that entity for the route too', async () => {
+    const server = createServer(await bootstrap());
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', () => ok()));
+    const [a, b] = [alfa.entityId, beta.entityId];
+    const bare = b.replaceAll('-', '');
+    const send = async (query: string[], body?: string) => {
+      const code = `7${randomUUID().replace(/\D/g, '').slice(0, 6)}`;
+      const asked = query.map((id) => `entity_id=${encodeURIComponent(id)}`).join('&');
+      const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/accounts?${asked}`, {
+        method: body ? 'POST' : 'GET',
+        headers: { authorization: `Bearer ${tokenOf([a, b])}`, 'content-type': 'application/json' },
+        ...(body && { body: JSON.stringify({ entity_id: body, code, name: 'By any spelling', account_type: 'expense', normal_balance: 'debit' }) }),
+      });
+      const { data } = (await r.json()) as { data?: { entity_id: string } | Array<{ entity_id: string }> };
+      const wrote = (await under(code)).map((x) => x.entity_id);
+      return { status: r.status, of: [...new Set((Array.isArray(data) ? data : data ? [data] : []).map((x) => x.entity_id))], wrote };
+    };
+    const under = async (code: string) => (await query<{ entity_id: string }>('SELECT entity_id FROM accounts WHERE code = $1', [code])).rows;
+    try {
+      // The first entity of the token, in force and taken away: the one named is the other.
+      for (const reached of [[a, b], [b]]) {
+        await setList(ana.id, reached);
+        for (const repeated of [[b, b], [b, b.toUpperCase()], [`{${b}}`, bare]]) {
+          expect(await send(repeated), repeated.join(' ')).toEqual({ status: 200, of: [b], wrote: [] });
+        }
+        for (const spelled of [b, b.toUpperCase(), bare, bare.toUpperCase(), `{${b}}`, `{${bare}}`]) {
+          expect(await send([], spelled), spelled).toEqual({ status: 201, of: [b], wrote: [b] });
+        }
+        expect(await send([a, b])).toEqual({ status: 422, of: [], wrote: [] });
+        expect(await send([a], b)).toEqual({ status: 422, of: [], wrote: [] });
+        // Half a pair of braces spells no id.
+        expect(await send([], `{${bare}`)).toEqual({ status: 403, of: [], wrote: [] });
+      }
+    } finally {
+      await new Promise<void>((ok) => server.close(() => ok()));
+    }
+  }, 240_000);
+
   it('an exact id of the list goes, though it is no entity of the firm', async () => {
     await setList(ana.id, [other.entityId, beta.entityId]);
     expect((await refusal(change({ action: 'remove', entities: [other.userId] }))).messageKey?.key).toBe('user.access.entity_not_found_remove');
