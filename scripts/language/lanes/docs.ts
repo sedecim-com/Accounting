@@ -393,7 +393,7 @@ function deadPathsLane(root: string): Lane {
 // comentarios que vengan después. El remedio es que un salto de línea cierra
 // las comillas simples y dobles —en JavaScript no pueden cruzarlo—, lo que acota
 // el daño a la línea en la que ocurre. Medido: sin ese remedio el recorrido
-// perdía 666 líneas, 307 de ellas en src/cli/mnemosine.ts sola.
+// perdía 666 líneas, 307 de ellas en src/cli/mnemosyne.ts sola.
 //
 // QUÉ QUEDA FUERA: los 75 .sql de src/ (2 786 líneas que empiezan por `--`).
 // Setenta y cuatro son migraciones ya aplicadas: reescribirles el comentario
@@ -542,6 +542,8 @@ function spanishCommentsLane(root: string): Lane {
 //     0,385  …/practicas/conectores.md           ← española con mucho término inglés
 //     0,717  docs/auditorias/F07a.md             ← la más española de todas
 //
+// (The first and the last left the tree on 2026-12-30: docs/historical-documents.md.)
+//
 // El umbral se pone en 0,20, en mitad de un hueco de siete veces. No es un
 // número elegido para que salga bonito: es el punto más ancho entre las dos
 // poblaciones que hay en el árbol. Si algún día una página cae cerca, el hueco
@@ -656,7 +658,8 @@ function docsPages(root: string): { originals: string[]; twins: string[] } {
  * The folders of dated reports. They are records, like an applied migration:
  * they keep the language they were written in and owe no twin (rule 8 and D1 of
  * docs/language.md, amended 2026-11-16), so the lane of missing twins does not
- * count them.
+ * count them. The reports of before 2026-12-30 left the tree
+ * (docs/historical-documents.md); a new one is filed in the same folders.
  */
 const DATED_REPORT_FOLDERS = ['docs/auditorias/', 'docs/investigacion/', 'docs/archive/'];
 

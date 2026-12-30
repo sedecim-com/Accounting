@@ -60,7 +60,7 @@ async function register(name: string, category: string, cost: string, months: nu
 const refusal = async (act: Promise<unknown>): Promise<KeyedText> => ((await act.catch((e: unknown) => e)) as AppError).messageKey as KeyedText;
 const drafts = async (): Promise<number> =>
   (await query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM ai_drafts WHERE entity_id = $1 AND ai_model = 'mnemosine/asset-disposal'`, [f.entityId]
+    `SELECT count(*)::int AS n FROM ai_drafts WHERE entity_id = $1 AND ai_model = 'mnemosyne/asset-disposal'`, [f.entityId]
   )).rows[0].n;
 const stored = async (draftId: string): Promise<DraftPayload & { sale?: Record<string, string> }> =>
   (await query<{ payload: DraftPayload & { sale?: Record<string, string> } }>(

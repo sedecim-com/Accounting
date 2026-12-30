@@ -19,7 +19,7 @@ import {
 import { ArrowLeft, Link2, ListTree } from 'lucide-react';
 import { loadDocById, resolveWikilinkTarget } from '@/services/kb-service';
 import { ObsidianMarkdown } from '@/components/ObsidianMarkdown';
-import type { KbDocFull } from '@/types/mnemosine';
+import type { KbDocFull } from '@/types/mnemosyne';
 
 function slugHeading(text: string): string {
   return text

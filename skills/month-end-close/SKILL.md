@@ -13,16 +13,16 @@ unreconciled bank movements, and the recurring accruals recorded.
 
 ## Before anything
 
-1. Read the `mnemosine` and `playbooks` docs (read_docs) if they are not in
+1. Read the `mnemosyne` and `playbooks` docs (read_docs) if they are not in
    context yet: they define what is yours (drafts, queries) and what belongs
    to the human (posting, closing).
 2. Run `get_entity_status` to see where the entity actually is — never assume.
 
 ## Workflow
 
-1. **Pending work first.** Ask the human to run `mnemosine pending` (alias
+1. **Pending work first.** Ask the human to run `mnemosyne pending` (alias
    `pendientes`) and clear the queue: every AI draft must be approved or
-   rejected with `mnemosine review` before the period can close.
+   rejected with `mnemosyne review` before the period can close.
 2. **Bank reconciliation.** Verify imported bank transactions are matched
    (banking doc). Unmatched movements at close time usually mean missing
    entries — propose drafts for the clear ones, ask_user for the rest.
@@ -34,7 +34,7 @@ unreconciled bank movements, and the recurring accruals recorded.
    with an unusual sign against their nature (positive = debit nature,
    negative = credit nature).
 5. **Close.** Closing the period is a HUMAN action: point them to
-   `mnemosine close` (alias `cierre`) and verify afterwards with
+   `mnemosyne close` (alias `cierre`) and verify afterwards with
    `get_entity_status`.
 
 The detailed account-by-account checklist is in the `checklist.md` reference

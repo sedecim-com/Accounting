@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 // ============================================================
 // ENTRY FLOW — pure helpers of the state-aware bare invocation.
-// mnemosine.ts guards program.parseAsync behind require.main, so
+// mnemosyne.ts guards program.parseAsync behind require.main, so
 // importing it here loads the command tree without launching the
 // CLI (and without touching the database: the pool is lazy).
 // The REPL itself is not unit-testable; these helpers carry the
@@ -18,7 +18,7 @@ import {
   shouldShowBanner,
   rejectionReasonFrom,
   createProvenanceTracker,
-} from '../../src/cli/mnemosine.js';
+} from '../../src/cli/mnemosyne.js';
 import { missingCredentialHint } from '../../src/cli/provider-readiness.js';
 import { KEY_URLS } from '../../src/ai/providers/credential-state.js';
 import { BUILTIN_PROFILES } from '../../src/ai/providers/config.js';
@@ -54,22 +54,22 @@ describe('isAffirmative', () => {
 
 describe('repairCommandFor', () => {
   it('database problems point at doctor and DATABASE_URL', () => {
-    expect(repairCommandFor('database unreachable: connection refused')).toContain('mnemosine doctor');
+    expect(repairCommandFor('database unreachable: connection refused')).toContain('mnemosyne doctor');
     expect(repairCommandFor('database unreachable: connection refused')).toContain('DATABASE_URL');
-    expect(repairCommandFor('database unreachable: timed out after 3000ms')).toContain('mnemosine doctor');
+    expect(repairCommandFor('database unreachable: timed out after 3000ms')).toContain('mnemosyne doctor');
   });
 
   it('missing entities point at the identity section', () => {
-    expect(repairCommandFor('no legal entities registered')).toBe('mnemosine init --section identity');
+    expect(repairCommandFor('no legal entities registered')).toBe('mnemosyne init --section identity');
   });
 
   it('provider problems point at the ai section', () => {
-    expect(repairCommandFor('AI provider not configured')).toBe('mnemosine init --section ai');
+    expect(repairCommandFor('AI provider not configured')).toBe('mnemosyne init --section ai');
   });
 
   it('unknown reasons never dead-end: generic doctor', () => {
-    expect(repairCommandFor('setup check failed: boom')).toBe('mnemosine doctor');
-    expect(repairCommandFor('')).toBe('mnemosine doctor');
+    expect(repairCommandFor('setup check failed: boom')).toBe('mnemosyne doctor');
+    expect(repairCommandFor('')).toBe('mnemosyne doctor');
   });
 
   it('with the database down, the database repair wins over other hints', () => {
@@ -92,10 +92,10 @@ describe('shouldShowBanner', () => {
     expect(shouldShowBanner({ banner: false }, {}, true)).toBe(false);
   });
 
-  it('MNEMOSINE_NO_BANNER=1 wins; other values do not', () => {
-    expect(shouldShowBanner(on, { MNEMOSINE_NO_BANNER: '1' }, true)).toBe(false);
-    expect(shouldShowBanner(on, { MNEMOSINE_NO_BANNER: '0' }, true)).toBe(true);
-    expect(shouldShowBanner(on, { MNEMOSINE_NO_BANNER: undefined }, true)).toBe(true);
+  it('MNEMOSYNE_NO_BANNER=1 wins; other values do not', () => {
+    expect(shouldShowBanner(on, { MNEMOSYNE_NO_BANNER: '1' }, true)).toBe(false);
+    expect(shouldShowBanner(on, { MNEMOSYNE_NO_BANNER: '0' }, true)).toBe(true);
+    expect(shouldShowBanner(on, { MNEMOSYNE_NO_BANNER: undefined }, true)).toBe(true);
   });
 });
 
@@ -160,7 +160,7 @@ describe('createProvenanceTracker', () => {
 });
 
 // MNE-001-444: a broken startup's provider reason is the readiness hint, in the
-// user's language; its repair line must still be `mnemosine init --section ai`.
+// user's language; its repair line must still be `mnemosyne init --section ai`.
 describe('repairCommandFor — the readiness hint of a missing credential', () => {
   it('maps to the ai section for every built-in profile, in both languages', () => {
     const profiles = Object.entries(BUILTIN_PROFILES).filter(([, p]) => p.api_key_env);
@@ -173,7 +173,7 @@ describe('repairCommandFor — the readiness hint of a missing credential', () =
           const refused = { source: { kind: 'refused' as const, variable: 'JWT_SECRET' }, ready: false, folderEnv: null, folderRouting: [], label: '' };
           for (const state of [missing, refused]) {
             const reason = missingCredentialHint(name, profile, state)!;
-            expect(repairCommandFor(reason), `${language} ${name}: ${reason}`).toBe('mnemosine init --section ai');
+            expect(repairCommandFor(reason), `${language} ${name}: ${reason}`).toBe('mnemosyne init --section ai');
           }
         }
       }

@@ -11,7 +11,7 @@
 --
 --   · ai_usage.duration_ms — cuánto tardó CADA llamada al modelo. Nullable:
 --     las filas anteriores a esta migración no lo saben y no se inventa.
---   · ai_ingest_runs — una fila por corrida de `mnemosine ingest`: los
+--   · ai_ingest_runs — una fila por corrida de `mnemosyne ingest`: los
 --     counts por estatus que antes morían en la consola, los borradores
 --     creados, y el consumo (tokens, costo estimado, duración) para que
 --     «costo por borrador» sea una división y no una conjetura.

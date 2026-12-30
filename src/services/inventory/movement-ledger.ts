@@ -28,7 +28,7 @@ import { replayItem, type CostedMovement, type InventoryCostFormula, type Invent
 // ============================================================
 
 /** What `ai_drafts.ai_model` says produced a re-costing draft. The agent cannot set it. */
-export const INVENTORY_RECOST_PRODUCER = 'mnemosine/inventory-recost';
+export const INVENTORY_RECOST_PRODUCER = 'mnemosyne/inventory-recost';
 /** The source an automatic re-costing entry carries (an engine's, engine-origin.ts). */
 export const INVENTORY_RECOST_SOURCE = 'inventory_recost';
 

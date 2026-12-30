@@ -1,6 +1,6 @@
 /**
  * The version has one rule (MNE-001-966): the SemVer in package.json, which
- * `mnemosine --version` prints and a `v*` tag repeats. docs/RUNBOOK.md,
+ * `mnemosyne --version` prints and a `v*` tag repeats. docs/RUNBOOK.md,
  * «Liberar una versión», says what candidates and versions are called and who
  * changes the number.
  *
@@ -71,10 +71,10 @@ describe('the version of the package', () => {
     expect(wrongTags(taggedRepo('v1.0.0-rc.1', 'v1.0.0'), '1.0.0')).toEqual(['v1.0.0-rc.1']);
   });
 
-  it('is what `mnemosine --version` prints', { timeout: 60_000 }, () => {
+  it('is what `mnemosyne --version` prints', { timeout: 60_000 }, () => {
     const r = spawnSync(
       process.execPath,
-      [path.join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(ROOT, 'src', 'cli', 'mnemosine.ts'), '--version'],
+      [path.join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(ROOT, 'src', 'cli', 'mnemosyne.ts'), '--version'],
       { encoding: 'utf8', timeout: 55_000 }
     );
     expect(r.status).toBe(0);

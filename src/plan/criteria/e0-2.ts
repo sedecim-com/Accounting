@@ -221,7 +221,7 @@ export const E0_2: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/database/migrations/071_las_vistas_que_perdian_la_archivada.sql',
-        de: "EXECUTE 'SET LOCAL ROLE mnemosine_refresher';",
+        de: "EXECUTE 'SET LOCAL ROLE mnemosyne_refresher';",
         a: "RAISE NOTICE 'sin cambiar de rol';",
         porque:
           'EL DEFECTO MEDIDO: sin el traje del refrescador, `CREATE MATERIALIZED VIEW ... AS SELECT ... FROM accounts` muere con 42501 contra el piso `row_security = off` y la actualización de TODO despacho instalado se detiene ahí — en instalación nueva no se nota, porque las políticas aún no existen cuando corre',
@@ -235,7 +235,7 @@ export const E0_2: Criterio[] = [
       // piso `row_security = off` eso no filtra en silencio, LANZA 42501. Pasó
       // por debajo del instrumento y llegó a main, donde bloqueaba la
       // actualización de cualquier instalación viva. Medido como
-      // `mnemosine_owner` con las políticas puestas.
+      // `mnemosyne_owner` con las políticas puestas.
       //
       // Una instalación NUEVA nunca lo veía —rls-policies.sql corre en el
       // `finally`, después—, que es justo por lo que CI tampoco: su base nace
@@ -252,7 +252,7 @@ export const E0_2: Criterio[] = [
           // no poblar la vista al crearla, o correr antes de que exista
           // política alguna — que es el caso de las migraciones tempranas,
           // donde las tablas que la vista lee todavía no están acotadas.
-          const declara = /SET LOCAL ROLE mnemosine_refresher/.test(sql)
+          const declara = /SET LOCAL ROLE mnemosyne_refresher/.test(sql)
             || /WITH NO DATA/i.test(sql)
             || Number(f.slice(0, 3)) < 20;
           return !declara;
@@ -358,7 +358,7 @@ export const E0_2: Criterio[] = [
     // por comentario de bloque. Lo que se comían no era prosa: era código.
     //
     // El detector de código muerto conservaba su propia copia de esas regex, y
-    // por eso acusaba a `describeLastOption` —llamada en mnemosine.ts dentro de
+    // por eso acusaba a `describeLastOption` —llamada en mnemosyne.ts dentro de
     // las 171 líneas que el falso comentario engullía— de «exportada y no
     // referenciada en ninguna parte». Medido con el escáner viejo contra el
     // nuevo, se equivocaba en las DOS direcciones a la vez:
@@ -384,8 +384,8 @@ export const E0_2: Criterio[] = [
       },
       {
         archivo: 'tests/ai/orphan-scan.spec.ts',
-        de: "const ayuda = 'mnemosine ingest ./cfdi/julio/*.xml --auto-post';",
-        a: "const ayuda = 'mnemosine ingest ./cfdi/julio/todo.xml --auto-post';",
+        de: "const ayuda = 'mnemosyne ingest ./cfdi/julio/*.xml --auto-post';",
+        a: "const ayuda = 'mnemosyne ingest ./cfdi/julio/todo.xml --auto-post';",
         porque: 'la reproducción deja de llevar el glob: sin el `/*` dentro de la cadena, la prueba pasa con la regex ingenua puesta',
       },
     ],

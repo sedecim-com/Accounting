@@ -57,15 +57,15 @@ export type Permission = (typeof PERMISSIONS)[number];
  */
 export const RESERVADOS: Readonly<Record<string, string>> = Object.freeze({
   'periods:reopen':
-    'reopened with `mnemosine period reopen`; there is no REST route that would require it.',
+    'reopened with `mnemosyne period reopen`; there is no REST route that would require it.',
   'reports:export':
     'reports are written to a file by the CLI (`--format csv -o <path>`), not by REST; no route exports one.',
   'users:manage':
-    'users are managed with `mnemosine user create`, `list` and `archive`, and with `mnemosine init`; there is no REST route that would require it.',
+    'users are managed with `mnemosyne user create`, `list` and `archive`, and with `mnemosyne init`; there is no REST route that would require it.',
   'settings:read':
     'the REST routes that read settings require `settings:manage`; none asks for the read permission alone.',
   'audit:read':
-    'the log is read with `mnemosine audit list` and `audit show`; there is no REST route that would require it.',
+    'the log is read with `mnemosyne audit list` and `audit show`; there is no REST route that would require it.',
 });
 
 /** El comodín de PERMISOS. No es comodín de entidades: ver la nota de arriba. */

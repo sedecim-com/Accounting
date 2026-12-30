@@ -26,8 +26,9 @@ import {
 // accepted under an earlier version keep theirs (they are revoked, never
 // rewritten). 2026-08-1 promised «nothing else, we will not sign»; 2026-09-1
 // follows the owner's scope decision MNE-001-140 (#312, #313): download and,
-// only under sellar_con_custodia, sealing of the Anexo 24 files.
-export const CONSENT_VERSION = '2026-09-1';
+// only under sellar_con_custodia, sealing of the Anexo 24 files. 2026-12-1
+// gives the command of the audit under the product's one name (MNE-001-1459).
+export const CONSENT_VERSION = '2026-12-1';
 
 export const CONSENT_TEXT = `
 You are about to hand over your SAT e.firma (FIEL): certificate, private key, and password.
@@ -48,7 +49,7 @@ WHAT STAYS MANUAL
 HOW WE STORE IT
   · Encrypted in a dedicated custody service (not in our database).
   · Every use is logged with date, purpose, and origin; you can audit it
-    at any time with "mnemosine sat cred audit".
+    at any time with "mnemosyne sat cred audit".
   · You can revoke it whenever you want; deletion is cryptographic and immediate.
 
 WHAT YOU SHOULD KNOW (IMPORTANT)
@@ -276,7 +277,7 @@ export async function withCredential<T>(
   const row = found.rows[0];
   if (!row) {
     throw new CredentialError(
-      'There is no active e.firma for this entity. Upload it with: mnemosine sat cred add'
+      'There is no active e.firma for this entity. Upload it with: mnemosyne sat cred add'
     );
   }
 

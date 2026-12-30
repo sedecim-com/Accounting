@@ -192,8 +192,8 @@ else
   skip_gate restore       "$(no_db_reason)"
 fi
 
-# ci-skip: bash scripts/verify-isolation.sh — needs the mnemosine_app role, a seeded database and the app connecting as that role (CI job «Aislamiento por inquilino»)
-skip_gate isolation       "needs mnemosine_app and a seeded database; runs in CI"
+# ci-skip: bash scripts/verify-isolation.sh — needs the mnemosyne_app role, a seeded database and the app connecting as that role (CI job «Aislamiento por inquilino»)
+skip_gate isolation       "needs mnemosyne_app and a seeded database; runs in CI"
 # ci-skip: npm run eval -- --provider anthropic — needs ANTHROPIC_API_KEY and appends to docs/evals/ (CI job «Eval del clasificador»)
 skip_gate eval            "needs a provider key and writes docs/evals/; runs in CI"
 # ci-skip: git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" — setup of the commit-subjects step below: it fetches the pull request's base ref (CI job «Commit subjects»)

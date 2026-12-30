@@ -27,7 +27,7 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-'));
   vi.spyOn(process, 'cwd').mockReturnValue(tmp);
   vi.spyOn(os, 'homedir').mockReturnValue(tmp);
-  delete process.env.MNEMOSINE_PROVIDER;
+  delete process.env.MNEMOSYNE_PROVIDER;
   openaiCreate.mockReset().mockResolvedValue({
     choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', tool_calls: [{ type: 'function' }] } }],
   });
@@ -51,7 +51,7 @@ describe('the init probe', () => {
     await defaultProbe('ollama');
     expect('reasoning_effort' in openaiCreate.mock.calls[0][0]).toBe(false);
 
-    fs.writeFileSync(path.join(tmp, 'mnemosine.config.json'), JSON.stringify({
+    fs.writeFileSync(path.join(tmp, 'mnemosyne.config.json'), JSON.stringify({
       providers: {
         razona: { type: 'openai-compatible', model: 'm', base_url: 'http://localhost:9/v1', reasoning_effort: 'none' },
       },

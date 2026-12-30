@@ -89,7 +89,7 @@ const pay = async (billId: string, amount: string) => recordVendorPayment(
 
 /** The real leaf `vendor-credit unapply`, answering yes to its question: what it printed, its exit code and its refusals. */
 async function cli(...argv: string[]): Promise<{ out: string; exitCode?: number; usage?: string; errors: string[]; asked: string[] }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const seen = { out: '', exitCode: undefined as number | undefined, usage: undefined as string | undefined, errors: [] as string[], asked: [] as string[] };
   const id = (text: string) => text;
   registerVendorCreditCommand(program, {
@@ -101,9 +101,9 @@ async function cli(...argv: string[]): Promise<{ out: string; exitCode?: number;
   const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   try {
-    await program.parseAsync(['node', 'mnemosine', 'vendor-credit', 'unapply', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
+    await program.parseAsync(['node', 'mnemosyne', 'vendor-credit', 'unapply', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
   } catch (e) {
-    // Commander's own usage error; the binary maps it to exit 2 (mnemosine.ts, exitOverride).
+    // Commander's own usage error; the binary maps it to exit 2 (mnemosyne.ts, exitOverride).
     seen.usage = (e as { code?: string }).code;
   } finally {
     stdout.mockRestore();

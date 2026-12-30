@@ -134,7 +134,7 @@ describe('MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado', () =>
       const err = await refusal({ emp_sbc: null, tipo_contrato_sat: contract });
       expect(err.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.cfdi_parties_missing');
       expect(err.details).toEqual({ missing: ['payroll.cfdi.party.employee_sbc'] });
-      expect(err.message).toContain('`mnemosine employee edit E-928 --sbc <amount>`');
+      expect(err.message).toContain('`mnemosyne employee edit E-928 --sbc <amount>`');
       expect(mockStamp).not.toHaveBeenCalled();
       expect(mockQuery.mock.calls.some(([sql]) => /FROM paycheck_earnings|UPDATE paychecks/.test(String(sql)))).toBe(false);
     }
@@ -195,12 +195,12 @@ describe('MNE-001-1029 · employee edit --sbc takes a plain amount above zero', 
     const err = await refusal({ emp_sbc: null });
     expect(err.message).toContain(
       'the integrated daily wage of employee E-928 (SalarioBaseCotApor and SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
-        'which goes with the employer registration of a contract 01 to 08), set with `mnemosine employee edit E-928 --sbc <amount>`'
+        'which goes with the employer registration of a contract 01 to 08), set with `mnemosyne employee edit E-928 --sbc <amount>`'
     );
     expect(err.localized('es')).toContain(
       'el salario diario integrado del empleado E-928 (SalarioBaseCotApor y SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas ' +
         'del IMSS, que acompaña al registro patronal de un contrato 01 a 08), que se fija con ' +
-        '`mnemosine employee edit E-928 --sbc <importe>`'
+        '`mnemosyne employee edit E-928 --sbc <importe>`'
     );
   });
 });

@@ -14,7 +14,7 @@
 -- El camino de reemplazo YA EXISTE y es más honesto:
 --   · refresh_reporting_views() (031) — el refresco CALLABLE con lista
 --     blanca de vistas, SECURITY DEFINER y search_path fijado;
---   · `mnemosine report view sync` — el comando que lo invoca;
+--   · `mnemosyne report view sync` — el comando que lo invoca;
 --   · getReportingViewStatus — el detector de deriva que compara la vista
 --     contra el mayor vivo y DICE si está caduca, en vez de prometer
 --     frescura que costaba carísimo sostener.

@@ -36,7 +36,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine inpc import, list, check (the Spanish aliases are in the registration)
+// mnemosyne inpc import, list, check (the Spanish aliases are in the registration)
 // MNE-001-306 (#308; catalog §assets-inventory, «inpc»)
 //
 // The only door of the INPC series into table 065. The provisional ISR of an

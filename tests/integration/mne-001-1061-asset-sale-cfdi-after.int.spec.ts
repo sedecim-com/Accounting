@@ -164,7 +164,7 @@ describe('asset sale apply: the CFDI of an approved sale is linked to it, and it
     const pre = await preRegistrationOf(sale);
     expect(pre).toMatchObject({ status: 'completed', result_type: 'asset_disposal', result_id: van.id });
     expect((await query(
-      `SELECT 1 FROM ai_drafts WHERE entity_id = $1 AND pre_registration_id = $2 AND status = 'approved' AND ai_model = 'mnemosine/asset-disposal'`,
+      `SELECT 1 FROM ai_drafts WHERE entity_id = $1 AND pre_registration_id = $2 AND status = 'approved' AND ai_model = 'mnemosyne/asset-disposal'`,
       [f.entityId, pre.id]
     )).rowCount).toBe(1);
   }, 120_000);

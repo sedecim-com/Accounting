@@ -29,7 +29,7 @@ afterEach(async () => {
 
 describe('createMetricsAccessGuard', () => {
   it('fails closed (404) on Cloud Run when no token or public opt-in is configured', async () => {
-    const baseUrl = await startMetricsApp({ NODE_ENV: 'production', K_SERVICE: 'mnemosine-api' });
+    const baseUrl = await startMetricsApp({ NODE_ENV: 'production', K_SERVICE: 'mnemosyne-api' });
 
     const metricsRes = await fetch(`${baseUrl}/metrics`);
     expect(metricsRes.status).toBe(404);
@@ -59,7 +59,7 @@ describe('createMetricsAccessGuard', () => {
   it('requires matching Bearer token when METRICS_AUTH_TOKEN is set on Cloud Run', async () => {
     const baseUrl = await startMetricsApp({
       NODE_ENV: 'production',
-      K_SERVICE: 'mnemosine-api',
+      K_SERVICE: 'mnemosyne-api',
       METRICS_AUTH_TOKEN: 'super-secret-scrape-token',
     });
 

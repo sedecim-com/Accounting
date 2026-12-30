@@ -27,7 +27,7 @@
 //   «MXN∞». Un ∞ en una columna de importes parece un dato.
 //
 //   EL FORMATO LO FIJA LA JURISDICCION, NO EL IDIOMA (regla 5). La suite corre
-//   con MNEMOSINE_LOCALE=en-US puesto por vitest.config.ts; una entidad
+//   con MNEMOSYNE_LOCALE=en-US puesto por vitest.config.ts; una entidad
 //   mexicana tiene que seguir leyendose en es-MX con ese entorno encima.
 //
 //   EL ALIAS DEPRECADO NO CAMBIA NI UN BYTE. `formatMoneyMx` se usa en cuatro
@@ -245,10 +245,10 @@ describe('las dos razones que el modulo tenia escritas al reves', () => {
 });
 
 describe('el formato lo fija la jurisdiccion, no el idioma del usuario (regla 5)', () => {
-  it('la suite corre con MNEMOSINE_LOCALE=en-US encima, que es lo que hace valida la prueba', () => {
+  it('la suite corre con MNEMOSYNE_LOCALE=en-US encima, que es lo que hace valida la prueba', () => {
     // Puesto por vitest.config.ts a proposito. Si desapareciera, las dos
     // pruebas de abajo pasarian por casualidad.
-    expect(process.env.MNEMOSINE_LOCALE).toBe('en-US');
+    expect(process.env.MNEMOSYNE_LOCALE).toBe('en-US');
   });
 
   it('una entidad mexicana se lee en es-MX aunque el usuario haya pedido en-US', () => {

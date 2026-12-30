@@ -6,7 +6,7 @@
   zero database credentials. This is ~95% of usage.
 - **Ingestion cron / automations** → API with a service-account user, narrow
   permissions.
-- **Operator (CLI)** → direct Postgres connection as `mnemosine_app`, a
+- **Operator (CLI)** → direct Postgres connection as `mnemosyne_app`, a
   least-privilege role (DML only, subject to row-level security, can never
   bypass it). Remote databases go through TLS or an SSH tunnel (see the
   `connectivity` topic).
@@ -18,12 +18,12 @@ database returns ZERO rows — it never errors, it just sees nothing. Four table
 are excluded on purpose: `users` and `sessions` (the authentication path has to
 read them BEFORE it knows which tenant the caller belongs to), `tenants` (the
 root of the hierarchy) and `migrations`. Context is set per command with the
-global flag `-T, --tenant <uuid>` or the `MNEMOSINE_TENANT` env var; once an
+global flag `-T, --tenant <uuid>` or the `MNEMOSYNE_TENANT` env var; once an
 entity is resolved, its tenant becomes the context automatically.
 
 ## Symptoms → what to tell the human
 - **"No entities visible" / empty lists that should have data** → tenant
-  context is missing. Fix: pass `--tenant <uuid>` or set `MNEMOSINE_TENANT`.
+  context is missing. Fix: pass `--tenant <uuid>` or set `MNEMOSYNE_TENANT`.
   With a single-tenant install, suggest exporting it in `.env`.
 - **`permission denied for table …`** → the app role lost grants on a newly
   created table (happens if a migration ran under the wrong role). Fix: run
@@ -32,17 +32,17 @@ entity is resolved, its tenant becomes the context automatically.
 - **`doctor` warns the connected role has BYPASSRLS** → the CLI is connected
   as a superuser or a managed provider's default role (Neon does this).
   Isolation is OFF for that connection. Fix: connect `DATABASE_URL` as
-  `mnemosine_app`.
+  `mnemosyne_app`.
 - **review asks for `--user`** → nobody is signed in and the tenant has more
   than one active user, so reviewer attribution cannot be guessed. Every
-  approval is an audit event (read it back with `mnemosine audit list`); ask
+  approval is an audit event (read it back with `mnemosyne audit list`); ask
   WHO is approving and pass `--user <email>`.
 - **`--user` rejected: "your session is X and --user says Y"** → the flag can
   RESTRICT but never SUBSTITUTE the authenticated subject. Naming yourself is
   accepted; naming anyone else is refused, because the fact would be attributed
   to someone who did not do it and the audit trail is append-only. To act as
   someone else, sign in as them.
-- **a write fails asking for `mnemosine login`** → this deployment configured a
+- **a write fails asking for `mnemosyne login`** → this deployment configured a
   provider (`AUTH_OIDC_ISSUER` + `AUTH_OIDC_AUDIENCE`, or `AUTH_OIDC_ISSUER` +
   `AUTH_OIDC_CLIENT_ID` with `AUTH_OIDC_PROVIDER=cognito`), so attribution requires
   a live session: `--user` on its own is a claim, not an identity. An expired
@@ -51,7 +51,7 @@ entity is resolved, its tenant becomes the context automatically.
   says once per process that the attribution is DECLARED, not authenticated.
 
 ## Database roles
-- `mnemosine_app` — what `DATABASE_URL` should use: SELECT/INSERT/UPDATE/DELETE
+- `mnemosyne_app` — what `DATABASE_URL` should use: SELECT/INSERT/UPDATE/DELETE
   only, no DDL, no ownership, NOBYPASSRLS. All CLI/API traffic. With one
   exception, on the APPEND-ONLY tables — `audit_log`,
   `fiscal_credential_access_log`, `closing_packs` (the sealed close
@@ -87,9 +87,9 @@ entity is resolved, its tenant becomes the context automatically.
   `tax_tables` and `tax_parameters`. A wrong figure there is corrected by
   whoever administers the installation, or by a migration, with the procedure
   of docs/RUNBOOK.md («Corregir una cifra de ley»), never by a command.
-- `mnemosine_owner` — schema owner, used ONLY by migrations via
+- `mnemosyne_owner` — schema owner, used ONLY by migrations via
   `MIGRATION_DATABASE_URL` (falls back to `DATABASE_URL` if unset).
-- `mnemosine_auditor` — the read-only third principal, for an external auditor:
+- `mnemosyne_auditor` — the read-only third principal, for an external auditor:
   SELECT across the schema, no INSERT/UPDATE/DELETE, NOBYPASSRLS. It is then cut
   back to what isolation actually reaches — tables with no tenant/entity column
   (`users`, `sessions`, `tenants`, `identities`…) are revoked except a named
@@ -99,7 +99,7 @@ entity is resolved, its tenant becomes the context automatically.
   still readable: `audit_log` is tenant-scoped. NOLOGIN on purpose — it is a
   bundle of privileges, not an account: the operator issues one NOMINAL login
   per person (`CREATE ROLE auditoria_lopez LOGIN PASSWORD '…' IN ROLE
-  mnemosine_auditor`) and revokes it when the review ends. A migration cannot
+  mnemosyne_auditor`) and revokes it when the review ends. A migration cannot
   create it (the migrator has no CREATEROLE, deliberately): run
   `psql "$SUPERUSER_URL" -f scripts/rol-auditor.sql` after provision-roles.sql,
   and again after migrations that add tables. `doctor` reports whether it exists
@@ -113,11 +113,11 @@ entity is resolved, its tenant becomes the context automatically.
   real cross-tenant read/write attempts).
 
 ## OIDC sign-in (CLI)
-`mnemosine login` opens the browser (PKCE, loopback redirect);
-`mnemosine login --device` prints a code to enter on another device (for SSH
-or headless servers). `mnemosine whoami` says which provider the stored
+`mnemosyne login` opens the browser (PKCE, loopback redirect);
+`mnemosyne login --device` prints a code to enter on another device (for SSH
+or headless servers). `mnemosyne whoami` says which provider the stored
 credential comes from and how long it is still valid — it does NOT print your
-email or subject; `mnemosine logout` clears it. Tokens live in the macOS
+email or subject; `mnemosyne logout` clears it. Tokens live in the macOS
 keychain (file with mode 0600 as fallback), never in config files. No refresh
 exchange is implemented: when the token expires, sign in again (the CLI's
 "renews itself" line is ahead of the code).
@@ -127,7 +127,7 @@ Configuration (in `.env`): `AUTH_OIDC_ISSUER`, `AUTH_OIDC_CLIENT_ID`,
 `/.well-known/openid-configuration`. Two more, which are NOT provider trivia:
 `AUTH_OIDC_PROVIDER` (default `oidc`) is the label identities are keyed under
 in the `identities` table — changing it after people have signed in orphans
-their links; `AUTH_OIDC_TENANT_ID` is the MNEMOSINE tenant uuid that everyone
+their links; `AUTH_OIDC_TENANT_ID` is the MNEMOSYNE tenant uuid that everyone
 arriving through this issuer belongs to (deployment configuration, never
 decided by the token) — it is NOT an Entra/Azure tenant id. Authentication
 counts as configured when ISSUER and AUDIENCE are both set: that is the switch
@@ -157,27 +157,30 @@ entities, zero roles and zero permissions. The API answers 403 "authenticated
 but has no access to any entity" until an administrator grants entities. That is
 by design, not an error: tell the human to ask their admin for access.
 
-The CLI does NOT provision. `mnemosine login` only stores the credential; if a
+The CLI does NOT provision. `mnemosyne login` only stores the credential; if a
 verified session has no user row in the tenant, the write fails with "your
 session is verified but does not correspond to any active user of this tenant"
 — an administrator has to create it there too.
 
 ## SAT credentials (Mexico)
-e.firma handling has its own commands: `mnemosine sat cred add | status |
+e.firma handling has its own commands: `mnemosyne sat cred add | status |
 audit | revoke` (consent is recorded per user, with its version; `audit` shows
 every use). Only the e.firma is supported: a CSD (digital seal) is rejected
 upfront, and there is no CIEC path at all.
 
-What the consent text (version `2026-09-1`) tells the taxpayer: the e.firma
-authenticates with the SAT to download issued and received CFDI and their
-metadata, and seals the Anexo 24 files only when the firm sets
-`efirma_sellado_contabilidad_electronica = sellar_con_custodia`; submitting the
-files and filing any return stays manual in the SAT portal. A consent given
-under an earlier version keeps that version on its row. Storing the same
-e.firma again changes on that row only the limits stated that time
-(`--unattended`, `--no-unattended`, `--max-diario`); the others stay, and the
-new consent goes to the audit log. Do not describe the
-e.firma as doing more than this. The seal is `e-accounting catalog seal |
+The current consent text (version `2026-12-1`) names `mnemosyne sat cred audit`.
+The e.firma authenticates with the SAT to download issued and received CFDI
+and their metadata, including cancellations. It can also seal the Anexo 24
+chart of accounts and trial balance, but only when the firm sets
+`efirma_sellado_contabilidad_electronica = sellar_con_custodia`. A person
+must submit the files and file any returns in the SAT portal.
+
+Storing the same e.firma again preserves the original consent version on the
+credential row and records the new consent in the audit log. Only explicitly
+supplied limits (`--unattended`, `--no-unattended`, `--max-diario`) replace
+existing limits. Do not describe the e.firma as doing more than this.
+
+The seal is `e-accounting catalog seal |
 balance seal`, over the file already generated and archived; under any other
 policy value it refuses before touching the key. Each seal is a logged use
 with purpose `seal_anexo24`, the agent may not invoke either leaf, and nothing
@@ -201,6 +204,9 @@ or an administrator approved it for that entity, once or always, and only to
 ask the SAT for the list (metadata) of its CFDI. A person at a terminal gives
 it with `sat unattended approve --once|--always` (72 hours or 12 months;
 `--yes` gives nothing) and takes it back with `sat unattended withdraw
---reason`; the agent cannot give, extend or withdraw it. `sat cred status`
+--reason`; the agent cannot give, extend or withdraw it. An `--always` grant
+requires the current unattended consent version (`2026-12-1`); a grant under
+an older version no longer authorizes unattended access.
+`sat cred status`
 shows the live one and `sat cred audit` all of them. Every use that reached the key counts
 toward the cap, including one the SAT refused; a denied attempt does not.

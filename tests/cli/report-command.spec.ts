@@ -69,7 +69,7 @@ const noColor = palette({ isTTY: false } as NodeJS.WriteStream);
 
 function build(): { program: Command; exit: () => number | undefined; out: string; err: string } {
   resetDeclarations();
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   let code: number | undefined;
   registerReportCommand(program, {
     palette: noColor,
@@ -82,7 +82,7 @@ function build(): { program: Command; exit: () => number | undefined; out: strin
 /** Runs one command with stdout/stderr captured, so the OUTPUT can be asserted. */
 async function runCli(argv: string[]): Promise<{ code: number | undefined; out: string; err: string }> {
   resetDeclarations();
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   let code: number | undefined;
   registerReportCommand(program, {
     palette: noColor,
@@ -99,7 +99,7 @@ async function runCli(argv: string[]): Promise<{ code: number | undefined; out: 
     err += String(chunk); return true;
   });
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv]);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();
@@ -109,7 +109,7 @@ async function runCli(argv: string[]): Promise<{ code: number | undefined; out: 
 
 beforeEach(() => { vi.clearAllMocks(); });
 // The language is PINNED by each case that cares and handed back here.
-// `vitest.config.ts` pins MNEMOSINE_LOCALE=en-US for this suite, so a case
+// `vitest.config.ts` pins MNEMOSYNE_LOCALE=en-US for this suite, so a case
 // that forgets to say which language it wants is measuring English without
 // admitting it — and a case that forgot to hand it back would decide the
 // language of every case that runs after it.
@@ -417,7 +417,7 @@ describe('truncation is announced and the footing is not truncated with it', () 
     });
     const { err } = await runCli(['report', 'aged-payable', 'show', '--entity', 'Demo', '--as-of', '2026-09-30']);
     expect(err).toMatch(/Total due 0\.0000 MXN across 0 open bills\n/);
-    expect(err).toMatch(/In the entity's favour: 116\.0000 MXN with Servicios Integrales SA \(VCR-2026-00001, credit note of 2026-09-10 on paid bill BILL-2026-00007\); apply it with: mnemosine payment apply VCR-2026-00001 --bill <bill>\n/);
+    expect(err).toMatch(/In the entity's favour: 116\.0000 MXN with Servicios Integrales SA \(VCR-2026-00001, credit note of 2026-09-10 on paid bill BILL-2026-00007\); apply it with: mnemosyne payment apply VCR-2026-00001 --bill <bill>\n/);
   });
 });
 

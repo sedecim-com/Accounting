@@ -29,7 +29,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine tie-out check --scope statements (and its Spanish aliases)
+// mnemosyne tie-out check --scope statements (and its Spanish aliases)
 //
 // MNE-001-874 (#1067). The catalogue reserves `tie-out check --scope` for the
 // ties of a subledger against its control account. The ties of the financial

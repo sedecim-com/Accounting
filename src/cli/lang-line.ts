@@ -5,9 +5,9 @@ import { getLanguage, LANGUAGES, t, type Language, type TranslationKey } from '.
 import { languageOfLocale, type LocaleDecision, type LocaleSourceKind } from '../i18n/locale.js';
 
 // ============================================================
-// THE FIRST LINE OF `mnemosine lang` (MNE-001-469 · issue #653)
+// THE FIRST LINE OF `mnemosyne lang` (MNE-001-469 · issue #653)
 //
-// `lang` writes `locale` into ~/.mnemosine/config.json, and the CLI reads that
+// `lang` writes `locale` into ~/.mnemosyne/config.json, and the CLI reads that
 // same key: the language it sets is the CLI's AND the agent's. Its first line
 // says so, and says which rung of `describeLocale` decided, one keyed phrase
 // per kind. Both tables are a `Record` over the type, so a kind or a language
@@ -80,7 +80,7 @@ export function otherLanguage(language: Language): Language {
 }
 
 /**
- * «To use Mnemosine in English: mnemosine lang en», said IN the language it
+ * «To use Mnemosyne in English: mnemosyne lang en», said IN the language it
  * offers (MNE-001-470): each catalog's `cli.lang.offer` offers its own
  * language, so the line is read by the person who needs it and `en.ts` stays
  * English. It follows the run's language, so it flips with #657 by itself.

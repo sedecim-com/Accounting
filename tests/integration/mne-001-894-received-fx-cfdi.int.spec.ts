@@ -132,7 +132,7 @@ async function answer(value: 'hold' | 'document_rate' | 'published_rate'): Promi
 const autoRule = (on: boolean) => query(`UPDATE processing_rules SET is_active = $2 WHERE entity_id = $1`, [f.entityId, on]);
 
 async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string; err: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   const same = (s: string) => s;
   const err: string[] = [];
@@ -148,7 +148,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string;
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
   } finally {
     process.stdout.write = stdout;
     process.stderr.write = stderr;
@@ -195,7 +195,7 @@ describe('USD at 18.50, 1,000.00 + 160.00 of IVA, PPD: every door that posts a r
       id: 'received_foreign_currency', severity: 'blocking', topic: 'received_cfdi_exchange_rate',
       options: [{ value: 'document_rate' }, { value: 'published_rate' }],
     }]);
-    expect(String((await rowOf(doc.id)).error_message)).toContain('mnemosine pending define received_cfdi_exchange_rate document_rate');
+    expect(String((await rowOf(doc.id)).error_message)).toContain('mnemosyne pending define received_cfdi_exchange_rate document_rate');
     expect((trail.decisions as Array<{ question: string }>)[0].question).toMatch(/USD.*18\.5.*MXN/);
 
     // `bill inbox answer` takes no answer for it: the rate is the firm's choice, given in the panel for every such CFDI.
@@ -428,7 +428,7 @@ describe('received_cfdi_exchange_rate = published_rate: the rate of fuente_tipo_
     const before = await written();
     const refused = (await service.processToAccounting(await rowOf(doc.id), f.userId).catch((e: unknown) => e)) as Error;
     expect(refused).toMatchObject({ code: 'CFDI_REQUIERE_DECISION', messageKey: { key: 'error.FX_RATE_MISSING.policy_source' } });
-    expect(refused.message).toContain('mnemosine fx rate set USD/MXN 2026-08-10');
+    expect(refused.message).toContain('mnemosyne fx rate set USD/MXN 2026-08-10');
     expect(await written()).toEqual(before);
     expect(await rowOf(doc.id)).toMatchObject({ status: 'draft', validation_status: 'needs_review', bill_id: null });
 

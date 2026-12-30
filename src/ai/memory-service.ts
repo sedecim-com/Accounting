@@ -502,7 +502,7 @@ export async function detectMemoryConflicts(
 //
 // `DIGEST_MAX_ENTRIES` y el recorte por caracteres no son detalles de
 // rendimiento: son el borde de la memoria EFECTIVA. Un precedente que cae
-// fuera del corte sigue existiendo, sigue apareciendo en `mnemosine memory`
+// fuera del corte sigue existiendo, sigue apareciendo en `mnemosyne memory`
 // y sigue siendo encontrable con search_precedents — pero deja de entrar
 // solo en el prompt, así que el criterio deja de aplicarse por defecto y
 // pasa a depender de que el modelo se acuerde de buscarlo. Es una capacidad

@@ -32,7 +32,7 @@ const ALGO = 'aes-256-gcm';
 
 // Layout: MAGIC | key id | version | iv | tag | ciphertext. The key id and
 // the version are in clear so a rotation can re-encrypt without the database.
-const MAGIC = Buffer.from('MNEMOSINE-VAULT-FILE-V1\n', 'ascii');
+const MAGIC = Buffer.from('MNEMOSYNE-VAULT-FILE-V1\n', 'ascii');
 const KEY_ID_BYTES = 16;
 const VERSION_BYTES = 36;
 const IV_BYTES = 12;
@@ -171,7 +171,7 @@ export function readHeader(name: string, file: Buffer): { keyId: string; version
     !file.subarray(0, MAGIC.byteLength).equals(MAGIC) ||
     !/^[0-9a-f]{16}$/.test(keyId)
   ) {
-    throw new SecretVaultError(`The file of the secret ${name} is not a Mnemosine vault file, or it is truncated`);
+    throw new SecretVaultError(`The file of the secret ${name} is not a Mnemosyne vault file, or it is truncated`);
   }
   return { keyId, version: file.toString('ascii', VERSION_AT, IV_AT) };
 }

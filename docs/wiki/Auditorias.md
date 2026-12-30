@@ -1,8 +1,11 @@
 # Auditorías
 
-mnemosine se audita a sí mismo, en contra de sí mismo, cada cierto tramo. Los
-informes viven en el repositorio, no en la cabeza de nadie:
-[`docs/auditorias/`](https://github.com/sedecim-com/Accounting/tree/main/docs/auditorias).
+mnemosyne se audita a sí mismo, en contra de sí mismo, cada cierto tramo. Los
+informes viven en el historial del repositorio, no en la cabeza de nadie:
+[docs/auditorias/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias).
+Salieron del árbol el 2026-12-30;
+[`docs/historical-documents.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/historical-documents.md) dice en qué commit se
+lee cada uno.
 
 Esta página explica la práctica —por qué existe, cómo se hace y cómo se lee un
 informe— y resume qué encontró cada corrida y qué cambió por ella.
@@ -50,7 +53,7 @@ Así que la práctica tiene tres reglas:
    cayó. Los que sí se caen no se publican como hallazgo: se publican como
    fortaleza, o como matiz. La auditoría II corrigió por esa vía tres
    afirmaciones propias, entre ellas una que decía «sin un solo registro en
-   `docs/auditorias/`» cuando había nueve archivos ahí.
+   [docs/auditorias/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias)» cuando había nueve archivos ahí.
 3. **El titular trae la receta para matarlo.** En la tercera auditoría eso se
    volvió formato: cada lente publica su titular y, debajo, el comando exacto que
    lo refutaría si fuera falso. No «revísalo», sino «corre este `EXPLAIN ANALYZE`
@@ -63,7 +66,7 @@ defectos no está midiendo, está acusando.
 
 ## La primera: 2026-08-31, siete lentes
 
-[`docs/auditorias/2026-08-31-integral/`](https://github.com/sedecim-com/Accounting/tree/main/docs/auditorias/2026-08-31-integral)
+[docs/auditorias/2026-08-31-integral/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-08-31-integral)
 — siete lentes en paralelo sobre el árbol completo, al cierre del tramo S0.
 
 | Lente | Hallazgo mayor |
@@ -87,16 +90,16 @@ tramos que siguieron citan sus hallazgos en el asunto del commit:
 - `d2eef08` **R1 · el mayor inviolable** — la migración 041 hace físicamente
   imposible reescribir un asiento posteado, con lista blanca de metadatos
   comparada por resta de JSONB para que una columna nueva nazca protegida.
-  `mnemosine doctor` gana la comprobación «Ledger integrity», y esa sí es `fail`.
+  `mnemosyne doctor` gana la comprobación «Ledger integrity», y esa sí es `fail`.
 - `e282fe4` **R2 · el perímetro que faltaba**, y `2cd656e` **R3**, que saca el
   refresco de las vistas materializadas de la transacción de posteo.
-- `5ec9750` **A1–A2** — el golden set y `mnemosine ai stats`: la respuesta
+- `5ec9750` **A1–A2** — el golden set y `mnemosyne ai stats`: la respuesta
   directa a «cero evals».
 - `a6932b1` **F01** y `a149e62` **F02**, los dos primeros flujos.
 
 ## La segunda: 2026-09-01, doce lentes
 
-[`docs/auditorias/2026-09-01-integral-ii/`](https://github.com/sedecim-com/Accounting/tree/main/docs/auditorias/2026-09-01-integral-ii)
+[docs/auditorias/2026-09-01-integral-ii/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-09-01-integral-ii)
 — doce lentes, nueve hallazgos mayores sometidos a un escéptico, **ninguno se
 cayó**. El árbol se movió mientras los lentes medían, así que tres informes
 suplementarios re-miden la capa de agente y el instrumento sobre la cabeza nueva.
@@ -141,9 +144,9 @@ auditoría no se cobra al publicarla.
 
 ## La tercera, en curso
 
-[`docs/auditorias/2026-09-01-integral-iii/`](https://github.com/sedecim-com/Accounting/tree/main/docs/auditorias/2026-09-01-integral-iii)
+[docs/auditorias/2026-09-01-integral-iii/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-09-01-integral-iii)
 tiene once lentes escritos y un
-[`_titulares.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/auditorias/2026-09-01-integral-iii/_titulares.md)
+[`_titulares.md`](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-09-01-integral-iii/_titulares.md)
 con un renglón por lente: el titular y cómo tumbarlo. Todavía no tiene README, y
 mientras no lo tenga la corrida no está cerrada: la aritmética consolidada y el
 reparto de propiedad son parte del trabajo, no un apéndice.

@@ -57,7 +57,7 @@ async function leaf(
   process.stderr.write = (() => true) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerReceiptCommand(program, {
       palette: plain,
       shutdown: () => undefined,
@@ -65,7 +65,7 @@ async function leaf(
       ...(o.confirm ? { confirm: async (q: string) => { asked.push(q); return true; } } : {}),
     });
     await program.parseAsync([
-      'node', 'mnemosine', 'receipt', ...argv, '-e', mx.entityId, '-t', mx.tenantId,
+      'node', 'mnemosyne', 'receipt', ...argv, '-e', mx.entityId, '-t', mx.tenantId,
       ...(o.confirm ? [] : ['-y']), ...(o.json === false ? [] : ['--json']),
     ]);
   } catch (e) {

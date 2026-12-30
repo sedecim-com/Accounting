@@ -27,9 +27,9 @@ export const VAULT_KEY_BYTES = 32;
 // wiped), and the header tells a key file from any other file pointed at
 // by mistake. A file of any other length is refused, so a truncated or
 // appended file never opens.
-const MAGIC = Buffer.from('MNEMOSINE-VAULT-KEY-V1\n', 'ascii');
+const MAGIC = Buffer.from('MNEMOSYNE-VAULT-KEY-V1\n', 'ascii');
 const FILE_BYTES = MAGIC.byteLength + VAULT_KEY_BYTES;
-const KEY_ID_LABEL = Buffer.from('mnemosine-vault-key-id:v1\0', 'ascii');
+const KEY_ID_LABEL = Buffer.from('mnemosyne-vault-key-id:v1\0', 'ascii');
 
 export type VaultKeyRefusal =
   | 'unsupported-platform'
@@ -176,7 +176,7 @@ export function readKeyFile(opts: ReadKeyFileOptions): VaultKey {
     if (st.uid !== uid) {
       throw new VaultKeyError(
         'owner',
-        `The vault key ${opts.keyFile} belongs to user ${st.uid}, not to the user running Mnemosine (${uid})`
+        `The vault key ${opts.keyFile} belongs to user ${st.uid}, not to the user running Mnemosyne (${uid})`
       );
     }
 
@@ -330,7 +330,7 @@ function fsRefusal(err: unknown, what: string): VaultKeyError {
 }
 
 function malformed(file: string): VaultKeyError {
-  return new VaultKeyError('malformed', `The vault key ${file} is not a Mnemosine vault key (wrong header or length)`);
+  return new VaultKeyError('malformed', `The vault key ${file} is not a Mnemosyne vault key (wrong header or length)`);
 }
 
 function exists(file: string): VaultKeyError {

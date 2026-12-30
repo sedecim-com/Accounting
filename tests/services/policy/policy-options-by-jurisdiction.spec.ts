@@ -19,7 +19,7 @@ const mockQuery = query as unknown as Mock;
 // `fuente_tipo_cambio`, and the reader of each. A Mexican entity reads, and
 // is offered, exactly what it was before. The IRS names no single exchange
 // rate source («use the one that most properly reflects your income»,
-// quoted in src/ai/docs/mnemosine.md), so a United States entity converts
+// quoted in src/ai/docs/mnemosyne.md), so a United States entity converts
 // with the rates a person set by hand until the firm picks a source, and it
 // may pick the Federal Reserve's. The database is mocked; the integration
 // spec mne-001-325-options-by-jurisdiction holds the same against Postgres.

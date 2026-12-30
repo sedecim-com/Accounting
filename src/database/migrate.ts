@@ -7,7 +7,7 @@ import { newerDatabaseText, newerMigrations, ownMigrations } from './newer-datab
 
 // __dirname is available natively under CommonJS output (tsx/node)
 
-// Dedicated pool: migrations run DDL and connect as mnemosine_owner,
+// Dedicated pool: migrations run DDL and connect as mnemosyne_owner,
 // separate from the application role. The pool from connection.ts is
 // deliberately NOT imported — that one carries the tenant context and the DDL-less role.
 const pool = new pg.Pool({ connectionString: config.database.migrationUrl, max: 1 });
@@ -102,7 +102,7 @@ export function assertNextIsMaxPlusOne(files: string[]): void {
  * Advisory locks are per database, so two firms' databases on one cluster
  * never wait on each other; hashed the same way as closing-conductor.ts.
  */
-export const MIGRATION_LOCK_NAME = 'mnemosine:migrate';
+export const MIGRATION_LOCK_NAME = 'mnemosyne:migrate';
 
 /** Said whenever a run ends without its last step, whatever stopped it. */
 const RUN_AGAIN =
@@ -180,7 +180,7 @@ export async function applyMigrations(
     // ============================================================
     // EL PISO: FILTRAR EN SILENCIO SE VUELVE ERROR.
     //
-    // El corredor conecta como mnemosine_owner, que bajo FORCE ROW LEVEL
+    // El corredor conecta como mnemosyne_owner, que bajo FORCE ROW LEVEL
     // SECURITY está SUJETO a las políticas y sin GUC de inquilino las evalúa
     // a falso: un INSERT...SELECT sobre una tabla de inquilino "termina bien"
     // habiendo leído CERO filas. Así se perdieron las siembras de la 025 (la
@@ -327,7 +327,7 @@ async function runMigrations() {
 // ninguna aserción. En la máquina de quien desarrolla no se veía: había un
 // Postgres escuchando, así que `npm test` migraba su base sin decírselo.
 //
-// Es el mismo cerrojo que ya lleva mnemosine.ts: bajo CJS (tsx / node dist)
+// Es el mismo cerrojo que ya lleva mnemosyne.ts: bajo CJS (tsx / node dist)
 // require.main identifica al archivo que se invocó.
 // ============================================================
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {

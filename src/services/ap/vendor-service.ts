@@ -563,7 +563,7 @@ export async function createVendor(input: CreateVendorInput): Promise<Record<str
   // autor. Un proveedor es a DÓNDE va el dinero —la cuenta de gasto por
   // omisión y, con `vendor bank set`, la cuenta bancaria de destino—: darlo
   // de alta sin dejar quién lo hizo es el hueco que el argumento de venta de
-  // mnemosine no puede permitirse.
+  // mnemosyne no puede permitirse.
   const diot = checkedDiotIdentity({}, input as unknown as Record<string, unknown>);
   const row = await withTransaction(async (client) => {
     await requireIdsOfEntity('accounts', [input.default_expense_account_id], input.entity_id, client);

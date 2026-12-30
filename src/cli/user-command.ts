@@ -18,7 +18,7 @@ import {
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine user  (#326 · MNE-001-086)
+// mnemosyne user  (#326 · MNE-001-086)
 //
 // The logins of a firm, managed without a terminal. The wizard
 // (`init --section users`) reads the password with hidden echo, so a script
@@ -26,31 +26,31 @@ import { t } from '../i18n/index.js';
 //
 // SECURITY: there is no `--password <value>` and there never will be: argv is
 // visible to every local account in `ps` and lands in shell history. The
-// password comes from stdin (`--password-stdin`), from MNEMOSINE_USER_PASSWORD,
+// password comes from stdin (`--password-stdin`), from MNEMOSYNE_USER_PASSWORD,
 // or, on a real terminal, from a prompt with echo off. It is never printed.
 //
 // No leaf is the agent's: a login is an access decision, which is a person's.
 // ============================================================
 
 /** The variable a provisioning script sets instead of piping the password. */
-export const PASSWORD_ENV = 'MNEMOSINE_USER_PASSWORD';
+export const PASSWORD_ENV = 'MNEMOSYNE_USER_PASSWORD';
 
 const EXAMPLES = {
   list: `
 Examples:
-  mnemosine user list
-  mnemosine user list --status archived --json
+  mnemosyne user list
+  mnemosyne user list --status archived --json
 `,
   create: `
 Examples:
   # From a script, the password piped on stdin: printf '%s' "$PASSWORD" | …
-  mnemosine user create --email ana@example.com --role contador --password-stdin
-  # Or with MNEMOSINE_USER_PASSWORD set in the environment.
-  mnemosine user create --email ana@example.com --role viewer
+  mnemosyne user create --email ana@example.com --role contador --password-stdin
+  # Or with MNEMOSYNE_USER_PASSWORD set in the environment.
+  mnemosyne user create --email ana@example.com --role viewer
 `,
   archive: `
 Examples:
-  mnemosine user archive ana@example.com --reason "left the firm"
+  mnemosyne user archive ana@example.com --reason "left the firm"
 `,
 };
 

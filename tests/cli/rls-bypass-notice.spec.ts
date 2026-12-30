@@ -43,7 +43,7 @@ describe('noticeRlsBypassOnce', () => {
 
   it('stays silent under a role that RLS filters', async () => {
     const lines: string[] = [];
-    await noticeRlsBypassOnce(leaf('escritura'), (l) => lines.push(l), async () => ({ role: 'mnemosine_app', superuser: false, bypassRls: false }));
+    await noticeRlsBypassOnce(leaf('escritura'), (l) => lines.push(l), async () => ({ role: 'mnemosyne_app', superuser: false, bypassRls: false }));
     expect(lines).toEqual([]);
   });
 

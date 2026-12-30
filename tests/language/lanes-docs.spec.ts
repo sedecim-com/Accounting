@@ -127,7 +127,7 @@ describe('el lector de comentarios distingue comentario de cadena', () => {
     // ÉSTE ES EL DEFECTO MEDIDO. `/['"]/` abre una comilla simple que nunca
     // cierra; sin el remedio del salto de línea el lector se quedaba en modo
     // cadena hasta el final del archivo. Costaba 666 líneas en src/, 307 de
-    // ellas en src/cli/mnemosine.ts sola.
+    // ellas en src/cli/mnemosyne.ts sola.
     const c = commentsByLine(["const re = /['\"]/;", '// este comentario sobrevive', '// y este también'].join('\n'));
     expect(c[1].trim()).toBe('este comentario sobrevive');
     expect(c[2].trim()).toBe('y este también');
@@ -582,10 +582,11 @@ describe('lo que el árbol real enseña, y lo que NO debe volver a contarse', ()
   const dead = linesFor('docs-dead-path-citations').map((r) => r.split('\t')[0]);
 
   it('caza las citas muertas de verdad', () => {
-    // docs/auditorias/2026-08-31-integral/disposicion-plan-cierre.md dice, con
-    // todas las letras, «`scripts/e2e-arap.ts` ya no existe». La documentación
-    // sabe que el archivo se fue y lo sigue citando: eso es el carril.
-    expect(dead).toContain('scripts/e2e-arap.ts');
+    // docs/wiki/El-agente-y-sus-limites.md cites the set the evals would be
+    // measured with, and no such file was ever written. (The example here was
+    // `scripts/e2e-arap.ts`, cited by audits that left the tree on 2026-12-30:
+    // docs/historical-documents.md.)
+    expect(dead).toContain('docs/evals/clasificador.jsonl');
   });
 
   it('no cuenta las tres cosas que estuvieron contadas de más', () => {
@@ -600,12 +601,11 @@ describe('lo que el árbol real enseña, y lo que NO debe volver a contarse', ()
 
   it('English pages in the tree now have a twin and Spanish pages do not slip in', () => {
     const english = linesFor('docs-english-pages-untwinned');
-    // MNE-001-191: these two pages were written entirely in English with no twin;
-    // now they have one and the lane reads 0.
-    expect(english).not.toContain('docs/harness-best-practices.md');
+    // Both are written entirely in English; they have a twin and the lane reads 0.
+    expect(english).not.toContain('docs/historical-documents.md');
     expect(english).not.toContain('docs/cli-command-registry.md');
     // The detector still recognises them as English: without a twin they would count again.
-    for (const page of ['docs/harness-best-practices.md', 'docs/cli-command-registry.md']) {
+    for (const page of ['docs/historical-documents.md', 'docs/cli-command-registry.md']) {
       const ratio = spanishRatio(fs.readFileSync(path.join(ROOT, page), 'utf8'));
       expect(ratio !== null && ratio < 0.2, page).toBe(true);
       expect(fs.existsSync(path.join(ROOT, page.replace(/\.md$/, '.es.md'))), page).toBe(true);
@@ -614,8 +614,8 @@ describe('lo que el árbol real enseña, y lo que NO debe volver a contarse', ()
     expect(linesFor('docs-spanish-twins-stale')).toEqual([]);
     // And no page written in Spanish slips in.
     expect(english).not.toContain('docs/SCOPE.md');
-    expect(english).not.toContain('docs/plan-cierre-brechas.md');
-    expect(english).not.toContain('docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md');
+    expect(english).not.toContain('docs/plan-catalogo.md');
+    expect(english).not.toContain('docs/wiki/Conectores-PAC.md');
   });
 
   it('las líneas de comentario que cuenta son de comentario y son españolas', () => {

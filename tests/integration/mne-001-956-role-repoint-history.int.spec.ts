@@ -140,7 +140,7 @@ describe('the account a role leaves: 2110 holds 2,320.00 credit and one open bil
       'The role cxp points to 2110, which still has a balance of 2320.00 credit and 1 open document posted through it. ' +
         'Several reads find a document\'s amounts by the role as it is mapped today, and would stop finding those on 2110; ' +
         'the firm answers refuse to role_repoint_with_history. Nothing was written. Wait until 2110 is settled or, ' +
-        'to repoint over it, answer `mnemosine pending define role_repoint_with_history warn`.'
+        'to repoint over it, answer `mnemosyne pending define role_repoint_with_history warn`.'
     );
     expect(await roleAccount('cxp')).toBe(f.cuentas['2110']);
     expect(await roleAudit('cxp')).toEqual(before);

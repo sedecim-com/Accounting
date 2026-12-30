@@ -29,11 +29,11 @@ import type { ToolDeps } from './observer.js';
 //
 // DECLARACIÓN DE RIESGO — esta herramienta es de LECTURA y nada más:
 //  · NO escribe en policy_decisions. Contestar una política es un acto
-//    del humano (`mnemosine pending define`, o el wizard de init), y
+//    del humano (`mnemosyne pending define`, o el wizard de init), y
 //    pasa por resolvePolicy con su compuerta de evidencia. Una
 //    herramienta que resolviera políticas dejaría al agente contestando
 //    las preguntas que existen precisamente porque él no puede.
-//  · NO reapunta roles de cuenta (eso es `mnemosine account role set`).
+//  · NO reapunta roles de cuenta (eso es `mnemosyne account role set`).
 //  · NO decide: devuelve el criterio del despacho y, cuando NO hay
 //    criterio, lo dice con todas sus letras. Una herramienta que leyera
 //    el panel para SALTÁRSELO —aplicar el defecto como si fuera una
@@ -140,7 +140,7 @@ const COMO_USARLO =
   'DIFFERENT entries for THIS document — stop and ask with ask_user, citing the key; if every ' +
   'admissible answer yields the same entry, the policy does not block you and you may proceed ' +
   'without asking. You cannot answer a policy yourself: a human does it with ' +
-  '`mnemosine pending define <key> <value>` (see them all with `mnemosine pending`). ' +
+  '`mnemosyne pending define <key> <value>` (see them all with `mnemosyne pending`). ' +
   'A policy carrying a non-null `answer_defect` is unanswered too, and worse: its row claims ' +
   'to be resolved, so nobody will ever be asked again unless you raise it.';
 
@@ -156,15 +156,15 @@ const COMO_USARLO =
  *
  * Aquí una respuesta en blanco NO es respuesta: la política sale 'unanswered'
  * (que es la verdad: nadie decidió nada) y este texto dice por qué, porque el
- * humano tampoco lo va a ver — `mnemosine pending` sólo lista status
+ * humano tampoco lo va a ver — `mnemosyne pending` sólo lista status
  * 'pending', así que la fila rota es invisible para quien podría arreglarla.
  */
 const DEFECTO_RESPUESTA_VACIA =
   'This row is marked resolved but its stored answer is blank once sanitized (spaces, newlines ' +
   'or control characters only): there is no criterion in it. Treat it as UNANSWERED — `value` ' +
-  'is the system default, not a decision. It will NOT appear in `mnemosine pending` (that list ' +
+  'is the system default, not a decision. It will NOT appear in `mnemosyne pending` (that list ' +
   'only shows status "pending"), so nobody will be asked again: name this key when you ask with ' +
-  'ask_user, so a human can re-answer it with `mnemosine pending define <key> <value>`.';
+  'ask_user, so a human can re-answer it with `mnemosyne pending define <key> <value>`.';
 
 /**
  * Un solo campo de texto libre no puede comerse el resultado entero: un valor
@@ -503,7 +503,7 @@ export function buildPolicyTools(ctx: AgentContext, deps: ToolDeps) {
         return (
           'The policy panel has no rows for this entity. That is NOT "no criteria apply": it ' +
           'means nobody has seeded or answered the panel ' +
-          '(a human runs `mnemosine init --section politicas` or `mnemosine pending`). Treat every ' +
+          '(a human runs `mnemosyne init --section politicas` or `mnemosyne pending`). Treat every ' +
           'firm criterion as undefined and ask with ask_user before booking anything that depends ' +
           'on one.\n' +
           JSON.stringify({ entity: panel.entity, policies: [], unanswered: [],

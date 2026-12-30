@@ -19,10 +19,10 @@ import type { AgentContext } from './context.js';
 // Amounts are combined ONLY via Math.min (stricter wins).
 //
 // MNE-001-1018 · WHAT NO POLICY COVERS. A draft that one of
-// Mnemosine's own engines produced (a year-end close, a correction,
+// Mnemosyne's own engines produced (a year-end close, a correction,
 // a pay run, an opening balance...) is never authorized by a
 // policy, whatever its pattern or cap: only a person approves it in
-// `mnemosine review`. Those engines draft instead of posting
+// `mnemosyne review`. Those engines draft instead of posting
 // precisely to get a person's yes; the policy path exists for the
 // AI ingest's discretionary gates (A3), not for them. The producer
 // is the draft's `ai_drafts.ai_model` (NOT NULL), and a draft
@@ -31,11 +31,11 @@ import type { AgentContext } from './context.js';
 
 /**
  * The namespace every engine of this repository writes into
- * `ai_drafts.ai_model` (`mnemosine/income-tax-provision`,
- * `mnemosine/benefit-correction`, ...). A new engine named inside it is
+ * `ai_drafts.ai_model` (`mnemosyne/income-tax-provision`,
+ * `mnemosyne/benefit-correction`, ...). A new engine named inside it is
  * covered without touching this file.
  */
-export const ENGINE_PRODUCER_NAMESPACE = 'mnemosine/';
+export const ENGINE_PRODUCER_NAMESPACE = 'mnemosyne/';
 
 /** Engines born before the namespace: their ids are persisted, so they are named, never renamed. */
 export const ENGINE_PRODUCERS_OUTSIDE_NAMESPACE: readonly string[] = [
@@ -140,7 +140,7 @@ export interface GrantApprovalInput {
   scope: ApprovalScope;
   pattern: ApprovalPattern;
   mode: ApprovalMode;
-  /** Who granted it (email) — the audit trail for `mnemosine approvals`. */
+  /** Who granted it (email) — the audit trail for `mnemosyne approvals`. */
   grantedBy: string;
   /** Required for mode 'session': the granting session's id. */
   sessionId?: string;

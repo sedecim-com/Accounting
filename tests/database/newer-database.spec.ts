@@ -18,12 +18,12 @@ vi.mock('../../src/database/connection.js', async (original) => ({
   },
 }));
 
-import { program, stopsOnANewerDatabase } from '../../src/cli/mnemosine.js';
+import { program, stopsOnANewerDatabase } from '../../src/cli/mnemosyne.js';
 import { bootstrap } from '../../src/index.js';
 import { newerMigrationsIfItSays } from '../../src/database/newer-database.js';
 
 // A firm set in the shell or in the .env of the checkout adds statements of its own.
-beforeEach(() => { vi.stubEnv('MNEMOSINE_TENANT', ''); });
+beforeEach(() => { vi.stubEnv('MNEMOSYNE_TENANT', ''); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
 const cannotSay = [
@@ -35,7 +35,7 @@ const cannotSay = [
 it.each(cannotSay)('when the database cannot say, a command goes on as before: %s', async (_what, code) => {
   Object.assign(db, { asked: [], error: Object.assign(new Error(code), { code }) });
   const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
-  await program.parseAsync(['node', 'mnemosine', 'entity', 'list']);
+  await program.parseAsync(['node', 'mnemosyne', 'entity', 'list']);
   expect(exit).toHaveBeenCalledExactlyOnceWith(0);
   exit.mockRestore();
   expect(db.asked).toEqual([expect.stringContaining('FROM public.migrations'), expect.stringContaining('FROM legal_entities')]);

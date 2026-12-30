@@ -57,7 +57,7 @@ describe('the box inventory-outflow-recorded', () => {
   });
 
   it('closing explain names the command that proposes the adjustment', () => {
-    expect(REMEDIO_DE['inventory-outflow-recorded']).toMatch(/^mnemosine annual inventory close --year <year> --counted <amount>/);
+    expect(REMEDIO_DE['inventory-outflow-recorded']).toMatch(/^mnemosyne annual inventory close --year <year> --counted <amount>/);
   });
 });
 

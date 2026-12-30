@@ -18,7 +18,7 @@ import {
 import { BookOpen, Layers, Terminal, Webhook, X } from 'lucide-react';
 import { kbIndex, loadCliCatalog, loadOpenApiCatalog } from '@/services/kb-service';
 import { MethodBadge, RiskBadge, SoftLabel } from '@/components/SoftLabel';
-import type { CliCommandEntry, OpenApiOperation } from '@/types/mnemosine';
+import type { CliCommandEntry, OpenApiOperation } from '@/types/mnemosyne';
 
 interface DomainCapabilitiesButtonProps {
   domainCode: string;
@@ -187,7 +187,7 @@ export const DomainCapabilitiesButton: React.FC<DomainCapabilitiesButtonProps> =
                     <Stack direction="row" spacing={0.75} alignItems="center" width="100%">
                       <Terminal size={13} />
                       <Typography variant="caption" className="mono-num" fontWeight={700} noWrap sx={{ flex: 1 }}>
-                        mnemosine {c.path}
+                        mnemosyne {c.path}
                       </Typography>
                       <RiskBadge risk={c.risk} />
                     </Stack>

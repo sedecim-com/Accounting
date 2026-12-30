@@ -25,7 +25,7 @@ import type { AgentContext } from './context.js';
 //     reviewed_by NO distingue este camino: la nota sí)
 //   · política pre-autorizada → reviewed_by 'policy:<id>' (draft-service)
 //   · humano → lo aprobado que no es ninguno de los dos.
-//   · system → rejected with reviewed_by 'system:…' or a producer 'mnemosine/…'
+//   · system → rejected with reviewed_by 'system:…' or a producer 'mnemosyne/…'
 //     that withdrew its own draft; every other rejection is a person's.
 // El orden de los CASE respeta esa precedencia.
 // ============================================================
@@ -89,7 +89,7 @@ interface BucketRow {
 }
 
 /** No person decided this rejection: the ingest, or a producer withdrawing its own draft. */
-const REJECTED_BY_THE_SYSTEM = `(COALESCE(reviewed_by, '') LIKE 'system:%' OR COALESCE(reviewed_by, '') LIKE 'mnemosine/%')`;
+const REJECTED_BY_THE_SYSTEM = `(COALESCE(reviewed_by, '') LIKE 'system:%' OR COALESCE(reviewed_by, '') LIKE 'mnemosyne/%')`;
 
 const tres = (d: Decimal): string => d.toFixed(3);
 

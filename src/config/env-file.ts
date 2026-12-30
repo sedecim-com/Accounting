@@ -7,15 +7,15 @@ import { approvalMaterial, isApproved, recordApprovals } from './project-approva
 
 // Where the CLI keeps its `.env`. Two places, in this order of precedence:
 //   1. ./.env            (a repository checkout, where .env is gitignored)
-//   2. ~/.mnemosine/.env (an installation with no checkout to write into)
+//   2. ~/.mnemosyne/.env (an installation with no checkout to write into)
 // Imports nothing that reads the configuration, so `init` and the loader share one rule.
 //
-// SECURITY: ./.env belongs to the folder, not to the person who runs mnemosine
+// SECURITY: ./.env belongs to the folder, not to the person who runs mnemosyne
 // in it. It is taken when the folder is the installation the running program
 // lives in, or when the person approved that file with its content
-// (`mnemosine config approve`, project-approvals.ts); otherwise nothing of it is
+// (`mnemosyne config approve`, project-approvals.ts); otherwise nothing of it is
 // read into the environment. Even then two things of it are treated apart from
-// the person's own shell and ~/.mnemosine/.env. Variables that change how
+// the person's own shell and ~/.mnemosyne/.env. Variables that change how
 // programs load are not taken (loadEnvFiles). The names it did supply are
 // remembered (loadedFolderEnv), so that a base URL it sets is not combined with
 // a key from another source without approval (src/ai/providers/folder-url.ts).
@@ -35,7 +35,7 @@ export function isLoaderVariable(name: string, platform: NodeJS.Platform = proce
 
 /** The per-user location, used when the working directory is not the home of the install. */
 export function userEnvPath(home: string = os.homedir()): string {
-  return path.join(home, '.mnemosine', '.env');
+  return path.join(home, '.mnemosyne', '.env');
 }
 
 /** dotenv paths in precedence order: dotenv never overrides, so the first file wins. */
@@ -60,7 +60,7 @@ export interface EnvFileOptions {
 }
 
 /**
- * `own` is the person's ~/.mnemosine/.env; `installation` and `approved` are the
+ * `own` is the person's ~/.mnemosyne/.env; `installation` and `approved` are the
  * two a folder's file is taken for; `unapproved` is one that is not taken.
  */
 export type EnvFileStanding = 'absent' | 'own' | 'installation' | 'approved' | 'unapproved';
@@ -154,7 +154,7 @@ export function writeEnvFile(file: string, change: (content: string) => string, 
 
 /** What the folder's ./.env gave this process. */
 export interface FolderEnv {
-  /** The file, or null when there is none, it is the person's own ~/.mnemosine/.env, or it was not taken. */
+  /** The file, or null when there is none, it is the person's own ~/.mnemosyne/.env, or it was not taken. */
   readonly file: string | null;
   /** The ./.env that exists and was not taken, for want of approval. */
   readonly unapproved?: string | null;

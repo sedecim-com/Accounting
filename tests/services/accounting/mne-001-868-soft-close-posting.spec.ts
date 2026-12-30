@@ -81,12 +81,12 @@ describe('the refusal names the period, the key and the remedy, in both language
     expect(t(r.key, r.params, 'en')).toBe(
       'March 2026 is in soft close and soft_close_posting is "adjustments_and_engines": only adjusting and closing ' +
         'entries and the entries an engine computes post into it, and this one is a standard entry. Reopen the period ' +
-        '(mnemosine period reopen "March 2026" --reason ...) or post it as an adjusting entry (--type adjusting); nothing was posted.'
+        '(mnemosyne period reopen "March 2026" --reason ...) or post it as an adjusting entry (--type adjusting); nothing was posted.'
     );
     expect(t(r.key, r.params, 'es')).toBe(
       'March 2026 está en cierre suave y soft_close_posting vale «adjustments_and_engines»: sólo entran las pólizas de ' +
         'ajuste y de cierre y las que calcula un motor, y ésta es de tipo standard. Reabre el periodo ' +
-        '(mnemosine period reopen "March 2026" --reason ...) o regístrala como póliza de ajuste (--type adjusting); no se aplicó nada.'
+        '(mnemosyne period reopen "March 2026" --reason ...) o regístrala como póliza de ajuste (--type adjusting); no se aplicó nada.'
     );
   });
 

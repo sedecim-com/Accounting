@@ -215,7 +215,7 @@ describe('#1373 · the English is the source', () => {
     const { en, es } = await refused(() => reverseBatch(CTX, BATCH, 'u-1', REVERSAL));
     expect(en).toBe(
       'The reversal of batch batch-1: the segregation-of-duties policy requires that whoever applies it is not whoever prepared it. ' +
-        'Have another user apply it, or adjust the policy segregacion_de_funciones with mnemosine pending.'
+        'Have another user apply it, or adjust the policy segregacion_de_funciones with mnemosyne pending.'
     );
     expect(es).toMatch(/^La reversa del lote batch-1: la política de segregación de funciones exige/);
   });

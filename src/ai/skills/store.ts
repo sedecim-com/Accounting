@@ -17,7 +17,7 @@ import {
 // index; skills_list shows the table; skill_view loads the
 // body; readSkillReference loads companion files — the session
 // pays context only for what it actually uses.
-// Locations: ./skills/ (project) then ~/.mnemosine/skills/
+// Locations: ./skills/ (project) then ~/.mnemosyne/skills/
 // (user); the project wins on a name clash.
 // Parsing is hand-rolled (no YAML dependency) and NEVER
 // crashes: a malformed skill is listed as invalid with a
@@ -54,11 +54,11 @@ export interface SkillListing {
 
 /** Injectable environment so tests (and callers) control every input. */
 export interface SkillStoreOptions {
-  /** Defaults to os.homedir(); the user-level skills live under <home>/.mnemosine/skills. */
+  /** Defaults to os.homedir(); the user-level skills live under <home>/.mnemosyne/skills. */
   homeDir?: string;
   /** Defaults to process.env (gates + PATH lookups). */
   env?: NodeJS.ProcessEnv;
-  /** Loaded mnemosine config for requires.config gates + profile allowlist.
+  /** Loaded mnemosyne config for requires.config gates + profile allowlist.
    *  When absent, the store loads it itself (a load FAILURE counts as "no
    *  config": config-gated skills stay gated — fail closed, never crash). */
   config?: unknown;
@@ -196,7 +196,7 @@ export function parseSkillMarkdown(raw: string): ParsedSkill {
 // ─── Discovery ───
 
 export function skillDirs(cwd: string, homeDir: string): string[] {
-  return [path.join(cwd, 'skills'), path.join(homeDir, '.mnemosine', 'skills')];
+  return [path.join(cwd, 'skills'), path.join(homeDir, '.mnemosyne', 'skills')];
 }
 
 interface DiscoveredSkill {
@@ -266,7 +266,7 @@ function resolveEnvironment(cwd: string, opts: SkillStoreOptions): ResolvedEnvir
   if (allowlist === undefined && !('allowlist' in opts) && typeof config === 'object' && config !== null) {
     const cfg = config as { default_provider?: unknown; providers?: Record<string, unknown> };
     const profileName =
-      env.MNEMOSINE_PROVIDER || (typeof cfg.default_provider === 'string' ? cfg.default_provider : '');
+      env.MNEMOSYNE_PROVIDER || (typeof cfg.default_provider === 'string' ? cfg.default_provider : '');
     const pool = profiles ?? (cfg.providers && typeof cfg.providers === 'object' ? cfg.providers : undefined);
     if (profileName && pool) {
       allowlist = resolveProfileAllowlist(pool[profileName]);
@@ -316,7 +316,7 @@ export function visibleSkills(cwd = process.cwd(), opts: SkillStoreOptions = {})
 
 // ─── Untrusted skill-content fencing ───
 // Skills are attacker-controllable input: any directory dropped into ./skills
-// (a cloned repo, a shared skills pack) or ~/.mnemosine/skills bypasses the
+// (a cloned repo, a shared skills pack) or ~/.mnemosyne/skills bypasses the
 // staged-draft trust scanner (which only governs AI-proposed writes). So a
 // skill's author-controlled strings must NEVER sit unfenced in the trusted
 // system prompt, nor impersonate system instructions in a tool result. Every

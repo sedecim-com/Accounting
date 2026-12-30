@@ -357,7 +357,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
           {!mini && (
             <Box>
               <Typography variant="subtitle1" sx={{ fontWeight: 800, lineHeight: 1.15, letterSpacing: '-0.01em' }}>
-                Mnemosine
+                Mnemosyne
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.71rem' }}>
                 sedecim-com/Accounting
@@ -731,7 +731,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
 
             {/* Sync button when in live mode */}
             {apiConfig.mode === 'live' && (
-              <Tooltip title="Sincronizar datos desde Mnemosine API (/v1)">
+              <Tooltip title="Sincronizar datos desde Mnemosyne API (/v1)">
                 <IconButton onClick={syncFromLiveApi} disabled={liveSyncing} size="small">
                   <RefreshCw size={18} />
                 </IconButton>
@@ -742,7 +742,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
             <Tooltip
               title={
                 activeProfile.hasCredentials
-                  ? 'Cambiar entre Modo Demo Sandbox y conexión real a Mnemosine API'
+                  ? 'Cambiar entre Modo Demo Sandbox y conexión real a Mnemosyne API'
                   : 'Credenciales y conexión API reservadas al Perfil 4 (Autorizador Único)'
               }
             >

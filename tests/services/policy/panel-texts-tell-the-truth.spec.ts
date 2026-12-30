@@ -256,7 +256,7 @@ describe('year_seal_with_unsealed_months — the text says what the seal does, a
 describe('separate_payment_isr — the text says what the reader does, and cites only what the repository carries', () => {
   const s = spec('separate_payment_isr');
   const research = fs.readFileSync(
-    path.join(ROOT, 'docs/investigacion/2026-09-06-normas-y-motores/normas/fiscal-mx.md'), 'utf8'
+    path.join(ROOT, 'docs/wiki/Normas-contables.md'), 'utf8'
   );
 
   it('names separate-payment-isr.ts as its reader, and that file reads the key', () => {
@@ -977,7 +977,7 @@ describe('benefit_payment_correction_period — the text names its reader and ci
   });
 
   it('names the door that exists, and says a closed period is refused, which the reader does by key', () => {
-    expect(s.impact).toMatch(/`npm run correct:benefit-payments` writes for `mnemosine review`/);
+    expect(s.impact).toMatch(/`npm run correct:benefit-payments` writes for `mnemosyne review`/);
     const scripts = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
     expect(scripts.scripts['correct:benefit-payments']).toBe('tsx scripts/correct-benefit-payments.ts');
     expect(s.impact).toMatch(/the request is refused and nothing is written; no period is reopened/);

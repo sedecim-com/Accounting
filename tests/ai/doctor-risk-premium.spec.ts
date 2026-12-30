@@ -47,7 +47,7 @@ describe('doctor on the work-risk premium of the next pay period (MNE-001-1042)'
     db.rows = [row(), row({ entity_id: 'e2', entity_name: 'Beta', tax_id: 'BBB010101BBB', registration: null })];
     expect(await checkRiskPremiumOfNextPeriod(TODAY)).toMatchObject({
       level: 'warn', detail: missing,
-      fix: 'mnemosine entity risk-premium add AAA010101AAA · mnemosine entity edit BBB010101BBB --imss-registration <number>',
+      fix: 'mnemosyne entity risk-premium add AAA010101AAA · mnemosyne entity edit BBB010101BBB --imss-registration <number>',
     });
     db.rows = [];
     expect((await checkRiskPremiumOfNextPeriod(TODAY)).detail).toBe(none);

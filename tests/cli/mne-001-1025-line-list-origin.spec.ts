@@ -41,11 +41,11 @@ afterEach(() => {
 
 function cli(): Command {
   resetDeclarations();
-  const program = new Command('mnemosine').exitOverride();
-  registerEntryCommand(program, { palette, home: '/tmp/mnemosine-tests-no-home', shutdown: () => undefined, reportError: (e: unknown) => { throw e; } } as never);
+  const program = new Command('mnemosyne').exitOverride();
+  registerEntryCommand(program, { palette, home: '/tmp/mnemosyne-tests-no-home', shutdown: () => undefined, reportError: (e: unknown) => { throw e; } } as never);
   return program;
 }
-const run = (argv: string[]) => cli().parseAsync(['node', 'mnemosine', ...argv, '-e', 'E1']);
+const run = (argv: string[]) => cli().parseAsync(['node', 'mnemosyne', ...argv, '-e', 'E1']);
 
 const row = (n: number, over: Record<string, unknown>) => ({
   account_id: 'A1', account_code: '1102', account_name: 'Bank', journal_entry_id: `J${n}`, entry_number: `JE-2026-0000${n}`,

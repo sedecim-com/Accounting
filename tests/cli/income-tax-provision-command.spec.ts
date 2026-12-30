@@ -4,14 +4,14 @@ import { riskOf } from '../../src/cli/kernel/risk.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
-// MNE-001-300 (#111) · `mnemosine annual income-tax close`: born with keys,
+// MNE-001-300 (#111) · `mnemosyne annual income-tax close`: born with keys,
 // a write the agent cannot call, and every flag refused before any query.
 
 afterEach(() => resetLanguage());
 
 const OK = { year: '2026', taxableResult: '710000', provisionalPayments: '0150000.5', source: ' annual computation 2026 ' };
 
-describe('mnemosine annual income-tax close, help by key', () => {
+describe('mnemosyne annual income-tax close, help by key', () => {
   it('the lane finds no description without key', () => {
     expect(unkeyedInFamilies(['annual'])).toEqual([]);
   });

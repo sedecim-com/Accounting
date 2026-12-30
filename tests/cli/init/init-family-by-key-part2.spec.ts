@@ -53,8 +53,8 @@ const ENV = { ...process.env };
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'init-798-'));
   vi.spyOn(os, 'homedir').mockReturnValue(tmp);
-  delete process.env.MNEMOSINE_TENANT;
-  delete process.env.MNEMOSINE_PROVIDER;
+  delete process.env.MNEMOSYNE_TENANT;
+  delete process.env.MNEMOSYNE_PROVIDER;
   mockQuery.mockReset();
   m.fiscalYear.mockResolvedValue({ created: false, periods: 1 });
   const unmapped = [{ role: 'bank', code: '102' }];
@@ -75,12 +75,12 @@ describe('under es-MX the identity step prints Spanish', () => {
     await new IdentidadSection({ cwd: tmp, home: tmp }).configure(c);
     expect(c.lines).toContain('  Ya hay 2 entidades:');
     expect(c.prompts).toContain('  ¿Agrego otra entidad?');
-    expect(c.lines).toContain(`  ✔ Inquilino fijado en ${path.join(tmp, '.mnemosine', '.env')} (aislamiento RLS activo)`);
+    expect(c.lines).toContain(`  ✔ Inquilino fijado en ${path.join(tmp, '.mnemosyne', '.env')} (aislamiento RLS activo)`);
     expect(c.lines).toContain(`  ✔ El ejercicio fiscal ${new Date().getFullYear()} ya tiene 1 periodo`);
     expect(c.lines).toContain('  ✔ Se sembró el catálogo de cuentas (1 cuenta)');
     expect(c.lines).toContain('  ⚠ 1 rol sin cuenta en este catálogo:');
     expect(c.lines).toContain('      bank → código esperado 102');
-    expect(c.lines).toContain('      Asígnalos con: mnemosine doctor');
+    expect(c.lines).toContain('      Asígnalos con: mnemosyne doctor');
   });
 
   it('the first entity is what the next run starts from: its language is cached (#655)', async () => {
@@ -169,7 +169,7 @@ describe('under es-MX the users step prints Spanish', () => {
 });
 
 describe('under es-MX the AI-provider step prints Spanish', () => {
-  const writeConfig = (cfg: unknown) => fs.writeFileSync(path.join(tmp, 'mnemosine.config.json'), JSON.stringify(cfg));
+  const writeConfig = (cfg: unknown) => fs.writeFileSync(path.join(tmp, 'mnemosyne.config.json'), JSON.stringify(cfg));
   const local = { type: 'openai-compatible', model: 'm', base_url: 'http://localhost:9/v1' };
 
   it('a persisted provider that fails goes to repair, with the cause and the retry', async () => {
@@ -195,12 +195,12 @@ describe('under es-MX the AI-provider step prints Spanish', () => {
     const probe = vi.fn().mockResolvedValue({ chat: true, tools: false, detail: 'ok' });
     const c = ctx({ flags: { provider: 'p1' }, confirms: [true] });
     await new IaSection({ cwd: tmp, home: tmp, probe, listOllamaModels: async () => [] }).configure(c);
-    const file = path.join(tmp, 'mnemosine.config.json');
+    const file = path.join(tmp, 'mnemosyne.config.json');
     expect(c.lines).toContain('  ✔ Responde a un chat mínimo');
     expect(c.lines).toContain('  ⚠ NO admite llamadas a herramientas: sirve para conversar, no para operar');
     expect(c.lines).toContain('     Marca tools:false en su perfil, o elige otro proveedor.');
-    expect(c.lines).toContain(`  ! todos los que corren mnemosine en ${tmp} leen ${file}.`);
-    expect(c.prompts).toContain(`  ¿Guardo tu elección ahí (No: en ${path.join(tmp, '.mnemosine', 'config.json')})?`);
+    expect(c.lines).toContain(`  ! todos los que corren mnemosyne en ${tmp} leen ${file}.`);
+    expect(c.prompts).toContain(`  ¿Guardo tu elección ahí (No: en ${path.join(tmp, '.mnemosyne', 'config.json')})?`);
     expect(c.lines).toContain(`  ✔ Se guardó en ${file}`);
     expect(c.lines).toContain('  ✔ Proveedor por omisión: p1');
   });

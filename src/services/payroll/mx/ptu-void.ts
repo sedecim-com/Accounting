@@ -23,7 +23,7 @@ import { lockPtuYear, ptuRunFacts } from './ptu-run.js';
 //
 // Refused, by key, when undoing it here would leave something outside: a run
 // already paid, a paycheck with a live CFDI or in a deposit file, a draft in
-// `mnemosine review`, an ISN already deposited.
+// `mnemosyne review`, an ISN already deposited.
 // ============================================================
 
 export interface PtuVoided {

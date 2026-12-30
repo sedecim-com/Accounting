@@ -499,7 +499,7 @@ router.post('/:account_id/auto-match', declararRiesgoRuta({ riesgo: 'escritura',
 // the command that does.
 const COMPLETE_RECONCILIATION_REFUSAL =
   'The REST API cannot complete a bank reconciliation. Close the session with ' +
-  '`mnemosine bank reconciliation close <session>`, which computes the book balance and the ' +
+  '`mnemosyne bank reconciliation close <session>`, which computes the book balance and the ' +
   'variance and marks it balanced only when they agree; `approve` signs it and `post` posts ' +
   'the adjustments it found. Marking the session balanced here, without that arithmetic, ' +
   'would tell the period-close checklist that this account was verified against the bank.';

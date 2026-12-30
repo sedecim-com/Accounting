@@ -53,7 +53,7 @@ describe('what reaches the API', () => {
     expect(upstream.forwarded).toBeUndefined();
     expect(upstream['x-real-ip']).toBeUndefined();
     expect(upstream['x-forwarded-host']).toBeUndefined();
-    expect(upstream['x-mnemosine-request']).toBeUndefined();
+    expect(upstream['x-mnemosyne-request']).toBeUndefined();
     expect(upstream['sec-fetch-site']).toBeUndefined();
   });
 
@@ -109,7 +109,7 @@ describe('what reaches the API', () => {
   });
 
   it('a HEAD is relayed as a HEAD, with no body', async () => {
-    const res = await h.request('HEAD', '/v1/portfolio', { cookie, 'x-mnemosine-request': '1' });
+    const res = await h.request('HEAD', '/v1/portfolio', { cookie, 'x-mnemosyne-request': '1' });
     expect(res.status).toBe(200);
     expect(h.api.requests[0].method).toBe('HEAD');
     expect(res.body).toBe('');

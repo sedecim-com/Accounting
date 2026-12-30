@@ -21,17 +21,17 @@ mirror	memory	E0.0 user-language-has-one-door	src/i18n/index.ts	el español deja
 mirror	memory	E0.0 user-language-has-one-door	src/ai/providers/config.ts	segunda-puerta: un segundo archivo nombra la variable del idioma y la precedencia vuelve a implementarse dos veces
 mirror	memory	E0.0 user-language-has-one-door	src/api/rest/middleware/locale.ts	hand-listed-tags: the REST edge lists its tags by hand again, so `Accept-Language: *` keeps answering the old default the day `DEFAULT_LOCALE` moves
 mirror	memory	E0.0 user-language-has-one-door	src/api/rest/openapi.ts	hand-written-default: the Language section of the contract names `es-MX` by hand again, so moving `DEFAULT_LOCALE` would leave the generated contract stating two defaults
-mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/cli/mnemosine.ts	escribir-por-debajo: el comando escribe en un escalón que ya pierde, así que imprime éxito sin cambiar nada y ninguna prueba de contenido lo nota
+mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/cli/mnemosyne.ts	escribir-por-debajo: el comando escribe en un escalón que ya pierde, así que imprime éxito sin cambiar nada y ninguna prueba de contenido lo nota
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/providers/config.ts	clave-equivocada: el archivo correcto con la clave que se lee DEBAJO, así que un `locale` ya puesto sigue ganando
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/providers/config.ts	archivo-equivocado: la clave correcta en el archivo del proyecto, que es el escalón que `describeLocale` lee DESPUÉS del del usuario
-mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/cli/mnemosine.ts	segunda-tabla: el comando vuelve a tener su propia lista de grafías y rechaza el `es-MX` que `--locale` acepta
+mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/cli/mnemosyne.ts	segunda-tabla: el comando vuelve a tener su propia lista de grafías y rechaza el `es-MX` que `--locale` acepta
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/providers/config.ts	archivo-roto-atrapa: una coma de más en el config del usuario impide cambiar de idioma, que es lo que la persona venía a hacer
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/providers/config.ts	cuarentena-sin-diagnostico: todo config existente se retira, sano o no, y se reescribe con `{ locale }` a secas (Witness WIT-01)
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/cli/init/s0-infra.ts	chequeo-anónimo: un solo constructor pierde su identidad y conserva el rótulo, que es invisible en pantalla
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/doctor-service.ts	campo-opcional: la identidad pasa de obligación a costumbre, y el chequeo que se la olvide compila igual
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/doctor-service.ts	id-calculado-del-rótulo: la llave vuelve a ser la prosa con otro disfraz, que es el defecto que #253 cerró en los informes
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/i18n/locale.ts	limpiar-lo-viejo: se retira el escalón de la clave vieja y quien la tenga escrita pierde su idioma hoy, cuando su retiro es de I24
-mirror	memory	E0.0 cli-chrome-and-pilot-speak-by-key	src/cli/mnemosine.ts	sin cromo instalado, el CLI vuelve a la prosa de fábrica de Commander y el locale deja de cambiar una sola pantalla
+mirror	memory	E0.0 cli-chrome-and-pilot-speak-by-key	src/cli/mnemosyne.ts	sin cromo instalado, el CLI vuelve a la prosa de fábrica de Commander y el locale deja de cambiar una sola pantalla
 mirror	memory	E0.0 cli-chrome-and-pilot-speak-by-key	docs/language-baseline.json	terreno-devuelto: el piloto vuelve a cargar una cadena sin clave y el desglose lo registra
 mirror	memory	E0.0 cli-help-descriptions-lane-closed	scripts/language/lanes/help.ts	lane-reopened: the help lane is a ratchet again, so a hand-raised baseline lets prose help back in
 mirror	memory	E0.0 cli-help-descriptions-lane-closed	scripts/language-status.ts	closed-not-judged: compare skips a closed lane, so --check passes whatever the help lane measures
@@ -45,16 +45,16 @@ mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/pay-run-command.ts	
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/pay-run-command.ts	kernel-bypassed: the leaf asks with no suffix at all, so no literal is left for check 1 to see
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/kernel/confirmacion.ts	kernel-off-the-catalogue: the kernel hard-codes the suffix and Spanish goes back to [y/N]
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/i18n/es.ts	suffix-twice: a catalogue key carries its own suffix again and prints it twice once wrapped
-mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/mnemosine.ts	default-yes-back-in-a-leaf: the first-run prompt writes [Y/n] by hand again and a Spanish user reads an English suffix
+mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/mnemosyne.ts	default-yes-back-in-a-leaf: the first-run prompt writes [Y/n] by hand again and a Spanish user reads an English suffix
 mirror	memory	E0.0 cli-yes-no-prompt-built-by-kernel	src/cli/init-command.ts	suffix-split: the confirm of init writes the brackets in one literal and the letters in another, as it did before MNE-001-811
 mirror	memory	E0.0 cli-family-report-speaks-by-key	src/cli/cashflow-reconcile-command.ts	string-back-in-the-code: the tie note is written in Spanish in the leaf again, and its key is left unread
 mirror	memory	E0.0 cli-family-report-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records a Spanish string in the family again
 mirror	memory	E0.0 cli-family-report-speaks-by-key	src/cli/cashflow-command.ts	console-prose: the leaf prints a sentence from the code, outside the catalogue
-mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosine.ts	string-back-in-the-code: the auto-post warning is written in Spanish in the leaf again, and its key is left unread
+mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosyne.ts	string-back-in-the-code: the auto-post warning is written in Spanish in the leaf again, and its key is left unread
 mirror	memory	E0.0 cli-family-root-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records a Spanish string in the root family again
-mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosine.ts	key-unread: the language refusal goes back to a template in the leaf and stops following the user language
-mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosine.ts	console-prose: a leaf prints a sentence with no grammar word from the code, which no language lane counts
-mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosine.ts	stream-prose: the same sentence through stderr.write, which reaches the same screen as console.error
+mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosyne.ts	key-unread: the language refusal goes back to a template in the leaf and stops following the user language
+mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosyne.ts	console-prose: a leaf prints a sentence with no grammar word from the code, which no language lane counts
+mirror	memory	E0.0 cli-family-root-speaks-by-key	src/cli/mnemosyne.ts	stream-prose: the same sentence through stderr.write, which reaches the same screen as console.error
 mirror	memory	E0.0 cli-family-ar-speaks-by-key	src/cli/invoice-command.ts	reason-back-in-the-code: invoice issue declares its no-key reason in Spanish again, inside an English sentence
 mirror	memory	E0.0 cli-family-ar-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records a Spanish string in the ar family again
 mirror	memory	E0.0 cli-family-ar-speaks-by-key	src/cli/receipt-command.ts	string-back-in-the-code: receipt show writes «sin REP» in Spanish to every reader again
@@ -103,7 +103,8 @@ mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci
 mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci.yml	la puerta se apaga SIN borrar nada: los siete pasos siguen escritos, siguen corriendo y siguen fallando, y la fusión pasa igual
 mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci.yml	el `|| true` es el continue-on-error de un solo paso y no toca el encabezado del job: el ancla tiene que cerrar la línea por la derecha para verlo
 mirror	memory	E0.0 plan-job-gates-run-and-cannot-be-skipped	.github/workflows/ci.yml	the newest gate goes dark the way the first one did, commented out, and the map would go back to omitting new modules without a word (#334)
-mirror	memory	E0.0 audit-record-per-closed-flow	docs/auditorias/F03.md	el registro de un flujo cerrado desaparece: la compuerta debe acusarlo, que es lo único que vino a hacer
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	el registro de un flujo cerrado desaparece del índice: la compuerta debe acusarlo, que es lo único que vino a hacer
+mirror	memory	E0.0 audit-record-per-closed-flow	docs/historical-documents.md	the row points to a branch instead of the pinned commit: the record is not on `main`, so the link proves nothing
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/cli-command-catalog.md	una celda reclama un tramo de la serie W que no tiene registro: la compuerta tiene que acusarlo, igual que con los flujos F, A y R
 mirror	memory	E0.0 audit-record-per-closed-flow	docs/cli-command-catalog.md	el catálogo reclama un flujo NUEVO sin auditoría: cerrar sin registro es exactamente lo prohibido
 mirror	memory	E0.0 criteria-mutation-harness	tests/plan/mutacion.spec.ts	el arnés deja de exigir el rojo: los espejos pasarían a bendecir a los mutantes vivos
@@ -165,7 +166,7 @@ mirror	memory	E0.2 historic-runs-backfill-sees-its-rows	src/database/migrations/
 mirror	memory	E0.3 law-tables-are-added-to-not-rewritten	src/database/rls-policies.sql	legal_parameters leaves one of the two lists, and only the general grant, with UPDATE and DELETE, covers it
 mirror	memory	E0.3 law-tables-are-added-to-not-rewritten	scripts/provision-roles.sql	a database that is provisioned again keeps the general grant on tax_parameters until its next migration
 mirror	memory	E0.3 law-tables-are-added-to-not-rewritten	src/database/rls-policies.sql	the list still names the table and the grant under it is the general one
-mirror	memory	E0.3 law-tables-are-added-to-not-rewritten	src/services/fiscal/inpc/inpc-service.ts	the import overwrites a month every firm reads, and as mnemosine_app it stops with a permission error
+mirror	memory	E0.3 law-tables-are-added-to-not-rewritten	src/services/fiscal/inpc/inpc-service.ts	the import overwrites a month every firm reads, and as mnemosyne_app it stops with a permission error
 mirror	memory	E0.3 an-exchange-rate-is-read-by-its-firm	src/services/fx/rate-service.ts	the inverse pair of a conversion is looked up in the table and not among the rates of the firm
 mirror	memory	E0.3 an-exchange-rate-is-read-by-its-firm	src/services/fx/rate-service.ts	`fx rate show` stops asking for the firm and answers with the shared rates alone
 mirror	memory	E0.3 an-exchange-rate-is-read-by-its-firm	src/database/migrations/418_an_exchange_rate_belongs_to_the_firm_that_recorded_it.sql	the inverse branch of get_exchange_rate picks its day among rows that exchange_rates_of leaves out
@@ -292,9 +293,9 @@ mirror	memory	E1.2 fuzzy-match-band-is-narrow-and-tested	tests/services/banking/
 mirror	memory	E1.2 cfdi-manual-credits-what-the-classifier-credits	src/ai/docs/mexico-cfdi.md	el manual vuelve al texto que mal-instruía: el agente abona al banco y la salida se cuenta dos veces cuando llega el movimiento
 mirror	memory	E1.2 cfdi-manual-credits-what-the-classifier-credits	src/services/xml-ingestion/cfdi-taxonomy.ts	el clasificador se va al banco y el manual se queda diciendo proveedores: la pareja tiene que acusar el desacuerdo venga del lado que venga, y éste es el lado que duplica la salida
 mirror	memory	E1.2 close-checklist-period-scoped	src/services/accounting/period-close.ts	vuelve el vicio de F05c en su forma pura: un CFDI pendiente de NOVIEMBRE bloquearía el cierre de AGOSTO, porque la casilla contaría sin filtro de periodo
-mirror	memory	E1.2 close-checklist-period-scoped	src/cli/mnemosine.ts	cuarta repetición del defecto de la casa: la lectura del cierre pasa sus pruebas sobre un programa que sólo construye el spec, y el binario no la carga
+mirror	memory	E1.2 close-checklist-period-scoped	src/cli/mnemosyne.ts	cuarta repetición del defecto de la casa: la lectura del cierre pasa sus pruebas sobre un programa que sólo construye el spec, y el binario no la carga
 mirror	memory	E1.2 import-batch-respects-state-flow	src/services/accounting/batch-service.ts	la guarda deja pasar TODO estado: un lote staged se postearía sin verificar, que es exactamente lo que el flujo de la 045 existe para impedir
-mirror	memory	E1.2 import-batch-respects-state-flow	src/cli/mnemosine.ts	tercera repetición del defecto de la casa: la familia pasa sus 72 pruebas sobre un programa que sólo construye el spec, y el staging de F01 vuelve a no tener salida
+mirror	memory	E1.2 import-batch-respects-state-flow	src/cli/mnemosyne.ts	tercera repetición del defecto de la casa: la familia pasa sus 72 pruebas sobre un programa que sólo construye el spec, y el staging de F01 vuelve a no tener salida
 mirror	memory	E1.2 dirty-value-fails-one-row	src/services/fiscal/inpc/factor.ts	el factor de actualización vuelve a cruzar bases distintas del INPC: sale un número creíble, se usa para deducir inversiones actualizadas y nadie lo nota hasta una revisión
 mirror	memory	E1.2 dirty-value-fails-one-row	src/services/sat/anexo24/polizas-service.ts	el saneador pierde la póliza y el campo que está limpiando: el aviso deja de decir DÓNDE estaba el dato sucio, y un archivo de cientos de pólizas vuelve a denunciar sin señalar
 mirror	memory	E1.2 bill-lines-carry-vat-columns	src/services/xml-ingestion/pre-registration-service.ts	the inbox and the draft approval stop writing the three columns of 066: every line is born "tasa" with a NULL rate, the DIOT exempt box can never be populated and DIOT-BASE-EXENTA-DESCONOCIDA can never fire
@@ -317,7 +318,7 @@ mirror	memory	E1.2 close-sweeps-by-balance-sign	src/services/reporting/report-se
 mirror	memory	E1.2 close-sweeps-by-balance-sign	src/services/reporting/report-service.ts	invierte el signo en la consulta del BALANCE GENERAL: el capital contable se publica del revés y ninguna prueba de la vía rápida lo nota
 mirror	memory	E1.2 close-sweeps-by-balance-sign	src/services/accounting/period-close.ts	el cierre barrería los ingresos por el lado equivocado: las cuentas quedan al doble en vez de en cero y el resultado entra invertido al capital, que es el defecto exacto que este tramo vino a matar
 mirror	memory	E1.2 foreign-currency-origin-preserved	src/services/accounting/posting.ts	el espejo pierde el lado extranjero: reversar un asiento en dólares vuelve a parir un asiento sólo-funcional, y el importe original muere en silencio por la puerta de atrás
-mirror	memory	E1.2 foreign-currency-origin-preserved	src/cli/mnemosine.ts	quinta repetición del defecto de la casa: fx-command.ts pasa su spec sobre un Command propio mientras el binario no lo carga — el segundo verificador de R4 lo encontró exactamente así
+mirror	memory	E1.2 foreign-currency-origin-preserved	src/cli/mnemosyne.ts	quinta repetición del defecto de la casa: fx-command.ts pasa su spec sobre un Command propio mientras el binario no lo carga — el segundo verificador de R4 lo encontró exactamente así
 mirror	memory	E1.2 foreign-balances-revalued-at-close	src/services/accounting/ar-ap-posting.ts	THE DEFECT OF #305: a USD invoice refuses to post, and the month of a firm that bills one service in dollars cannot be kept
 mirror	memory	E1.2 foreign-balances-revalued-at-close	src/services/accounting/fx-revaluation.ts	the revaluation posts as a closing entry: the year-end close and the conductor would take it for their own
 mirror	memory	E1.2 foreign-balances-revalued-at-close	src/services/accounting/fx-revaluation.ts	the mirror lands on whatever later period comes first, not on day 1 of the next one
@@ -325,7 +326,7 @@ mirror	memory	E1.2 foreign-balances-revalued-at-close	src/services/accounting/fx
 mirror	memory	E1.2 depreciation-month-posted-once	src/services/assets/depreciation.ts	el freno vuelve a acotarse por libro: correr marzo, contestar el panel con la otra base y correr marzo otra vez postea un SEGUNDO asiento — 20.000 en el mayor para un mes que vale 10.000, y con la 041 eso son reversas, no ediciones
 mirror	memory	E1.2 depreciation-month-posted-once	src/services/assets/depreciation.ts	a row counts by is_posted alone again: after its entry is reversed the asset card keeps the month, the close box calls it depreciated and the run never posts it again
 mirror	memory	E1.2 depreciation-final-row-absorbs-rounding	src/services/assets/depreciation-math.ts	el último renglón deja de absorber la diferencia de redondeo: 100.000 a 36 meses vuelve a acumular 100.000,0008 y el activo nunca llega a cero exacto
-mirror	memory	E1.2 depreciation-final-row-absorbs-rounding	src/cli/mnemosine.ts	el alta se queda verificada y no entregada: sin ficha no hay activo, y sin activo toda la aritmética de este criterio es letra muerta
+mirror	memory	E1.2 depreciation-final-row-absorbs-rounding	src/cli/mnemosyne.ts	el alta se queda verificada y no entregada: sin ficha no hay activo, y sin activo toda la aritmética de este criterio es letra muerta
 mirror	memory	E1.2 bank-statement-document-with-balances	src/database/migrations/051_la_cuenta_y_el_extracto.sql	el mismo archivo del banco vuelve a poder importarse entero: el extracto se duplica y el saldo de banco deja de ser el del banco
 mirror	memory	E1.2 bank-statement-document-with-balances	src/database/migrations/051_la_cuenta_y_el_extracto.sql	el saldo inicial vuelve a poder faltar, que es exactamente por lo que la sesión de conciliación llevaba un cero fijo en su lugar
 mirror	memory	E1.2 bank-statement-integrity-suite	src/services/banking/statement-checks.ts	la prueba que detecta un estado FALTANTE se disfraza de otra: el hueco entre el saldo final de un mes y el inicial del siguiente dejaría de tener nombre propio
@@ -383,7 +384,7 @@ mirror	memory	E1.3 policy-text-key-matches-vocabulary-registry	src/services/poli
 mirror	memory	E1.3 policy-text-key-matches-vocabulary-registry	src/language/vocabulary-registry.json	unregistered-option-value: a persisted option value has no English name decided, so I23 would rename it without a map
 mirror	memory	E1.3 policy-panel-reaches-deciding-turn	src/ai/ingest-service.ts	la-herramienta-que-nadie-pide: la pieza correcta a una llamada de función de donde hace falta — el panel existe, la herramienta existe, y el turno que clasifica el CFDI decide sin mirarlo
 mirror	memory	E1.3 blank-policy-value-never-decides	src/services/policy/policy-service.ts	respuesta-en-blanco: la fila entra como «resolved» con el valor vacío y el sistema se la presenta al agente bajo el sello «tu despacho decidió esto» — y un piso más abajo Number(" ") es 0, así que el umbral de capitalización del motor queda en CERO
-mirror	memory	E1.4 monthly-depreciation-command-reachable	src/cli/mnemosine.ts	la familia entera vuelve a estar verificada y no entregada: 76 pruebas verdes sobre un programa que sólo construye el spec, y una puerta que nadie puede empujar
+mirror	memory	E1.4 monthly-depreciation-command-reachable	src/cli/mnemosyne.ts	la familia entera vuelve a estar verificada y no entregada: 76 pruebas verdes sobre un programa que sólo construye el spec, y una puerta que nadie puede empujar
 mirror	memory	E1.4 monthly-depreciation-command-reachable	src/services/assets/depreciation-math.ts	el índice de calendario desaparece del módulo puro: el motor volvería a indexar por su cuenta, que es como marzo repetía la fila de febrero
 mirror	memory	E2.1 permission-gate-has-behavioural-proof	tests/integration/permiso-y-frontera-por-rest.int.spec.ts	la prueba de conducta desaparece — que es exactamente lo que pasó al retirar GraphQL, y lo que nadie acusó
 mirror	memory	E2.1 permission-gate-has-behavioural-proof	tests/integration/permiso-y-frontera-por-rest.int.spec.ts	la prueba deja de releer la fila tras el rechazo: bendeciría un 403 concedido después de haber escrito
@@ -437,10 +438,10 @@ mirror	memory	E2.1 tenant-predicate-inlinable-and-qualified	src/database/migrati
 mirror	memory	E2.1 tenant-predicate-inlinable-and-qualified	src/database/migrations/069_el_predicado_que_se_paga_por_fila.sql	el reflejo de endurecimiento que este criterio existe para frenar: la cláusula parece gratis, impide el inline y devuelve el coste entero sin cambiar una sola respuesta
 mirror	memory	E2.1 tenant-predicate-inlinable-and-qualified	src/database/migrations/069_el_predicado_que_se_paga_por_fila.sql	la mitad peligrosa del cambio: sin la cláusula SET, un nombre sin cualificar SÍ es secuestrable por search_path
 mirror	memory	E2.1 tenant-predicate-inlinable-and-qualified	src/database/migrations/069_el_predicado_que_se_paga_por_fila.sql	si la migración desaparece, la última definición vuelve a ser la de la 014: el criterio debe dar ROJO, no reventar leyendo un archivo que ya no está
-mirror	memory	E2.1 requested-tenant-is-the-queried-tenant	src/ai/context.ts	EL DEFECTO DE #90: la ausencia de valor vuelve a ser una ORDEN de usar el entorno, así que cada hoja pisa con MNEMOSINE_TENANT el inquilino que la bandera acababa de fijar y la balanza del despacho A sale rotulada como la de B
-mirror	memory	E2.1 requested-tenant-is-the-queried-tenant	src/cli/mnemosine.ts	vuelven las DOS reglas de precedencia contrarias: el gancho rotula y comprueba con el valor de la raíz mientras la consulta corre con el de la hoja, y el aviso nombra un despacho distinto del que sale en las filas
-mirror	memory	E2.1 requested-tenant-is-the-queried-tenant	src/cli/mnemosine.ts	dos órdenes contrarias del operador (--tenant X y -t Y) vuelven a resolverse por dentro y en silencio, en vez de decirse
-mirror	memory	E2.1 requested-tenant-is-the-queried-tenant	src/cli/mnemosine.ts	el escalón que el README y `mnemosine init` mandan usar —MNEMOSINE_TENANT— vuelve a quedar mudo: un .env que sobrevive a un re-seed devuelve el informe vacío con código 0
+mirror	memory	E2.1 requested-tenant-is-the-queried-tenant	src/ai/context.ts	EL DEFECTO DE #90: la ausencia de valor vuelve a ser una ORDEN de usar el entorno, así que cada hoja pisa con MNEMOSYNE_TENANT el inquilino que la bandera acababa de fijar y la balanza del despacho A sale rotulada como la de B
+mirror	memory	E2.1 requested-tenant-is-the-queried-tenant	src/cli/mnemosyne.ts	vuelven las DOS reglas de precedencia contrarias: el gancho rotula y comprueba con el valor de la raíz mientras la consulta corre con el de la hoja, y el aviso nombra un despacho distinto del que sale en las filas
+mirror	memory	E2.1 requested-tenant-is-the-queried-tenant	src/cli/mnemosyne.ts	dos órdenes contrarias del operador (--tenant X y -t Y) vuelven a resolverse por dentro y en silencio, en vez de decirse
+mirror	memory	E2.1 requested-tenant-is-the-queried-tenant	src/cli/mnemosyne.ts	el escalón que el README y `mnemosyne init` mandan usar —MNEMOSYNE_TENANT— vuelve a quedar mudo: un .env que sobrevive a un re-seed devuelve el informe vacío con código 0
 mirror	memory	E2.1 requested-tenant-is-the-queried-tenant	src/cli/init/s1-identity.ts	el asistente vuelve a listar las sociedades del inquilino del .env aunque se pidiera otro con --tenant, y la comprobación de RLS de init informa del inquilino equivocado
 mirror	memory	E2.1 metrics-route-label-bounded	src/api/rest/middleware/metrics.ts	every random unmatched path would create a permanent prom-client series, reachable without credentials
 mirror	memory	E2.1 metrics-route-label-bounded	src/api/rest/middleware/metrics.ts	the bounded fallback stays in place and the 404 label is overwritten after it, through bracket access: a check of the ternary alone stays green
@@ -590,7 +591,7 @@ mirror	memory	E3.2 sat-census-reconcile-weighs-by-direction	src/services/account
 mirror	memory	E3.2 production-vault-refuses-unsafe-key	src/services/vault/key-file.ts	the key may live in the vault folder: whoever copies the folder takes the key with it
 mirror	memory	E3.2 production-vault-refuses-unsafe-key	src/services/vault/key-file.ts	a key any user of the machine can read is accepted
 mirror	memory	E3.2 production-vault-refuses-unsafe-key	src/services/vault/index.ts	production with no backend asks for the development vault, which keeps its key beside the data
-mirror	memory	E4.1 garnishment-order-has-a-reachable-writer	src/cli/mnemosine.ts	el escritor se queda de capacidad huérfana: el INSERT existe, typechecka y no lo alcanza ningún camino, que es exactamente el estado que este criterio existe para prohibir — y el criterio del literal seguiría verde
+mirror	memory	E4.1 garnishment-order-has-a-reachable-writer	src/cli/mnemosyne.ts	el escritor se queda de capacidad huérfana: el INSERT existe, typechecka y no lo alcanza ningún camino, que es exactamente el estado que este criterio existe para prohibir — y el criterio del literal seguiría verde
 mirror	memory	E4.1 garnishment-order-has-a-reachable-writer	src/services/payroll/common/garnishment-service.ts	el llamador vuelve a afirmar un hecho DERIVADO: el disparador de la 077 sobrescribe `tenant_id` con el del empleado, así que la columna en la lista no cambia lo guardado y sí publica una propiedad que el escritor no decide
 mirror	memory	E4.1 garnishment-order-has-a-reachable-writer	src/services/payroll/common/garnishment-service.ts	`is_active` es NULABLE y la 085 no la restringe a propósito, así que una orden dada de alta sin ella queda invisible para el motor —que filtra `is_active = true`— y retiene cero en silencio: el mismo cero que la 075 vino a cerrar
 mirror	memory	E4.1 garnishment-order-has-a-reachable-writer	src/services/payroll/common/garnishment-service.ts	el defecto se mueve UN TOKEN a la derecha y produce exactamente la fila que el mutante anterior describe: la columna sigue nombrada y lo que se escribe en ella es NULL, así que la orden es invisible para el motor y retiene cero. La primera redacción de este criterio miraba la lista de NOMBRES y se quedaba verde ante esto
@@ -823,7 +824,7 @@ mirror	memory	E5.1 messages-cite-live-commands	src/i18n/en.ts	el-verbo-muerto ba
 mirror	memory	E5.1 messages-cite-live-commands	src/i18n/en.ts	el-verbo-muerto tras una hoja: `review` es interactivo y no declara argumentos, así que `reject` sólo puede ser un verbo que no tiene (#300)
 mirror	memory	E5.1 messages-cite-live-commands	src/services/fiscal/inpc/inpc-service.ts	el-verbo-muerto bajo una familia viva: `inpc` existe y `load` no; el remedio mandaría a un comando que el binario no tiene (#300)
 mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	credential-carried: a project file with a key in a header or a command loads again, and the key goes out as written
-mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	helper-runs-unasked: anyone who runs mnemosine in the folder runs the project's command in a shell again
+mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	helper-runs-unasked: anyone who runs mnemosyne in the folder runs the project's command in a shell again
 mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	setting-ignored: "project_helpers": "never" stops nothing, and an approved helper runs for the person who chose never
 mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	key-redirected: a project profile sends the reader's OPENAI_API_KEY, or any variable, to its own host again
 mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	own-profiles-hidden: a project file hides every profile of the reader's own file, their helpers included
@@ -975,7 +976,8 @@ anchor	src/plan/criteria/e0-0.ts	de: ' - run: npx tsx scripts/catalogo-estado.ts
 anchor	src/plan/criteria/e0-0.ts	de: ' plan:\n name: Estado del plan',
 anchor	src/plan/criteria/e0-0.ts	de: ' - run: npx tsx scripts/historial-estado.ts --check',
 anchor	src/plan/criteria/e0-0.ts	de: ' - run: npx tsx scripts/repo-map.ts --check',
-anchor	src/plan/criteria/e0-0.ts	de: '# Auditoría adversarial de F03',
+anchor	src/plan/criteria/e0-0.ts	de: '/docs/auditorias/F03.md)',
+anchor	src/plan/criteria/e0-0.ts	de: 'e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/F04.md)',
 anchor	src/plan/criteria/e0-0.ts	de: 'hecha en W0**',
 anchor	src/plan/criteria/e0-0.ts	de: 'hecha en F03',
 anchor	src/plan/criteria/e0-0.ts	de: ".toBe('falla')",
@@ -1021,13 +1023,13 @@ anchor	src/plan/criteria/e0-1.ts	de: " '611': 'Ingresos por Dividendos (socios y
 anchor	src/plan/criteria/e0-2.ts	de: "hardeningPath: path.join(__dirname, 'rls-policies.sql'),",
 anchor	src/plan/criteria/e0-2.ts	de: MIGRATE_CATCH_FINALLY_HARDENING,
 anchor	src/plan/criteria/e0-2.ts	de: "await client.query('SET row_security = off');",
-anchor	src/plan/criteria/e0-2.ts	de: "EXECUTE 'SET LOCAL ROLE mnemosine_refresher';",
+anchor	src/plan/criteria/e0-2.ts	de: "EXECUTE 'SET LOCAL ROLE mnemosyne_refresher';",
 anchor	src/plan/criteria/e0-2.ts	de: 'ALTER TABLE bank_transactions ENABLE ALWAYS TRIGGER bank_transactions_content_hash;',
 anchor	src/plan/criteria/e0-2.ts	de: 'DROP INDEX IF EXISTS uq_bank_tx_contenido;',
 anchor	src/plan/criteria/e0-2.ts	de: 'DO $huellas$',
 anchor	src/plan/criteria/e0-2.ts	de: 'if (c === 0x27 || c === 0x22 || c === 0x60) {',
 anchor	src/plan/criteria/e0-2.ts	de: "import { stripComments } from '../utils/strip-comments.js';",
-anchor	src/plan/criteria/e0-2.ts	de: "const ayuda = 'mnemosine ingest ./cfdi/julio/*.xml --auto-post';",
+anchor	src/plan/criteria/e0-2.ts	de: "const ayuda = 'mnemosyne ingest ./cfdi/julio/*.xml --auto-post';",
 anchor	src/plan/criteria/e0-2.ts	de: '"es": "cfdi_retencion",',
 anchor	src/plan/criteria/e0-2.ts	de: '"es": "depreciacion_acumulada",',
 anchor	src/plan/criteria/e0-2.ts	de: " '014_rls_tenant_isolation.sql',",
@@ -1036,7 +1038,7 @@ anchor	src/plan/criteria/e0-2.ts	de: 'SET LOCAL row_security = on;\nDO $cierre$'
 anchor	src/plan/criteria/e0-2.ts	de: 'FOR t IN SELECT id FROM tenants LOOP',
 anchor	src/plan/criteria/e0-3.ts	de: "law_tables text[] := ARRAY['legal_parameters', ",
 anchor	src/plan/criteria/e0-3.ts	de: "law_tables_read_only text[] := ARRAY['tax_tables', 'tax_parameters'];",
-anchor	src/plan/criteria/e0-3.ts	de: " EXECUTE format('GRANT SELECT ON public.%I TO mnemosine_app', r.relname);",
+anchor	src/plan/criteria/e0-3.ts	de: " EXECUTE format('GRANT SELECT ON public.%I TO mnemosyne_app', r.relname);",
 anchor	src/plan/criteria/e0-3.ts	de: 'ON CONFLICT (anio, mes, base) DO NOTHING',
 anchor	src/plan/criteria/e0-3.ts	de: 'AS inverse_rate FROM exchange_rates_of($1)',
 anchor	src/plan/criteria/e0-3.ts	de: `SELECT get_exchange_rate($1, $2, $3, $4::date, $5, $6)`,
@@ -1313,7 +1315,7 @@ anchor	src/plan/criteria/e2-1.ts	de: ' const pedido = limpio(tenantFlag);',
 anchor	src/plan/criteria/e2-1.ts	de: ' return deLaHoja ?? deLaRaiz;',
 anchor	src/plan/criteria/e2-1.ts	de: ' if (deLaHoja && deLaRaiz && deLaHoja !== deLaRaiz) {',
 anchor	src/plan/criteria/e2-1.ts	de: ' if (inquilino.tenantId && !chatDbInitError && !SIN_COMPROBAR_INQUILINO.has(actionCommand.name()) && stopsOnANewerDatabase(actionCommand)) {',
-anchor	src/plan/criteria/e2-1.ts	de: ' const fijado = currentTenant() ?? process.env.MNEMOSINE_TENANT ?? null;',
+anchor	src/plan/criteria/e2-1.ts	de: ' const fijado = currentTenant() ?? process.env.MNEMOSYNE_TENANT ?? null;',
 anchor	src/plan/criteria/e2-1.ts	de: ' : UNMATCHED_ROUTE_LABEL;',
 anchor	src/plan/criteria/e2-1.ts	de: ' status: String(res.statusCode),\n };',
 anchor	src/plan/criteria/e2-1.ts	de: ' const labels = {\n method: req.method,\n route,',
@@ -1399,7 +1401,7 @@ anchor	src/plan/criteria/e2-2.ts	de: ' const report = await getTrialBalance(enti
 anchor	src/plan/criteria/e2-2.ts	de: ' name: subsectionLabel(sub.key, language),',
 anchor	src/plan/criteria/e2-2.ts	de: ' const keyed = err.messageKey !== undefined;',
 anchor	src/plan/criteria/e3-1.ts	de: 'transmitted: false',
-anchor	src/plan/criteria/e3-2.ts	de: "export const CONSENT_VERSION = '2026-09-1';",
+anchor	src/plan/criteria/e3-2.ts	de: "export const CONSENT_VERSION = '2026-12-1';",
 anchor	src/plan/criteria/e3-2.ts	de: 'efirma_sellado_contabilidad_electronica = sellar_con_custodia',
 anchor	src/plan/criteria/e3-2.ts	de: 'vault_version = EXCLUDED.vault_version,',
 anchor	src/plan/criteria/e3-2.ts	de: 'resumen.invoices_cancelled += await markInvoiceCfdiCancelled(ctx.entityId, fila.cfdi_uuid);',
@@ -1684,10 +1686,10 @@ anchor	src/plan/criteria/e5-1.ts	de: ' if (codes.includes(ExitCode.EXTERNAL_FAIL
 anchor	src/plan/criteria/e5-1.ts	de: ' await deps.shutdown(exitCodeFor(err));',
 anchor	src/plan/criteria/e5-1.ts	de: ' herramientas: SUPERFICIE_INGESTA,',
 anchor	src/plan/criteria/e5-1.ts	de: ' herramientas: SUPERFICIE_INGESTA,',
-anchor	src/plan/criteria/e5-1.ts	de: "'`mnemosine pending reopen {policy}` (if it was already defined) and then `mnemosine pending define {policy}`',",
+anchor	src/plan/criteria/e5-1.ts	de: "'`mnemosyne pending reopen {policy}` (if it was already defined) and then `mnemosyne pending define {policy}`',",
 anchor	src/plan/criteria/e5-1.ts	de: "and `POST /v1/webhooks/deliveries/<deliveryId>/retry`.',",
-anchor	src/plan/criteria/e5-1.ts	de: 'Reject it in `mnemosine review`',
-anchor	src/plan/criteria/e5-1.ts	de: "'Cargar la serie del INEGI/DOF: `mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` es el comando '",
+anchor	src/plan/criteria/e5-1.ts	de: 'Reject it in `mnemosyne review`',
+anchor	src/plan/criteria/e5-1.ts	de: "'Cargar la serie del INEGI/DOF: `mnemosyne inpc import --file <archivo> --source <dof|inegi|manual>` es el comando '",
 anchor	src/plan/criteria/e5-1.ts	de: 'const handWritten = isProject ? projectFileCredentialFields(raw) : [];',
 anchor	src/plan/criteria/e5-1.ts	de: ' if (isProjectOrigin(origin)) assertProjectHelperAllowed(name, origin, profile, own);\n',
 anchor	src/plan/criteria/e5-1.ts	de: " if (readProjectHelperPolicy(home, opts.own) === 'never') return { gate: { never: true } };\n",

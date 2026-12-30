@@ -10,7 +10,7 @@
 --
 -- ── QUIÉN NECESITA ESTO, Y QUIÉN NO ─────────────────────────────────────
 --
--- Reproducido con el `migrate.ts` VIEJO de verdad, como `mnemosine_owner`
+-- Reproducido con el `migrate.ts` VIEJO de verdad, como `mnemosyne_owner`
 -- (que NO es superusuario, así que FORCE ROW LEVEL SECURITY lo sujeta) y con
 -- las políticas aplicadas, que es lo que distingue una ACTUALIZACIÓN de una
 -- instalación nueva:
@@ -60,7 +60,7 @@
 -- no hay de dónde sacarlas, y reimportar el archivo lo bloquea
 -- `UNIQUE (bank_account_id, file_sha256)` sobre `bank_statements`. Este
 -- remedio devuelve la CAPACIDAD de registrarlas; recuperarlas es trabajo del
--- despacho. Quién tiene el hueco y de qué tamaño lo dice `mnemosine doctor`,
+-- despacho. Quién tiene el hueco y de qué tamaño lo dice `mnemosyne doctor`,
 -- que es el canal que el operador mira: un WARNING desde aquí no lo es —
 -- medido, `npm run migrate` no registra escucha de avisos y los descarta.
 --

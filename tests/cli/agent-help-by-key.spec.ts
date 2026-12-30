@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import { helpKeyOf } from '../../src/cli/kernel/help.js';
 import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
 import type { TranslationKey } from '../../src/i18n/index.js';
@@ -120,7 +120,7 @@ describe('the agent families, help by key, family by family (#314, MNE-001-242)'
     expectSpanishHelp(path, key);
   });
 
-  it('the family rows of `mnemosine --help` are in Spanish', () => {
+  it('the family rows of `mnemosyne --help` are in Spanish', () => {
     setLanguage('es');
     const help = flat(program.helpInformation());
     for (const prefix of Object.values(FAMILIES)) {

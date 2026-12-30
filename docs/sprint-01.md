@@ -64,7 +64,7 @@ jamás. Y cuando corra, uno de sus cuatro jobs está garantizado en rojo.
    miden en ningún sitio.
 
 **Pregunta de cierre:** ¿un `push` dispara los cuatro jobs, los cuatro pasan, y el de base de datos
-conecta como `mnemosine_app`?
+conecta como `mnemosyne_app`?
 
 ---
 
@@ -139,7 +139,7 @@ Lo que falta es lo que decide si el perímetro existe:
 - **La batería del perímetro**: un test rojo por cada vector —entidad por query string, recurso de
   otra entidad por id, ruta pública anónima— antes de escribir el código que los cierra.
 
-**Pregunta de cierre:** ¿puede una prueba corriendo como `mnemosine_app` demostrar que el mayor de
+**Pregunta de cierre:** ¿puede una prueba corriendo como `mnemosyne_app` demostrar que el mayor de
 la entidad B es inalcanzable desde un principal que solo tiene la A?
 
 ---

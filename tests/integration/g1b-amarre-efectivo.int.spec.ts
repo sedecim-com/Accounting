@@ -853,13 +853,13 @@ describe('el rango', () => {
 // cuando debía salir 4 es un instrumento que miente en CI.
 // ============================================================
 
-describe('mnemosine cashflow reconcile · la puerta', () => {
+describe('mnemosyne cashflow reconcile · la puerta', () => {
   async function correr(
     f: Fixture,
     derivadoDelEstado: FlujoDerivado,
     argv: string[]
   ): Promise<{ code: number; out: string; err: string }> {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     const cashflow = program.command('cashflow').alias('flujo').description('Statement of cash flows');
     let code = -1;
     const out: string[] = [];
@@ -892,7 +892,7 @@ describe('mnemosine cashflow reconcile · la puerta', () => {
       // fixture anterior — que es otro inquilino.
       await program.parseAsync(
         [
-          'node', 'mnemosine', 'cashflow', 'reconcile',
+          'node', 'mnemosyne', 'cashflow', 'reconcile',
           '--tenant', f.tenantId, '--entity', f.entityId, ...argv,
         ],
         { from: 'node' }

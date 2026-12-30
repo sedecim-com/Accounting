@@ -257,13 +257,13 @@ describe('payment reverse from the terminal', () => {
     process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
     process.stderr.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stderr.write;
     try {
-      const p = new Command('mnemosine');
+      const p = new Command('mnemosyne');
       registerPaymentCommands(p, {
         palette: plain,
         shutdown: (c: number) => { exitCode = c; },
         reportError: (e: unknown) => { out.push(`${(e as Error).message}\n`); },
       });
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
     } finally {
       process.stdout.write = write;
       process.stderr.write = writeErr;
@@ -408,13 +408,13 @@ describe('MNE-001-745 · payment reverse at 19:00 on August 31st in Mexico City,
       process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
       process.stderr.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stderr.write;
       try {
-        const p = new Command('mnemosine');
+        const p = new Command('mnemosyne');
         registerPaymentCommands(p, {
           palette: plain,
           shutdown: (c: number) => { exitCode = c; },
           reportError: (e: unknown) => { out.push(`${(e as Error).message}\n`); },
         });
-        await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
+        await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
       } finally {
         process.stdout.write = write;
         process.stderr.write = writeErr;

@@ -119,12 +119,12 @@ export async function getCloseReadiness(
 
   if (ai.pendingQuestions > 0) {
     warnings.push(
-      `${ai.pendingQuestions} unanswered question(s) may be blocking classifications (mnemosine question answer)`
+      `${ai.pendingQuestions} unanswered question(s) may be blocking classifications (mnemosyne question answer)`
     );
   }
   if (ai.pendingExternalOps > 0) {
     warnings.push(
-      `${ai.pendingExternalOps} write(s) queued to external systems have not been executed (mnemosine outbox)`
+      `${ai.pendingExternalOps} write(s) queued to external systems have not been executed (mnemosyne outbox)`
     );
   }
 

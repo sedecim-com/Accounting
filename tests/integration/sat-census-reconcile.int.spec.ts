@@ -233,10 +233,10 @@ describe('the census box at close', () => {
   });
 });
 
-describe('mnemosine sat download reconcile', () => {
+describe('mnemosyne sat download reconcile', () => {
   const cli = (args: string[]): { status: number | null; out: string; err: string } => {
-    const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1', MNEMOSINE_LOCALE: 'en-US', MNEMOSINE_TENANT: f.tenantId };
-    const r = spawnSync('npx', ['tsx', path.resolve(__dirname, '..', '..', 'src', 'cli', 'mnemosine.ts'), 'sat', 'download',
+    const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1', MNEMOSYNE_LOCALE: 'en-US', MNEMOSYNE_TENANT: f.tenantId };
+    const r = spawnSync('npx', ['tsx', path.resolve(__dirname, '..', '..', 'src', 'cli', 'mnemosyne.ts'), 'sat', 'download',
       'reconcile', ...args, '-e', f.entityId, '--json'], { encoding: 'utf-8', timeout: 240_000, env });
     return { status: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
   };

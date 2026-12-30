@@ -19,7 +19,7 @@ import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/ten
 // figures of the plan: a fiscal result of 710,000.00 at 30 % (LISR art. 9,
 // the row migration 166 seeds) causes 213,000.00; with 150,000.00 of
 // provisional payments the return asks for 63,000.00. The proposal is ONE
-// draft for `mnemosine review`, DR 6410 / CR 2130, with the figures and their
+// draft for `mnemosyne review`, DR 6410 / CR 2130, with the figures and their
 // source in `calculation_metadata`; the command posts nothing, and the
 // approved draft lands in period 13 as an adjusting entry. The entity and the
 // figures are invented. The last case deletes the rate row to see the refusal
@@ -41,13 +41,13 @@ async function cli(argv: string[], fx: Fixture): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerIncomeTaxProvisionCommand(p, {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
     });
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', await emailOf(fx)]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', await emailOf(fx)]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;
@@ -170,7 +170,7 @@ describe('annual income-tax close', () => {
     const other = await cli(close({ 'taxable-result': '800000' }), f);
     expect(other.exitCode).toBe(4);
     expect(other.err).toContain(draft.id);
-    expect(other.err).toContain('mnemosine review');
+    expect(other.err).toContain('mnemosyne review');
     expect(await drafts(f)).toHaveLength(1);
   }, 60_000);
 

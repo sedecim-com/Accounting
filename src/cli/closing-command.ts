@@ -74,7 +74,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine closing · cierre-proceso — EL CIERRE COMO PROCESO
+// mnemosyne closing · cierre-proceso — EL CIERRE COMO PROCESO
 //
 // F06b entregó las tres hojas de LECTURA, que ya tenían backend:
 // `getCloseReadiness` (motor + bloqueos de IA) y los detectores de
@@ -306,8 +306,8 @@ export function runClosingLine(
   const how = t(hasLiveRun ? 'closing.run.how_wait' : hasOpenRun ? 'closing.run.how_resume' : 'closing.run.how_fresh');
   const p = {
     step: String(step), how,
-    seal: `\`mnemosine close --period "${outcome.periodName}" --hard\``,
-    command: `\`mnemosine closing pack generate "${outcome.periodName}"\``,
+    seal: `\`mnemosyne close --period "${outcome.periodName}" --hard\``,
+    command: `\`mnemosyne closing pack generate "${outcome.periodName}"\``,
   };
   switch (outcome.status) {
     case 'completed':
@@ -448,66 +448,66 @@ const EJEMPLOS = {
   preview: `
 Examples:
   # Can the oldest open period enter close, and what is missing?
-  mnemosine closing preview
+  mnemosyne closing preview
   # A named month. Blocking items come from the engine AND from the AI queues:
   # a draft dated inside the period stops the close like a red checkbox does.
-  mnemosine closing preview 2026-07
+  mnemosyne closing preview 2026-07
   # Warnings block too, for a scripted gate: exit 4 where it would have been 0.
-  mnemosine closing preview 2026-07 --strict
+  mnemosyne closing preview 2026-07 --strict
 `,
   check: `
 Examples:
   # The whole catalog over the oldest open period.
-  mnemosine closing check
+  mnemosyne closing check
   # What can be verified at all, without touching the database.
-  mnemosine closing check --check
+  mnemosyne closing check --check
   # Two checks only, on a named month. Filtered, the verdict is about WHAT WAS
   # ASKED and nothing else; unfiltered it also weighs the AI blockers.
-  mnemosine closing check --period 2026-07 --check trial-balance,ledger-integrity
+  mnemosyne closing check --period 2026-07 --check trial-balance,ledger-integrity
 `,
   explain: `
 Examples:
   # The rows keeping one check red, and the exact command that clears them.
-  mnemosine closing explain entries-posted
+  mnemosyne closing explain entries-posted
   # Bank lines nobody explained, on a named month, ten rows at most.
-  mnemosine closing explain bank-lines-unexplained --period 2026-07 -n 10
+  mnemosyne closing explain bank-lines-unexplained --period 2026-07 -n 10
   # The offenders as CSV, which is the annex an auditor asks for. The real total
   # travels with the rows, so the --limit cut never passes in silence.
-  mnemosine closing explain depreciation-posted --format csv -o cierre-julio-depreciacion.csv
+  mnemosyne closing explain depreciation-posted --format csv -o cierre-julio-depreciacion.csv
 `,
   run: `
 Examples:
   # ALWAYS this one first: it says what is pending WITHOUT writing, and it
   # really evaluates the checklist -- the one step that can be asked for free.
-  mnemosine closing run --dry-run
+  mnemosyne closing run --dry-run
   # Conduct the whole month. Four of its steps post to the ledger.
-  mnemosine closing run 2026-07 --entity "Acme SA de CV" --yes
+  mnemosyne closing run 2026-07 --entity "Acme SA de CV" --yes
   # Do the month but leave the period open: --stop-at stops BEFORE the step.
-  mnemosine closing run --stop-at soft-close --yes
+  mnemosyne closing run --stop-at soft-close --yes
   # Soft-close it and leave the irreversible seal to a person.
-  mnemosine closing run --stop-at hard-close --yes
+  mnemosyne closing run --stop-at hard-close --yes
   # Continue a run somebody left halted. Without --resume it refuses, on
   # purpose: continuing another person's run in silence is how "I ran it"
   # stops being a claim anybody can stand behind. Every step runs again; the
   # engines post only what is still missing.
-  mnemosine closing run --resume --yes
+  mnemosyne closing run --resume --yes
 `,
   packGenerate: `
 Examples:
   # Seal the month just closed, and write the file the third party gets.
-  mnemosine closing pack generate "July 2026" -o cierre-julio.json
+  mnemosyne closing pack generate "July 2026" -o cierre-julio.json
   # Without -o the receipt carries the whole document, for a machine that
   # would rather pipe it than write it. Quote the jq filter: zsh globs [0].
-  mnemosine closing pack generate 2026-07 --json | jq '.rows[0].document' > cierre-julio.json
+  mnemosyne closing pack generate 2026-07 --json | jq '.rows[0].document' > cierre-julio.json
 `,
   packVerify: `
 Examples:
   # The acceptance test of A6: the third party re-runs the dossier.
-  mnemosine closing pack verify cierre-julio.json --entity "Acme SA de CV"
+  mnemosyne closing pack verify cierre-julio.json --entity "Acme SA de CV"
   # One row per field that differs, as CSV -- the annex an auditor asks for.
-  mnemosine closing pack verify cierre-julio.json --format csv -o deriva.csv
+  mnemosyne closing pack verify cierre-julio.json --format csv -o deriva.csv
   # A renamed entity or account is a warning, not a moved figure; make it fail too.
-  mnemosine closing pack verify cierre-julio.json --strict
+  mnemosyne closing pack verify cierre-julio.json --strict
 `,
 } as const;
 
@@ -550,7 +550,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
     // app.current_tenant ve cero filas en legal_entities.
     bootstrapTenant(opts.tenant);
     // `close` and `closing` answer about the SAME entity: -e, then
-    // MNEMOSINE_ENTITY, then the `entity use` pin (#327).
+    // MNEMOSYNE_ENTITY, then the `entity use` pin (#327).
     return (await resolveActiveEntity({ entity: opts.entity }, { home: deps.home })).ctx;
   };
 
@@ -676,9 +676,9 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
         const { pendingDrafts, pendingQuestions, pendingExternalOps } = readiness.ai;
         const note = (key: 'ai_drafts' | 'ai_questions' | 'ai_outbox', count: number, command: string) =>
           `  · ${t(`closing.check.${key}`, { count, command })}\n`;
-        if (pendingDrafts > 0) err.write(deps.palette.red(note('ai_drafts', pendingDrafts, 'mnemosine review')));
-        if (pendingQuestions > 0) err.write(deps.palette.dim(note('ai_questions', pendingQuestions, 'mnemosine question answer')));
-        if (pendingExternalOps > 0) err.write(deps.palette.dim(note('ai_outbox', pendingExternalOps, 'mnemosine outbox')));
+        if (pendingDrafts > 0) err.write(deps.palette.red(note('ai_drafts', pendingDrafts, 'mnemosyne review')));
+        if (pendingQuestions > 0) err.write(deps.palette.dim(note('ai_questions', pendingQuestions, 'mnemosyne question answer')));
+        if (pendingExternalOps > 0) err.write(deps.palette.dim(note('ai_outbox', pendingExternalOps, 'mnemosyne outbox')));
       }
 
       // Filtrado, el veredicto es SÓLO de lo pedido (para eso se pide);
@@ -822,7 +822,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
 
         bootstrapTenant(opts.tenant);
         // LA MISMA ENTIDAD EN EL ENSAYO QUE EN LA CORRIDA. Un ensayo resuelto
-        // por otro camino —sin la entidad fijada, sin MNEMOSINE_ENTITY—
+        // por otro camino —sin la entidad fijada, sin MNEMOSYNE_ENTITY—
         // previsualizaría una sociedad y la corrida actuaría sobre otra.
         const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
         const period = await periodToConduct(ctx, periodArg);
@@ -969,7 +969,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
       if (receiptIsReadable) {
         render([receipt], { format: 'table', idField: 'pack' });
         process.stderr.write(
-          deps.palette.dim(`${t('closing.pack.verify_with', { command: `mnemosine closing pack verify ${receipt.file ?? '<file>'}` })}\n`)
+          deps.palette.dim(`${t('closing.pack.verify_with', { command: `mnemosyne closing pack verify ${receipt.file ?? '<file>'}` })}\n`)
         );
       } else {
         // El destino ya lo ocupa el expediente: el recibo sale por stdout sin

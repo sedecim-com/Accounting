@@ -12,7 +12,7 @@ import {
 } from '../services/webhooks/barrido-entregas.js';
 
 // ============================================================
-// mnemosine subscription delivery sweep · suscripcion entrega barrer
+// mnemosyne subscription delivery sweep · suscripcion entrega barrer
 //
 // EL DISPARO ES UN COMANDO, NO UN TRABAJADOR.
 //
@@ -30,7 +30,7 @@ import {
 // `jobs run-due`, y por la misma razón.
 //
 // El uso previsto:
-//     */5 * * * *  mnemosine subscription delivery sweep --all-tenants --live -y
+//     */5 * * * *  mnemosyne subscription delivery sweep --all-tenants --live -y
 //
 // CATÁLOGO: docs/cli-command-catalog.md tiene la familia de SALIDA bajo
 // `subscription`·`suscripcion` (§ «Ingesta desatendida», filas 2927-2932)
@@ -83,7 +83,7 @@ function resumen(r: ResultadoBarrido): string {
  * que le pase el orquestador.
  *
  * Recibe el padre en vez de crearlo porque la familia `subscription`
- * pertenece al registro del binario (src/cli/mnemosine.ts), que este
+ * pertenece al registro del binario (src/cli/mnemosyne.ts), que este
  * frente no toca. Si la familia todavía no existe, el orquestador la
  * crea y pasa el `Command`; aquí sólo cuelga la hoja.
  */
@@ -114,11 +114,11 @@ export function registerWebhookSweepCommand(
     `
 Examples:
   # The rehearsal: it reports what it WOULD retry and posts to nobody.
-  mnemosine subscription delivery sweep --all-tenants --dry-run
+  mnemosyne subscription delivery sweep --all-tenants --dry-run
   # The line that goes in the crontab, every five minutes.
-  mnemosine subscription delivery sweep --all-tenants --live --yes --json
+  mnemosyne subscription delivery sweep --all-tenants --live --yes --json
   # One firm only, with a smaller batch per pass.
-  mnemosine subscription delivery sweep --tenant 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --limit 50 --live -y
+  mnemosyne subscription delivery sweep --tenant 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --limit 50 --live -y
 `
   );
 

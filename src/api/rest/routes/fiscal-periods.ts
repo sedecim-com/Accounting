@@ -52,7 +52,7 @@ router.get('/:id/close-status', requirePermission('periods:close'), requireEntit
 
 // POST /v1/fiscal-periods/:id/soft-close
 // El cierre blando se deshace reabriendo, pero reabrir es a su vez
-// irreversible (`mnemosine period reopen` lo declara asi): la vuelta no es
+// irreversible (`mnemosyne period reopen` lo declara asi): la vuelta no es
 // gratis, y una clase que dijera `escritura` prometeria que si lo es.
 router.post('/:id/soft-close', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'fiscal_periods.status' }), requirePermission('periods:close'), requireEntityAccess, validateBody(closePeriodSchema), asyncHandler(async (req: Request, res: Response) => {
   const entityId = req.body.entity_id || req.entityId;

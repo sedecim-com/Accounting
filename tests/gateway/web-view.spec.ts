@@ -278,9 +278,9 @@ describe('the entity view', () => {
     const commands = tree.filter((s) => s.tag === 'code').map(textOf);
     expect(commands).toEqual(VERIFY_COMMANDS.map((c) => c.replace('{entity}', A)));
     expect(commands).toEqual([
-      `mnemosine drafts -e ${A} --status pending_review`,
-      `mnemosine question list -e ${A}`,
-      `mnemosine period list -e ${A}`,
+      `mnemosyne drafts -e ${A} --status pending_review`,
+      `mnemosyne question list -e ${A}`,
+      `mnemosyne period list -e ${A}`,
     ]);
     const english = all(render(screen, 'en')).filter((s) => s.tag === 'code').map(textOf);
     expect(english).toEqual(commands);

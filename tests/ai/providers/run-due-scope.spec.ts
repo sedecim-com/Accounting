@@ -5,7 +5,7 @@ import path from 'node:path';
 import { readRunDueScope, loadConfigFile, writeConfigPatch, userConfigPath } from '../../../src/ai/providers/config.js';
 
 // MNE-001-453 (#646): `jobs.run_due` is read from the operator's OWN
-// ~/.mnemosine/config.json, never from the project's file.
+// ~/.mnemosyne/config.json, never from the project's file.
 
 let home: string;
 let cwd: string;
@@ -41,7 +41,7 @@ describe('readRunDueScope', () => {
   });
 
   it('a project file never decides it, and is named when it tries', () => {
-    fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), JSON.stringify({ jobs: { run_due: 'all' } }));
+    fs.writeFileSync(path.join(cwd, 'mnemosyne.config.json'), JSON.stringify({ jobs: { run_due: 'all' } }));
     expect(readRunDueScope({ home, cwd })).toEqual({ scope: 'unset', file: userConfigPath(home), projectCarriesKey: true });
   });
 
@@ -58,7 +58,7 @@ describe('readRunDueScope', () => {
 
 describe('the schema accepts the key', () => {
   it('the writer and the loader accept jobs.run_due, and refuse another value', () => {
-    const file = path.join(cwd, 'mnemosine.config.json');
+    const file = path.join(cwd, 'mnemosyne.config.json');
     writeConfigPatch({ jobs: { run_due: 'adopted' } }, cwd, file);
     expect(loadConfigFile(cwd).config.jobs).toEqual({ run_due: 'adopted' });
     expect(() => writeConfigPatch({ jobs: { run_due: 'some' } }, cwd, file)).toThrow(/jobs\.run_due/);

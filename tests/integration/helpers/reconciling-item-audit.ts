@@ -18,7 +18,7 @@ import type { Fixture } from './tenant-fixture.js';
 
 export interface CliResult { code: number; out: string; err: string }
 
-/** Runs `mnemosine <argv>` with the bank and audit families, as the binary would. */
+/** Runs `mnemosyne <argv>` with the bank and audit families, as the binary would. */
 export async function cli(f: Fixture, argv: string[]): Promise<CliResult> {
   const plain = Object.fromEntries(['dim', 'bold', 'cyan', 'red', 'green', 'yellow'].map((c) => [c, (x: string) => x]));
   const out: string[] = [];
@@ -30,7 +30,7 @@ export async function cli(f: Fixture, argv: string[]): Promise<CliResult> {
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     const deps = {
       palette: plain as never,
       shutdown: (c?: number) => { code = c ?? 0; },
@@ -38,7 +38,7 @@ export async function cli(f: Fixture, argv: string[]): Promise<CliResult> {
     };
     registerBankCommand(program, deps);
     registerAuditCommand(program, deps);
-    await program.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId]);
   } catch (e) {
     err.push(`${(e as Error).message}\n`);
     code = code || 1;

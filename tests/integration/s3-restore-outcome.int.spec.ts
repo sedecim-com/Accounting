@@ -94,7 +94,7 @@ const ALL_BUT_THE_END = '"$real" --section=pre-data --section=data "$@"';
 
 beforeAll(async () => {
   mine = useThrowawayBackupKey();
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-975-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-975-'));
   await rows(at('postgres'), `CREATE ROLE ${ROLE} LOGIN CREATEDB BYPASSRLS PASSWORD 'p975'`);
   await rows(at('postgres'), `GRANT pg_read_all_data TO ${ROLE}`);
   await rows(at('postgres'), `CREATE DATABASE ${SOURCE} TEMPLATE template0`);

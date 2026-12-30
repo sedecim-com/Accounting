@@ -15,7 +15,7 @@ import {
 // ============================================================
 // #314 (MNE-001-092): THE CLOSE AND CONTROL FAMILIES, HELP BY KEY IN es-MX
 //
-// Same acceptance as the `period` pilot: with es-MX, `mnemosine <family>
+// Same acceptance as the `period` pilot: with es-MX, `mnemosyne <family>
 // <leaf> --help` shows every description (command, option, argument) in
 // Spanish, and each one comes from the catalog by key in the format decided
 // on #152 (help.<cmd>[.<sub>…].{description,option.<flag>,argument.<name>}).
@@ -96,7 +96,7 @@ describe('close and control families, help by key (#314, MNE-001-092)', () => {
       leaf.outputHelp();
       return text;
     };
-    expect(helpIn('en')).toContain('mnemosine year carry-forward run 2028 --dry-run');
+    expect(helpIn('en')).toContain('mnemosyne year carry-forward run 2028 --dry-run');
     expect(helpIn('en')).toContain('Examples:');
     expect(helpIn('es')).toContain('Ejemplos:');
   });

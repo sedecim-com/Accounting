@@ -17,7 +17,7 @@ import { logOperatorError } from '../src/utils/safe-error-log.js';
 //
 // Without --month it lists the census and writes nothing. With --month it
 // shows the draft it would write, dated the last day of that month. With
-// --draft and a reason it writes that ONE draft for `mnemosine review`. It
+// --draft and a reason it writes that ONE draft for `mnemosyne review`. It
 // never posts an entry: a person reviews the draft and posts it there. A
 // person runs it, never the agent.
 //
@@ -72,12 +72,12 @@ async function main(): Promise<void> {
     const plan = await planSplitMealCorrection(scope, month);
     printCensus(plan.census);
     printPlan(plan);
-    console.log(`\n${'─'.repeat(72)}\nDry run: nothing was written. To write this draft for mnemosine review: --draft --reason "<why>".`);
+    console.log(`\n${'─'.repeat(72)}\nDry run: nothing was written. To write this draft for mnemosyne review: --draft --reason "<why>".`);
     return;
   }
   const { draftId, plan } = await draftSplitMealCorrection(scope, { month, reason: arg('reason') ?? '' });
   printPlan(plan);
-  console.log(`\n${'─'.repeat(72)}\nDraft ${draftId} awaits mnemosine review. Nothing was posted: a person reviews it and posts it there.`);
+  console.log(`\n${'─'.repeat(72)}\nDraft ${draftId} awaits mnemosyne review. Nothing was posted: a person reviews it and posts it there.`);
 }
 
 main()

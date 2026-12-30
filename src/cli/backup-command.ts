@@ -40,7 +40,7 @@ import { getLanguage, t, type MessageParams, type TranslationKey } from '../i18n
 import { textIn } from '../utils/errors.js';
 
 // ============================================================
-// mnemosine backup · respaldo
+// mnemosyne backup · respaldo
 //
 // POR QUÉ ESTE COMANDO ES CONDICIÓN DE ENTREGA. El mayor de este sistema es
 // inmutable a propósito: un asiento posteado no admite UPDATE ni DELETE
@@ -287,7 +287,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
   // ignoraba — pg_dump no filtra filas. Con un UUID de inquilino inexistente
   // el archivo pesaba EXACTAMENTE lo mismo y traía los datos de los dos
   // despachos de la prueba. Ahora esas dos banderas responden, y lo que
-  // responden es a dónde ir: `mnemosine backup export`. Se declaran a
+  // responden es a dónde ir: `mnemosyne backup export`. Se declaran a
   // propósito en vez de borrarse —«unknown option» no enseña nada a quien ya
   // las tiene escritas en un script— y `--tenant` se comprueba TAMBIÉN en la
   // raíz, porque Commander entrega la opción larga repetida al programa padre

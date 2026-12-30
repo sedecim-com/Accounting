@@ -14,7 +14,7 @@ import type { Invoice, InvoiceLine, Bill, BillLine } from '../../src/types/index
 /**
  * Porta scripts/e2e-arap.ts. Diferencia esencial: los account_roles NO están
  * puestos a mano — los siembra el propio fixture llamando a
- * ensureEntityAccounting, que es justo lo que `mnemosine init` tenía que hacer
+ * ensureEntityAccounting, que es justo lo que `mnemosyne init` tenía que hacer
  * y no hacía. Si esa siembra se rompe, estas pruebas fallan con
  * MISSING_ROLE_ACCOUNT, que era el síntoma original.
  */

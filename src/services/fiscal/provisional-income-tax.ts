@@ -416,7 +416,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       block('ISR-WP-NO-COEFFICIENT',
         `No hay coeficiente de utilidad capturado de una declaración anual presentada o exigible al ` +
           `vencer el pago de ${year}-${pad(month)} (LISR art. 14 fr. I). Captúralo con su declaración: ` +
-          '`mnemosine annual figure record --kind profit_coefficient`; ' +
+          '`mnemosyne annual figure record --kind profit_coefficient`; ' +
           `en el primer ejercicio de operaciones no hay pagos provisionales.`);
     } else {
       // #1507 · art. 14 fr. I: an older coefficient only when the later returns gave none.
@@ -451,7 +451,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
         `Las pérdidas pendientes capturadas son de la declaración de ${lossInput.sourceFiscalYear}; ` +
           `el pago de ${year} aplica las que quedaron al cierre de ${year - 1} (LISR art. 57). ` +
           `Captura las de la declaración de ${year - 1} una vez presentada, aunque sean cero: ` +
-          `\`mnemosine annual figure record --kind pending_tax_losses --year ${year - 1}\`.`);
+          `\`mnemosyne annual figure record --kind pending_tax_losses --year ${year - 1}\`.`);
     } else if (lossInput) {
       const target = lossesUpdateTarget(year, month);
       const [y, m] = (lossInput.updatedThrough as string).split('-').map(Number);

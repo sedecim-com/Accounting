@@ -63,7 +63,7 @@ interface JournalEntryLineInput {
  * reference on the entry, which alone is free text. Persisted: never rename
  * them.
  */
-export const SUBCENT_ADJUSTMENT_PRODUCER = 'mnemosine/subcent-adjustment';
+export const SUBCENT_ADJUSTMENT_PRODUCER = 'mnemosyne/subcent-adjustment';
 export const subcentAdjustmentReference = (entityId: string): string => `subcent-adjust:${entityId}`;
 
 /**

@@ -14,7 +14,7 @@ import { BookOpen, Compass, FolderKanban, Search, Terminal, Webhook } from 'luci
 import { useApp } from '@/context/AppContext';
 import { kbIndex, loadCliCatalog, loadOpenApiCatalog, loadPoliciesCatalog } from '@/services/kb-service';
 import { MethodBadge, RiskBadge, SoftLabel } from '@/components/SoftLabel';
-import type { CliCommandEntry, OpenApiOperation, PolicyCatalogEntry } from '@/types/mnemosine';
+import type { CliCommandEntry, OpenApiOperation, PolicyCatalogEntry } from '@/types/mnemosyne';
 
 const QUICK_ROUTES = [
   { label: 'Centro de Perfiles (6 roles + matriz SoD)', path: '/perfiles', hint: 'Elegir entre los 6 perfiles operativos, autorizador, ejecutivo y consejo' },
@@ -35,7 +35,7 @@ const QUICK_ROUTES = [
   { label: 'Administración y Control Interno', path: '/administracion', hint: 'Integraciones PAC, Webhooks, Blockchain/Bitcoin y /public/v1' },
   { label: 'Asistencia y Revisión con IA', path: '/asistencia-ia', hint: 'Borradores, aclaraciones y precedentes (4 ojos)' },
   { label: 'Explorador API REST (191 ops)', path: '/herramientas/api', hint: 'Contrato OpenAPI con ejecución real o sandbox' },
-  { label: 'Constructor CLI (378 comandos)', path: '/herramientas/cli', hint: 'Generador interactivo de comandos mnemosine' },
+  { label: 'Constructor CLI (378 comandos)', path: '/herramientas/cli', hint: 'Generador interactivo de comandos mnemosyne' },
 ];
 
 export const CommandPalette: React.FC = () => {
@@ -250,7 +250,7 @@ export const CommandPalette: React.FC = () => {
                   <ListItemText
                     primary={
                       <Typography variant="body2" className="mono-num" fontWeight={600}>
-                        mnemosine {c.path}
+                        mnemosyne {c.path}
                       </Typography>
                     }
                     secondary={c.description}

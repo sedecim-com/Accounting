@@ -1,6 +1,6 @@
-# mnemosine
+# mnemosyne
 
-> Gemela en español de [`README.md`](README.md) · source_sha: 20a439337b702336ac5b1e75f56a47053b092f0d
+> Gemela en español de [`README.md`](README.md) · source_sha: a19d217b809e3d5742be7ccb7bfeb3ea55284e05
 
 > Agente contable de partida doble para despachos en México, desde la terminal · Tier-1 · Dominio: contabilidad · Owner: @vic2099 · Ficha: [`catalog-info.yaml`](catalog-info.yaml)
 
@@ -20,7 +20,7 @@ configuración, política guardada ni bandera futura puede subirlos.
 El repositorio se llama `Accounting` y el paquete `accounting-core` por su
 origen: un servidor REST (y, hasta T14b, también GraphQL). Ese motor sigue ahí
 y es el que el agente opera, pero el producto es el CLI. La API REST (`/v1`) y
-el tablero web de sólo lectura (`mnemosine web`) siguen en el árbol y pueden
+el tablero web de sólo lectura (`mnemosyne web`) siguen en el árbol y pueden
 volver a ganar funciones: el dueño levantó su congelamiento el 2026-11-18
 (PRD-003, D-04 enmendada).
 
@@ -102,7 +102,7 @@ lo mismo en palabras más sencillas está en las notas de la versión,
   primero. Mientras tanto, los CFDI los emite el cliente en su sistema y aquí se
   ingieren.
 - **Ante el SAT se descarga y se sella; no se presenta.** La descarga masiva de
-  CFDI con la e.firma existe (`mnemosine sat download`), y el censo se lee
+  CFDI con la e.firma existe (`mnemosyne sat download`), y el censo se lee
   contra lo contabilizado. Presentar la contabilidad electrónica, la DIOT y las
   declaraciones sigue siendo manual, en el portal.
 - **Multijurisdicción todavía no es una propiedad del motor.** El código conoce
@@ -124,7 +124,7 @@ lo mismo en palabras más sencillas está en las notas de la versión,
   vez de fingir que hicieron algo.
 - **No hay servidor MCP** (PRD-003, D-07). Un agente externo opera el CLI como
   cualquier otro programa: `--json`, códigos de salida y `--dry-run`.
-- **El respaldo existe, pero programarlo es tuyo.** `mnemosine backup` crea,
+- **El respaldo existe, pero programarlo es tuyo.** `mnemosyne backup` crea,
   lista, verifica ensayando la restauración y restaura; además exporta un
   inquilino o una entidad, que es una exportación y no un respaldo restaurable. Los dos van cifrados con
   una llave que creas una sola vez: si la pierdes, los pierdes. Importa más que en otro
@@ -162,24 +162,24 @@ correr con los valores de desarrollo bajo `NODE_ENV=production`.
 El binario no está instalado como comando global: se invoca por npm.
 
 ```bash
-npm run mnemosine -- init      # asistente: infraestructura, entidad, usuarios, proveedor de IA
-npm run mnemosine -- doctor    # base, migraciones, proveedor, credenciales, aislamiento
-npm run mnemosine -- chat      # la sesión conversacional
+npm run mnemosyne -- init      # asistente: infraestructura, entidad, usuarios, proveedor de IA
+npm run mnemosyne -- doctor    # base, migraciones, proveedor, credenciales, aislamiento
+npm run mnemosyne -- chat      # la sesión conversacional
 ```
 
 Con RLS activo cada comando necesita saber sobre qué inquilino trabaja: pon
-`MNEMOSINE_TENANT` en `.env` o pasa `-T <uuid>`.
+`MNEMOSYNE_TENANT` en `.env` o pasa `-T <uuid>`.
 
 La ayuda y los mensajes salen en español o en inglés: `--locale es-MX|en-US`, o
-`MNEMOSINE_LOCALE`. `mnemosine --help` dice la precedencia completa.
+`MNEMOSYNE_LOCALE`. `mnemosyne --help` dice la precedencia completa.
 
 El primer ciclo real es corto:
 
 ```bash
-npm run mnemosine -- ingest facturas/*.xml   # CFDI → reglas → clasificación → BORRADORES
-npm run mnemosine -- drafts                  # qué propuso la IA
-npm run mnemosine -- review                  # aprobar (postea de verdad) o rechazar
-npm run mnemosine -- report trial-balance show   # y ver el efecto
+npm run mnemosyne -- ingest facturas/*.xml   # CFDI → reglas → clasificación → BORRADORES
+npm run mnemosyne -- drafts                  # qué propuso la IA
+npm run mnemosyne -- review                  # aprobar (postea de verdad) o rechazar
+npm run mnemosyne -- report trial-balance show   # y ver el efecto
 ```
 
 La referencia exacta de comandos y banderas —generada del propio programa, nunca
@@ -189,20 +189,20 @@ a mano— está en [`src/ai/docs/cli-reference.md`](src/ai/docs/cli-reference.md
 
 ## El proveedor del modelo
 
-mnemosine no está casado con un proveedor. Hay dos motores de sesión: el nativo
-de Anthropic (`MnemosineAgent`, con caché de prompt y bloques de razonamiento) y
+mnemosyne no está casado con un proveedor. Hay dos motores de sesión: el nativo
+de Anthropic (`MnemosyneAgent`, con caché de prompt y bloques de razonamiento) y
 un adaptador OpenAI-compatible (`OpenAiCompatSession`) que sirve a todo lo demás.
 Los perfiles de fábrica (`BUILTIN_PROFILES`, en `src/ai/providers/config.ts`)
 son trece: anthropic, openai, gemini, grok, nvidia, qwen, minimax, openrouter,
 copilot y hermes, más tres locales: `ollama`, `hermes-agent` y `openclaw`.
 `nvidia` es la prueba alojada de NVIDIA, que registra lo que recibe: nunca para
-datos de clientes. Se añaden o se redefinen en `mnemosine.config.json`.
+datos de clientes. Se añaden o se redefinen en `mnemosyne.config.json`.
 
 La credencial del proveedor es de cada usuario: la pone en su entorno. No hay
 una llave compartida, y ninguna vive en el repositorio.
 
 **Funciona con modelos locales y sin API key.** El perfil `ollama` viene de
-fábrica: basta `MNEMOSINE_PROVIDER=ollama`, o un `mnemosine.config.json` en la
+fábrica: basta `MNEMOSYNE_PROVIDER=ollama`, o un `mnemosyne.config.json` en la
 raíz (no se versiona: está en `.gitignore`) que lo deje por omisión y nombre un
 modelo que tengas instalado:
 
@@ -230,8 +230,8 @@ ante una llave desconocida: un `api_key_evn` mal tecleado caería en los valores
 por omisión, que es el peor modo de fallo para un archivo que gobierna
 credenciales.
 
-Precedencia: `--provider` > `MNEMOSINE_PROVIDER` > `default_provider` >
-`anthropic`. `npm run mnemosine -- providers` lista lo que hay configurado;
+Precedencia: `--provider` > `MNEMOSYNE_PROVIDER` > `default_provider` >
+`anthropic`. `npm run mnemosyne -- providers` lista lo que hay configurado;
 `status` sondea cuál responde de verdad.
 
 Dos avisos que el propio catálogo lleva escritos: `hermes-agent` y `openclaw`
@@ -278,8 +278,8 @@ seguridad conversacional: no hay nadie mirando el turno correctivo.
 
 No es un `WHERE` en TypeScript. Es *row-level security* de PostgreSQL:
 
-- La aplicación conecta como `mnemosine_app`, un rol **sujeto a RLS** que sólo
-  puede DML y no posee nada. `mnemosine_owner` posee el esquema y sólo lo usa
+- La aplicación conecta como `mnemosyne_app`, un rol **sujeto a RLS** que sólo
+  puede DML y no posee nada. `mnemosyne_owner` posee el esquema y sólo lo usa
   `npm run migrate`. Ambos se crean con `scripts/provision-roles.sql`, que no es
   una migración porque los roles son objetos de nivel clúster.
 - El contexto se abre con `enterTenant` en el CLI, o con `withTenant`, y cada
@@ -291,7 +291,7 @@ No es un `WHERE` en TypeScript. Es *row-level security* de PostgreSQL:
   después, sin política y en silencio.
 - Cruzar la frontera de entidad devuelve **404, siempre**. Un 403 confirmaría
   que el recurso existe.
-- La CI tiene un job aparte para esto, y conecta como `mnemosine_app` a
+- La CI tiene un job aparte para esto, y conecta como `mnemosyne_app` a
   propósito: corriendo como superusuario la RLS no filtra nada y una política
   ausente jamás se detectaría.
 
@@ -329,7 +329,7 @@ estatal (FIT, FICA, FUTA, SUTA, 941/940/W-2) —con parámetros sembrados para
 cinco estados y tablas por corregir— y poco más. El inventario verificado
 de qué motor existe para cada país —con sus huecos nombrados y su
 `archivo:línea`— está en
-[`docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md`](docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
+[docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
 
 La regla de diseño que ordena la internacionalización es una: **la ley no se
 decide y el criterio no se legisla.** Lo que fija la ley (tasas, topes, tablas,
@@ -425,19 +425,21 @@ Dentro del repositorio:
 - [`docs/pac-proveedores.md`](docs/pac-proveedores.md) — proveedores de timbrado.
 - [`docs/plan-catalogo.md`](docs/plan-catalogo.md) — «Doce sprints o sesenta»: el
   modelo de coste por fila y el orden por flujos.
-- [`docs/plan-cierre-brechas.md`](docs/plan-cierre-brechas.md) — las garantías
+- [docs/plan-cierre-brechas.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/plan-cierre-brechas.md) — las garantías
   heredadas, dispuestas partida por partida.
 - [`docs/jurisdicciones.md`](docs/jurisdicciones.md) — la jurisdicción como
   dimensión: el diseño rector del panel de configuración por país.
-- [`docs/investigacion/2026-09-06-normas-y-motores/`](docs/investigacion/2026-09-06-normas-y-motores/)
+- [docs/investigacion/2026-09-06-normas-y-motores/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores)
   — la investigación normativa y de motores: el inventario verificado de motores por
   jurisdicción, y las fuentes oficiales de US GAAP, IFRS/NIIF, NIF y lo fiscal de México
   y Estados Unidos.
-- [`docs/investigacion/2026-09-02-mejores-practicas/`](docs/investigacion/2026-09-02-mejores-practicas/)
+- [docs/investigacion/2026-09-02-mejores-practicas/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-02-mejores-practicas)
   — la investigación de conectores y dirección: PACs, proveedores de IA, onboarding, tablero
   gráfico, canales de mensajería y la arquitectura experimental de cuentas públicas/privadas.
   Toda liga verificada con fetch; las muertas se dicen. En la wiki: cinco páginas de «Hacia
   dónde va» derivadas de ella.
-- [`docs/auditorias/`](docs/auditorias/) — las auditorías adversariales. La de
+- [`docs/historical-documents.es.md`](docs/historical-documents.es.md) — el índice
+  de los registros fechados que salieron del árbol, y el commit donde se lee cada uno.
+- [docs/auditorias/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias) — las auditorías adversariales. La de
   agosto abrió con siete lentes; la de septiembre subió a doce y cada hallazgo
   mayor pasó por un escéptico con el encargo de refutarlo.

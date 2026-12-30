@@ -32,7 +32,7 @@ import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLa
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
-import type { AccountItem } from '@/types/mnemosine';
+import type { AccountItem } from '@/types/mnemosyne';
 
 interface DraftLine {
   account_code: string;

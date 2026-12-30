@@ -21,7 +21,7 @@ import { Copy, Terminal } from 'lucide-react';
 import { kbIndex, loadCliCatalog } from '@/services/kb-service';
 import { useApp } from '@/context/AppContext';
 import { RiskBadge, SoftLabel } from '@/components/SoftLabel';
-import type { CliCommandEntry } from '@/types/mnemosine';
+import type { CliCommandEntry } from '@/types/mnemosyne';
 
 export const CliBuilderPage: React.FC = () => {
   const navigate = useNavigate();
@@ -94,7 +94,7 @@ export const CliBuilderPage: React.FC = () => {
 
   const builtCommand = useMemo(() => {
     if (!selected) return '';
-    const parts = [`npm run mnemosine -- ${selected.path}`];
+    const parts = [`npm run mnemosyne -- ${selected.path}`];
     for (const arg of selected.arguments) {
       const val = argValues[arg.name]?.trim();
       if (val) parts.push(val.includes(' ') ? `"${val}"` : val);
@@ -116,7 +116,7 @@ export const CliBuilderPage: React.FC = () => {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant="h4">Constructor CLI de Mnemosine</Typography>
+        <Typography variant="h4">Constructor CLI de Mnemosyne</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
           {commands.length} comandos oficiales con descripciones en español, nivel de riesgo y constructor interactivo de argumentos.
         </Typography>
@@ -190,7 +190,7 @@ export const CliBuilderPage: React.FC = () => {
               <CardContent>
                 <Stack spacing={2}>
                   <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                    <Typography variant="h6" className="mono-num">mnemosine {selected.path}</Typography>
+                    <Typography variant="h6" className="mono-num">mnemosyne {selected.path}</Typography>
                     <RiskBadge risk={selected.risk} />
                     <SoftLabel color={selected.agent ? 'success' : 'default'}>
                       {selected.agent ? 'Agente IA permitido' : 'Solo operador humano'}
@@ -198,7 +198,7 @@ export const CliBuilderPage: React.FC = () => {
                     {selected.draft_only && <SoftLabel color="warning">Solo borrador</SoftLabel>}
                   </Stack>
 
-                  <Typography variant="body2">{selected.description || 'Comando operativo del CLI de Mnemosine.'}</Typography>
+                  <Typography variant="body2">{selected.description || 'Comando operativo del CLI de Mnemosyne.'}</Typography>
 
                   {selected.aliases.length > 0 && (
                     <Typography variant="caption" color="text.secondary">

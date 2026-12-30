@@ -20,7 +20,7 @@ export const E3_2: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/fiscal-credentials/service.ts',
-        de: "export const CONSENT_VERSION = '2026-09-1';",
+        de: "export const CONSENT_VERSION = '2026-12-1';",
         a: "export const CONSENT_VERSION = '2026-08-1';",
         porque: 'the text changes and the version does not: a consent recorded as 2026-08-1 could mean either text',
       },

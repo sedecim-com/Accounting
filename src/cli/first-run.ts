@@ -30,7 +30,7 @@ export type SetupState = {
 
 export interface DetectDeps {
   cwd?: string;
-  /** Home directory that holds ~/.mnemosine/.env; default os.homedir(). */
+  /** Home directory that holds ~/.mnemosyne/.env; default os.homedir(). */
   home?: string;
   env?: NodeJS.ProcessEnv;
   fileExists?: (p: string) => boolean;

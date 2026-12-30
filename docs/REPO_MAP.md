@@ -24,8 +24,8 @@ Qué es cada cosa y por qué: [`docs/SCOPE.md`](SCOPE.md), [`AGENTS.md`](../AGEN
 | `src/api/rest/middleware/` | Autenticación, contexto de inquilino, auditoría por petición, idempotencia, límites y locale. |
 | `src/api/rest/routes/` | Rutas `/v1` por dominio; cada una declara su riesgo y su esquema (de ahí sale `docs/openapi.json`). |
 | `src/auth/` | Identidad, roles y permisos compartidos por la terminal y REST. |
-| `src/cli/` | El producto: el binario `mnemosine` (Commander), una hoja por familia de comandos. |
-| `src/cli/init/` | Asistente de puesta en marcha (`mnemosine init`). |
+| `src/cli/` | El producto: el binario `mnemosyne` (Commander), una hoja por familia de comandos. |
+| `src/cli/init/` | Asistente de puesta en marcha (`mnemosyne init`). |
 | `src/cli/kernel/` | Núcleo del CLI: riesgo declarado, marcha seca, `--live`, vocabulario cerrado, salida y códigos de salida. |
 | `src/config/` | Configuración leída del entorno. |
 | `src/database/` | Pool, migraciones (`migrations/`), políticas RLS, alcance por inquilino y entidad (`scope.ts`) y semillas. |
@@ -69,7 +69,7 @@ Qué es cada cosa y por qué: [`docs/SCOPE.md`](SCOPE.md), [`AGENTS.md`](../AGEN
 | `src/utils/` | Utilidades: fechas de calendario, limpieza de comentarios, CSV, cifrado, secuencias, errores, y `xml-reader.ts`, el analizador compartido de XML de terceros (acentos `&#233;`, `&#10;` como espacio, atributos como texto). |
 
 Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Postgres, `tests/fixtures/` sintéticos),
-`scripts/` (instrumentos y `verify.sh`), `docs/` (rectores, wiki, auditorías) y `.github/workflows/ci.yml`.
+`scripts/` (instrumentos y `verify.sh`), `docs/` (rectores, wiki, índice de los registros fechados) y `.github/workflows/ci.yml`.
 
 ## Archivos de 1000 líneas o más: buscar y leer por rangos
 
@@ -88,7 +88,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/cli/e-accounting-command.ts`
 - `src/cli/entry-command.ts`
 - `src/cli/invoice-command.ts`
-- `src/cli/mnemosine.ts`
+- `src/cli/mnemosyne.ts`
 - `src/cli/payment-command.ts`
 - `src/cli/payroll-isn-command.ts`
 - `src/cli/period-command.ts`

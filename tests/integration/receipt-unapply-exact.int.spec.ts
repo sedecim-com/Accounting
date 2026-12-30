@@ -44,13 +44,13 @@ async function receipt(argv: string[]): Promise<Record<string, string>> {
   process.stderr.write = (() => true) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerReceiptCommand(program, {
       palette: plain,
       shutdown: () => undefined,
       reportError: (e: unknown) => { errors.push(e); },
     });
-    await program.parseAsync(['node', 'mnemosine', 'receipt', ...argv, '-e', mx.entityId, '-t', mx.tenantId, '-y', '--json']);
+    await program.parseAsync(['node', 'mnemosyne', 'receipt', ...argv, '-e', mx.entityId, '-t', mx.tenantId, '-y', '--json']);
   } catch (e) {
     errors.push(e);
   } finally {

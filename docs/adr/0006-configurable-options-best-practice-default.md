@@ -45,7 +45,7 @@ On 2026-09-29, while reviewing the withholdings PR (#478, MNE-001-056), the owne
 
 ## Amendment — 15 Dec 2026: the entity's administrator answers
 
-The owner, on reading the questions the decision review of 15 Dec 2026 had addressed to him (#1485, [`docs/auditorias/2026-12-15-decisiones/`](../auditorias/2026-12-15-decisiones/README.md)):
+The owner, on reading the questions the decision review of 15 Dec 2026 had addressed to him (#1485, [docs/auditorias/2026-12-15-decisiones/](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-12-15-decisiones/README.md)):
 
 > «En este caso no es a mi criterio como creador sino al criterio del administrador del sistema que lo configura para la entidad. Establece en el diseño que estas decisiones sean configurables por el usuario administrador.»
 
@@ -67,5 +67,5 @@ The owner, on a VAT question that had been addressed to the firm's accountant:
 1. **Every source, in this order.** The law; its regulation; the RMF, its annexes and the DOF decrees; the SAT's criteria and form guides; the case law of the SCJN, the collegiate courts and the TFJA; PRODECON's criteria; and the NIF, INIF or IFRS where the question is one of accounting. One article read alone does not make a question open.
 2. **A source that answers ends the question.** It is applied and cited, with no key.
 3. **When none answers, or two contradict each other, it is a panel key.** Each reading that has a source is an option, and its text names that source and what it risks. A reading with no source is not offered. The default is still the most conservative option.
-4. **The key is asked by a wizard.** `mnemosine init` asks every pending key of the panel, and the chapter wizards of #1485 calibrate them later. A decision left only in a code comment, a manual or a release note does not meet this rule.
+4. **The key is asked by a wizard.** `mnemosyne init` asks every pending key of the panel, and the chapter wizards of #1485 calibrate them later. A decision left only in a code comment, a manual or a release note does not meet this rule.
 5. **What was searched is recorded** in the key's rationale: the sources read, with their date, and the official sites that did not open.

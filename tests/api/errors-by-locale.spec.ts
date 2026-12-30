@@ -41,7 +41,7 @@ beforeAll(async () => {
   // from the request, so a handler that rendered with the process language
   // (`err.localized()` with no argument) would answer the Spanish and the
   // header-less requests in English and fail below. vitest.config.ts already
-  // sets MNEMOSINE_LOCALE=en-US; the pin keeps this file from depending on it.
+  // sets MNEMOSYNE_LOCALE=en-US; the pin keeps this file from depending on it.
   setLanguage('en');
 
   // The order src/index.ts mounts: the correlation id, the negotiation, the

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Command } from 'commander';
-import { program } from '../../../src/cli/mnemosine.js';
+import { program } from '../../../src/cli/mnemosyne.js';
 import { declareRisk, riskOf, ambitoDeLlave, gateMutation } from '../../../src/cli/kernel/risk.js';
 import { auditProgram, DEUDA_DE_LLAVES, esDeudaDeLlave } from '../../../src/cli/kernel/audit.js';
 import { hojasDe } from '../../../src/cli/kernel/riesgos-retrofit.js';
@@ -272,7 +272,7 @@ describe('pasar la llave a una hoja que no la honra', () => {
   });
 
   it('a keyed reason reaches the audit detail in English (MNE-001-220)', () => {
-    const shell = new Command('mnemosine');
+    const shell = new Command('mnemosyne');
     const leafCmd = shell.command('issue');
     declareRisk(leafCmd, { risk: 'irreversible', llave: { sinLlave: { key: 'ar.invoice.retry_reissues' } } });
     const detail = auditProgram(shell).find((v) => v.command === 'issue' && esDeudaDeLlave(v))?.detail ?? '';
@@ -291,7 +291,7 @@ describe('pasar la llave a una hoja que no la honra', () => {
   it('y el error nombra la RUTA de la hoja, no su nombre suelto', () => {
     // Decía «apply», y hay más de una hoja llamada `apply`: el error no decía
     // cuál se negó, justo cuando el operador ya está desconcertado.
-    const raiz = new Command('mnemosine');
+    const raiz = new Command('mnemosyne');
     const familia = raiz.command('receipt');
     const hoja = familia.command('apply');
     declareRisk(hoja, { risk: 'irreversible', llave: { sinLlave: 'volvería a repartir el saldo' } });
@@ -299,7 +299,7 @@ describe('pasar la llave a una hoja que no la honra', () => {
       gateMutation(hoja, { idempotencyKey: 'k' });
       throw new Error('debió lanzar');
     } catch (e) {
-      expect((e as Error).message).toContain('mnemosine receipt apply');
+      expect((e as Error).message).toContain('mnemosyne receipt apply');
     }
   });
 

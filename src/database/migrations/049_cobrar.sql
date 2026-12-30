@@ -36,7 +36,7 @@ CREATE TABLE credit_notes (
     credit_note_number VARCHAR(50) NOT NULL,
     customer_id UUID NOT NULL REFERENCES customers(id),
     -- La factura de origen, cuando vive en el sistema. Puede ser NULL: una
-    -- nota sobre una factura pre-mnemosine se liga por relates_to_uuid.
+    -- nota sobre una factura pre-mnemosyne se liga por relates_to_uuid.
     invoice_id UUID REFERENCES invoices(id),
     -- UUID del CFDI original (TipoRelacion 01/03) cuando la factura no está
     -- en el sistema o cuando se quiere el lazo fiscal explícito.

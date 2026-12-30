@@ -28,7 +28,7 @@ Toda issue pasa por la **Definition of Ready** antes de que alguien la tome. Qu�
 
 La rúbrica está en [`docs/ROUTING.md`](ROUTING.md) y el porqué en [ADR-0001](adr/0001-agentic-framework-adoption.md). Las de la ruta al MVP llevan también `ola-N` ([`docs/MVP.md`](MVP.md) §6).
 
-Si la issue proviene de un tramo ya redactado en la secuencia del plan (Vía A o Vía B — ver `docs/HISTORY.md` y los artefactos archivados en `docs/archive/claude-artifacts/`), copia su "por qué aquí" y su dependencia declarada: no los reinventes.
+Si la issue proviene de un tramo ya redactado en la secuencia del plan (Vía A o Vía B — ver `docs/HISTORY.md` y los artefactos archivados en [docs/archive/claude-artifacts/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/archive/claude-artifacts)), copia su "por qué aquí" y su dependencia declarada: no los reinventes.
 
 ## 2. Un ejecutor implementa UNA issue
 
@@ -79,7 +79,7 @@ Cuando un PR cierra el último ítem de un sprint (milestone), añade su fila a 
 
 ## 7. Estados de una issue, y la capacidad de quien revisa
 
-Una issue está en **un solo** estado, que es su etiqueta `status:*`. En la operación con Hermes, **`default`** orquesta el tablero Kanban `mnemosine` (`default` → `wright` → `warden`) y refleja cada transición en las etiquetas `status:*` de GitHub Issues (con comentario `[claim]` al tomar `status:agent-working`), de modo que GitHub sea la fuente única de verdad compartida con Claude Code Desktop (`claude/*`) y Antigravity (`feat/*`). Si una issue tiene `status:agent-working` con actividad `< 24 h`, ninguna otra herramienta la toma.
+Una issue está en **un solo** estado, que es su etiqueta `status:*`. En la operación con Hermes, **`default`** orquesta el tablero Kanban `mnemosyne` (`default` → `wright` → `warden`) y refleja cada transición en las etiquetas `status:*` de GitHub Issues (con comentario `[claim]` al tomar `status:agent-working`), de modo que GitHub sea la fuente única de verdad compartida con Claude Code Desktop (`claude/*`) y Antigravity (`feat/*`). Si una issue tiene `status:agent-working` con actividad `< 24 h`, ninguna otra herramienta la toma.
 
 | Estado | Etiqueta | Quién la pone | Sale cuando |
 |---|---|---|---|

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import { TAX_ID_TYPES } from '../../src/cli/customer-command.js';
 import { CREDIT_NOTE_TYPES } from '../../src/database/enums.js';
 import { helpKeyOf } from '../../src/cli/kernel/help.js';
@@ -108,7 +108,7 @@ describe('the receivables families, help by key, family by family (#314, MNE-001
     expectSpanishHelp(path, key);
   });
 
-  it('the family rows of `mnemosine --help` are in Spanish', () => {
+  it('the family rows of `mnemosyne --help` are in Spanish', () => {
     setLanguage('es');
     const help = flat(program.helpInformation());
     expect(help).toContain(t('help.invoice.description', {}, 'es'));

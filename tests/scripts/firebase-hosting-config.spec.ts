@@ -57,14 +57,14 @@ describe('Firebase Hosting configuration and non-destructive selector', () => {
     },
   );
 
-  it('routes /auth/** and /v1/** through mnemosine-gateway and never rewrites /metrics', () => {
+  it('routes /auth/** and /v1/** through mnemosyne-gateway and never rewrites /metrics', () => {
     const cfg = readJson('firebase.json');
     const authRewrite = cfg.hosting.rewrites.find((r) => r.source === '/auth/**');
     const v1Rewrite = cfg.hosting.rewrites.find((r) => r.source === '/v1/**');
     const metricsRewrite = cfg.hosting.rewrites.find((r) => r.source.includes('metrics'));
 
-    expect(authRewrite?.run?.serviceId).toBe('mnemosine-gateway');
-    expect(v1Rewrite?.run?.serviceId).toBe('mnemosine-gateway');
+    expect(authRewrite?.run?.serviceId).toBe('mnemosyne-gateway');
+    expect(v1Rewrite?.run?.serviceId).toBe('mnemosyne-gateway');
     expect(metricsRewrite).toBeUndefined();
   });
 

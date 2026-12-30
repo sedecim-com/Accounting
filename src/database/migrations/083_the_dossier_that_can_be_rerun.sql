@@ -277,8 +277,8 @@ CREATE TRIGGER closing_packs_no_truncate
 
 DO $privileges$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_app') THEN
-    REVOKE UPDATE, DELETE, TRUNCATE ON public.closing_packs FROM mnemosine_app;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosyne_app') THEN
+    REVOKE UPDATE, DELETE, TRUNCATE ON public.closing_packs FROM mnemosyne_app;
   END IF;
 END
 $privileges$;

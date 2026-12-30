@@ -6,7 +6,7 @@ import path from 'node:path';
 import { inspect } from 'node:util';
 import { Command } from 'commander';
 import { registerVaultCommand } from '../../src/cli/vault-command.js';
-import { skipsDatabase } from '../../src/cli/mnemosine.js';
+import { skipsDatabase } from '../../src/cli/mnemosyne.js';
 import { auditProgram } from '../../src/cli/kernel/audit.js';
 import { CliError } from '../../src/cli/kernel/cli-error.js';
 import { ExitCode } from '../../src/cli/kernel/exit.js';
@@ -46,7 +46,7 @@ async function run(args: string[], answer?: boolean): Promise<Run> {
     vi.spyOn(process.stdout, 'write').mockImplementation((c) => ((r.out += String(c)), true)),
     vi.spyOn(process.stderr, 'write').mockImplementation((c) => ((r.err += String(c)), true)),
   ];
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerVaultCommand(program, {
     palette: plain,
     shutdown: (code) => void (r.code = code),
@@ -95,7 +95,7 @@ afterEach(() => {
 
 describe('the surface', () => {
   it('meets the rulebook, with the flag the CLI uses for a file it writes', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerVaultCommand(program, { palette: plain, shutdown: () => undefined, reportError: () => undefined });
     expect(auditProgram(program)).toEqual([]);
     expect(node('vault key create').options.map((o) => o.flags)).toContain('-o, --output <file>');

@@ -54,7 +54,7 @@ export function upsertEnvVar(
     },
     options
   );
-  if (!written) throw new Error(t('config.env_file.not_written', { file: envPath, command: 'mnemosine config approve' }));
+  if (!written) throw new Error(t('config.env_file.not_written', { file: envPath, command: 'mnemosyne config approve' }));
   const mode = fs.statSync(envPath).mode & 0o777;
   if (mode !== 0o600) {
     fs.chmodSync(envPath, 0o600);
@@ -80,7 +80,7 @@ export function activeEnvPath(cwd: string, options: EnvFileOptions = {}): string
  * whatever directory the command ran from, unannounced, scatters them. With a
  * terminal it asks, defaulting to ./.env only inside the checkout this program
  * runs from (it ships .env.example); without one it applies the same rule.
- * Anywhere else the per-user ~/.mnemosine/.env is used, and also, with nothing
+ * Anywhere else the per-user ~/.mnemosyne/.env is used, and also, with nothing
  * to ask, when the folder has a ./.env that nobody approved: that one is not
  * written to. The per-user directory is 0700.
  */
@@ -126,7 +126,7 @@ export interface InfraDeps {
   cwd?: string;
   /** The checkout the program runs from; default its own. Injectable in tests. */
   installation?: string;
-  /** Home directory for ~/.mnemosine/.env; default os.homedir(). Injectable in tests. */
+  /** Home directory for ~/.mnemosyne/.env; default os.homedir(). Injectable in tests. */
   home?: string;
   /** Injectable in tests so real migrations do not run. */
   runMigrations?: () => void;
@@ -186,7 +186,7 @@ export class InfraSection implements SetupSection {
     // se pidió con `--tenant`, y entonces la comprobación de RLS —que existe
     // justamente para demostrar QUÉ inquilino está acotado— informaba del
     // inquilino equivocado.
-    const tenant = currentTenant() ?? process.env.MNEMOSINE_TENANT ?? readEnvVar(this.envPath, 'MNEMOSINE_TENANT');
+    const tenant = currentTenant() ?? process.env.MNEMOSYNE_TENANT ?? readEnvVar(this.envPath, 'MNEMOSYNE_TENANT');
     if (!tenant) {
       return {
         ...RLS_CONTEXT,

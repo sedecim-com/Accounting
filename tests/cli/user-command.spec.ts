@@ -14,7 +14,7 @@ import { registerUserCommand, readPassword, PASSWORD_ENV, type UserCommandDeps }
 import { riskOf, ExitCode } from '../../src/cli/kernel/index.js';
 
 // ============================================================
-// MNE-001-086 (#326) · `mnemosine user create|list|archive` with the service
+// MNE-001-086 (#326) · `mnemosyne user create|list|archive` with the service
 // stubbed; tests/integration/mne086-user-without-tty.int.spec.ts runs the
 // real binary against Postgres. Here: where the password may come from, and
 // that it never reaches stdout, stderr or an argument.
@@ -46,7 +46,7 @@ function deps(over: Partial<UserCommandDeps> = {}): UserCommandDeps & { exits: n
 }
 
 async function cli(argv: string[], d = deps()): Promise<Run> {
-  const root = new Command('mnemosine');
+  const root = new Command('mnemosyne');
   root.exitOverride();
   registerUserCommand(root, d);
   const out: string[] = [];
@@ -57,7 +57,7 @@ async function cli(argv: string[], d = deps()): Promise<Run> {
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   let thrown: unknown;
   try {
-    await root.parseAsync(['node', 'mnemosine', ...argv]);
+    await root.parseAsync(['node', 'mnemosyne', ...argv]);
   } catch (e) {
     thrown = e;
   } finally {
@@ -81,7 +81,7 @@ beforeEach(() => {
 
 describe('the declarations', () => {
   it('names the family as the catalog does, and #326 disable is an alias of archive', () => {
-    const root = new Command('mnemosine');
+    const root = new Command('mnemosyne');
     registerUserCommand(root, deps());
     expect(leaf(root, 'user').aliases()).toEqual(['usuario']);
     expect(leaf(root, 'user', 'archive').aliases()).toEqual(['archivar', 'disable', 'desactivar']);
@@ -91,7 +91,7 @@ describe('the declarations', () => {
   });
 
   it('there is no option that takes the password as an argument', async () => {
-    const root = new Command('mnemosine');
+    const root = new Command('mnemosyne');
     registerUserCommand(root, deps());
     const longs = leaf(root, 'user', 'create').options.map((o) => o.long);
     expect(longs).toContain('--password-stdin');

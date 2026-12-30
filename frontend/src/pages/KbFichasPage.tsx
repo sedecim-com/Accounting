@@ -65,7 +65,7 @@ export const KbFichasPage: React.FC = () => {
         <Box>
           <Typography variant="h4">Fichas funcionales (MNE-FUN)</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Mostrando <strong>{filtered.length}</strong> de {kbIndex.stats.fichas} fichas compiladas desde el vault Obsidian Mnemosine.
+            Mostrando <strong>{filtered.length}</strong> de {kbIndex.stats.fichas} fichas compiladas desde el vault Obsidian Mnemosyne.
           </Typography>
         </Box>
         <Button variant="outlined" size="small" onClick={() => navigate('/conocimiento/validacion')}>

@@ -16,7 +16,7 @@
 --   1. NO CORRERÍA EN LAS MÁQUINAS DE DESARROLLO. Un `EXCLUDE` con igualdad
 --      escalar (jurisdicción y clave) más solape de rango necesita la
 --      extensión `btree_gist`. Está disponible y es `trusted`, pero el rol que
---      migra —`mnemosine_owner`— NO puede crearla: le falta CREATE sobre la
+--      migra —`mnemosyne_owner`— NO puede crearla: le falta CREATE sobre la
 --      base («permission denied to create extension»). La CI sí puede, porque
 --      migra como `postgres`. Una migración que sólo funciona en CI pasa en
 --      verde y rompe el `npm run migrate` de cada desarrollador; este

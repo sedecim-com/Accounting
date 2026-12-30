@@ -21,7 +21,7 @@ import { palette } from './palette.js';
 const c = palette(process.stdout);
 
 // ============================================================
-// `mnemosine ingest --kind zip|metadata` (MNE-001-096, #312): the SAT census.
+// `mnemosyne ingest --kind zip|metadata` (MNE-001-096, #312): the SAT census.
 //
 // `metadata` loads the census and stops. `zip` loads the census from the XML
 // in the package AND hands those XML files back to the caller, which runs
@@ -164,7 +164,7 @@ export async function runCensus(opts: {
 }
 
 function makeTempDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-sat-zip-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-sat-zip-'));
   process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }

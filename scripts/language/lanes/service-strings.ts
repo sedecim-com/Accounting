@@ -152,7 +152,7 @@ export const SERVICE_DATA_STRINGS: Readonly<Record<string, Readonly<Record<strin
       'stored: benefit_provision_schedules.calculation_metadata, the reason an auditor reads with the row, which keeps its language (MNE-001-733)',
   },
   'src/services/backup/backup-service.ts': {
-    'ESTE VOLCADO NO ESTÁ ACOTADO A NINGÚN INQUILINO: lleva los datos SIN REDACTAR de todos los que haya en la instalación (ver `alcance.inquilinos`). Para el archivo de UN despacho, `mnemosine backup export --tenant <id>`.':
+    'ESTE VOLCADO NO ESTÁ ACOTADO A NINGÚN INQUILINO: lleva los datos SIN REDACTAR de todos los que haya en la instalación (ver `alcance.inquilinos`). Para el archivo de UN despacho, `mnemosyne backup export --tenant <id>`.':
       BACKUP_MANIFEST,
     'La bóveda: su carpeta cifrada (VAULT_DIR) y su archivo de llave (VAULT_KEY_FILE), o el gestor de secretos. Sin ella, las credenciales guardadas no se pueden usar tras restaurar; `vault` nombra el backend y la llave que hacen falta. Copia la carpeta con cada respaldo y guarda la llave aparte.':
       BACKUP_MANIFEST,
@@ -162,7 +162,7 @@ export const SERVICE_DATA_STRINGS: Readonly<Record<string, Readonly<Record<strin
       BACKUP_MANIFEST,
   },
   'src/services/backup/exportacion-inquilino.ts': {
-    'La llave del vault (.mnemosine-vault/vault.key o el gestor de secretos) y ENCRYPTION_KEY: viven fuera de la base, así que las credenciales fiscales y los datos bancarios cifrados de este archivo son texto ilegible sin ellas.':
+    'La llave del vault (.mnemosyne-vault/vault.key o el gestor de secretos) y ENCRYPTION_KEY: viven fuera de la base, así que las credenciales fiscales y los datos bancarios cifrados de este archivo son texto ilegible sin ellas.':
       BACKUP_MANIFEST,
     '`users.password_hash`: es un verificador de credencial, no un dato contable. Las demás columnas de los usuarios del despacho SÍ viajan, porque las filas exportadas los citan por `created_by` y sin ellos no se pueden leer — también en un alcance de entidad, de modo que `accessible_entities` puede nombrar los ids de las OTRAS sociedades del despacho. Sus IDS, nunca sus datos: ninguna fila de esas sociedades entra en un archivo de entidad.':
       BACKUP_MANIFEST,

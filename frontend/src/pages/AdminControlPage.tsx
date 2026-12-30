@@ -27,7 +27,7 @@ import {
 } from '@mui/material';
 import { Anchor, CheckCircle2, Play, Plus, RefreshCw, ShieldCheck, Terminal, Trash2, Webhook } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { executeMnemosineRequest } from '@/services/mnemosine-api';
+import { executeMnemosyneRequest } from '@/services/mnemosyne-api';
 import { KnowledgeLinkButton, SoftLabel } from '@/components/SoftLabel';
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 
@@ -69,7 +69,7 @@ export const AdminControlPage: React.FC = () => {
       mode === 'entry'
         ? `/public/v1/verify/${encodeURIComponent(val)}`
         : `/public/v1/bitcoin/proof/${encodeURIComponent(val)}`;
-    const res = await executeMnemosineRequest(apiConfig, 'GET', path, undefined, undefined, { includeEntityHeader: false });
+    const res = await executeMnemosyneRequest(apiConfig, 'GET', path, undefined, undefined, { includeEntityHeader: false });
     setVerifyOutput(JSON.stringify({ status: res.status, url: res.url, data: res.data, error: res.error }, null, 2));
   };
 
@@ -358,7 +358,7 @@ export const AdminControlPage: React.FC = () => {
         <DialogTitle>Nueva suscripción Webhook</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField label="URL destino HTTPS" value={whUrl} onChange={(e) => setWhUrl(e.target.value)} placeholder="https://erp.empresa.mx/webhooks/mnemosine" fullWidth />
+            <TextField label="URL destino HTTPS" value={whUrl} onChange={(e) => setWhUrl(e.target.value)} placeholder="https://erp.empresa.mx/webhooks/mnemosyne" fullWidth />
             <TextField label="Eventos (separados por coma)" value={whEvents} onChange={(e) => setWhEvents(e.target.value)} fullWidth />
           </Stack>
         </DialogContent>

@@ -17,7 +17,7 @@ const put = (rel: string, text: string): void => {
 };
 
 beforeEach(() => {
-  tree = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-src-guard-'));
+  tree = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-src-guard-'));
   put('src/a.ts', 'export const a = 1;\n');
   put('src/deep/b.ts', 'export const b = 2;\n');
   put('src/deep/c.sql', 'SELECT 1;\n');

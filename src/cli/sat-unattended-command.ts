@@ -14,7 +14,7 @@ import { declareRisk, describeCommand, ExitCode, exitCodeFor, optionByKey } from
 import type { SatCommandDeps } from './sat-commands.js';
 
 // ============================================================
-// `mnemosine sat unattended approve | withdraw` (MNE-001-429, #441)
+// `mnemosyne sat unattended approve | withdraw` (MNE-001-429, #441)
 //
 // SECURITY: this is the one place where a person lets a scheduled run use the
 // credential with nobody present. A person at a terminal reads the text and

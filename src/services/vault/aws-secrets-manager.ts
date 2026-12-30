@@ -30,7 +30,7 @@ const MAX_SECRET_BYTES = 65_536;
 
 export interface AwsSecretsManagerOptions {
   region: string;
-  /** Namespace prefix, e.g. 'mnemosine/prod'. */
+  /** Namespace prefix, e.g. 'mnemosyne/prod'. */
   prefix: string;
   /** KMS key ARN/alias to encrypt the secret (customer-managed). */
   kmsKeyId?: string;
@@ -74,11 +74,11 @@ export class AwsSecretsManagerVault implements SecretVault {
           Name: name,
           SecretBinary: material,
           KmsKeyId: this.opts.kmsKeyId,
-          Description: `mnemosine fiscal credential (${ctx.kind})`,
+          Description: `mnemosyne fiscal credential (${ctx.kind})`,
           Tags: [
             { Key: 'tenant_id', Value: ctx.tenantId },
             { Key: 'entity_id', Value: ctx.entityId },
-            { Key: 'managed_by', Value: 'mnemosine' },
+            { Key: 'managed_by', Value: 'mnemosyne' },
           ],
         })
       );

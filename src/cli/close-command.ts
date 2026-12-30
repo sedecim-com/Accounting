@@ -20,7 +20,7 @@ import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store
 import { getLanguage, t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine cierre
+// mnemosyne cierre
 // Answers "can I close the month?" and, if so, closes it.
 // Soft close first (reversible, blocks new entries), hard close
 // only as an explicit second step.
@@ -158,17 +158,17 @@ export async function confirmarCierre(
 const EJEMPLOS = `
 Examples:
   # What is still missing before the oldest open period can be closed.
-  mnemosine close --check
+  mnemosyne close --check
   # The periods that can be closed right now, and nothing else.
-  mnemosine close --list
+  mnemosyne close --list
   # Soft-close one month.
-  mnemosine close --period 2026-07 --reason "Cierre mensual de julio"
+  mnemosyne close --period 2026-07 --reason "Cierre mensual de julio"
   # Hard-close a month. It is irreversible: see it first.
-  mnemosine close --period 2026-11 --hard --reason "Cierre definitivo de noviembre" --dry-run
+  mnemosyne close --period 2026-11 --hard --reason "Cierre definitivo de noviembre" --dry-run
   # The annual close is the hard close of the year-end adjustments period (13):
   # it posts the closing entries. 2026-12 is refused because December shares
   # it, so name period 13 by its full name or its id.
-  mnemosine close --period "Year-end adjustments 2026" --hard --reason "Cierre anual 2026" --dry-run
+  mnemosyne close --period "Year-end adjustments 2026" --hard --reason "Cierre anual 2026" --dry-run
 `;
 
 export function registerCloseCommand(program: Command, deps: CloseCliDeps): void {
@@ -200,7 +200,7 @@ export function registerCloseCommand(program: Command, deps: CloseCliDeps): void
       let rl: readline.Interface | undefined;
       try {
         bootstrapTenant(opts.tenant);
-        // The same precedence as every other leaf: -e, MNEMOSINE_ENTITY, the
+        // The same precedence as every other leaf: -e, MNEMOSYNE_ENTITY, the
         // `entity use` pin, and only then the single-entity fallback.
         const { ctx } = await resolveActiveEntity({ entity: opts.entity }, { home: deps.home });
         const periods = await listClosablePeriods(ctx);
@@ -307,7 +307,7 @@ export function registerCloseCommand(program: Command, deps: CloseCliDeps): void
           for (const line of renderCarryForward(acto.resultado.carry_forward, deps.palette)) console.log(line);
         }
         if (!opts.hard) {
-          console.log(deps.palette.dim(`  ${t('close.soft_reversible', { command: 'mnemosine close --hard' })}`));
+          console.log(deps.palette.dim(`  ${t('close.soft_reversible', { command: 'mnemosyne close --hard' })}`));
         }
         await deps.shutdown(0);
       } catch (err) {

@@ -65,7 +65,7 @@ import { registerJobsCommand } from '../../src/cli/jobs-command.js';
 import { registerWebhooksCommand } from '../../src/cli/webhooks-command.js';
 import { registerPendingCommands } from '../../src/cli/pending-command.js';
 import { registerBatchCommand } from '../../src/cli/batch-command.js';
-import { listarQuestionsImpl } from '../../src/cli/mnemosine.js';
+import { listarQuestionsImpl } from '../../src/cli/mnemosyne.js';
 import { listJobs } from '../../src/ai/jobs/job-store.js';
 import { listWebhookTokens } from '../../src/ai/webhooks/intake.js';
 import { listQuestions } from '../../src/ai/question-service.js';

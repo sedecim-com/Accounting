@@ -181,7 +181,7 @@ export const getProfileById = (id: UserProfileId): UserProfileSpec =>
 /**
  * SECURITY: Checks whether `pathname` is permitted under the active UI workspace profile.
  * An empty `allowedPaths` list (only `completo`) permits all routes.
- * Note: Server-side RBAC/SoD in Mnemosine API (`requirePermission`, `assertEntityAccess`)
+ * Note: Server-side RBAC/SoD in Mnemosyne API (`requirePermission`, `assertEntityAccess`)
  * remains the authoritative enforcement boundary in live mode.
  */
 export function isPathAllowedForProfile(profile: UserProfileSpec, pathname: string): boolean {

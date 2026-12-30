@@ -37,36 +37,36 @@
 //
 // LO QUE SE PUEDE MEDIR HOY Y LO QUE NO, porque la diferencia es toda la
 // honestidad de este archivo. EL ÁRBOL YA IMPRIME EN DOS IDIOMAS —lo entregó
-// este mismo tramo—: medido hoy, `npx tsx src/cli/mnemosine.ts bank --help` con
+// este mismo tramo—: medido hoy, `npx tsx src/cli/mnemosyne.ts bank --help` con
 // el entorno limpio empieza por «Uso:» y con `--locale en-US` por «Usage:», y
 // las dos pantallas difieren en diez renglones. La versión anterior de este
 // párrafo afirmaba lo contrario —«el árbol imprime «Usage:» con cualquier
 // locale»— y se quedó escrita después de dejar de ser verdad.
 //
-// Correr los dos guiones con MNEMOSINE_LOCALE=es-MX SÍ da byte por byte lo
+// Correr los dos guiones con MNEMOSYNE_LOCALE=es-MX SÍ da byte por byte lo
 // mismo que con el entorno limpio —comprobado: el `cli-reference.md` sale
 // idéntico—, pero eso es el EFECTO de este archivo y no una propiedad del
 // kernel: lo produce la asignación de abajo. Lo que SÍ
-// está medido es el mecanismo: con MNEMOSINE_LOCALE=es-MX en el entorno, un
+// está medido es el mecanismo: con MNEMOSYNE_LOCALE=es-MX en el entorno, un
 // gancho en `require.extensions['.ts']` enseña que al empezar a ejecutarse
-// src/cli/mnemosine.ts el locale vigente ya es en-US cuando se llega por
-// cualquiera de los dos guiones — y que cargando mnemosine.ts a pelo, con el
+// src/cli/mnemosyne.ts el locale vigente ya es en-US cuando se llega por
+// cualquiera de los dos guiones — y que cargando mnemosyne.ts a pelo, con el
 // mismo entorno, es es-MX.
 //
 // POR QUÉ ESTO ES UN MÓDULO APARTE Y NO DOS LÍNEAS EN CADA GUION. Los
 // `import` se IZAN: una asignación a `process.env` escrita ARRIBA DEL TODO,
 // antes del `import`, se ejecuta DESPUÉS de él. Medido en este árbol con tsx:
 // un módulo que lee la variable al cargarse la ve sin poner. Y el árbol de
-// commander se construye AL CARGAR src/cli/mnemosine.ts (`program.name(...)`
+// commander se construye AL CARGAR src/cli/mnemosyne.ts (`program.name(...)`
 // y las familias están en el cuerpo del módulo), así que el idioma de TODAS
 // sus pantallas queda decidido dentro de ese `import`. Lo único que corre antes de
 // un `import` es OTRO `import`: de ahí este archivo. Quien lo use tiene que
-// nombrarlo ANTES de nombrar a mnemosine.js, y así está escrito allí.
+// nombrarlo ANTES de nombrar a mnemosyne.js, y así está escrito allí.
 //
 // SE FIJA LA VARIABLE Y NO LA BANDERA, y la diferencia importa:
 //
 //  · The variable beats EVERYTHING below it that belongs to the MACHINE:
-//    ~/.mnemosine/config.json, ./mnemosine.config.json, the legacy `language`
+//    ~/.mnemosyne/config.json, ./mnemosyne.config.json, the legacy `language`
 //    key, the entity's language and the last rung, `DEFAULT_LOCALE`. Those are
 //    the rungs that make two accountants measure the same tree differently,
 //    and they are the ones this file silences.
@@ -92,7 +92,7 @@
 // tests/docs/generador-de-referencia.spec.ts importan `program` por su cuenta
 // ANTES de importar el guion, así que el árbol ya está construido cuando esto
 // corre. Ahí el idioma lo garantiza `vitest.config.ts`, que arranca la suite
-// con MNEMOSINE_LOCALE=en-US. Este archivo cubre el camino del INSTRUMENTO
+// con MNEMOSYNE_LOCALE=en-US. Este archivo cubre el camino del INSTRUMENTO
 // —`npm run ux:status`, `npx tsx scripts/generate-cli-reference.ts`—, donde no
 // hay corredor de pruebas que lo cubra.
 // ============================================================
@@ -104,7 +104,7 @@ export const MEASURED_LOCALE: Locale = 'en-US';
 
 // EL EFECTO. Va aquí, en el cuerpo del módulo, porque tiene que ocurrir por el
 // hecho de IMPORTARLO: si hubiera que llamar a una función, la llamada sería
-// una sentencia y volvería a quedar por debajo del `import` de mnemosine.js.
+// una sentencia y volvería a quedar por debajo del `import` de mnemosyne.js.
 process.env[LOCALE_ENV_VAR] = MEASURED_LOCALE;
 
 /**
@@ -122,7 +122,7 @@ process.env[LOCALE_ENV_VAR] = MEASURED_LOCALE;
  * clave del catálogo.
  *
  * QUÉ HACE, MEDIDO HOY: FALLA CUANDO TIENE QUE FALLAR. Con los dos `import` al
- * revés —mnemosine.js primero— y el entorno limpio, la ayuda de la raíz empieza
+ * revés —mnemosyne.js primero— y el entorno limpio, la ayuda de la raíz empieza
  * por «Uso:» y esta función lanza; con el orden correcto, pasa. Y atrapa
  * también el otro camino, el de la bandera: `--locale es-MX` gana a la variable
  * que este módulo fija, y la guarda para la corrida entera.
@@ -142,7 +142,7 @@ export function assertEnglishHelp(root: Command): void {
     'El árbol del CLI no se construyó en inglés: la ayuda de la raíz empieza por ' +
       `«${help.slice(0, 24).trim()}…» y no por «Usage:». Este instrumento mide la fuente ` +
       'inglesa, así que se para en vez de publicar la medida. Causa probable: el ' +
-      "`import './english-locale.js'` dejó de ir ANTES del import de mnemosine.js, o " +
+      "`import './english-locale.js'` dejó de ir ANTES del import de mnemosyne.js, o " +
       `alguien fijó ${LOCALE_ENV_VAR} después de cargar el CLI.`
   );
 }

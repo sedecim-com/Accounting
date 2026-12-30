@@ -53,7 +53,7 @@ import {
 import { createLlmSession } from '../../../src/ai/providers/index.js';
 import { DEFAULT_KEEP_RECENT_TOKENS, FLUSH_MARKER } from '../../../src/ai/compaction.js';
 import { OpenAiCompatSession } from '../../../src/ai/providers/openai-compat.js';
-import { MnemosineAgent } from '../../../src/ai/agent.js';
+import { MnemosyneAgent } from '../../../src/ai/agent.js';
 import { query } from '../../../src/database/connection.js';
 import type { AgentContext } from '../../../src/ai/context.js';
 import type OpenAI from 'openai';
@@ -110,13 +110,13 @@ beforeEach(() => {
   sdk.openaiCreate.mockReset();
   sdk.anthropicToolRunner.mockReset();
   sdk.anthropicCreate.mockReset();
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-ventana-'));
-  // HOME vacío: sin esto, el ~/.mnemosine/config.json de la máquina de quien
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-ventana-'));
+  // HOME vacío: sin esto, el ~/.mnemosyne/config.json de la máquina de quien
   // corra la suite decidiría los umbrales y la prueba diría cosas distintas
   // en cada portátil.
-  fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-home-'));
+  fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-home-'));
   vi.spyOn(os, 'homedir').mockReturnValue(fakeHome);
-  delete process.env.MNEMOSINE_PROVIDER;
+  delete process.env.MNEMOSYNE_PROVIDER;
   process.env.MINIMAX_API_KEY = 'sk-test';
 });
 
@@ -128,7 +128,7 @@ afterEach(() => {
 });
 
 const escribirConfig = (contenido: Record<string, unknown>): void =>
-  fs.writeFileSync(path.join(tmpDir, 'mnemosine.config.json'), JSON.stringify(contenido));
+  fs.writeFileSync(path.join(tmpDir, 'mnemosyne.config.json'), JSON.stringify(contenido));
 
 /** El umbral efectivo de un perfil con el archivo del operador tal como esté. */
 function umbralDe(nombre: string): number | undefined {
@@ -399,7 +399,7 @@ describe('efecto — OpenAiCompatSession con el perfil de ventana pequeña', () 
   });
 });
 
-describe('efecto — MnemosineAgent con el perfil de ventana grande', () => {
+describe('efecto — MnemosyneAgent con el perfil de ventana grande', () => {
   function fakeAnthropicClient() {
     const create = vi.fn().mockResolvedValue({
       content: [{ type: 'text', text: 'resumen' }],
@@ -425,7 +425,7 @@ describe('efecto — MnemosineAgent con el perfil de ventana grande', () => {
   function agenteReal(cwd: string) {
     const perfil = resolveProfile('anthropic', undefined, cwd);
     const { client, create, toolRunner } = fakeAnthropicClient();
-    const agent = new MnemosineAgent(client, CTX, [], {}, perfil.model, perfil.name, {
+    const agent = new MnemosyneAgent(client, CTX, [], {}, perfil.model, perfil.name, {
       compaction: resolveCompactionConfig(cwd),
       cwd,
       grounding: { enabled: false },
@@ -888,7 +888,7 @@ describe('la frecuencia de la descarga de memoria — acotada y declarada', () =
       };
     });
     const client = { beta: { messages: { toolRunner, create } } } as unknown as Anthropic;
-    const agent = new MnemosineAgent(client, CTX, [], {}, perfil.model, perfil.name, {
+    const agent = new MnemosyneAgent(client, CTX, [], {}, perfil.model, perfil.name, {
       compaction: resolveCompactionConfig(tmpDir),
       cwd: tmpDir,
       grounding: { enabled: false },

@@ -1,7 +1,7 @@
 -- ============================================================
 -- 045: EL LOTE DE PÓLIZAS IMPORTADAS — staging con batch_id
 --
--- `mnemosine entry import <file>` PREPARA un archivo de pólizas y
+-- `mnemosyne entry import <file>` PREPARA un archivo de pólizas y
 -- devuelve un batch_id SIN tocar el mayor — ni siquiera journal_entries
 -- en borrador. Es la única semántica segura para una carga masiva: lo
 -- importado se mira, se valida y se aplica DESPUÉS, por la familia

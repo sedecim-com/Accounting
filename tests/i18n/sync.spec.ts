@@ -72,9 +72,9 @@ import { classifyToken } from '../../scripts/language/lexicon.js';
 // Las dos tiran en direcciones opuestas y esa tensión es el diseño: el catálogo
 // PREGUNTA el idioma (a `locale.ts`, §8b) sin LEERLO (§7).
 //
-// El criterio de la issue exige que `MNEMOSINE_LANG` y
-// `MNEMOSINE_LOCALE` se lean en EXACTAMENTE UN archivo de `src/`, y hoy se leen
-// en dos (`src/ai/providers/config.ts:1132`, `src/cli/mnemosine.ts:2238`). El
+// El criterio de la issue exige que `MNEMOSYNE_LANG` y
+// `MNEMOSYNE_LOCALE` se lean en EXACTAMENTE UN archivo de `src/`, y hoy se leen
+// en dos (`src/ai/providers/config.ts:1132`, `src/cli/mnemosyne.ts:2238`). El
 // lector único va a ser `src/i18n/locale.ts`; si el catálogo se pusiera a leer
 // también, serían dos otra vez y el CLI y el agente podrían imprimir en idiomas
 // distintos en la misma corrida.
@@ -284,7 +284,7 @@ describe('ninguna traducción es la fuente copiada', () => {
 
   it('un idioma que no existe cae al primero y no revienta', () => {
     // `locale.ts` puede resolver cualquier cosa que venga de --locale, de
-    // MNEMOSINE_LANG o de un JSON escrito a mano. Un CLI que no arranca por una
+    // MNEMOSYNE_LANG o de un JSON escrito a mano. Un CLI que no arranca por una
     // etiqueta mal escrita es peor que uno que imprime en español.
     const invented = 'fr' as Language;
     expect(t('no_changes_ledger_untouched', {}, invented)).toBe(
@@ -412,7 +412,7 @@ describe('el catálogo no lee el entorno', () => {
       expect(
         mentionsProcess(path.join(HOME, file)),
         `src/i18n/${file} nombra process: el criterio de la issue exige que ` +
-          'MNEMOSINE_LANG|MNEMOSINE_LOCALE se lean en un solo archivo de src/, y ' +
+          'MNEMOSYNE_LANG|MNEMOSYNE_LOCALE se lean en un solo archivo de src/, y ' +
           'ese archivo es locale.ts',
       ).toBe(false);
     }
@@ -600,7 +600,7 @@ describe('el idioma activo se deriva del locale, y se mueve con él', () => {
     // deduplicación de `index.ts`, cinco mensajes traían cinco veces el mismo
     // renglón, y una pantalla de cuarenta líneas lo traía cuarenta veces. Se
     // cuentan sólo los avisos que hablan de ESTE valor, para que un
-    // `~/.mnemosine/config.json` roto en la máquina de alguien no decida si la
+    // `~/.mnemosyne/config.json` roto en la máquina de alguien no decida si la
     // prueba pasa.
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
@@ -625,13 +625,13 @@ describe('el idioma activo se deriva del locale, y se mueve con él', () => {
     // esperado pasaría esta prueba sin que nada funcionara. Medido: escrita en
     // un solo sentido, pasaba en verde contra el defecto revertido.
     process.env[LOCALE_ENV_VAR] = 'es-MX';
-    process.argv = ['node', 'mnemosine', LOCALE_FLAG, 'en-US'];
+    process.argv = ['node', 'mnemosyne', LOCALE_FLAG, 'en-US'];
     expect(t('prepaid_no_live_schedule'), 'la bandera no le ganó al entorno').toBe(
       EN.prepaid_no_live_schedule,
     );
 
     process.env[LOCALE_ENV_VAR] = 'en-US';
-    process.argv = ['node', 'mnemosine', `${LOCALE_FLAG}=es-MX`];
+    process.argv = ['node', 'mnemosyne', `${LOCALE_FLAG}=es-MX`];
     expect(t('prepaid_no_live_schedule'), 'la bandera no le ganó al entorno').toBe(
       ES.prepaid_no_live_schedule,
     );
@@ -847,13 +847,13 @@ describe('the English source is English', () => {
     expect(spanishIn('Importe total')).not.toBeNull();
     expect(spanishIn('{count, plural, one {# póliza} other {# pólizas}}')).not.toBeNull();
     expect(spanishIn('Locale {locale}: es-MX or en-US')).toBeNull();
-    for (const name of ['SAT', 'CFDI', 'RFC', 'Mnemosine', '{amount}']) expect(spanishIn(name)).toBeNull();
+    for (const name of ['SAT', 'CFDI', 'RFC', 'Mnemosyne', '{amount}']) expect(spanishIn(name)).toBeNull();
   });
 
   it('the values #653 adds read as English, and a short word the lexicon lacks passes', () => {
     for (const value of [
       "Shows or sets your language: the CLI and the agent's answers (Spanish command aliases always work)",
-      'To use Mnemosine in English: mnemosine lang en',
+      'To use Mnemosyne in English: mnemosyne lang en',
       'Language',
     ]) {
       expect(spanishIn(value), value).toBeNull();

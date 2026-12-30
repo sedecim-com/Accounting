@@ -393,7 +393,7 @@ describe('a sale whose CFDI was issued outside the system', () => {
 
 const same = (text: string) => text;
 async function cli(argv: string[], confirm?: (q: string) => Promise<boolean>) {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[] };
   const deps = {
     palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same } as never,
@@ -406,7 +406,7 @@ async function cli(argv: string[], confirm?: (q: string) => Promise<boolean>) {
   const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
   } finally {
     stdout.mockRestore();
     stderr.mockRestore();

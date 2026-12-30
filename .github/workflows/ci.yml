@@ -216,7 +216,7 @@ jobs:
         image: postgres:15
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: mnemosine_plan
+          POSTGRES_DB: mnemosyne_plan
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -225,8 +225,8 @@ jobs:
         ports:
           - 5432:5432
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_plan
-      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_plan
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_plan
+      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_plan
     steps:
       # PROFUNDIDAD COMPLETA, que aquí no es un lujo.
       #
@@ -371,7 +371,7 @@ jobs:
         image: postgres:15
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: mnemosine_restore
+          POSTGRES_DB: mnemosyne_restore
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -380,9 +380,9 @@ jobs:
         ports:
           - 5432:5432
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_restore
-      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_restore
-      BACKUP_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_restore
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_restore
+      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_restore
+      BACKUP_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_restore
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -415,7 +415,7 @@ jobs:
         image: postgres:15
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: mnemosine_test
+          POSTGRES_DB: mnemosyne_test
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -424,11 +424,11 @@ jobs:
         ports:
           - 5432:5432
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_test
-      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_test
-      # Nombra `mnemosine_test`, pero lo que el paso de abajo crea son objetos
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_test
+      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_test
+      # Nombra `mnemosyne_test`, pero lo que el paso de abajo crea son objetos
       # de CLÚSTER y por eso alcanzan a la base efímera. Ver ese comentario.
-      SUPERUSER_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_test
+      SUPERUSER_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_test
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -441,8 +441,8 @@ jobs:
       - run: npm ci
       # SIETE PRUEBAS QUE NUNCA HABÍAN CORRIDO.
       #
-      # `ataque 6 · mnemosine_auditor` (tests/integration/g3-ataque.int.spec.ts)
-      # se activa con superusuario Y con `mnemosine_owner` existiendo. Este job
+      # `ataque 6 · mnemosyne_auditor` (tests/integration/g3-ataque.int.spec.ts)
+      # se activa con superusuario Y con `mnemosyne_owner` existiendo. Este job
       # cumplía lo primero y no lo segundo —el contenedor nace sin aprovisionar—
       # así que sus siete casos quedaban fuera. Son TODA la verificación
       # automática que tiene `scripts/rol-auditor.sql`, el rol de sólo-lectura
@@ -452,18 +452,18 @@ jobs:
       # Esta es esa decisión.
       #
       # ESTE PASO NO TOCA LA BASE QUE LA SUITE USA, y conviene decirlo porque
-      # parece que sí. La suite no corre contra `mnemosine_test`:
+      # parece que sí. La suite no corre contra `mnemosyne_test`:
       # `tests/integration/global-setup.ts` crea una base EFÍMERA por corrida
-      # (`mnemosine_it_<hex>`) y la migra. Los GRANTs y el traspaso de propiedad
-      # de `provision-roles.sql` se quedan en `mnemosine_test` y no la alcanzan.
+      # (`mnemosyne_it_<hex>`) y la migra. Los GRANTs y el traspaso de propiedad
+      # de `provision-roles.sql` se quedan en `mnemosyne_test` y no la alcanzan.
       # Lo que sí la alcanza es que los ROLES son objetos de CLÚSTER, y de ahí
       # salen los dos únicos efectos:
       #
-      #   1. `mnemosine_owner` pasa a existir, y con él `aplicable` en ataque 6.
+      #   1. `mnemosyne_owner` pasa a existir, y con él `aplicable` en ataque 6.
       #   2. El bloque de vistas de `src/database/rls-policies.sql` —que empieza
-      #      con «si no existe mnemosine_owner, RETURN»— deja de salirse por ahí,
+      #      con «si no existe mnemosyne_owner, RETURN»— deja de salirse por ahí,
       #      así que DENTRO de la efímera las dos vistas materializadas quedan de
-      #      `mnemosine_refresher`. Es justo lo que ataque 6 exige nombrándolo.
+      #      `mnemosyne_refresher`. Es justo lo que ataque 6 exige nombrándolo.
       #
       # MEDIDO, no razonado: la suite entera contra dos clústeres postgres 15
       # vírgenes, idénticos salvo este paso.
@@ -477,7 +477,7 @@ jobs:
       #
       # DE PROPINA, otra rama que tampoco medía nada: la prueba de privilegios
       # de `fiscal-credential-log-append-only.int.spec.ts` tiene la misma forma
-      # («o se dice que el rol no está»), y con `mnemosine_app` existiendo pasa a
+      # («o se dice que el rol no está»), y con `mnemosyne_app` existiendo pasa a
       # AFIRMAR lo que promete —INSERT sí, UPDATE y DELETE no, sobre `audit_log`
       # y la bitácora de credenciales— en vez de excusarse.
       #
@@ -506,7 +506,7 @@ jobs:
         image: postgres:15
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: mnemosine_iso
+          POSTGRES_DB: mnemosyne_iso
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -515,15 +515,15 @@ jobs:
         ports:
           - 5432:5432
     env:
-      # La APLICACIÓN conecta como mnemosine_app, que es el punto entero de
+      # La APLICACIÓN conecta como mnemosyne_app, que es el punto entero de
       # este job: corriendo como superusuario la RLS no filtra nada y una
       # política ausente jamás se detectaría. Es el único requisito que los
       # dos planes levantaron por separado y que ninguno había cerrado.
-      DATABASE_URL: postgresql://mnemosine_app:ci_app_pw@localhost:5432/mnemosine_iso
+      DATABASE_URL: postgresql://mnemosyne_app:ci_app_pw@localhost:5432/mnemosyne_iso
       # Las migraciones sí necesitan al dueño del esquema.
-      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_iso
-      SUPERUSER_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_iso
-      MNEMOSINE_APP_PASSWORD: ci_app_pw
+      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_iso
+      SUPERUSER_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_iso
+      MNEMOSYNE_APP_PASSWORD: ci_app_pw
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -537,7 +537,7 @@ jobs:
       - name: Aprovisionar roles de base
         run: |
           psql "$SUPERUSER_URL" \
-            -v app_pw="$MNEMOSINE_APP_PASSWORD" \
+            -v app_pw="$MNEMOSYNE_APP_PASSWORD" \
             -v owner_pw=ci_owner_pw \
             -f scripts/provision-roles.sql
       - run: npm run migrate
@@ -552,7 +552,7 @@ jobs:
   # EL ARNÉS QUE NUNCA HABÍA JUZGADO NADA (A7).
   #
   # scripts/eval-clasificador.ts existía completo —carga el golden set, corre el
-  # clasificador por el camino real de `mnemosine ingest`, puntúa por clase,
+  # clasificador por el camino real de `mnemosyne ingest`, puntúa por clase,
   # compara contra la corrida anterior y anexa a docs/evals/clasificador.jsonl—
   # y no aparecía en package.json ni en este archivo. Un instrumento que no se
   # ejecuta en el único sitio que decide una fusión es una intención, no una
@@ -581,7 +581,7 @@ jobs:
         image: postgres:15
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: mnemosine_eval
+          POSTGRES_DB: mnemosyne_eval
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -590,8 +590,8 @@ jobs:
         ports:
           - 5432:5432
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_eval
-      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_eval
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_eval
+      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_eval
     steps:
       - uses: actions/checkout@v7
       # La comprobación va ANTES de instalar nada: una corrida saltada tiene que

@@ -28,7 +28,7 @@ import {
 import { describeOption } from './kernel/help.js';
 
 // ============================================================
-// mnemosine imss sua export · imss sua exportar — MNE-001-070 (#306, part 4/4)
+// mnemosyne imss sua export · imss sua exportar — MNE-001-070 (#306, part 4/4)
 //
 // The month's quota reconciliation sheet (MNE-001-929: it is not the SUA
 // import file, and the SUA does not import it), built by the SAME generator as POST
@@ -139,13 +139,13 @@ export function assertSuaDestination(opts: { output?: string; dryRun?: boolean }
 const EXAMPLES = `
 Examples:
   # The July reconciliation sheet, written to a file. The SUA does not import it.
-  mnemosine imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt
+  mnemosyne imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt
   # Without -o the file goes to stdout, byte for byte, so it can be diffed.
-  mnemosine imss sua export --period 2026-07 > cotejo_cuotas_2026-07.txt
+  mnemosyne imss sua export --period 2026-07 > cotejo_cuotas_2026-07.txt
   # What was exported, as JSON, for a script.
-  mnemosine imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt --json
+  mnemosyne imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt --json
   # Build and check the month without writing the file or recording it.
-  mnemosine imss sua export --period 2026-07 --dry-run
+  mnemosyne imss sua export --period 2026-07 --dry-run
 `;
 
 export function registerImssCommand(program: Command, deps: ImssCommandDeps): void {

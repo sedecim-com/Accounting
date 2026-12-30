@@ -78,7 +78,7 @@ type Register = (program: Command, deps: Parameters<typeof registerReportCommand
 type Rows = Array<Record<string, string>>;
 
 async function run(register: Register, argv: string[]): Promise<{ code: number; rows: Rows; err: string }> {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   let code = -1;
   const out: string[] = [];
   const err: string[] = [];
@@ -99,7 +99,7 @@ async function run(register: Register, argv: string[]): Promise<{ code: number; 
         err.push(`${(e as Error).message}\n`);
       },
     });
-    await program.parseAsync(['node', 'mnemosine', ...argv, '--tenant', f.tenantId, '--entity', f.entityId, '--json'], {
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '--tenant', f.tenantId, '--entity', f.entityId, '--json'], {
       from: 'node',
     });
   } finally {

@@ -59,10 +59,10 @@ describe('getPendingBoard', () => {
     const board = await getPendingBoard(CTX);
 
     const byKind = Object.fromEntries(board.items.map((i) => [i.kind, i]));
-    expect(byKind.draft.command).toBe('mnemosine review');
-    expect(byKind.question.command).toBe('mnemosine question answer');
-    expect(byKind.external_op.command).toBe('mnemosine outbox');
-    expect(byKind.period_close.command).toBe('mnemosine close');
+    expect(byKind.draft.command).toBe('mnemosyne review');
+    expect(byKind.question.command).toBe('mnemosyne question answer');
+    expect(byKind.external_op.command).toBe('mnemosyne outbox');
+    expect(byKind.period_close.command).toBe('mnemosyne close');
     // 1 draft + 2 questions + 1 op + 1 period
     expect(board.totalWork).toBe(5);
   });
@@ -100,7 +100,7 @@ describe('getPendingBoard', () => {
     expect(item.warning).toBe(true);
     expect(item.summary).toMatch(/minimum wage zone/i);
     expect(item.summary).toMatch(/general minimum/i);
-    expect(item.command).toBe('mnemosine entity edit AME010101AAA --minimum-wage-zone general|northern_border');
+    expect(item.command).toBe('mnemosyne entity edit AME010101AAA --minimum-wage-zone general|northern_border');
     expect(board.totalWork).toBe(0);
   });
 

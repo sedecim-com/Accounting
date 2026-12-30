@@ -12,7 +12,7 @@ import { queryTrialBalanceRows, totalTrialBalance, LEDGER_SCALE } from './report
 // 024). Every other way rows reach the ledger — a migration, a bulk load,
 // a status change that is not a posting, a restore — leaves the views
 // behind, and they go stale WITHOUT SAYING SO. Nothing in the product
-// reads them today, but `mnemosine doctor`, an external BI tool or a
+// reads them today, but `mnemosyne doctor`, an external BI tool or a
 // future report will, and a silently stale balance is worse than a
 // missing one.
 //
@@ -24,13 +24,13 @@ import { queryTrialBalanceRows, totalTrialBalance, LEDGER_SCALE } from './report
 //
 // The refresh itself goes through refresh_reporting_views(), a
 // SECURITY DEFINER function added in 031: the runtime role
-// (mnemosine_app) does not own the views, and only an owner may REFRESH
+// (mnemosyne_app) does not own the views, and only an owner may REFRESH
 // one. Calling REFRESH directly from here fails with
 // "must be owner of materialized view mv_trial_balance".
 //
-// R3: el dueño de las vistas es mnemosine_refresher (NOLOGIN, BYPASSRLS,
+// R3: el dueño de las vistas es mnemosyne_refresher (NOLOGIN, BYPASSRLS,
 // rls-policies.sql). Un REFRESH corre la consulta definitoria COMO EL
-// DUEÑO; cuando el dueño era mnemosine_owner (sujeto a RLS forzada), el
+// DUEÑO; cuando el dueño era mnemosyne_owner (sujeto a RLS forzada), el
 // refresco reconstruía la vista global con los lentes del inquilino
 // casual de la sesión — o vacía sin inquilino: devolvía «hecho» y dejaba
 // cero filas para todos, y solo el detector de deriva de abajo lo veía.

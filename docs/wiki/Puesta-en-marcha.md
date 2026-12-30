@@ -1,6 +1,6 @@
 # Puesta en marcha
 
-Esta página instala mnemosine desde cero y termina con un asiento real posteado al mayor. Es deliberadamente más larga que el arranque rápido del [README](https://github.com/sedecim-com/Accounting/blob/main/README.md): aquí se explica qué hace cada paso y qué se rompe si se salta.
+Esta página instala mnemosyne desde cero y termina con un asiento real posteado al mayor. Es deliberadamente más larga que el arranque rápido del [README](https://github.com/sedecim-com/Accounting/blob/main/README.md): aquí se explica qué hace cada paso y qué se rompe si se salta.
 
 Si ya lo tienes corriendo y algo falla, vete a [[Solucion-de-problemas]]. Para instalar una versión en el equipo de un despacho, en modo de producción, sigue [[Production-install.es]].
 
@@ -18,10 +18,10 @@ Si ya lo tienes corriendo y algo falla, vete a [[Solucion-de-problemas]]. Para i
 
 **Redis: opcional.** Es caché y limitador de peticiones de la API REST. Si no está, [`src/services/cache/redis.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/cache/redis.ts) atrapa el fallo de conexión, imprime `Redis not available, caching disabled` y sigue sin caché. El CLI no lo necesita en ningún camino.
 
-El binario **no se instala como comando global**. Todo lo que en esta página aparece como `mnemosine <algo>` se invoca así:
+El binario **no se instala como comando global**. Todo lo que en esta página aparece como `mnemosyne <algo>` se invoca así:
 
 ```bash
-npm run mnemosine -- <comando>
+npm run mnemosyne -- <comando>
 ```
 
 El `--` es obligatorio: sin él, npm se queda las banderas en vez de pasárselas al programa.
@@ -56,11 +56,11 @@ El [`.env.example`](https://github.com/sedecim-com/Accounting/blob/main/.env.exa
 
 ### `PORT`, `API_VERSION`, `APP_NAME`
 
-Sólo los usa el servidor REST (`npm start`). El CLI los ignora. `APP_NAME=mnemosine` es cosmético: si la variable falta, el código cae a `accounting-core`, que es el nombre del paquete.
+Sólo los usa el servidor REST (`npm start`). El CLI los ignora. `APP_NAME=mnemosyne` es cosmético: si la variable falta, el código cae a `accounting-core`, que es el nombre del paquete.
 
 ### `DATABASE_URL`
 
-La cadena de conexión de la **aplicación**. Va como el rol `mnemosine_app`: sólo DML, no posee nada, sujeto a RLS. Sin contexto de inquilino no ve una sola fila, y eso es correcto.
+La cadena de conexión de la **aplicación**. Va como el rol `mnemosyne_app`: sólo DML, no posee nada, sujeto a RLS. Sin contexto de inquilino no ve una sola fila, y eso es correcto.
 
 En una instalación de desarrollo sin roles provisionados puedes apuntarla a tu superusuario y todo «funcionará» — con la trampa de que RLS no filtrará nada y una política ausente jamás se notará. `doctor` te lo dirá con todas sus letras en la comprobación «Aislamiento por inquilino».
 
@@ -70,7 +70,7 @@ Tamaño del pool. El `.env.example` sugiere `2` y `10`; si las dejas vacías el 
 
 ### `MIGRATION_DATABASE_URL`
 
-La cadena del **operador**: el rol `mnemosine_owner`, dueño del esquema, el único que hace DDL. La usa exclusivamente `npm run migrate`. Si está vacía, cae a `DATABASE_URL`, que es lo habitual en desarrollo y lo incorrecto en cualquier otro sitio.
+La cadena del **operador**: el rol `mnemosyne_owner`, dueño del esquema, el único que hace DDL. La usa exclusivamente `npm run migrate`. Si está vacía, cae a `DATABASE_URL`, que es lo habitual en desarrollo y lo incorrecto en cualquier otro sitio.
 
 ### `REDIS_URL`
 
@@ -100,7 +100,7 @@ Por eso [`src/config/index.ts`](https://github.com/sedecim-com/Accounting/blob/m
 
 1. **No es una advertencia.** Una advertencia en una bitácora que nadie lee es precisamente cómo esta clase de defecto llega a producción.
 2. **Reconoce más de un secreto.** La lista `PUBLISHED_JWT_SECRETS` incluye el valor por omisión del código *y* el que `docker/docker-compose.yml` le pasa al contenedor, que es otra cadena distinta e igualmente legible por cualquiera con un clon. Una puerta que sólo conociera el primero dejaría arrancar un compose volteado a producción y se declararía comprobada.
-3. **Se dispara al importar el módulo, no al levantar el servidor.** Así cubre también al CLI y al corredor de migraciones: un operador que corre `mnemosine` contra producción sin `ENCRYPTION_KEY` está escribiendo las mismas filas desprotegidas que escribiría la API.
+3. **Se dispara al importar el módulo, no al levantar el servidor.** Así cubre también al CLI y al corredor de migraciones: un operador que corre `mnemosyne` contra producción sin `ENCRYPTION_KEY` está escribiendo las mismas filas desprotegidas que escribiría la API.
 
 ### Por qué `ENCRYPTION_KEY` hay que fijarla ANTES de la primera escritura
 
@@ -108,13 +108,13 @@ Es cifrado simétrico: los datos escritos con una llave sólo se leen con esa ll
 
 Si arrancaste con la llave de ejemplo, `doctor` no lo tolera: «ENCRYPTION_KEY es la llave de EJEMPLO (ceros)» sale como `fail`, no como advertencia.
 
-### `MNEMOSINE_TENANT`
+### `MNEMOSYNE_TENANT`
 
 El inquilino por omisión del CLI. Tiene su sección propia más abajo.
 
 ### `TEST_ADMIN_DATABASE_URL`
 
-Sólo para `npm run test:integration`, que crea y destruye una base efímera por corrida y por tanto necesita un rol con `CREATE DATABASE`. `mnemosine_owner` **no** lo tiene, a propósito. Detalles en [[Pruebas-y-CI]].
+Sólo para `npm run test:integration`, que crea y destruye una base efímera por corrida y por tanto necesita un rol con `CREATE DATABASE`. `mnemosyne_owner` **no** lo tiene, a propósito. Detalles en [[Pruebas-y-CI]].
 
 ### Las demás variables
 
@@ -126,39 +126,39 @@ Sólo para `npm run test:integration`, que crea y destruye una base efímera por
 
 No es una formalidad de despliegue: es la pieza sin la cual el aislamiento entre clientes no significa nada.
 
-**`mnemosine_app`** es la aplicación. Hace `SELECT`, `INSERT`, `UPDATE`, `DELETE` y nada más: sin DDL, sin `TRUNCATE`, sin `REFERENCES`, sin `CREATE` en el esquema. No posee ninguna tabla.
+**`mnemosyne_app`** es la aplicación. Hace `SELECT`, `INSERT`, `UPDATE`, `DELETE` y nada más: sin DDL, sin `TRUNCATE`, sin `REFERENCES`, sin `CREATE` en el esquema. No posee ninguna tabla.
 
-**`mnemosine_owner`** es el operador. Posee el esquema, corre las migraciones, entra por túnel, y es también el break-glass.
+**`mnemosyne_owner`** es el operador. Posee el esquema, corre las migraciones, entra por túnel, y es también el break-glass.
 
 Son dos por dos razones que se cumplen a la vez:
 
 - Ambos se crean `NOSUPERUSER` y **`NOBYPASSRLS`**. Ésa es la línea que hace que las políticas signifiquen algo: un rol que ignora RLS convierte cada política en decoración.
 - Las tablas tienen que **pertenecer** al operador. `FORCE ROW LEVEL SECURITY` necesita a quién forzar; si las tablas siguen siendo de `postgres`, la RLS nunca se evalúa. El guion de provisión reasigna la propiedad por eso.
 
-Hay además dos roles `NOLOGIN` que nadie usa para conectarse y que existen para problemas concretos: `mnemosine_verifier` (se asume con `SET LOCAL ROLE` dentro de la transacción de una consulta pública) y `mnemosine_refresher` (dueño de las vistas materializadas, porque un `REFRESH` corre la consulta definitoria como el dueño de la vista y un dueño sujeto a RLS reconstruiría la vista global con los lentes del inquilino que traiga la sesión — o vacía). El porqué completo está en [[Aislamiento-multi-inquilino]].
+Hay además dos roles `NOLOGIN` que nadie usa para conectarse y que existen para problemas concretos: `mnemosyne_verifier` (se asume con `SET LOCAL ROLE` dentro de la transacción de una consulta pública) y `mnemosyne_refresher` (dueño de las vistas materializadas, porque un `REFRESH` corre la consulta definitoria como el dueño de la vista y un dueño sujeto a RLS reconstruiría la vista global con los lentes del inquilino que traiga la sesión — o vacía). El porqué completo está en [[Aislamiento-multi-inquilino]].
 
 ### Por qué los roles NO van en una migración
 
-Porque son objetos de **nivel clúster**, no de esquema, y crearlos exige superusuario. El corredor de migraciones conecta como `mnemosine_owner`, que se crea `NOCREATEROLE` a propósito: literalmente no puede. Meterlos en la cadena de migraciones obligaría a correr las migraciones como superusuario, que es exactamente lo que este diseño evita.
+Porque son objetos de **nivel clúster**, no de esquema, y crearlos exige superusuario. El corredor de migraciones conecta como `mnemosyne_owner`, que se crea `NOCREATEROLE` a propósito: literalmente no puede. Meterlos en la cadena de migraciones obligaría a correr las migraciones como superusuario, que es exactamente lo que este diseño evita.
 
 Por eso viven aparte, en [`scripts/provision-roles.sql`](https://github.com/sedecim-com/Accounting/blob/main/scripts/provision-roles.sql), y se corren una vez a mano:
 
 ```bash
-psql "$SUPERUSER_URL" -v app_pw="$MNEMOSINE_APP_PASSWORD" -v owner_pw="$MNEMOSINE_OWNER_PASSWORD" -f scripts/provision-roles.sql
+psql "$SUPERUSER_URL" -v app_pw="$MNEMOSYNE_APP_PASSWORD" -v owner_pw="$MNEMOSYNE_OWNER_PASSWORD" -f scripts/provision-roles.sql
 ```
 
 El guion es idempotente y está pensado para reejecutarse: sirve tanto sobre un clúster recién creado, antes de la primera migración, como sobre una base ya migrada. Termina imprimiendo una tabla de verificación con `es_superusuario`, `ignora_rls` y `puede_entrar` para los tres roles con nombre — léela, es el punto entero del paso.
 
 Un detalle que el propio archivo documenta como cicatriz: el `GRANT ... ON ALL TABLES` dice **todas** y lo dice en serio, así que reprovisionar sobre una base migrada le devolvía a la aplicación `UPDATE` y `DELETE` sobre `audit_log` y sobre la bitácora de accesos a la e.firma, deshaciendo en silencio lo que dos migraciones habían revocado. Hoy un bloque posterior vuelve a revocar esas dos tablas de sólo agregar, y un criterio de `plan:status` compara esa lista contra la de `rls-policies.sql` y falla si divergen.
 
-**Orden correcto:** provisionar roles → migrar. Al revés, el bucle de `GRANT` de `rls-policies.sql` no encuentra a quién otorgar y sale sin hacer nada. Si ya migraste con otro rol, corre el guion después: pasa a `mnemosine_owner` las tablas, las vistas y las funciones, y la siguiente migración ya puede cambiarlas.
+**Orden correcto:** provisionar roles → migrar. Al revés, el bucle de `GRANT` de `rls-policies.sql` no encuentra a quién otorgar y sale sin hacer nada. Si ya migraste con otro rol, corre el guion después: pasa a `mnemosyne_owner` las tablas, las vistas y las funciones, y la siguiente migración ya puede cambiarlas.
 
 ---
 
 ## Crear la base y migrar
 
 ```bash
-createdb mnemosine
+createdb mnemosyne
 ```
 
 ```bash
@@ -178,7 +178,7 @@ Esta página no dice cuántas migraciones ni cuántas tablas hay: la cifra caduc
 
 ```bash
 ls src/database/migrations/*.sql | wc -l          # migraciones en el árbol
-npm run mnemosine -- doctor                        # la partida «Migraciones» dice cuántas están aplicadas y cuáles faltan
+npm run mnemosyne -- doctor                        # la partida «Migraciones» dice cuántas están aplicadas y cuáles faltan
 psql "$MIGRATION_DATABASE_URL" -Atc \
   "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
 ```
@@ -195,9 +195,9 @@ npm run seed
 
 Crea un inquilino `Demo Company`, un usuario `admin@demo.com`, una organización, una entidad legal `Demo Corp MX` (RFC genérico `XAXX010101000`, MXN, norma `mx_nif`), el ejercicio fiscal 2026 con sus doce periodos —los tres primeros abiertos, el resto en `future`—, un catálogo de cuentas mexicano, un cliente, un proveedor y una cuenta bancaria.
 
-Al terminar imprime un recuadro con el **Tenant ID**, el **Entity ID** y el **User ID**. Ahí es de donde sale el UUID que va en `MNEMOSINE_TENANT`; anótalo antes de limpiar la terminal.
+Al terminar imprime un recuadro con el **Tenant ID**, el **Entity ID** y el **User ID**. Ahí es de donde sale el UUID que va en `MNEMOSYNE_TENANT`; anótalo antes de limpiar la terminal.
 
-**Una trampa que vale la pena conocer.** `seed` escribe a través del módulo de conexión normal, es decir con `DATABASE_URL`, y lo primero que hace es insertar la fila del inquilino. Si ya provisionaste los roles, esa cadena apunta a `mnemosine_app`, que está sujeto a RLS y todavía no tiene contexto de inquilino al que acogerse. La CI resuelve esto de la forma explícita: en el job de aislamiento corre `npm run seed` con `DATABASE_URL` sobreescrito a la cadena de migración ([`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/main/.github/workflows/ci.yml)). Haz lo mismo en local si ya separaste los roles:
+**Una trampa que vale la pena conocer.** `seed` escribe a través del módulo de conexión normal, es decir con `DATABASE_URL`, y lo primero que hace es insertar la fila del inquilino. Si ya provisionaste los roles, esa cadena apunta a `mnemosyne_app`, que está sujeto a RLS y todavía no tiene contexto de inquilino al que acogerse. La CI resuelve esto de la forma explícita: en el job de aislamiento corre `npm run seed` con `DATABASE_URL` sobreescrito a la cadena de migración ([`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/main/.github/workflows/ci.yml)). Haz lo mismo en local si ya separaste los roles:
 
 ```bash
 DATABASE_URL="$MIGRATION_DATABASE_URL" npm run seed
@@ -205,24 +205,24 @@ DATABASE_URL="$MIGRATION_DATABASE_URL" npm run seed
 
 ---
 
-## `MNEMOSINE_TENANT`, y qué hacer sin ella
+## `MNEMOSYNE_TENANT`, y qué hacer sin ella
 
-Con RLS activa, cada comando necesita saber **sobre qué inquilino** trabaja. La precedencia es: bandera `-T, --tenant <uuid>` primero, variable `MNEMOSINE_TENANT` después, y clave `tenant` de `mnemosine.config.json` al final.
+Con RLS activa, cada comando necesita saber **sobre qué inquilino** trabaja. La precedencia es: bandera `-T, --tenant <uuid>` primero, variable `MNEMOSYNE_TENANT` después, y clave `tenant` de `mnemosyne.config.json` al final.
 
-La bandera vale igual **antes** del comando (`-T <uuid> entity list`) que **después** (`entity list --tenant <uuid>`, o `-t <uuid>`): son la misma bandera y ganan las tres al entorno. Hasta el tramo T3 no era así —la forma larga se quedaba en la raíz, cada hoja volvía a fijar el inquilino desde `MNEMOSINE_TENANT` y lo pisaba— y pedir el despacho B devolvía, en silencio y con código 0, la balanza del A.
+La bandera vale igual **antes** del comando (`-T <uuid> entity list`) que **después** (`entity list --tenant <uuid>`, o `-t <uuid>`): son la misma bandera y ganan las tres al entorno. Hasta el tramo T3 no era así —la forma larga se quedaba en la raíz, cada hoja volvía a fijar el inquilino desde `MNEMOSYNE_TENANT` y lo pisaba— y pedir el despacho B devolvía, en silencio y con código 0, la balanza del A.
 
 El inquilino se fija en un gancho `preAction` de commander, es decir **antes** de que corra el comando. Eso es deliberado: si se fijara dentro de cada acción, la propia resolución de entidades ocurriría sin lentes y `entities` vería las entidades de todos los clientes.
 
 Pega el UUID en el `.env`:
 
 ```bash
-MNEMOSINE_TENANT=<el Tenant ID que imprimió el seed>
+MNEMOSYNE_TENANT=<el Tenant ID que imprimió el seed>
 ```
 
-**Si no la pones**, no revienta nada: los comandos corren sin contexto y las consultas no ven filas. La pista aparece donde más se nota — `entity list` responde «No hay entidades visibles. Si la base aplica aislamiento por inquilino, indica uno con --tenant <uuid> o MNEMOSINE_TENANT.» — y `status` reporta «sin contexto de despacho». Para una corrida suelta contra otro cliente, la bandera basta:
+**Si no la pones**, no revienta nada: los comandos corren sin contexto y las consultas no ven filas. La pista aparece donde más se nota — `entity list` responde «No hay entidades visibles. Si la base aplica aislamiento por inquilino, indica uno con --tenant <uuid> o MNEMOSYNE_TENANT.» — y `status` reporta «sin contexto de despacho». Para una corrida suelta contra otro cliente, la bandera basta:
 
 ```bash
-npm run mnemosine -- -T <uuid> entity list
+npm run mnemosyne -- -T <uuid> entity list
 ```
 
 Unos pocos comandos no exigen base de datos: `lang`, `providers`, y `doctor`, que te dice si falta.
@@ -232,20 +232,20 @@ Unos pocos comandos no exigen base de datos: `lang`, `providers`, y `doctor`, qu
 ## El camino asistido, si lo prefieres
 
 ```bash
-npm run mnemosine -- init
+npm run mnemosyne -- init
 ```
 
 Es un asistente en siete secciones, en un orden que no es arbitrario: cada una supone resueltas las anteriores. Sin base de datos no hay entidad; sin entidad no hay usuarios a quién atribuir; sin proveedor no hay agente; las políticas necesitan que la entidad exista para poder previsualizar su efecto sobre datos reales; y la importación va al final porque necesita entidad **y** proveedor, y es el puente de la instalación al trabajo de verdad.
 
 - `language` — el idioma del CLI y del agente.
 - `infra` — `.env`, conexión, migraciones, llave de cifrado. Reutiliza las mismas comprobaciones de `doctor`, más una prueba de humo de RLS: entra al inquilino fijado y corre un `SELECT` con alcance, de modo que la cadena entera (variable → `set_config` dentro de la transacción → política) se ejercita de verdad en vez de suponerse.
-- `identity` — la entidad legal, y escribe `MNEMOSINE_TENANT` en el `.env`.
+- `identity` — la entidad legal, y escribe `MNEMOSYNE_TENANT` en el `.env`.
 - `users` — los usuarios y sus roles.
 - `ai` — el proveedor de modelo (ver [[Proveedores-de-modelo]]).
 - `policies` — las decisiones contables del panel.
 - `import` — traer la contabilidad de un sistema externo.
 
-Admite `--status` para sólo ver el estado, `--section <id>` para una sola, y `-y` para no preguntar nada. El asistente **no guarda un archivo de estado**: el estado es el sistema, y se vuelve a derivar en cada invocación. Por eso invocar `mnemosine` a secas en una máquina virgen ofrece el asistente en vez de fallar.
+Admite `--status` para sólo ver el estado, `--section <id>` para una sola, y `-y` para no preguntar nada. El asistente **no guarda un archivo de estado**: el estado es el sistema, y se vuelve a derivar en cada invocación. Por eso invocar `mnemosyne` a secas en una máquina virgen ofrece el asistente en vez de fallar.
 
 ---
 
@@ -256,7 +256,7 @@ Cuatro comandos. Es todo el lazo: la IA propone, tú dispones, y el mayor cambia
 ### 1. Ingesta
 
 ```bash
-npm run mnemosine -- ingest facturas/*.xml
+npm run mnemosyne -- ingest facturas/*.xml
 ```
 
 Toma CFDI en XML y los pasa por tres capas: reglas del despacho, clasificación con el modelo, y plan de asiento. El XML lo escribió un tercero, así que entra envuelto como **no confiable**: es dato, jamás instrucción.
@@ -268,7 +268,7 @@ Por omisión **todo queda en borrador**. El auto-posteo se decide por precedenci
 ### 2. Ver lo que propuso
 
 ```bash
-npm run mnemosine -- drafts
+npm run mnemosyne -- drafts
 ```
 
 Lista los borradores con su fecha, descripción, número de renglones, confianza y estado. Se filtra con `-s pending_review | approved | rejected`.
@@ -276,7 +276,7 @@ Lista los borradores con su fecha, descripción, número de renglones, confianza
 ### 3. Aprobar o rechazar
 
 ```bash
-npm run mnemosine -- review
+npm run mnemosyne -- review
 ```
 
 La cola interactiva. **Aprobar postea de verdad**: crea `journal_entries` y `journal_entry_lines` posteados. También está declarado `irreversible` y negado al agente. El borrador aprobado no toma un atajo hacia la base: entra por `createJournalEntry`, con todas las validaciones del motor, incluida la de que el periodo esté abierto —una regla que se revalida bajo el candado de fila, no sólo antes—.
@@ -286,7 +286,7 @@ La cola interactiva. **Aprobar postea de verdad**: crea `journal_entries` y `jou
 ### 4. Ver el efecto
 
 ```bash
-npm run mnemosine -- report trial-balance show
+npm run mnemosyne -- report trial-balance show
 ```
 
 Cargos, abonos y saldo final por cuenta, con su suma. Acepta acotar por periodo (`--as-of`, `--since`/`--until`), resumir a un nivel de cuenta (`--level`) y omitir saldos en cero (`--exclude-zero`). Nota que `report trial-balance` a secas es un menú, no un comando: la hoja es `show`.
@@ -298,7 +298,7 @@ La superficie completa está en [[Catalogo-de-comandos]] y, exacta y generada de
 ## Cómo saber que quedó bien
 
 ```bash
-npm run mnemosine -- doctor
+npm run mnemosyne -- doctor
 ```
 
 Diseñado para responder «¿por qué no funciona?» sin leer código: cada comprobación dice qué está mal **y el comando que lo arregla**, nunca sólo el síntoma. Sale con código 1 únicamente si hay `fail` — un `warn` no debe romper una tubería de CI —, y admite `--json` para consumirlo desde un guion.
@@ -317,7 +317,7 @@ Lo principal de lo que revisa. Si la base no responde, sólo evalúa lo que no l
 | «Capacidad huérfana» | Tablas con lector y sin escritor, y exportaciones sin consumidor. Nunca es `fail`: lee sólo el código y desde el código no se puede saber si esta instalación usa esa capacidad. |
 | «Transporte de la conexión» | TLS y túnel: si vas cifrado y si de verdad estás verificando el certificado. |
 | «Coherencia del CLI» | Si el árbol del binario sigue casando con lo declarado. |
-| «Aislamiento por inquilino» | **La importante.** No pregunta si RLS está activa, sino si además **significa algo**: si el rol con el que estás conectado es superusuario o tiene `BYPASSRLS`, reporta que la ignora y te dice que conectes como `mnemosine_app`. La diferencia entre creer que hay aislamiento y tenerlo. |
+| «Aislamiento por inquilino» | **La importante.** No pregunta si RLS está activa, sino si además **significa algo**: si el rol con el que estás conectado es superusuario o tiene `BYPASSRLS`, reporta que la ignora y te dice que conectes como `mnemosyne_app`. La diferencia entre creer que hay aislamiento y tenerlo. |
 | «Integridad del mayor» | Si el mayor cuadra. |
 | «Segregación de funciones (permisos)» | Permisos que, juntos, dejan a una persona ser quien propone y quien aprueba. |
 | «Periodos reabiertos» | Periodos que se reabrieron y siguen abiertos. |
@@ -326,6 +326,6 @@ Lo principal de lo que revisa. Si la base no responde, sólo evalúa lo que no l
 | «Proveedor del modelo» | Qué perfil resuelve y con qué modelo. |
 | «Llave de cifrado» | Si es tuya, si falta (`warn`) o si es la de ejemplo o mide mal (`fail`). |
 
-Una instalación sana termina en «Todo en orden.» o en «Opera con avisos.». La de demostración sale con dos fallos esperados: los roles de cuenta, que siembra `mnemosine account role seed`, y el proveedor de modelo mientras no lo configures; sin él se puede trabajar a mano.
+Una instalación sana termina en «Todo en orden.» o en «Opera con avisos.». La de demostración sale con dos fallos esperados: los roles de cuenta, que siembra `mnemosyne account role seed`, y el proveedor de modelo mientras no lo configures; sin él se puede trabajar a mano.
 
 Y para saber en qué estado está el **proyecto**, no tu instalación, pregúntaselo a los dos medidores: `npm run plan:status` y `npm run catalogo:estado`. Cómo leerlos, en [[El-tablero-y-los-criterios]].

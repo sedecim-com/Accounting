@@ -1,8 +1,8 @@
 {
-  "name": "mnemosine-web",
+  "name": "mnemosyne-web",
   "private": true,
   "version": "1.0.0",
-  "description": "Aplicacion frontend open source en React y MUI para operar Mnemosine (sedecim-com/Accounting) y explorar su base de conocimiento de Obsidian.",
+  "description": "Aplicacion frontend open source en React y MUI para operar Mnemosyne (sedecim-com/Accounting) y explorar su base de conocimiento de Obsidian.",
   "type": "module",
   "scripts": {
     "dev": "vite",

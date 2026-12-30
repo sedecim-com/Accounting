@@ -84,10 +84,10 @@ const noColor = palette({ isTTY: false } as NodeJS.WriteStream);
 
 // Un home que no existe: `readState` devuelve {} y la resolución de entidad
 // cae en el doble de `resolveEntity`. Sin esto la prueba leería el
-// ~/.mnemosine/state.json de quien la corra.
+// ~/.mnemosyne/state.json de quien la corra.
 const DEPS: Omit<CashFlowCommandDeps, 'shutdown' | 'reportError'> = {
   palette: noColor,
-  home: '/tmp/mnemosine-tests-no-home',
+  home: '/tmp/mnemosyne-tests-no-home',
 };
 
 // ---- material de prueba --------------------------------------------
@@ -158,7 +158,7 @@ function efectivo(over: Partial<MovimientoRealDeEfectivo> = {}): MovimientoRealD
 
 function construir(): Command {
   resetDeclarations();
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   registerCashFlowCommand(program, {
     ...DEPS,
     shutdown: () => undefined,
@@ -177,7 +177,7 @@ async function correr(argv: string[]) {
   resetDeclarations();
   let code: number | undefined;
   const errs: unknown[] = [];
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerCashFlowCommand(program, {
     ...DEPS,
     shutdown: (c: number) => {
@@ -199,7 +199,7 @@ async function correr(argv: string[]) {
     return true;
   });
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv]);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();

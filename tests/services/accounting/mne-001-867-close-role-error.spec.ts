@@ -13,10 +13,10 @@ describe('error.MISSING_ROLE_ACCOUNT.year_end_close', () => {
   ])('%s: names the role, what it is and its remedy, in both languages', (role, en, es) => {
     const english = t('error.MISSING_ROLE_ACCOUNT.year_end_close', { role }, 'en');
     expect(english).toContain(`no account is mapped to the role "${role}" on this entity, ${en}`);
-    expect(english).toContain(`mnemosine account role set ${role} <code>`);
+    expect(english).toContain(`mnemosyne account role set ${role} <code>`);
     const spanish = t('error.MISSING_ROLE_ACCOUNT.year_end_close', { role }, 'es');
     expect(spanish).toContain(`no hay cuenta mapeada al rol "${role}" en esta entidad, ${es}`);
-    expect(spanish).toContain(`mnemosine account role set ${role} <código>`);
+    expect(spanish).toContain(`mnemosyne account role set ${role} <código>`);
   });
 
   it('the destination role it names is the one the panel picks', () => {

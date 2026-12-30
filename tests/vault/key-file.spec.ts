@@ -19,7 +19,7 @@ import { SecretVaultError } from '../../src/services/vault/types.js';
 
 const ROOT = path.resolve(__dirname, '../..');
 const TSX = path.join(ROOT, 'node_modules/.bin/tsx');
-const MAGIC = Buffer.from('MNEMOSINE-VAULT-KEY-V1\n', 'ascii');
+const MAGIC = Buffer.from('MNEMOSYNE-VAULT-KEY-V1\n', 'ascii');
 
 let tmp: string;
 let keyDir: string;
@@ -231,7 +231,7 @@ describe('readKeyFile', () => {
       ['only the header', (v) => v.subarray(0, MAGIC.byteLength)],
       ['one byte too many', (v) => Buffer.concat([v, Buffer.from([0x0a])])],
       ['bare 32 bytes, no header', (v) => v.subarray(MAGIC.byteLength)],
-      ['another header', (v) => Buffer.concat([Buffer.from('MNEMOSINE-VAULT-KEY-V2\n'), v.subarray(MAGIC.byteLength)])],
+      ['another header', (v) => Buffer.concat([Buffer.from('MNEMOSYNE-VAULT-KEY-V2\n'), v.subarray(MAGIC.byteLength)])],
       ['a large file', () => Buffer.alloc(1 << 20, 0x41)],
       ['a PEM file', () => Buffer.from('-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n')],
     ])('refuses %s', (_label, mutate) => {

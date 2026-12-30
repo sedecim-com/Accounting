@@ -42,5 +42,5 @@ CREATE TABLE ai_usage (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- `mnemosine usage` always filters by entity and a time window.
+-- `mnemosyne usage` always filters by entity and a time window.
 CREATE INDEX idx_ai_usage_entity_created ON ai_usage(entity_id, created_at);

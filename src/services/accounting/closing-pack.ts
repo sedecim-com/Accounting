@@ -140,7 +140,7 @@ export interface PackEnvelope {
 }
 
 export interface ClosingPack {
-  mnemosine_closing_pack: number;
+  mnemosyne_closing_pack: number;
   sealed: SealedBody;
   /** SHA-256 of the canonical form of `sealed`, hex, lowercase. */
   seal: string;
@@ -295,7 +295,7 @@ export async function buildClosingPack(
     [periodId, entityId]
   );
   return {
-    mnemosine_closing_pack: CLOSING_PACK_SCHEMA_VERSION,
+    mnemosyne_closing_pack: CLOSING_PACK_SCHEMA_VERSION,
     sealed,
     seal: sealOf(sealed),
     envelope: {
@@ -542,12 +542,12 @@ export function parseClosingPack(text: string): ClosingPack {
     throw new Error('Not a closing pack: the file is not valid JSON.');
   }
   const p = parsed as Partial<ClosingPack>;
-  if (typeof p?.mnemosine_closing_pack !== 'number') {
-    throw new Error('Not a closing pack: no `mnemosine_closing_pack` version marker.');
+  if (typeof p?.mnemosyne_closing_pack !== 'number') {
+    throw new Error('Not a closing pack: no `mnemosyne_closing_pack` version marker.');
   }
-  if (p.mnemosine_closing_pack > CLOSING_PACK_SCHEMA_VERSION) {
+  if (p.mnemosyne_closing_pack > CLOSING_PACK_SCHEMA_VERSION) {
     throw new Error(
-      `This dossier is version ${p.mnemosine_closing_pack} and this build understands up to ` +
+      `This dossier is version ${p.mnemosyne_closing_pack} and this build understands up to ` +
         `${CLOSING_PACK_SCHEMA_VERSION}. Verifying it with an older reader would compare fields it does not know about.`
     );
   }

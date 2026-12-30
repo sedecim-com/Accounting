@@ -30,7 +30,7 @@ import { resetLanguage } from '../../src/i18n/index.js';
 
 // ============================================================
 // F06a · las tres hojas contra el reglamento, antes de que el
-// integrador las enchufe en mnemosine.ts. Construir el programa
+// integrador las enchufe en mnemosyne.ts. Construir el programa
 // basta: `declareRisk` revienta en tiempo de REGISTRO, y
 // `auditProgram` recorre el árbol igual que se recorre el binario
 // embarcado.
@@ -62,7 +62,7 @@ const risks = new Map<string, ReturnType<typeof riskOf>>();
 const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset sale apply', 'asset book diff', 'asset list', 'asset show', 'asset reconcile', 'asset tax-schedule export', 'asset category seed', 'asset category create', 'depreciation run', 'depreciation post'];
 
 beforeAll(() => {
-  program = new Command('mnemosine');
+  program = new Command('mnemosyne');
   registerAssetCommand(program, deps);
   registerDepreciationCommand(program, deps);
   violations = auditProgram(program);
@@ -738,9 +738,9 @@ function caught(fn: () => unknown): CliError {
 
 async function createWith(args: string[]): Promise<CliError> {
   const errs: unknown[] = [];
-  const p = new Command('mnemosine').exitOverride();
+  const p = new Command('mnemosyne').exitOverride();
   registerAssetCommand(p, { ...deps, reportError: (e: unknown) => { errs.push(e); } });
-  await p.parseAsync(['node', 'mnemosine', 'asset', 'create', 'Servidor', '--entity', 'ent-1', ...args]);
+  await p.parseAsync(['node', 'mnemosyne', 'asset', 'create', 'Servidor', '--entity', 'ent-1', ...args]);
   return errs[0] as CliError;
 }
 

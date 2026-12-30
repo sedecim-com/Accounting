@@ -12,9 +12,9 @@ import { SYSTEM_USER_EMAIL } from '../../src/services/entity/entity-service.js';
  * The bench of tests/integration/migration-102-under-rls.int.spec.ts, for the
  * reason measured there: this suite runs as a superuser, a superuser ignores
  * RLS, and that is how 040 shipped a purge that purged nothing. Here the
- * runner is a NOBYPASSRLS role that owns the tables, as mnemosine_owner does,
+ * runner is a NOBYPASSRLS role that owns the tables, as mnemosyne_owner does,
  * the policies carry their FORCE, and the session has the `row_security = off`
- * floor of migrate.ts. It is not mnemosine_app: that role owns nothing and has
+ * floor of migrate.ts. It is not mnemosyne_app: that role owns nothing and has
  * no UPDATE on audit_log, so it could not run 325 at all. A superuser on the
  * same database seeds the rows and judges what 325 left.
  *
@@ -191,7 +191,7 @@ beforeAll(async () => {
   );
   await db.query('SET row_security = off');
   for (const file of fs.readdirSync(DIR).filter((f) => f.endsWith('.sql') && Number(f.slice(0, 3)) < 325).sort()) {
-    // 071 ends with RESET ROLE: in production that returns to mnemosine_owner, here to the superuser.
+    // 071 ends with RESET ROLE: in production that returns to mnemosyne_owner, here to the superuser.
     await db.query(`SET ROLE ${MIGRATOR}`);
     await db.query('BEGIN');
     await db.query(sqlOf(file));
@@ -211,7 +211,7 @@ beforeAll(async () => {
   // Firm A has the system user ensureSystemUser creates; firms B and C have none yet.
   await verifier.query(
     `INSERT INTO users (id, tenant_id, email, password_hash, first_name, last_name, is_active, roles)
-     VALUES ($1, $2, $3, $4, 'Mnemosine', 'Setup', false, '["system"]')`,
+     VALUES ($1, $2, $3, $4, 'Mnemosyne', 'Setup', false, '["system"]')`,
     [SYSTEM_USER_A, TENANT_A, SYSTEM_USER_EMAIL, randomBytes(32).toString('hex')]
   );
   s3Puts = [
@@ -360,7 +360,7 @@ describe('with every key in a PUT /v1/admin/integrations/s3 row of a tenant, 325
     // Firms B and C had none: 325 created it the way ensureSystemUser does.
     for (const tenant of [TENANT_B, TENANT_C]) {
       expect(systemUserOf(tenant)).toMatchObject({
-        first_name: 'Mnemosine', last_name: 'Setup', is_active: false, roles: ['system'],
+        first_name: 'Mnemosyne', last_name: 'Setup', is_active: false, roles: ['system'],
       });
       expect(systemUserOf(tenant)?.password_hash).toMatch(/^[0-9a-f]{64}$/);
     }

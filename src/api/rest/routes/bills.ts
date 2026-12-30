@@ -33,7 +33,7 @@ import {
 // response shape.
 //
 // Payments (POST /payments) now go through services/payments/
-// payment-service.ts too, shared with `mnemosine bill pay`. The state
+// payment-service.ts too, shared with `mnemosyne bill pay`. The state
 // question the catalog flagged — every payment written as 'completed',
 // leaving four of the CHECK's states unreachable — is answered there and
 // on purpose: recording a payment means the money already left the bank,
@@ -207,10 +207,10 @@ router.post('/:id/approve', declararRiesgoRuta({ riesgo: 'irreversible', escribe
 // untouched, so a vendor "scheduled" for the 15th was simply unpaid on the
 // 15th, with a sentence in a memo field to show for it.
 //
-// There is no payment scheduler in mnemosine to route this to. Until one
+// There is no payment scheduler in mnemosyne to route this to. Until one
 // exists that actually holds and releases a payment, the endpoint says so.
 const SCHEDULE_PAYMENT_REFUSAL =
-  'mnemosine does not schedule payments: it has no payment scheduler and no connection to your ' +
+  'mnemosyne does not schedule payments: it has no payment scheduler and no connection to your ' +
   'bank, so nothing would be released on the date you give. Pay the bill in your bank, then ' +
   'record it with POST /v1/bills/payments (passing discount_amount if you took an early-payment ' +
   'discount) — that is the call that moves amount_due and posts to the ledger.';
@@ -225,7 +225,7 @@ router.post('/:id/schedule-payment', declararRiesgoRuta({ riesgo: 'externo', esc
 router.post('/payments', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'vendor_payments + payment_allocations + bills.amount_due + journal_entries' }), requirePermission('bills:create'), requireEntityAccess, validateBody(vendorPaymentSchema), asyncHandler(async (req: Request, res: Response) => {
   const { entity_id, vendor_id, payment_amount, payment_method, payment_date, bank_account_id, bank_amount, applications, memo } = req.body;
 
-  // Una sola implementación, compartida con `mnemosine bill pay` y con el
+  // Una sola implementación, compartida con `mnemosyne bill pay` y con el
   // agente. Antes vivía aquí dentro y la terminal no podía alcanzarla, lo
   // que importaba porque el pago es lo que LIBERA el IVA aparcado de un
   // CFDI a crédito: quien operaba por terminal nunca lo acreditaba.

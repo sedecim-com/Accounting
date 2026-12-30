@@ -50,13 +50,13 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
       'mensual_al_cierre. No se elige uno por ti: de esa respuesta depende si las cuotas patronales se ' +
       'apuntan con cada corrida o una vez al mes, y aplicar la omisión como si fuera tu criterio deja el ' +
       'pasivo del mes repartido entre dos formas de contarlo. Corrígela con ' +
-      '`mnemosine pending define provision_cuotas_patronales <por_corrida|mensual_al_cierre>`.'],
+      '`mnemosyne pending define provision_cuotas_patronales <por_corrida|mensual_al_cierre>`.'],
   ['error.VALIDATION_ERROR.payroll.policy.isn_estado_que_causa',
     { value: 'domicilio', known: 'centro_de_trabajo, domicilio_fiscal', choices: 'centro_de_trabajo|domicilio_fiscal' },
     'La política isn_estado_que_causa vale "domicilio" y este motor sólo entiende centro_de_trabajo, ' +
       'domicilio_fiscal. No se elige uno por ti: de esa respuesta depende a qué estado se le declara el ' +
       'ISN, y aplicar la omisión como si fuera tu criterio es cómo se le acaba debiendo a un estado durante ' +
-      'años. Corrígela con `mnemosine pending define isn_estado_que_causa <centro_de_trabajo|domicilio_fiscal>`.'],
+      'años. Corrígela con `mnemosyne pending define isn_estado_que_causa <centro_de_trabajo|domicilio_fiscal>`.'],
   ['error.VALIDATION_ERROR.payroll.date_unreadable', { date: 'marzo de 2026' },
     'Se esperaba una fecha \'YYYY-MM-DD\' y llegó "marzo de 2026": una fecha ilegible aquí produciría una ' +
       'fecha límite plausible y falsa.'],
@@ -69,7 +69,7 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
   ['error.POLICY_VALUE_UNKNOWN.payroll_reader',
     { policy: 'subsidio_al_empleo_redondeo', value: 'truncar', known: 'producto_al_centavo, diario_al_centavo' },
     'La política subsidio_al_empleo_redondeo vale "truncar" y este lector sólo entiende ' +
-      'producto_al_centavo, diario_al_centavo. Corrígela en mnemosine pending.'],
+      'producto_al_centavo, diario_al_centavo. Corrígela en mnemosyne pending.'],
   ['error.VALIDATION_ERROR.payroll.termination_reason', { known: BAJAS },
     `termination_reason inválido o ausente: se esperaba ${BAJAS}. Decide si hay prima de antigüedad, que ` +
       'en un trabajador antiguo es la prestación más grande del finiquito, así que no tiene valor por omisión.'],
@@ -82,14 +82,14 @@ const ENGLISH: readonly Case[] = [
       'por_corrida, mensual_al_cierre. None is chosen for you: that answer decides whether the employer ' +
       'contributions are booked with each run or once a month, and applying the default as if it were your ' +
       'criterion leaves the month\'s liability split between two ways of counting it. Correct it with ' +
-      '`mnemosine pending define provision_cuotas_patronales <por_corrida|mensual_al_cierre>`.'],
+      '`mnemosyne pending define provision_cuotas_patronales <por_corrida|mensual_al_cierre>`.'],
   ['error.VALIDATION_ERROR.payroll.policy.isn_estado_que_causa',
     { value: 'domicilio', known: 'centro_de_trabajo, domicilio_fiscal', choices: 'centro_de_trabajo|domicilio_fiscal' },
     'The policy isn_estado_que_causa is set to "domicilio" and this engine only understands ' +
       'centro_de_trabajo, domicilio_fiscal. None is chosen for you: that answer decides which state the ISN ' +
       'is declared to, and applying the default as if it were your criterion is how a firm ends up owing a ' +
       'state for years. Correct it with ' +
-      '`mnemosine pending define isn_estado_que_causa <centro_de_trabajo|domicilio_fiscal>`.'],
+      '`mnemosyne pending define isn_estado_que_causa <centro_de_trabajo|domicilio_fiscal>`.'],
   ['error.VALIDATION_ERROR.payroll.date_unreadable', { date: 'marzo de 2026' },
     'Expected a date \'YYYY-MM-DD\' and got "marzo de 2026": an unreadable date here would produce a ' +
       'plausible and false due date.'],
@@ -102,7 +102,7 @@ const ENGLISH: readonly Case[] = [
   ['error.POLICY_VALUE_UNKNOWN.payroll_reader',
     { policy: 'subsidio_al_empleo_redondeo', value: 'truncar', known: 'producto_al_centavo, diario_al_centavo' },
     'The policy subsidio_al_empleo_redondeo is set to "truncar" and this reader only understands ' +
-      'producto_al_centavo, diario_al_centavo. Correct it in mnemosine pending.'],
+      'producto_al_centavo, diario_al_centavo. Correct it in mnemosyne pending.'],
   ['error.VALIDATION_ERROR.payroll.termination_reason', { known: BAJAS },
     `termination_reason is invalid or missing: expected ${BAJAS}. It decides whether a seniority premium ` +
       'is owed, which for a long-serving worker is the largest item of the severance settlement, so it has ' +
@@ -182,10 +182,10 @@ describe('the sites throw the key, with the code and field they always had', () 
       messageKey: { key: 'error.POLICY_VALUE_UNKNOWN.payroll_reader', params: { policy, value, known } },
     });
     expect((err as AccountingError).localized('es')).toBe(
-      `La política ${policy} vale "${value}" y este lector sólo entiende ${known}. Corrígela en mnemosine pending.`
+      `La política ${policy} vale "${value}" y este lector sólo entiende ${known}. Corrígela en mnemosyne pending.`
     );
     expect((err as AccountingError).message).toBe(
-      `The policy ${policy} is set to "${value}" and this reader only understands ${known}. Correct it in mnemosine pending.`
+      `The policy ${policy} is set to "${value}" and this reader only understands ${known}. Correct it in mnemosyne pending.`
     );
   });
 });

@@ -56,7 +56,7 @@ describe('system docs', () => {
     for (const topic of ['accounting', 'receivables', 'payables', 'mexico-cfdi', 'payroll'] as DocTopic[]) {
       expect(readDoc(topic)).toMatch(/human/i);
     }
-    expect(readDoc('mnemosine')).toMatch(/cannot EXECUTE — but you GUIDE/);
+    expect(readDoc('mnemosyne')).toMatch(/cannot EXECUTE — but you GUIDE/);
   });
 });
 
@@ -161,9 +161,9 @@ describe('read_docs pagina los temas que no caben en un resultado', () => {
   });
 
   it('un tema que cabe entero llega intacto, sin cabecera', () => {
-    expect(docPartCount('mnemosine')).toBe(1);
-    expect(readDoc('mnemosine')).toBe(readDoc('mnemosine', 1));
-    expect(readDoc('mnemosine')).not.toMatch(/^\[read_docs/);
+    expect(docPartCount('mnemosyne')).toBe(1);
+    expect(readDoc('mnemosyne')).toBe(readDoc('mnemosyne', 1));
+    expect(readDoc('mnemosyne')).not.toMatch(/^\[read_docs/);
   });
 });
 

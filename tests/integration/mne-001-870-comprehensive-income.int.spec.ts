@@ -72,7 +72,7 @@ afterAll(async () => {
 type Rows = Array<Record<string, string>>;
 
 async function run(on: Fixture, command: string[], argv: string[] = YEAR): Promise<{ code: number; rows: Rows; err: string }> {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   let code = -1;
   const out: string[] = [];
   const err: string[] = [];
@@ -96,7 +96,7 @@ async function run(on: Fixture, command: string[], argv: string[] = YEAR): Promi
     registerReportCommand(program, deps);
     registerStatementCommand(program, deps);
     await program.parseAsync(
-      ['node', 'mnemosine', ...command, ...argv, '--tenant', on.tenantId, '--entity', on.entityId, '--json'],
+      ['node', 'mnemosyne', ...command, ...argv, '--tenant', on.tenantId, '--entity', on.entityId, '--json'],
       { from: 'node' }
     );
   } finally {

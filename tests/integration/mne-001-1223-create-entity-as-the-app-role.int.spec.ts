@@ -7,17 +7,17 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 // ============================================================
 // MNE-001-1223 (#1293) · THE FIRST ENTITY IS CREATED UNDER THE APP'S ROLE
 //
-// `mnemosine init`, run as mnemosine_app on a database with no tenant, created
+// `mnemosyne init`, run as mnemosyne_app on a database with no tenant, created
 // the tenant and then stopped at the policy of `organizations`: nothing had
 // told the transaction which tenant it was writing for. The same happened with
 // one tenant and no --tenant. createEntity now sets it on its own transaction.
 //
 // The role is a NOLOGIN probe without BYPASSRLS taken with SET LOCAL ROLE, as in
 // tenant-isolation.int.spec.ts; every case rolls back. The whole command, as
-// mnemosine_app and from an installed build, is run by scripts/smoke-dist.sh.
+// mnemosyne_app and from an installed build, is run by scripts/smoke-dist.sh.
 // ============================================================
 
-const PROBE = 'mnemosine_rls_probe_1223';
+const PROBE = 'mnemosyne_rls_probe_1223';
 
 let admin: pg.Client;
 let a: Fixture;

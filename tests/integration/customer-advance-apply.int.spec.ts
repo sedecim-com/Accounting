@@ -52,7 +52,7 @@ async function receipt(argv: string[], confirm = false) {
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerReceiptCommand(program, {
       palette: plain,
       shutdown: () => undefined,
@@ -60,7 +60,7 @@ async function receipt(argv: string[], confirm = false) {
       ...(confirm ? { confirm: async (q: string) => { asked.push(q); return true; } } : {}),
     });
     const tail = ['-e', mx.entityId, '-t', mx.tenantId, '--json', ...(confirm ? [] : ['-y'])];
-    await program.parseAsync(['node', 'mnemosine', 'receipt', ...argv, ...tail]);
+    await program.parseAsync(['node', 'mnemosyne', 'receipt', ...argv, ...tail]);
   } catch (e) {
     errors.push(e);
   } finally {

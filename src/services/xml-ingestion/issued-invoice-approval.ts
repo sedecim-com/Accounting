@@ -45,7 +45,7 @@ export function ppdIepsWithoutRole(uuid: string, ieps: Decimal.Value): Validatio
 /** `customer create` as printed in the refusal, runnable: both values come from the XML. */
 export function customerCreateCommand(name: string, rfc: string): string {
   const q = (raw: string) => `'${raw.replace(/'/g, "'\\''")}'`;
-  return `mnemosine customer create --name ${q(name)} --tax-id ${q(rfc)}`;
+  return `mnemosyne customer create --name ${q(name)} --tax-id ${q(rfc)}`;
 }
 
 /** A customer of the entity that carries the receiver's RFC; `name` is its company name, or first plus last name. */
@@ -339,8 +339,8 @@ export async function registerIssuedInvoice(
         `${active ? 'active' : 'archived'} customers of this entity match it: ` +
         `${choice.several.map((c) => c.customer_number).join(', ')}. ` +
         (active
-          ? "Archive the duplicate with `mnemosine customer archive <number> --reason '<why>'` "
-          : 'Restore the one it belongs to with `mnemosine customer restore <number>` ') +
+          ? "Archive the duplicate with `mnemosyne customer archive <number> --reason '<why>'` "
+          : 'Restore the one it belongs to with `mnemosyne customer restore <number>` ') +
         wording.afterCustomer,
       'customer_id'
     );

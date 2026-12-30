@@ -31,6 +31,6 @@ draft (yours) or a named command (the human's).
       precedent.
 
 ## Final
-- [ ] `mnemosine pending` empty.
+- [ ] `mnemosyne pending` empty.
 - [ ] Trial balance signs reviewed.
-- [ ] Human runs `mnemosine close`.
+- [ ] Human runs `mnemosyne close`.

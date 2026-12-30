@@ -53,7 +53,7 @@ import { textIn, type KeyedText } from '../utils/errors.js';
 import { registerRequestFileLeaves, type RequestFileEngine } from './e-accounting-request-command.js';
 
 // ============================================================
-// mnemosine e-accounting · contabilidad-electronica — EL XML QUE SE ENTREGA
+// mnemosyne e-accounting · contabilidad-electronica — EL XML QUE SE ENTREGA
 //
 // CINCO HOJAS, FILAS DE FASE 1 DEL CATÁLOGO (docs/cli-command-catalog.md):
 //
@@ -522,40 +522,40 @@ export function registerEAccountingCommand(
 Examples:
   # See the verdict before anything is archived: it builds the CtaCatalogo and
   # names the accounts that would block it, writing nothing.
-  mnemosine e-accounting catalog generate --period 2026-07 --dry-run
+  mnemosyne e-accounting catalog generate --period 2026-07 --dry-run
   # The real run, with a copy of the XML next to the archived one.
-  mnemosine e-accounting catalog generate --period 2026-07 -o catalogo-2026-07.xml --yes
+  mnemosyne e-accounting catalog generate --period 2026-07 -o catalogo-2026-07.xml --yes
 `,
     balanceGenerate: `
 Examples:
   # The monthly balance, shown and checked before it is archived.
-  mnemosine e-accounting balance generate --period 2026-07 --dry-run
+  mnemosyne e-accounting balance generate --period 2026-07 --dry-run
   # An amended filing: type C needs the date the balance was modified. Without
   # --type it is N, or C when the month already has a sealed normal balance.
-  mnemosine e-accounting balance generate --period 2026-07 --type C --modified 2026-09-15 --yes
+  mnemosyne e-accounting balance generate --period 2026-07 --type C --modified 2026-09-15 --yes
   # The year-end balance, filed as month 13. With --closing the period names the
   # FISCAL YEAR: it declares the closing adjustments, not December again.
-  mnemosine e-accounting balance generate --period 2026 --closing --yes
+  mnemosyne e-accounting balance generate --period 2026 --closing --yes
 `,
     catalogSeal: `
 Examples:
   # Seal the catalog you generated and reviewed for July, and keep a copy of it.
   # Only under efirma_sellado_contabilidad_electronica = sellar_con_custodia.
-  mnemosine e-accounting catalog seal --period 2026-07 -o catalogo-2026-07-sellado.xml
+  mnemosyne e-accounting catalog seal --period 2026-07 -o catalogo-2026-07-sellado.xml
 `,
     balanceSeal: `
 Examples:
   # Seal the archived July balance. Nothing is filed: upload it in the SAT portal.
-  mnemosine e-accounting balance seal --period 2026-07
+  mnemosyne e-accounting balance seal --period 2026-07
   # The year-end balance (month 13) of fiscal year 2026.
-  mnemosine e-accounting balance seal --period 2026 --closing
+  mnemosyne e-accounting balance seal --period 2026 --closing
 `,
     balanceCheck: `
 Examples:
   # Re-run what the authority re-runs over the month, before you seal anything.
-  mnemosine e-accounting balance check --period 2026-07
+  mnemosyne e-accounting balance check --period 2026-07
   # The year-end balance, with warnings made blocking so cron stops on them (exit 4).
-  mnemosine e-accounting balance check --period 2026 --closing --strict
+  mnemosyne e-accounting balance check --period 2026 --closing --strict
 `,
   };
 

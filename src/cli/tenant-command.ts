@@ -17,7 +17,7 @@ import {
 import { t, type TranslationKey } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine tenant  (#326 · MNE-001-085)
+// mnemosyne tenant  (#326 · MNE-001-085)
 //
 // The firm as something an operator can create and see without SQL. Before
 // this family a tenant appeared only as a side effect of the first
@@ -32,14 +32,14 @@ const EXAMPLES = {
   list: `
 Examples:
   # Every firm of this installation; the one in session carries a *.
-  mnemosine tenant list
+  mnemosyne tenant list
 `,
   create: `
 Examples:
   # A second firm on the same installation; its id goes to --tenant afterwards.
-  mnemosine tenant create "Despacho Alameda"
+  mnemosyne tenant create "Despacho Alameda"
   # Name the handle yourself when the derived one is taken.
-  mnemosine tenant create "Despacho Alameda" --subdomain alameda-norte --json
+  mnemosyne tenant create "Despacho Alameda" --subdomain alameda-norte --json
 `,
 };
 
@@ -138,7 +138,7 @@ export function registerTenantCommand(program: Command, deps: TenantCommandDeps)
       const width = Math.max(...(['platform.label.tenant', 'platform.label.next'] as const).map((k) => t(k).length)) + 2;
       const label = (k: TranslationKey) => t(k).padEnd(width);
       process.stderr.write(p.dim(`  ${label('platform.label.tenant')}${result.tenantId}\n`));
-      process.stderr.write(p.dim(`  ${label('platform.label.next')}mnemosine entity create <name> --tax-id <rfc> -t ${result.tenantId}\n`));
+      process.stderr.write(p.dim(`  ${label('platform.label.next')}mnemosyne entity create <name> --tax-id <rfc> -t ${result.tenantId}\n`));
     })
   );
 }

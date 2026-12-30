@@ -19,8 +19,8 @@
 // lives ten minutes at most.
 // ============================================================
 
-export const SESSION_COOKIE = '__Host-mnemosine_session';
-export const LOGIN_COOKIE = '__Host-mnemosine_login';
+export const SESSION_COOKIE = '__Host-mnemosyne_session';
+export const LOGIN_COOKIE = '__Host-mnemosyne_login';
 
 const SESSION_COOKIE_ATTRIBUTES = 'HttpOnly; Secure; SameSite=Strict; Path=/';
 const LOGIN_COOKIE_ATTRIBUTES = 'HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600';

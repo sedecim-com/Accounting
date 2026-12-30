@@ -42,7 +42,7 @@ const healthy = (): StatementTie[] => [
 
 async function runCli(argv: string[]): Promise<{ code: number | undefined; out: string; err: string }> {
   resetDeclarations();
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   let code: number | undefined;
   registerTieOutCommand(program, {
     palette: noColor,
@@ -54,7 +54,7 @@ async function runCli(argv: string[]): Promise<{ code: number | undefined; out: 
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { out += String(chunk); return true; });
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => { err += String(chunk); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv], { from: 'node' });
+    await program.parseAsync(['node', 'mnemosyne', ...argv], { from: 'node' });
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();
@@ -74,7 +74,7 @@ afterEach(() => resetLanguage());
 describe('tie-out check', () => {
   it('is a read an agent may run, under both names', () => {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerTieOutCommand(program, { palette: noColor, shutdown: () => {}, reportError: () => {} });
     const noun = program.commands.find((c) => c.name() === 'tie-out')!;
     const leaf = noun.commands.find((c) => c.name() === 'check')!;
@@ -151,7 +151,7 @@ describe('a scope that is not built', () => {
     const r = await runCli(['tie-out', 'check', '--scope', scope, ...RANGE]);
     expect(r.code).toBe(2);
     expect(r.err).toContain(`The scope "${scope}" of tie-out check is not built yet: nothing was compared.`);
-    expect(r.err.includes('mnemosine ar reconcile') || r.err.includes('mnemosine ap reconcile')).toBe(scope === 'ar' || scope === 'ap');
+    expect(r.err.includes('mnemosyne ar reconcile') || r.err.includes('mnemosyne ap reconcile')).toBe(scope === 'ar' || scope === 'ap');
     expect(r.out).toBe('');
     expect(getStatementTies).not.toHaveBeenCalled();
   });

@@ -7,7 +7,7 @@ import type { ErrorMessageKey } from './errors.js';
 //
 // Two surfaces show Zod issues to a person: the 422 body of the REST API
 // (validateBody and validateQuery, middleware/async-handler.ts) and the error
-// that rejects a mnemosine.config.json (ai/providers/config.ts). Both read
+// that rejects a mnemosyne.config.json (ai/providers/config.ts). Both read
 // their issues from here and nowhere else, so what they say is decided in one
 // file.
 //

@@ -71,7 +71,7 @@ const movement = (extra: Record<string, unknown> = {}) => ({
 });
 // The cap's English since MNE-001-588; before it every language read the Spanish that es.ts keeps.
 const CAP_LINE =
-  'transactions: 5001 transactions arrived and 5000 fit in one request. Split the statement, or load it with `mnemosine bank statement import`, which inserts in batches.';
+  'transactions: 5001 transactions arrived and 5000 fit in one request. Split the statement, or load it with `mnemosyne bank statement import`, which inserts in batches.';
 const INVALID = 'Invalid request body: ';
 
 describe('G1 · every REST body probe answers what zod 3 answered (bar the #407 over-cap 422)', () => {
@@ -536,8 +536,8 @@ describe('G6 · every message a schema sets itself is a catalogue key (MNE-001-5
       'the bank statement import',
       'POST /v1/bank-accounts/:account_id/import',
       { transactions: over(5001) },
-      'transactions: 5001 transactions arrived and 5000 fit in one request. Split the statement, or load it with `mnemosine bank statement import`, which inserts in batches.',
-      'transactions: llegaron 5001 movimientos y caben 5000 por petición. Parte el extracto, o cárgalo con `mnemosine bank statement import`, que inserta por lotes.',
+      'transactions: 5001 transactions arrived and 5000 fit in one request. Split the statement, or load it with `mnemosyne bank statement import`, which inserts in batches.',
+      'transactions: llegaron 5001 movimientos y caben 5000 por petición. Parte el extracto, o cárgalo con `mnemosyne bank statement import`, que inserta por lotes.',
     ],
     [
       'the lines of a vendor bill',
@@ -564,8 +564,8 @@ describe('G6 · every message a schema sets itself is a catalogue key (MNE-001-5
       'the lines of a journal entry',
       'POST /v1/journal-entries',
       { lines: over(1001) },
-      'lines: 1001 lines arrived and 1000 fit in one request. A journal entry longer than that is an import: split it, or use `mnemosine entry import`.',
-      'lines: llegaron 1001 renglones y caben 1000 por petición. Una póliza más larga que eso es una importación: pártela, o usa `mnemosine entry import`.',
+      'lines: 1001 lines arrived and 1000 fit in one request. A journal entry longer than that is an import: split it, or use `mnemosyne entry import`.',
+      'lines: llegaron 1001 renglones y caben 1000 por petición. Una póliza más larga que eso es una importación: pártela, o usa `mnemosyne entry import`.',
     ],
     [
       'the ids of a bulk pre-registration action',
@@ -578,8 +578,8 @@ describe('G6 · every message a schema sets itself is a catalogue key (MNE-001-5
       'the XML documents of an upload',
       'POST /v1/upload',
       { xml_contents: over(101) },
-      'xml_contents: 101 documents arrived and 100 fit in one request. Split the batch, or load it with `mnemosine ingest`, which processes one file at a time.',
-      'xml_contents: llegaron 101 documentos y caben 100 por petición. Parte el lote, o cárgalo con `mnemosine ingest`, que procesa por archivo.',
+      'xml_contents: 101 documents arrived and 100 fit in one request. Split the batch, or load it with `mnemosyne ingest`, which processes one file at a time.',
+      'xml_contents: llegaron 101 documentos y caben 100 por petición. Parte el lote, o cárgalo con `mnemosyne ingest`, que procesa por archivo.',
     ],
   ];
 

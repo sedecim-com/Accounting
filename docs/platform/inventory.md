@@ -10,7 +10,7 @@
 | Framework | Express 5 (API REST), Commander (CLI), PostgreSQL con RLS | `package.json`, `docs/wiki/Arquitectura.md` |
 | Actividad | Activo: 455 commits en 12 meses, el último el 2026-09-25 | `git log --since='12 months ago' origin/main` |
 | Autores principales | @vic2099; Dependabot; dos commits de otra persona de Sedecim | `git shortlog -sne` |
-| Qué expone | CLI `mnemosine`; API REST `/v1` (contrato v0: `docs/openapi.json`); `/public/v1` apagada por omisión; archivos para el SAT y el IMSS | `docs/SCOPE.md`, «Interacciones» |
+| Qué expone | CLI `mnemosyne`; API REST `/v1` (contrato v0: `docs/openapi.json`); `/public/v1` apagada por omisión; archivos para el SAT y el IMSS | `docs/SCOPE.md`, «Interacciones» |
 | Qué consume de otros repos | Nada | búsqueda de URLs y clientes HTTP en `src/` |
 | Qué consume de terceros | Contalink, SAT (estado de CFDI), PAC, proveedores de modelo, AWS Secrets Manager. zkVerify está declarado y es simulado: lo retira el [ADR-0009](../adr/0009-retire-the-simulated-attestation.md) | `catalog-info.yaml`, campo `external` |
 | Datos | Postgres propio (dueño único), Redis sólo para el limitador de la API | `src/config/index.ts`, `src/api/rest/middleware/rate-limiter.ts` |

@@ -180,7 +180,7 @@ describe('N · New York, NYC, statutory: boxes 15 to 20 and box 13', () => {
 describe('w2 prepare, the leaf', () => {
   async function leaf(args: string[]): Promise<void> {
     seen.out = ''; seen.err = ''; seen.exitCode = -1; seen.errors = [];
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     const id = (text: string) => text;
     registerW2PrepareCommand(program, {
       palette: { dim: id, bold: id, cyan: id, red: id, green: id, yellow: id } as never,
@@ -190,7 +190,7 @@ describe('w2 prepare, the leaf', () => {
     const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => { seen.err += String(chunk); return true; });
     try {
-      await program.parseAsync(['node', 'mnemosine', ...args, '--entity', f.entityId, '--tenant', f.tenantId]);
+      await program.parseAsync(['node', 'mnemosyne', ...args, '--entity', f.entityId, '--tenant', f.tenantId]);
     } finally {
       stdout.mockRestore();
       stderr.mockRestore();

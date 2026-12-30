@@ -107,7 +107,7 @@ const ROUTES: Route[] = [
 
 const LOCALE_OF: Record<Language, Locale> = { es: 'es-MX', en: 'en-US' };
 const OTHER: Record<Language, Language> = { es: 'en', en: 'es' };
-const savedLocaleEnv = process.env.MNEMOSINE_LOCALE;
+const savedLocaleEnv = process.env.MNEMOSYNE_LOCALE;
 
 /** What a step after `negotiateLocale` records, as #656's entity step will; null records nothing. */
 let recordedRung: Locale | null = null;
@@ -145,15 +145,15 @@ beforeAll(async () => {
 afterEach(() => {
   recordedRung = null;
   resetLanguage();
-  if (savedLocaleEnv === undefined) delete process.env.MNEMOSINE_LOCALE;
-  else process.env.MNEMOSINE_LOCALE = savedLocaleEnv;
+  if (savedLocaleEnv === undefined) delete process.env.MNEMOSYNE_LOCALE;
+  else process.env.MNEMOSYNE_LOCALE = savedLocaleEnv;
 });
 
 afterAll(async () => {
   await new Promise<void>((ok) => server.close(() => ok()));
 });
 
-type ProcessPin = 'setLanguage' | 'MNEMOSINE_LOCALE';
+type ProcessPin = 'setLanguage' | 'MNEMOSYNE_LOCALE';
 
 /** The server process in `language`: pinned, or unpinned and started with that locale. */
 function pinProcess(language: Language, how: ProcessPin = 'setLanguage'): void {
@@ -162,7 +162,7 @@ function pinProcess(language: Language, how: ProcessPin = 'setLanguage'): void {
     return;
   }
   resetLanguage();
-  process.env.MNEMOSINE_LOCALE = LOCALE_OF[language];
+  process.env.MNEMOSYNE_LOCALE = LOCALE_OF[language];
 }
 
 /**
@@ -206,7 +206,7 @@ function identityOf(f: Record<string, unknown> | CashDeductibilityFinding) {
 }
 
 describe.each(ROUTES)('$name: deductibility_findings[].message', (route) => {
-  it.each<ProcessPin>(['setLanguage', 'MNEMOSINE_LOCALE'])(
+  it.each<ProcessPin>(['setLanguage', 'MNEMOSYNE_LOCALE'])(
     'follows Accept-Language, not the process language (process set by %s)',
     async (how) => {
       pinProcess('en', how);

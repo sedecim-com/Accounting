@@ -223,7 +223,7 @@ export function construirOpenAPI(
   return {
     openapi: VERSION_OPENAPI,
     info: {
-      title: 'mnemosine — Accounting Core API',
+      title: 'mnemosyne — Accounting Core API',
       version: opciones.version ?? '1.0.0',
       description: DESCRIPCION,
     },
@@ -685,7 +685,7 @@ const COMPONENTES: Record<string, unknown> = {
     ),
     ErrorInterno: respuesta('Unhandled failure (INTERNAL_SERVER_ERROR).'),
     NotAvailable: respuesta(
-      'The act this operation names is one mnemosine does not perform (NOT_IMPLEMENTED). No part of it ' +
+      'The act this operation names is one mnemosyne does not perform (NOT_IMPLEMENTED). No part of it ' +
         'took place, and a retry gets the same answer: `message` says where the act is done.'
     ),
   },

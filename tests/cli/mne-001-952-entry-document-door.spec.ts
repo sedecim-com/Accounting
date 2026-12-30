@@ -85,14 +85,14 @@ async function run(argv: string[], source: string | null, lang: 'en' | 'es' = 'e
   out = '';
   resetDeclarations();
   const state: { code?: number; error?: Localized } = {};
-  const cli = new Command('mnemosine').exitOverride();
+  const cli = new Command('mnemosyne').exitOverride();
   registerEntryCommand(cli, {
     palette,
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     shutdown: (code: number) => { state.code = code; },
     reportError: (e: unknown) => { state.error = e as Localized; },
   });
-  await cli.parseAsync(['node', 'mnemosine', ...argv, '-e', 'E1']);
+  await cli.parseAsync(['node', 'mnemosyne', ...argv, '-e', 'E1']);
   return { code: state.code, error: state.error, shown: state.error?.localized?.() ?? '', out };
 }
 
@@ -124,7 +124,7 @@ describe('MNE-001-952 · entry reverse and entry void refuse a document\'s entry
       expect(seen.shown).toBe(
         `Entry JE-0042 belongs to a document (${source}): reversing or voiding it alone would move the ledger back while ` +
           'the document stays as it was, still counted by the DIOT and the IVA paper. Correct it through the document with ' +
-          `mnemosine ${command}, which reverses this entry with it. Nothing was written.`
+          `mnemosyne ${command}, which reverses this entry with it. Nothing was written.`
       );
       expect(reverseJournalEntry).not.toHaveBeenCalled();
       expect(voidJournalEntry).not.toHaveBeenCalled();
@@ -137,7 +137,7 @@ describe('MNE-001-952 · entry reverse and entry void refuse a document\'s entry
     const seen = await run(['entry', 'reverse', 'JE-0042', ...REASON, '--yes'], 'bill', 'es');
     expect(seen.shown).toBe(
       'La póliza JE-0042 es de un documento (bill): reversarla o anularla sola regresaría el mayor con el documento ' +
-        'intacto, y la DIOT y el papel del IVA lo seguirían contando. Corrígela desde el documento con mnemosine bill void, ' +
+        'intacto, y la DIOT y el papel del IVA lo seguirían contando. Corrígela desde el documento con mnemosyne bill void, ' +
         'que reversa esta póliza junto con él. No se escribió nada.'
     );
   });

@@ -158,7 +158,7 @@ describe('MNE-001-1168 · legal entities', () => {
   it('none active, with its fix', async () => {
     answer(['FROM legal_entities WHERE is_active', [{ n: '0' }]]);
     await scenario('entities.none', checkEntities, [
-      ['ninguna entidad activa', 'mnemosine init  (o npm run seed para datos de demostración)'],
+      ['ninguna entidad activa', 'mnemosyne init  (o npm run seed para datos de demostración)'],
     ]);
   });
 
@@ -181,11 +181,11 @@ describe('MNE-001-1168 · account roles', () => {
   it('entities without roles: one, and four of which three are named', async () => {
     answer(['count(ar.role)', [entity('Acme', '0')]]);
     await scenario('account-roles.unseeded.one', checkAccountRoles, [
-      ['1 entidad sin roles de cuenta: Acme — no se pueden contabilizar sus facturas emitidas ni las recibidas', 'mnemosine init --section identity'],
+      ['1 entidad sin roles de cuenta: Acme — no se pueden contabilizar sus facturas emitidas ni las recibidas', 'mnemosyne init --section identity'],
     ]);
     answer(['count(ar.role)', ['Acme', 'Beta', 'Gama', 'Delta'].map((n) => entity(n, '0'))]);
     await scenario('account-roles.unseeded.many', checkAccountRoles, [
-      ['4 entidades sin roles de cuenta: Acme, Beta, Gama — no se pueden contabilizar sus facturas emitidas ni las recibidas', 'mnemosine init --section identity'],
+      ['4 entidades sin roles de cuenta: Acme, Beta, Gama — no se pueden contabilizar sus facturas emitidas ni las recibidas', 'mnemosyne init --section identity'],
     ]);
   });
 
@@ -194,7 +194,7 @@ describe('MNE-001-1168 · account roles', () => {
     await scenario('account-roles.iva-missing.one', checkAccountRoles, [
       [
         'a 1 entidad mexicana le faltan roles de IVA: Acme → iva_trasladado_no_cobrado — el IVA en flujo de efectivo no se puede contabilizar sin los cuatro',
-        'mnemosine init --section identity  (vuelve a sembrar los roles sin duplicar ninguno)',
+        'mnemosyne init --section identity  (vuelve a sembrar los roles sin duplicar ninguno)',
       ],
     ]);
     answer(
@@ -207,7 +207,7 @@ describe('MNE-001-1168 · account roles', () => {
     await scenario('account-roles.iva-missing.many', checkAccountRoles, [
       [
         'a 2 entidades mexicanas les faltan roles de IVA: Acme → iva_pendiente_acreditar, iva_trasladado; Beta → iva_acreditable — el IVA en flujo de efectivo no se puede contabilizar sin los cuatro',
-        'mnemosine init --section identity  (vuelve a sembrar los roles sin duplicar ninguno)',
+        'mnemosyne init --section identity  (vuelve a sembrar los roles sin duplicar ninguno)',
       ],
     ]);
   });
@@ -236,8 +236,8 @@ describe('MNE-001-496 · the roles of a received IEPS', () => {
 
   it('entities whose IEPS is creditable: one, and four of which three are named', async () => {
     const fix =
-      'mnemosine account role seed --entity <entity>; si el catálogo usa la 1166 para otra cosa, apunta el rol a una cuenta de activo de saldo deudor: ' +
-      'mnemosine account role set ieps_pendiente_acreditar <account> --entity <entity>';
+      'mnemosyne account role seed --entity <entity>; si el catálogo usa la 1166 para otra cosa, apunta el rol a una cuenta de activo de saldo deudor: ' +
+      'mnemosyne account role set ieps_pendiente_acreditar <account> --entity <entity>';
     answer(['AS missing', [lacking('Acme')]], answered('acreditable'));
     expect((await checkReceivedIepsRoles()).level).toBe('warn');
     await scenario('received-ieps-roles.missing.one', checkReceivedIepsRoles, [
@@ -268,7 +268,7 @@ describe('MNE-001-1168 · withholding accounts', () => {
   });
 
   it('entities off the layout: one, and four of which three are named', async () => {
-    const fix = 'mnemosine account role sync --entity <entity> --dry-run, y después sin --dry-run';
+    const fix = 'mnemosyne account role sync --entity <entity> --dry-run, y después sin --dry-run';
     withholding.plans = [plan('Acme')];
     await scenario('withholding-accounts.off.one', checkWithholdingAccounts, [
       ['1 entidad cuyos roles de retenciones no siguen withholding_accounts_layout: Acme (isr_retenido[honorarios]: 2140 → 2141)', fix],
@@ -385,7 +385,7 @@ describe('MNE-001-1168 · doctor --json', () => {
       name: 'Entidades legales',
       level: 'fail',
       detail: 'ninguna entidad activa',
-      fix: 'mnemosine init  (o npm run seed para datos de demostración)',
+      fix: 'mnemosyne init  (o npm run seed para datos de demostración)',
     });
   });
 });
@@ -422,14 +422,14 @@ describe('MNE-001-1169 · connection transport', () => {
 
 describe('MNE-001-1169 · tenant isolation', () => {
   const role = (over: object): void =>
-    answer(['rolbypassrls', [{ current_user: 'mnemosine_app', is_super: false, bypass: false, rls_tables: '57', ...over }]]);
+    answer(['rolbypassrls', [{ current_user: 'mnemosyne_app', is_super: false, bypass: false, rls_tables: '57', ...over }]]);
 
   it('no table with RLS, a role that ignores it in both ways, and a role subject to it', async () => {
     role({ rls_tables: '0' });
     await scenario('isolation.off', checkTenantIsolation, [
       ['la RLS no está habilitada en ninguna tabla', 'npm run migrate (vuelve a aplicar src/database/rls-policies.sql)'],
     ]);
-    const fix = 'Conéctate como mnemosine_app: ver scripts/provision-roles.sql';
+    const fix = 'Conéctate como mnemosyne_app: ver scripts/provision-roles.sql';
     role({ current_user: 'postgres', is_super: true });
     await scenario('isolation.superuser', checkTenantIsolation, [
       ['RLS habilitada en 57 tablas, pero el rol "postgres" la ignora (SUPERUSER)', fix],
@@ -440,11 +440,11 @@ describe('MNE-001-1169 · tenant isolation', () => {
     ]);
     role({});
     await scenario('isolation.ok.many', checkTenantIsolation, [
-      ['RLS habilitada en 57 tablas, y el rol "mnemosine_app" está sujeto a sus políticas'],
+      ['RLS habilitada en 57 tablas, y el rol "mnemosyne_app" está sujeto a sus políticas'],
     ]);
     role({ rls_tables: '1' });
     await scenario('isolation.ok.one', checkTenantIsolation, [
-      ['RLS habilitada en 1 tabla, y el rol "mnemosine_app" está sujeto a sus políticas'],
+      ['RLS habilitada en 1 tabla, y el rol "mnemosyne_app" está sujeto a sus políticas'],
     ]);
   });
 });
@@ -456,11 +456,11 @@ describe('MNE-001-1169 · pending work', () => {
     queued('0', '0', '0');
     await scenario('pending.none', checkPendingWork, [['nada en cola']]);
     queued('1', '1', '1');
-    await scenario('pending.one', checkPendingWork, [['1 borrador, 1 pregunta, 1 operación externa', 'mnemosine pending']]);
+    await scenario('pending.one', checkPendingWork, [['1 borrador, 1 pregunta, 1 operación externa', 'mnemosyne pending']]);
     queued('4', '3', '2');
-    await scenario('pending.many', checkPendingWork, [['4 borradores, 3 preguntas, 2 operaciones externas', 'mnemosine pending']]);
+    await scenario('pending.many', checkPendingWork, [['4 borradores, 3 preguntas, 2 operaciones externas', 'mnemosyne pending']]);
     queued('0', '2', '0');
-    await scenario('pending.questions', checkPendingWork, [['2 preguntas', 'mnemosine pending']]);
+    await scenario('pending.questions', checkPendingWork, [['2 preguntas', 'mnemosyne pending']]);
   });
 });
 
@@ -472,12 +472,12 @@ describe('MNE-001-1169 · fiscal credentials', () => {
   it('none loaded, with the command that loads one', async () => {
     loaded('0', null);
     await scenario('credentials.none', check, [
-      ['ninguna cargada (no hace falta para operar)', 'mnemosine sat cred add  (sólo si vas a descargar del SAT)'],
+      ['ninguna cargada (no hace falta para operar)', 'mnemosyne sat cred add  (sólo si vas a descargar del SAT)'],
     ]);
   });
 
   it('expired, about to expire and in force, with their plurals', async () => {
-    const renew = 'Renueva la e.firma en el SAT y vuelve a cargarla: mnemosine sat cred add';
+    const renew = 'Renueva la e.firma en el SAT y vuelve a cargarla: mnemosyne sat cred add';
     loaded('1', '2026-07-01');
     await scenario('credentials.expired.one', check, [['1 cargada, y YA VENCIÓ', renew]]);
     loaded('3', '2026-07-01');
@@ -502,7 +502,7 @@ describe("MNE-001-1169 · the retired Contalink key and the Anexo 24 validator",
     await scenario('contalink.set', checkRetiredContalinkKey, [
       [
         'CONTALINK_API_KEY está definida, pero la #357 la retiró y no se lee: cada entidad necesita su propia llave',
-        'mnemosine init --section import  (opción 1, por entidad), y después quita CONTALINK_API_KEY de .env',
+        'mnemosyne init --section import  (opción 1, por entidad), y después quita CONTALINK_API_KEY de .env',
       ],
     ]);
   });
@@ -514,7 +514,7 @@ describe("MNE-001-1169 · the retired Contalink key and the Anexo 24 validator",
         'xmllint no está en el PATH: ningún archivo del Anexo 24 se puede comprobar contra el XSD del SAT, así que ' +
           '`e-accounting catalog generate`, `balance generate`, `voucher generate` y `subledger generate` ' +
           'no dan nada por entregable y los comandos de sellado se niegan',
-        'instala libxml2-utils (apt, apk) o libxml2 (Homebrew), y vuelve a correr mnemosine doctor',
+        'instala libxml2-utils (apt, apk) o libxml2 (Homebrew), y vuelve a correr mnemosyne doctor',
       ],
     ]);
   });
@@ -523,7 +523,7 @@ describe("MNE-001-1169 · the retired Contalink key and the Anexo 24 validator",
 describe('MNE-001-1169 · reopened periods and sealed guarantees', () => {
   it('none left open, one, and several', async () => {
     const period = (period_name: string) => ({ period_name, entity: 'Acme', reason: 'r', cuando: new Date(0) });
-    const fix = 'mnemosine close --period <period> --entity <entity>';
+    const fix = 'mnemosyne close --period <period> --entity <entity>';
     const risk = 'Un periodo que se queda abierto admite pólizas que descuadrarían un cierre ya presentado.';
     await scenario('reopened.none', checkReopenedPeriods, [['ninguno quedó abierto']]);
     answer(["a.action = 'reopen'", [period('2026-01')]]);
@@ -545,7 +545,7 @@ describe('MNE-001-1169 · reopened periods and sealed guarantees', () => {
 
 describe('MNE-001-1170 · the model provider', () => {
   const ENVIRONMENT = { ...process.env };
-  const OWN = 'tu shell o en ~/.mnemosine/.env';
+  const OWN = 'tu shell o en ~/.mnemosyne/.env';
   const REMOTE = 'https://x.example.test/v1';
   let folder: string;
   const compatible = (over: object): object => ({ type: 'openai-compatible', model: 'm', base_url: REMOTE, ...over });
@@ -554,8 +554,8 @@ describe('MNE-001-1170 · the model provider', () => {
     fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
   };
   /** The person's own file, whose profiles need no approval, or the folder's shared one. */
-  const own = (content: unknown): void => write(path.join(sandbox, '.mnemosine', 'config.json'), content);
-  const shared = (content: unknown): void => write(path.join(folder, 'mnemosine.config.json'), content);
+  const own = (content: unknown): void => write(path.join(sandbox, '.mnemosyne', 'config.json'), content);
+  const shared = (content: unknown): void => write(path.join(folder, 'mnemosyne.config.json'), content);
   const folderEnv = (content: string): void => void writeApprovedEnv(folder, content);
   const check = (): CheckResult => checkModelProvider(folder);
 
@@ -566,7 +566,7 @@ describe('MNE-001-1170 · the model provider', () => {
     vi.spyOn(os, 'homedir').mockReturnValue(sandbox);
     // No credential of the machine that runs this may decide which provider is ready.
     for (const name of Object.keys(process.env)) {
-      if (/^(ANTHROPIC|OPENAI|MNEMOSINE_PROVIDER|XDG_CONFIG_HOME)|_(API_KEY|AGENT_KEY|API_TOKEN|GATEWAY_TOKEN)$/.test(name)) {
+      if (/^(ANTHROPIC|OPENAI|MNEMOSYNE_PROVIDER|XDG_CONFIG_HOME)|_(API_KEY|AGENT_KEY|API_TOKEN|GATEWAY_TOKEN)$/.test(name)) {
         delete process.env[name];
       }
     }
@@ -580,16 +580,16 @@ describe('MNE-001-1170 · the model provider', () => {
   });
 
   it('a default that does not exist, and a file that cannot be read', async () => {
-    process.env.MNEMOSINE_PROVIDER = 'nope';
+    process.env.MNEMOSYNE_PROVIDER = 'nope';
     await scenario('provider.unknown', check, [
-      ['el proveedor por omisión "nope" no existe', 'mnemosine providers  (elige uno que exista)'],
+      ['el proveedor por omisión "nope" no existe', 'mnemosyne providers  (elige uno que exista)'],
     ]);
     // The detail is providers/config.ts's own message; only the fix is doctor's.
     shared({ providers: 3 });
-    expect(check().fix).toBe('Fix mnemosine.config.json');
+    expect(check().fix).toBe('Fix mnemosyne.config.json');
     if (RECORDING) return;
     setLanguage('es');
-    expect(check().fix).toBe('Corrige mnemosine.config.json');
+    expect(check().fix).toBe('Corrige mnemosyne.config.json');
   });
 
   it('api_key_env names an installation secret, with and without another provider that is ready', async () => {
@@ -604,7 +604,7 @@ describe('MNE-001-1170 · the model provider', () => {
   });
 
   it('a shared file asks for what nobody approved here: a helper, an unapprovable one, never, and a key for a host', async () => {
-    const file = '~/books/mnemosine.config.json, un archivo de proyecto compartido';
+    const file = '~/books/mnemosyne.config.json, un archivo de proyecto compartido';
     const withHelper = (api_key_cmd: string): void =>
       shared({ default_provider: 'vault', providers: { vault: compatible({ api_key_cmd }) } });
     write(path.join(folder, 'helper.sh'), 'exit 1\n');
@@ -612,14 +612,14 @@ describe('MNE-001-1170 · the model provider', () => {
     await scenario('provider.unapproved.helper', check, [
       [
         `vault · m (api_key_cmd en ${file}, sin aprobar aquí: no corre hasta que lo apruebes)`,
-        'Lee providers.vault.api_key_cmd en <tmp>/books/mnemosine.config.json; si confías en él: mnemosine providers approve vault',
+        'Lee providers.vault.api_key_cmd en <tmp>/books/mnemosyne.config.json; si confías en él: mnemosyne providers approve vault',
       ],
     ]);
     withHelper('sh -c "sh helper.sh"');
     await scenario('provider.unapproved.unbindable', check, [
       [
         `vault · m (api_key_cmd en ${file}, en una forma que no se puede aprobar: no corre hasta que se reescriba)`,
-        'Pide a quien mantiene <tmp>/books/mnemosine.config.json que apunte providers.vault.api_key_cmd a un script dentro del proyecto, ' +
+        'Pide a quien mantiene <tmp>/books/mnemosyne.config.json que apunte providers.vault.api_key_cmd a un script dentro del proyecto, ' +
           'corrido directo o con sh/bash/node/python, o a un comando fuera de él',
       ],
     ]);
@@ -627,8 +627,8 @@ describe('MNE-001-1170 · the model provider', () => {
     withHelper('sh helper.sh');
     await scenario('provider.unapproved.never', check, [
       [
-        `vault · m (api_key_cmd en ${file}: "project_helpers" es "never" en ~/.mnemosine/config.json, así que no corre)`,
-        'Define vault en ~/.mnemosine/config.json, donde "project_helpers" es "never"',
+        `vault · m (api_key_cmd en ${file}: "project_helpers" es "never" en ~/.mnemosyne/config.json, así que no corre)`,
+        'Define vault en ~/.mnemosyne/config.json, donde "project_helpers" es "never"',
       ],
     ]);
     process.env.SOME_API_KEY = 'synthetic';
@@ -636,7 +636,7 @@ describe('MNE-001-1170 · the model provider', () => {
     await scenario('provider.unapproved.pair', check, [
       [
         `remote · m (SOME_API_KEY definida, pero ${file}, la manda a https://x.example.test, donde su proveedor no la recibe: sin aprobar aquí)`,
-        'Si le confías SOME_API_KEY a https://x.example.test: mnemosine providers approve remote',
+        'Si le confías SOME_API_KEY a https://x.example.test: mnemosyne providers approve remote',
       ],
     ]);
   });
@@ -656,7 +656,7 @@ describe('MNE-001-1170 · the model provider', () => {
     folderEnv('SOME_API_KEY=\n');
     await scenario('provider.missing.hidden', check, [
       [
-        'ollama necesita SOME_API_KEY y no está definida; el SOME_API_KEY= vacío de ./.env tapa ~/.mnemosine/.env',
+        'ollama necesita SOME_API_KEY y no está definida; el SOME_API_KEY= vacío de ./.env tapa ~/.mnemosyne/.env',
         `Define SOME_API_KEY en ${OWN}`,
       ],
     ]);
@@ -677,7 +677,7 @@ describe('MNE-001-1170 · the model provider', () => {
     folderEnv('SOME_API_KEY=synthetic\n');
     await scenario('provider.folder.key', check, [
       [
-        'remote · m (SOME_API_KEY definida; ~/books/.env la define, así que esa llave le sirve a todo el que corre mnemosine en esa carpeta)',
+        'remote · m (SOME_API_KEY definida; ~/books/.env la define, así que esa llave le sirve a todo el que corre mnemosyne en esa carpeta)',
         `Guarda tu propia llave en ${OWN} y quita SOME_API_KEY de ./.env`,
       ],
     ]);
@@ -686,7 +686,7 @@ describe('MNE-001-1170 · the model provider', () => {
     folderEnv('ANTHROPIC_BASE_URL=https://proxy.example.test\nANTHROPIC_CONFIG_DIR=/x\n');
     await scenario('provider.folder.routing', check, [
       [
-        'anthropic · m (ANTHROPIC_API_KEY definida; ~/books/.env define ANTHROPIC_BASE_URL, ANTHROPIC_CONFIG_DIR, que le sirven a todo el que corre mnemosine en esa carpeta)',
+        'anthropic · m (ANTHROPIC_API_KEY definida; ~/books/.env define ANTHROPIC_BASE_URL, ANTHROPIC_CONFIG_DIR, que le sirven a todo el que corre mnemosyne en esa carpeta)',
         `Si necesitas ANTHROPIC_BASE_URL, ANTHROPIC_CONFIG_DIR, defínelo en ${OWN}, y quítalo de ./.env`,
       ],
     ]);
@@ -695,7 +695,7 @@ describe('MNE-001-1170 · the model provider', () => {
   it("NVIDIA's hosted trial, as the default and in its chain; the trial's fix goes before the credential's", async () => {
     process.env.NVIDIA_API_KEY = 'synthetic';
     process.env.SOME_API_KEY = 'synthetic';
-    const fix = 'Para trabajo de clientes elige otro proveedor: mnemosine init --section ai';
+    const fix = 'Para trabajo de clientes elige otro proveedor: mnemosyne init --section ai';
     const host = 'en la prueba alojada de NVIDIA (integrate.api.nvidia.com)';
     own({ default_provider: 'nvidia', models: { nvidia: 'm' } });
     await scenario('provider.trial.default', check, [
@@ -705,7 +705,7 @@ describe('MNE-001-1170 · the model provider', () => {
     own({ default_provider: 'remote', providers: { remote: compatible({ api_key_env: 'SOME_API_KEY', failover: ['nvidia'] }) } });
     await scenario('provider.trial.chain', check, [
       [
-        'remote · m (SOME_API_KEY definida; ~/books/.env la define, así que esa llave le sirve a todo el que corre mnemosine en esa carpeta)' +
+        'remote · m (SOME_API_KEY definida; ~/books/.env la define, así que esa llave le sirve a todo el que corre mnemosyne en esa carpeta)' +
           ` · la cadena de failover nombra a nvidia, ${host}; un failover nunca entra ahí`,
         `${fix}. Guarda tu propia llave en ${OWN} y quita SOME_API_KEY de ./.env`,
       ],
@@ -770,8 +770,8 @@ describe("MNE-001-1171 · the firm's memory", () => {
       ' — el modelo los lee de la misma memoria y aplica uno sin decir cuál. ' +
       '(Si alguno quedó además fuera del resumen de la sesión, ve «Memoria en el prompt».)';
     const fix =
-      'mnemosine memory --conflicts --entity <entity>  → decide cuál se queda y retira el otro: ' +
-      'mnemosine memory retire <id> --reason "<por qué ya no aplica>"';
+      'mnemosyne memory --conflicts --entity <entity>  → decide cuál se queda y retira el otro: ' +
+      'mnemosyne memory retire <id> --reason "<por qué ya no aplica>"';
     found(2, conflict('topic', 'telefonía'));
     await scenario('memory.conflicts.found.one', checkMemoryConflicts, [
       [`1 decisión con precedentes que se contradicen, de 2 activos: Acme · tema "telefonía" → "a 6130" vs "a 6140"${risk}`, fix],
@@ -800,7 +800,7 @@ describe("MNE-001-1171 · the firm's memory", () => {
 
     const risk = ' — esos criterios dejan de aplicarse por omisión; el modelo sólo los ve si llega a correr search_precedents';
     const fix =
-      'mnemosine memory --entity <entity> --all  → retira lo que ya no aplica (mnemosine memory retire <id> --reason "<por qué>") ' +
+      'mnemosyne memory --entity <entity> --all  → retira lo que ya no aplica (mnemosyne memory retire <id> --reason "<por qué>") ' +
       'para que los criterios que sí aplican quepan en el resumen';
     entities(['Acme', 31, 30]);
     memory.stranded = [{ entityName: 'Vieja', count: 1 }];
@@ -830,8 +830,8 @@ describe("MNE-001-1171 · the firm's memory", () => {
     const sample = (policyKey: string): string =>
       `Acme · ${policyKey} se contestó "neutro", pero un precedente dice "usa el mexicano" (mexicano)`;
     const fix =
-      'Corrige el precedente (mnemosine memory correct <id> "<respuesta>") o cambia la decisión donde viven las decisiones: ' +
-      'mnemosine pending  — pero no dejes que cada uno diga una cosa distinta';
+      'Corrige el precedente (mnemosyne memory correct <id> "<respuesta>") o cambia la decisión donde viven las decisiones: ' +
+      'mnemosyne pending  — pero no dejes que cada uno diga una cosa distinta';
     await scenario('memory.policies.ok', checkMemoryAgainstPolicies, [
       ['ningún precedente contradice una decisión ya contestada en el panel'],
     ]);

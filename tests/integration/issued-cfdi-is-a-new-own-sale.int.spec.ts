@@ -137,7 +137,7 @@ const SALE = ['DR 1120 9280.00', 'CR 4100 8000.00', 'CR 2125 1280.00'];
 
 /** `cfdi post` in process; `said` is everything it printed or reported. */
 async function cli(...argv: string[]): Promise<{ exitCode?: number; said: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   let said = '';
   const plain = (text: string) => text;
@@ -147,7 +147,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; said: string
     shutdown: (c: number) => { exitCode = c; }, reportError: say,
   });
   const streams = [vi.spyOn(process.stdout, 'write').mockImplementation(say), vi.spyOn(process.stderr, 'write').mockImplementation(say)];
-  await program.parseAsync(['node', 'mnemosine', 'cfdi', 'post', ...argv, '--yes', '--entity', f.entityId, '--tenant', f.tenantId, '--user', reviewer.email])
+  await program.parseAsync(['node', 'mnemosyne', 'cfdi', 'post', ...argv, '--yes', '--entity', f.entityId, '--tenant', f.tenantId, '--user', reviewer.email])
     .finally(() => streams.forEach((stream) => stream.mockRestore()));
   return { exitCode, said };
 }

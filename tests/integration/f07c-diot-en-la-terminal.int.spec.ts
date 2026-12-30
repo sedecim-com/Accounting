@@ -148,7 +148,7 @@ async function correr(argv: string[]) {
     return true;
   }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerDiotCommand(p, {
       palette: plain,
       shutdown: (c: number) => {
@@ -159,7 +159,7 @@ async function correr(argv: string[]) {
       },
     });
     await p.parseAsync([
-      'node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId,
+      'node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId,
     ]);
   } finally {
     process.stdout.write = stdoutOriginal;

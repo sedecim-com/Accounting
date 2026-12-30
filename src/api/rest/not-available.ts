@@ -4,7 +4,7 @@ import type { ErrorMessageKey } from '../../utils/errors.js';
 // ============================================================
 // AN OPERATION THAT IS MOUNTED AND DOES NOTHING SAYS SO IN THE CONTRACT.
 //
-// Some routes name an act mnemosine does not perform (cancelling a CFDI at
+// Some routes name an act mnemosyne does not perform (cancelling a CFDI at
 // the SAT, transmitting to the IMSS) and end in an unconditional 501. The
 // handler said it to whoever called; the published contract did not, so a
 // client generated from it offered the act as if it worked.

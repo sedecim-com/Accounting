@@ -35,7 +35,7 @@ describe('detectSetupState — fresh', () => {
       healthyDeps({ fileExists: () => false, env: {}, probeDb })
     );
     expect(state.state).toBe('fresh');
-    expect(state.reasons).toContain('no .env file in this folder or in ~/.mnemosine; if the program was already set up in another folder, open it from there');
+    expect(state.reasons).toContain('no .env file in this folder or in ~/.mnemosyne; if the program was already set up in another folder, open it from there');
     // Cheap checks only: a fresh install must not probe the database.
     expect(probeDb).not.toHaveBeenCalled();
   });
@@ -49,7 +49,7 @@ describe('detectSetupState — fresh', () => {
   it('a config file alone (no .env) counts as configured', async () => {
     const state = await detectSetupState(
       healthyDeps({
-        fileExists: (p: string) => p === path.join(CWD, 'mnemosine.config.json'),
+        fileExists: (p: string) => p === path.join(CWD, 'mnemosyne.config.json'),
       })
     );
     expect(state.state).toBe('ready');
@@ -57,11 +57,11 @@ describe('detectSetupState — fresh', () => {
 });
 
 describe('detectSetupState — per-user .env', () => {
-  it('a ~/.mnemosine/.env alone counts as configured', async () => {
+  it('a ~/.mnemosyne/.env alone counts as configured', async () => {
     const state = await detectSetupState(
       healthyDeps({
         home: '/fake/home',
-        fileExists: (p: string) => p === path.join('/fake/home', '.mnemosine', '.env'),
+        fileExists: (p: string) => p === path.join('/fake/home', '.mnemosyne', '.env'),
       })
     );
     expect(state.state).toBe('ready');
@@ -186,7 +186,7 @@ describe('detectSetupState — never throws', () => {
 // with the readiness answer (credential-state), not resolveProfile: the helper
 // does not run a second time, and the reason names the profile, its variable,
 // where to get it and the alternative; the repair line adds
-// `mnemosine init --section ai`. A temporary home and folder; invented values.
+// `mnemosyne init --section ai`. A temporary home and folder; invented values.
 describe('detectSetupState — the provider, judged by the readiness answer', () => {
   let cwd: string;
   let home: string;
@@ -201,15 +201,15 @@ describe('detectSetupState — the provider, judged by the readiness answer', ()
       ...over,
     });
   const userConfig = (cfg: unknown) => {
-    fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
-    fs.writeFileSync(path.join(home, '.mnemosine', 'config.json'), JSON.stringify(cfg));
+    fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.mnemosyne', 'config.json'), JSON.stringify(cfg));
   };
 
   beforeEach(() => {
     cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'first-run-cwd-'));
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'first-run-home-'));
     homedir = vi.spyOn(os, 'homedir').mockReturnValue(home);
-    vi.stubEnv('MNEMOSINE_PROVIDER', '');
+    vi.stubEnv('MNEMOSYNE_PROVIDER', '');
   });
   afterEach(() => {
     homedir.mockRestore();
@@ -222,7 +222,7 @@ describe('detectSetupState — the provider, judged by the readiness answer', ()
     const state = await detectSetupState(deps());
     expect(state.state).toBe('broken');
     expect(state.reasons).toEqual([
-      'Provider anthropic has no credential: set ANTHROPIC_API_KEY in your shell or ~/.mnemosine/.env ' +
+      'Provider anthropic has no credential: set ANTHROPIC_API_KEY in your shell or ~/.mnemosyne/.env ' +
         '(get it at https://platform.claude.com/settings/keys). Or sign in with `ant auth login`, or set ANTHROPIC_AUTH_TOKEN.',
     ]);
     expect(state.providerName).toBeUndefined();
@@ -252,8 +252,8 @@ describe('detectSetupState — the provider, judged by the readiness answer', ()
   it('judges the --provider profile, not the default', async () => {
     const state = await detectSetupState(deps({ provider: 'grok', env: { DATABASE_URL: 'postgresql://x/y', ANTHROPIC_API_KEY: 'fake' } }));
     expect(state.reasons).toEqual([
-      'Provider grok has no credential: set XAI_API_KEY in your shell or ~/.mnemosine/.env (get it at https://console.x.ai). ' +
-        'Or give the profile an api_key_cmd in ~/.mnemosine/config.json.',
+      'Provider grok has no credential: set XAI_API_KEY in your shell or ~/.mnemosyne/.env (get it at https://console.x.ai). ' +
+        'Or give the profile an api_key_cmd in ~/.mnemosyne/config.json.',
     ]);
   });
 
@@ -264,7 +264,7 @@ describe('detectSetupState — the provider, judged by the readiness answer', ()
   it('a default that does not exist, or a config that does not load, keeps the fixed reason', async () => {
     userConfig({ default_provider: 'ghost' });
     expect((await detectSetupState(deps())).reasons).toEqual(['AI provider not configured']);
-    fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), '{ not json');
+    fs.writeFileSync(path.join(cwd, 'mnemosyne.config.json'), '{ not json');
     expect((await detectSetupState(deps())).reasons).toEqual(['AI provider not configured']);
   });
 });

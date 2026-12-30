@@ -19,14 +19,14 @@ import {
  * capa semántica de account_roles que traduce «cxc» o «iva_acreditable» a un
  * código concreto.
  *
- * Existe porque `mnemosine init` creaba la entidad sin catálogo y sin roles,
+ * Existe porque `mnemosyne init` creaba la entidad sin catálogo y sin roles,
  * de modo que postInvoiceEntry/postBillEntry/postCustomerPaymentEntry/
  * postVendorPaymentEntry fallaban con MISSING_ROLE_ACCOUNT en la primera
  * factura, sin más salida que insertar filas a mano.
  *
  * Estrategia del catálogo (decisión configurable, ver `estrategia`):
  * - 'auto' (por defecto): crea el catálogo base SOLO si la entidad no tiene
- *   ninguna cuenta. Una entidad nacida en mnemosine recibe el plan completo;
+ *   ninguna cuenta. Una entidad nacida en mnemosyne recibe el plan completo;
  *   una que llegó por onboarding desde otro sistema conserva el suyo y solo
  *   se le mapean los roles que puedan resolverse.
  * - 'siempre': crea las cuentas base que falten aunque ya haya catálogo.

@@ -61,7 +61,7 @@ const result = (over: Partial<EntryTraceResult> = {}): EntryTraceResult => ({
 
 function program(): Command {
   resetDeclarations();
-  const p = new Command('mnemosine').exitOverride();
+  const p = new Command('mnemosyne').exitOverride();
   registerEntryCommand(p, deps);
   return p;
 }
@@ -78,17 +78,17 @@ const TRANSFER = [
 
 async function trace(args: string[]): Promise<{ out: string; err: string; errs: Error[] }> {
   const errs: Error[] = [];
-  const p = new Command('mnemosine').exitOverride();
+  const p = new Command('mnemosyne').exitOverride();
   resetDeclarations();
   registerEntryCommand(p, {
-    ...deps, home: '/tmp/mnemosine-tests-no-home', reportError: (e: unknown) => { errs.push(e as Error); },
+    ...deps, home: '/tmp/mnemosyne-tests-no-home', reportError: (e: unknown) => { errs.push(e as Error); },
   } as never);
   let out = '';
   let err = '';
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { out += String(chunk); return true; });
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => { err += String(chunk); return true; });
   try {
-    await p.parseAsync(['node', 'mnemosine', 'entry', 'trace', 'record', 'JE-2025-00012', '--entity', 'ent-1', ...args]);
+    await p.parseAsync(['node', 'mnemosyne', 'entry', 'trace', 'record', 'JE-2025-00012', '--entity', 'ent-1', ...args]);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();

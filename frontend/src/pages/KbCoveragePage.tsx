@@ -20,7 +20,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as C
 import { Activity, BookOpen, ShieldAlert, Terminal, Webhook } from 'lucide-react';
 import { kbIndex, loadOpenApiCatalog } from '@/services/kb-service';
 import { MethodBadge, SoftLabel, StatWidgetCard } from '@/components/SoftLabel';
-import type { OpenApiOperation } from '@/types/mnemosine';
+import type { OpenApiOperation } from '@/types/mnemosyne';
 
 export const KbCoveragePage: React.FC = () => {
   const navigate = useNavigate();

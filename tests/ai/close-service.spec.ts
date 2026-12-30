@@ -114,7 +114,7 @@ describe('getCloseReadiness', () => {
     mockStatus.mockResolvedValue({
       ...CLEAN_ENGINE,
       can_close: false,
-      blocking_issues: ['3 AI draft(s) dated inside this period are still pending review — approve or reject them first (mnemosine review): d-1, d-2, d-3'],
+      blocking_issues: ['3 AI draft(s) dated inside this period are still pending review — approve or reject them first (mnemosyne review): d-1, d-2, d-3'],
     });
     mockBlockers({ drafts: 3 });
     const r = await getCloseReadiness(CTX, PERIOD);
@@ -122,7 +122,7 @@ describe('getCloseReadiness', () => {
     expect(r.ai.pendingDrafts).toBe(3);
     expect(r.blockingIssues).toHaveLength(1);
     expect(r.blockingIssues[0]).toMatch(/3 AI draft\(s\)/);
-    expect(r.blockingIssues[0]).toMatch(/mnemosine review/);
+    expect(r.blockingIssues[0]).toMatch(/mnemosyne review/);
   });
 
   it('questions and queued writes only WARN (they may be from other periods)', async () => {
@@ -130,8 +130,8 @@ describe('getCloseReadiness', () => {
     mockBlockers({ questions: '2', ops: '1' });
     const r = await getCloseReadiness(CTX, PERIOD);
     expect(r.canClose).toBe(true); // does not block
-    expect(r.warnings.some((w) => w.includes('mnemosine question answer'))).toBe(true);
-    expect(r.warnings.some((w) => w.includes('mnemosine outbox'))).toBe(true);
+    expect(r.warnings.some((w) => w.includes('mnemosyne question answer'))).toBe(true);
+    expect(r.warnings.some((w) => w.includes('mnemosyne outbox'))).toBe(true);
   });
 
   it('keeps the engine blocking issues and warnings', async () => {
@@ -145,7 +145,7 @@ describe('getCloseReadiness', () => {
     const r = await getCloseReadiness(CTX, PERIOD);
     expect(r.blockingIssues).toEqual(['2 unposted journal entries']);
     expect(r.warnings[0]).toMatch(/bank account/);
-    expect(r.warnings[1]).toMatch(/mnemosine question answer/);
+    expect(r.warnings[1]).toMatch(/mnemosyne question answer/);
   });
 
   it('does not mutate the engine arrays (copies them)', async () => {

@@ -161,7 +161,7 @@ describe('S5 · status/verify truth table', () => {
     const checks = await makeSection().verify();
     const data = checks.find((c) => c.name === 'Accounting data');
     expect(data?.level).toBe('warn');
-    expect(data?.fix).toMatch(/mnemosine onboard/);
+    expect(data?.fix).toMatch(/mnemosyne onboard/);
   });
 
   it('verify surfaces the pending onboarding draft with its next command', async () => {
@@ -169,7 +169,7 @@ describe('S5 · status/verify truth table', () => {
     const checks = await makeSection().verify();
     const draft = checks.find((c) => c.name === 'Onboarding draft');
     expect(draft?.level).toBe('warn');
-    expect(draft?.fix).toMatch(/mnemosine review/);
+    expect(draft?.fix).toMatch(/mnemosyne review/);
   });
 });
 
@@ -181,7 +181,7 @@ describe('S5 · configure choices', () => {
     await makeSection({ plan, ingest }).configure(ctx);
     const out = ctx.lines.join('\n');
     expect(out).toMatch(/Starting fresh/);
-    expect(out).toMatch(/mnemosine onboard --help/);
+    expect(out).toMatch(/mnemosyne onboard --help/);
     expect(plan).not.toHaveBeenCalled();
     expect(ingest).not.toHaveBeenCalled();
   });
@@ -190,7 +190,7 @@ describe('S5 · configure choices', () => {
     const ctx = makeCtx({ text: ['3'] });
     await makeSection({}).configure(ctx);
     const out = ctx.lines.join('\n');
-    expect(out).toMatch(/Why I ask: mnemosine is most useful when it sees your real books/);
+    expect(out).toMatch(/Why I ask: mnemosyne is most useful when it sees your real books/);
     expect(out).toMatch(/nothing posts without you/);
   });
 
@@ -214,7 +214,7 @@ describe('S5 · configure choices', () => {
     expect(out).toMatch(/its own company \(same RFC\)/);
     expect(out).toMatch(/RFC AME010101AAA/);
     expect(out).not.toMatch(/CONTALINK_API_KEY/);
-    expect(out).toMatch(/mnemosine init --section import/);
+    expect(out).toMatch(/mnemosyne init --section import/);
     expect(out).toMatch(/incomplete/);
     expect(storeCredential).not.toHaveBeenCalled();
     expect(plan).not.toHaveBeenCalled();
@@ -255,7 +255,7 @@ describe('S5 · configure choices', () => {
     await makeSection({ plan, storeCredential }).configure(ctx);
     const out = ctx.lines.join('\n');
     expect(out).toMatch(/Could not register the key: The entity has no RFC/);
-    expect(out).toMatch(/mnemosine init --section import/);
+    expect(out).toMatch(/mnemosyne init --section import/);
     expect(plan).not.toHaveBeenCalled();
   });
 
@@ -278,7 +278,7 @@ describe('S5 · configure choices', () => {
       ENTITY, SMALL_PLAN, REVIEWER,
       expect.objectContaining({ postNow: false })
     );
-    expect(ctx.lines.join('\n')).toMatch(/Review the drafts: mnemosine review/);
+    expect(ctx.lines.join('\n')).toMatch(/Review the drafts: mnemosyne review/);
   });
 
   it('[1] declining the confirmation executes nothing (default is No)', async () => {
@@ -306,16 +306,16 @@ describe('S5 · configure choices', () => {
     expect(call.thresholds.autoPost).toBe(false);
     const out = ctx.lines.join('\n');
     expect(out).toMatch(/taking the first 50 on this first run/);
-    expect(out).toMatch(/mnemosine ingest/);
-    expect(out).toMatch(/Review the drafts: mnemosine review/);
+    expect(out).toMatch(/mnemosyne ingest/);
+    expect(out).toMatch(/Review the drafts: mnemosyne review/);
   });
 
-  it('[2] with an empty folder points at mnemosine ingest instead of dead-ending', async () => {
+  it('[2] with an empty folder points at mnemosyne ingest instead of dead-ending', async () => {
     const ingest = vi.fn();
     const ctx = makeCtx({ text: ['2', '/vacia'] });
     await makeSection({ ingest, listXmlFiles: () => [] }).configure(ctx);
     expect(ingest).not.toHaveBeenCalled();
-    expect(ctx.lines.join('\n')).toMatch(/No \*\.xml files found.*mnemosine ingest/);
+    expect(ctx.lines.join('\n')).toMatch(/No \*\.xml files found.*mnemosyne ingest/);
   });
 });
 
@@ -417,7 +417,7 @@ describe('runInitWizard contract', () => {
 
     const result = await runInitWizard({});
     expect(result).toEqual({ completed: true, offerChat: false });
-    expect(logs.join('\n')).toMatch(/Open the chat with: mnemosine/);
+    expect(logs.join('\n')).toMatch(/Open the chat with: mnemosyne/);
   });
 
   it('declining the hatch prints the journey footer instead', async () => {
@@ -429,9 +429,9 @@ describe('runInitWizard contract', () => {
     expect(result).toEqual({ completed: true, offerChat: false });
     const out = logs.join('\n');
     expect(out).toMatch(/Ready\. Try:/);
-    expect(out).toMatch(/mnemosine chat/);
-    expect(out).toMatch(/mnemosine review/);
-    expect(out).toMatch(/mnemosine status/);
+    expect(out).toMatch(/mnemosyne chat/);
+    expect(out).toMatch(/mnemosyne review/);
+    expect(out).toMatch(/mnemosyne status/);
   });
 
   it('--yes never hatches: completes without asking anything', async () => {
@@ -451,7 +451,7 @@ describe('runInitWizard contract', () => {
 
     const result = await runInitWizard({ rescue: true });
     expect(result).toEqual({ completed: false, offerChat: false });
-    expect(logs.join('\n')).toMatch(/Run again: mnemosine init/);
+    expect(logs.join('\n')).toMatch(/Run again: mnemosyne init/);
   });
 
   it('rescue skips the setup header and shows the warmer resume-for-free intro', async () => {
@@ -463,7 +463,7 @@ describe('runInitWizard contract', () => {
     const out = logs.join('\n');
     expect(out).toMatch(/Let's get you set up/);
     expect(out).toMatch(/state lives in the system, not a file/);
-    expect(out).not.toMatch(/Mnemosine setup/);
+    expect(out).not.toMatch(/Mnemosyne setup/);
   });
 
   it('an unknown --section names the options and reports not-completed', async () => {

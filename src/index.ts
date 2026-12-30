@@ -56,7 +56,7 @@ export async function bootstrap(): Promise<Express> {
   }
 
   // Falla cerrado en producción ante un rol que ignora RLS (S1); advierte en
-  // desarrollo. `mnemosine doctor` lo reporta también (checkTenantIsolation).
+  // desarrollo. `mnemosyne doctor` lo reporta también (checkTenantIsolation).
   await verificarRolSujetoARls();
 
   const app = express();
@@ -299,7 +299,7 @@ async function start(): Promise<void> {
       // Las atestaciones en vuelo, antes de cerrar el pool.
       //
       // `attestEntryAsync` es dispara-y-olvida: la promesa vive fuera de la
-      // petición. El CLI ya drenaba al apagarse (mnemosine.ts); aquí no, así
+      // petición. El CLI ya drenaba al apagarse (mnemosyne.ts); aquí no, así
       // que `closeDatabase()` mataba por debajo la atestación de un asiento
       // recién posteado y el `.catch` la degradaba a un warn. El asiento
       // quedaba posteado y sin hash — y, desde ATE-1, un periodo con un solo

@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import type { ITaxCalculator } from '../../../src/services/payroll/tax-engine/tax-engine.interface.js';
 // The CLI entry first, and only it: the registry is read after it has loaded.
-import '../../../src/cli/mnemosine.js';
+import '../../../src/cli/mnemosyne.js';
 import { taxRegistry } from '../../../src/services/payroll/tax-engine/tax-registry.js';
 
 // ============================================================
 // #586 · THE BINARY BRINGS ITS OWN TAX CALCULATORS
 //
 // The calculators used to be registered only by the REST entry point, so
-// `mnemosine pay-run calculate` died with `No tax calculator registered for
+// `mnemosyne pay-run calculate` died with `No tax calculator registered for
 // MX:isr`. Each spec file runs in its own module graph: what this file loads
 // is exactly what the CLI entry loads, and nothing here imports the
 // registration by hand before the snapshot is taken.
@@ -23,7 +23,7 @@ function keysOf(list: ITaxCalculator[]): string[] {
 }
 
 describe('tax calculators under the CLI entry (#586)', () => {
-  it('loading src/cli/mnemosine.ts alone registers the Mexican calculators', () => {
+  it('loading src/cli/mnemosyne.ts alone registers the Mexican calculators', () => {
     const underCli = keysOf(taxRegistry.list());
 
     for (const tax of MX_TAXES) expect(underCli).toContain(`MX:${tax}`);

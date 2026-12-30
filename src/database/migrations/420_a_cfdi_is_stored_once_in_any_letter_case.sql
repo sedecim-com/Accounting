@@ -19,7 +19,7 @@
 -- beforehand and changes nothing. The steps are in docs/RUNBOOK.md, «Un CFDI
 -- guardado dos veces».
 --
--- UNDER RLS. Migrations run as mnemosine_owner, which does not bypass row
+-- UNDER RLS. Migrations run as mnemosyne_owner, which does not bypass row
 -- security, and the four tables have it forced. The count below opts in with
 -- SET LOCAL and reads one tenant at a time, by its GUC; it also names the
 -- tenant in its WHERE, so a superuser reads each row once. A unique index is

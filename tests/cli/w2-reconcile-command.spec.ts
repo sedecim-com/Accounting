@@ -7,7 +7,7 @@ import type { W3Reconciliation } from '../../src/services/payroll/usa/forms/w3-g
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
 // ============================================================
-// MNE-001-982 (#1084), part 2 · `mnemosine w2 reconcile`
+// MNE-001-982 (#1084), part 2 · `mnemosyne w2 reconcile`
 //
 // --year becomes the year or is refused by key with exit 2 before any query;
 // the rows are the reconciliation's lines in the order of the General
@@ -84,7 +84,7 @@ describe('the refusal of a W-3 with a worker missing', () => {
   });
 });
 
-describe('mnemosine w2 reconcile, help by key', () => {
+describe('mnemosyne w2 reconcile, help by key', () => {
   it('the lane finds no description without key in the family', () => {
     expect(unkeyedInFamilies(['w2'])).toEqual([]);
   });

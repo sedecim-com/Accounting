@@ -15,8 +15,8 @@ import { createDatabaseSortingAsCi } from '../../src/database/ci-collation.js';
 // ============================================================
 
 const id = crypto.randomBytes(4).toString('hex');
-const BY_BYTE = `mnemosine_it_c_${id}`;
-const DECLARED = `mnemosine_it_d_${id}`;
+const BY_BYTE = `mnemosyne_it_c_${id}`;
+const DECLARED = `mnemosyne_it_d_${id}`;
 const withDatabase = (database: string): string => {
   const u = new URL(process.env.__IT_ADMIN_URL__!);
   u.pathname = `/${database}`;

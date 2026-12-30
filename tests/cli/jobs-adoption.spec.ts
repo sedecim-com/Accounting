@@ -66,7 +66,7 @@ beforeEach(() => {
   alice = fs.mkdtempSync(path.join(os.tmpdir(), 'jobs-alice-'));
   bruno = fs.mkdtempSync(path.join(os.tmpdir(), 'jobs-bruno-'));
   cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'jobs-cwd-'));
-  vi.stubEnv('MNEMOSINE_PROVIDER', '');
+  vi.stubEnv('MNEMOSYNE_PROVIDER', '');
   setLanguage('en');
   store.claimedFor.length = 0;
 });
@@ -77,7 +77,7 @@ afterEach(() => {
 });
 
 function setting(home: string, value?: 'adopted' | 'all'): void {
-  const file = path.join(home, '.mnemosine', 'config.json');
+  const file = path.join(home, '.mnemosyne', 'config.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(value ? { jobs: { run_due: value } } : {}));
 }
@@ -129,7 +129,7 @@ describe('jobs run-due with jobs.run_due unset', () => {
     expect(r.err).toContain('jobs.run_due');
     expect(r.err).toContain('"adopted"');
     expect(r.err).toContain('"all"');
-    expect(r.err).toContain('~/.mnemosine/config.json');
+    expect(r.err).toContain('~/.mnemosyne/config.json');
   });
 
   it('says nothing when every job it ran is adopted', async () => {
@@ -149,9 +149,9 @@ describe('jobs run-due with jobs.run_due unset', () => {
   });
 
   it('a project file that sets the key is not read, and the tick says so', async () => {
-    fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), JSON.stringify({ jobs: { run_due: 'all' } }));
+    fs.writeFileSync(path.join(cwd, 'mnemosyne.config.json'), JSON.stringify({ jobs: { run_due: 'all' } }));
     const r = await as(alice, 'jobs', 'run-due');
-    expect(r.err).toContain('mnemosine.config.json');
+    expect(r.err).toContain('mnemosyne.config.json');
     expect(r.err).toContain(`nightly-close-a (${JOB_A})`);
   });
 });
@@ -164,8 +164,8 @@ describe('jobs run-due with jobs.run_due = adopted', () => {
     expect(store.claimedFor).toEqual([[JOB_A]]);
     const text = r.out.join('\n');
     expect(text).toContain(JOB_B);
-    expect(text).toContain(`mnemosine jobs adopt ${JOB_B}`);
-    expect(text).not.toContain(`mnemosine jobs adopt ${JOB_A}`);
+    expect(text).toContain(`mnemosyne jobs adopt ${JOB_B}`);
+    expect(text).not.toContain(`mnemosyne jobs adopt ${JOB_A}`);
     expect(r.err).not.toContain('jobs.run_due');
   });
 
@@ -183,8 +183,8 @@ describe('jobs run-due with jobs.run_due = adopted', () => {
     expect(store.claimedFor).toEqual([[]]);
     const text = r.out.join('\n');
     expect(text).not.toContain('No jobs due.');
-    expect(text).toContain(`mnemosine jobs adopt ${JOB_A}`);
-    expect(text).toContain(`mnemosine jobs adopt ${JOB_B}`);
+    expect(text).toContain(`mnemosyne jobs adopt ${JOB_A}`);
+    expect(text).toContain(`mnemosyne jobs adopt ${JOB_B}`);
   });
 
   it('a broken adoption file stops the tick, naming the file, before anything is claimed', async () => {
@@ -204,7 +204,7 @@ describe('jobs run-due with jobs.run_due = adopted', () => {
     const text = r.out.join('\n');
     expect(text).toMatch(/would run: nightly-close-a/);
     expect(text).not.toMatch(/would run: nightly-close-b/);
-    expect(text).toContain(`mnemosine jobs adopt ${JOB_B}`);
+    expect(text).toContain(`mnemosyne jobs adopt ${JOB_B}`);
     expect(store.claimedFor).toEqual([]);
   });
 });

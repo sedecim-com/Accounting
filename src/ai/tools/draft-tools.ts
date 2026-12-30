@@ -9,7 +9,7 @@ import { createDraft, listDrafts, DraftValidationError } from '../draft-service.
 // ============================================================
 // DRAFT TOOLS (write — but only to ai_drafts)
 // The AI proposes journal entries as drafts; the real ledger is
-// only touched when a human approves with `mnemosine review`.
+// only touched when a human approves with `mnemosyne review`.
 // ============================================================
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,7 +20,7 @@ export function buildDraftTools(ctx: AgentContext, deps: ToolDeps) {
     name: 'draft_journal_entry',
     description:
       'Creates a DRAFT journal entry for human review. It does NOT post to the ledger: ' +
-      'the user must approve it with `mnemosine review`. Before calling this tool: ' +
+      'the user must approve it with `mnemosyne review`. Before calling this tool: ' +
       '(1) verify the accounts with search_accounts, (2) check precedents with search_journal_entries. ' +
       'Debits must balance with credits. Report confidence honestly: use <0.8 if ' +
       'you had to guess the account or the accounting treatment.',
@@ -95,7 +95,7 @@ export function buildDraftTools(ctx: AgentContext, deps: ToolDeps) {
           total_debits: result.totalDebits,
           total_credits: result.totalCredits,
           message:
-            'Draft created. It is NOT posted: the user must approve it with `mnemosine review`. ' +
+            'Draft created. It is NOT posted: the user must approve it with `mnemosyne review`. ' +
             'Communicate the draft id and summarize the proposed entry.',
         });
       } catch (err) {

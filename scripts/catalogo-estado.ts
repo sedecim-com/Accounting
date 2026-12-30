@@ -24,7 +24,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { program } from '../src/cli/mnemosine.js';
+import { program } from '../src/cli/mnemosyne.js';
 import { exitWhenDrained } from './lib/exit-when-drained.js';
 
 const RAIZ = path.resolve(__dirname, '..');
@@ -36,7 +36,7 @@ const FIN = '<!-- ESTADO-GENERADO:FIN -->';
 /**
  * El árbol del binario, separando lo que EJECUTA de lo que sólo agrupa.
  *
- * `mnemosine report` no es un comando: es un menú que imprime su ayuda. De los
+ * `mnemosyne report` no es un comando: es un menú que imprime su ayuda. De los
  * 136 nodos del árbol, 30 son de esos. Contarlos como comandos inflaba la cifra
  * de portada y —peor— hacía que 30 menús aparecieran como «comandos vivos sin
  * fila en el catálogo», convirtiendo 39 desajustes reales de nombre en 69.
@@ -59,7 +59,7 @@ export function arbolVivo(): { hojas: Set<string>; grupos: Set<string> } {
  * Toda ruta que el binario responde: hojas y menús.
  *
  * Sigue incluyendo los menús a propósito, porque el catálogo tiene filas para
- * algunos de ellos (`mnemosine sat cred`, por ejemplo, es un grupo con fila
+ * algunos de ellos (`mnemosyne sat cred`, por ejemplo, es un grupo con fila
  * propia) y marcarlas como no invocables sería falso.
  */
 export function comandosVivos(): Set<string> {
@@ -129,7 +129,7 @@ export function rutaDe(invocacion: string): string {
 }
 
 /**
- * Filas-CONTRATO: `mnemosine <noun> <verb> --format <fmt>` y su hermana de
+ * Filas-CONTRATO: `mnemosyne <noun> <verb> --format <fmt>` y su hermana de
  * contexto. Su propia celda dice «no es un comando», pero el medidor las
  * contaba como comandos —y como INVOCABLES de fase 1, porque su ruta colapsa
  * a la vacía y la vacía cuenta como la invocación desnuda—. Dos filas de
@@ -146,11 +146,11 @@ const esContrato = (invocacion: string): boolean =>
 
 export function filasDelCatalogo(md: string): Fila[] {
   // `\b` y no un espacio: hay una fila para la invocación DESNUDA,
-  // `| \`mnemosine\` (sin argumentos)`, que detecta el estado de la máquina.
+  // `| \`mnemosyne\` (sin argumentos)`, que detecta el estado de la máquina.
   // Exigir el espacio la dejaba fuera y el total salía 1622 en vez de 1623 —
   // un documento de referencia que se equivoca por uno se lee igual de mal
   // que uno que se equivoca por cien.
-  return [...md.matchAll(/^\|\s*`mnemosine\b([^`]*)`/gm)]
+  return [...md.matchAll(/^\|\s*`mnemosyne\b([^`]*)`/gm)]
     .map((m) => {
       const invocacion = m[1].trim();
       const ruta = rutaDe(invocacion);
@@ -211,10 +211,10 @@ export function filasCompletas(md: string): FilaCompleta[] {
   const vivos = comandosVivos();
   const out: FilaCompleta[] = [];
   for (const linea of md.split('\n')) {
-    if (!/^\|\s*`mnemosine\b/.test(linea)) continue;
+    if (!/^\|\s*`mnemosyne\b/.test(linea)) continue;
     const c = celdasDe(linea).slice(1);
     if (c.length < 7) continue;
-    const inv = (linea.match(/`mnemosine\b([^`]*)`/) ?? [])[1]?.trim() ?? '';
+    const inv = (linea.match(/`mnemosyne\b([^`]*)`/) ?? [])[1]?.trim() ?? '';
     if (esContrato(inv)) continue;
     const ruta = rutaDe(inv);
     const backend = c[3] ?? '';
@@ -297,7 +297,7 @@ export function medir(md: string): Estado {
     const g = agrupado.get(f.familia) ?? { total: 0, implementadas: 0 };
     g.total += 1;
     // La ruta vacía es la invocación desnuda: el binario siempre responde a
-    // `mnemosine` a secas, así que cuenta como implementada.
+    // `mnemosyne` a secas, así que cuenta como implementada.
     if (f.ruta === '' || vivos.has(f.ruta)) {
       g.implementadas += 1;
       implementadas += 1;
@@ -527,14 +527,14 @@ function main(argv: string[]): number {
     if (sinFase.length > 0) {
       process.stderr.write(
         `${sinFase.length} fila(s) sin fase legible (fase ∈ {1,2,3}):\n` +
-          sinFase.map((f) => `  mnemosine ${f.invocacion}`).join('\n') +
+          sinFase.map((f) => `  mnemosyne ${f.invocacion}`).join('\n') +
           '\n\nCasi siempre es un pipe sin escapar dentro de una celda, que corre las columnas.\n'
       );
       return 1;
     }
     const brutas = md
       .split('\n')
-      .filter((l) => /^\|\s*`mnemosine\b/.test(l) && !/`mnemosine <noun>/.test(l)).length;
+      .filter((l) => /^\|\s*`mnemosyne\b/.test(l) && !/`mnemosyne <noun>/.test(l)).length;
     if (completas.length !== brutas) {
       process.stderr.write(
         `El parseo pierde filas: ${brutas} líneas de comando en crudo, ${completas.length} parseadas.\n` +

@@ -70,49 +70,49 @@
       {
         "source": "/auth/**",
         "run": {
-          "serviceId": "mnemosine-gateway",
+          "serviceId": "mnemosyne-gateway",
           "region": "us-central1"
         }
       },
       {
         "source": "/healthz",
         "run": {
-          "serviceId": "mnemosine-gateway",
+          "serviceId": "mnemosyne-gateway",
           "region": "us-central1"
         }
       },
       {
         "source": "/v1/**",
         "run": {
-          "serviceId": "mnemosine-gateway",
+          "serviceId": "mnemosyne-gateway",
           "region": "us-central1"
         }
       },
       {
         "source": "/public/v1/**",
         "run": {
-          "serviceId": "mnemosine-api",
+          "serviceId": "mnemosyne-api",
           "region": "us-central1"
         }
       },
       {
         "source": "/health",
         "run": {
-          "serviceId": "mnemosine-api",
+          "serviceId": "mnemosyne-api",
           "region": "us-central1"
         }
       },
       {
         "source": "/live",
         "run": {
-          "serviceId": "mnemosine-api",
+          "serviceId": "mnemosyne-api",
           "region": "us-central1"
         }
       },
       {
         "source": "/ready",
         "run": {
-          "serviceId": "mnemosine-api",
+          "serviceId": "mnemosyne-api",
           "region": "us-central1"
         }
       },

@@ -11,7 +11,7 @@ import {
 import { ExitCode } from '../../src/cli/kernel/exit.js';
 import { hojasDe } from '../../src/cli/kernel/riesgos-retrofit.js';
 import { allDeclarations, declareRisk, type RiskDeclaration } from '../../src/cli/kernel/risk.js';
-import { program as shippedProgram } from '../../src/cli/mnemosine.js';
+import { program as shippedProgram } from '../../src/cli/mnemosyne.js';
 
 // ============================================================
 // THE COMMAND MANIFEST (MNE-001-693, #952 stage 1)
@@ -26,7 +26,7 @@ const PUBLISHED = path.resolve(__dirname, '..', '..', 'docs', 'command-manifest.
 
 /** A root named like the binary, so paths read as they do in the shipped tree. */
 function tree(): Command {
-  return new Command('mnemosine');
+  return new Command('mnemosyne');
 }
 
 function leaf(parent: Command, name: string, decl: RiskDeclaration | null): Command {
@@ -142,7 +142,7 @@ describe('command manifest: one leaf, field by field', () => {
     leaf(root, 'whoami', { risk: 'lectura' });
     const manifest = buildCommandManifest(root);
 
-    expect(manifest.binary).toBe('mnemosine');
+    expect(manifest.binary).toBe('mnemosyne');
     expect(manifest.global_options).toEqual([
       { name: 'tenant', flags: '-T, --tenant <uuid>', type: 'string', required: false },
     ]);
