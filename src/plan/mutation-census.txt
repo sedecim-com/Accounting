@@ -1226,7 +1226,7 @@ anchor	src/plan/criteria/e1-2.ts	de: 'creditable: q4(taxedOnly.plus(mixed.times(
 anchor	src/plan/criteria/e1-2.ts	de: 'cutTaxRatio(acts.taxed, total)',
 anchor	src/plan/criteria/e1-2.ts	de: 'const mixed = new Decimal(paid).minus(taxedOnly).minus(exemptOnly);',
 anchor	src/plan/criteria/e1-2.ts	de: "const DESTINATION_OF_LINE = 'COALESCE(bl.iva_credit_destination, a.iva_credit_destination)';",
-anchor	src/plan/criteria/e1-2.ts	de: 'acc.mixed = acc.mixed.plus(share.times(new Decimal(1).minus(factor)));',
+anchor	src/plan/criteria/e1-2.ts	de: 'const kept = new Decimal(1).minus(proration?.factor ?? 1);',
 anchor	src/plan/criteria/e1-2.ts	de: "...rateLines('creditable', f.creditable, f.proration ? 0 : -1),",
 anchor	src/plan/criteria/e1-2.ts	de: "method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` }",
 anchor	src/plan/criteria/e1-2.ts	de: "defaultValue: 'monthly',",

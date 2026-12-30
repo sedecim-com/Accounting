@@ -3743,8 +3743,8 @@ export const E1_2: Criterio[] = [
       },
       {
         archivo: 'src/services/fiscal/iva-proration-close.ts',
-        de: 'acc.mixed = acc.mixed.plus(share.times(new Decimal(1).minus(factor)));',
-        a: 'acc.mixed = acc.mixed.plus(share.times(factor));',
+        de: 'const kept = new Decimal(1).minus(proration?.factor ?? 1);',
+        a: 'const kept = new Decimal(proration?.factor ?? 1);',
         porque: 'the close draft takes the credited share of the mixed VAT out of 1130 instead of the share not credited (art. 5o. fr. V inc. c)',
       },
       {
@@ -3780,7 +3780,9 @@ export const E1_2: Criterio[] = [
       if (!/const DESTINATION_OF_LINE = 'COALESCE\(bl\.iva_credit_destination, a\.iva_credit_destination\)';/.test(codigoDe('src/services/fiscal/credit-destination.ts'))) {
         return falla('a bill line no longer states its own VAT destination over its account (migration 387)');
       }
-      if (!/acc\.mixed = acc\.mixed\.plus\(share\.times\(new Decimal\(1\)\.minus\(factor\)\)\);/.test(codigoDe('src/services/fiscal/iva-proration-close.ts'))) {
+      const closeDraft = codigoDe('src/services/fiscal/iva-proration-close.ts');
+      if (!/const kept = new Decimal\(1\)\.minus\(proration\?\.factor \?\? 1\);/.test(closeDraft) ||
+          !/acc\.mixed = acc\.mixed\.plus\(share\.times\(kept\)\);/.test(closeDraft)) {
         return falla('the close draft no longer takes out of 1130 the share of the mixed VAT the proportion does not credit');
       }
       if (!/rateLines\('creditable', f\.creditable, f\.proration \? 0 : -1\)/.test(wp) ||
