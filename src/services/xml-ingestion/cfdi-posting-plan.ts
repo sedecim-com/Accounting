@@ -433,9 +433,9 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       // La línea de gasto se abre en los renglones del documento; cada uno
       // conserva su cuenta y su centro de costo.
       const roleAccount = propuesta.accountCode ? porCodigo.get(propuesta.accountCode) : undefined;
-      const renglones = opts.renglones.map((r, k) => ({ r, amount: lineAmounts[k], line: lineOf[k] }))
+      const own = opts.renglones.map((r, k) => ({ r, amount: lineAmounts[k], line: lineOf[k] }))
         .filter(({ line, amount }) => lineasGasto[line] === propuesta && !amount.isZero());
-      const coded = renglones.map(({ r }) => cuentaDe(r) as string);
+      const coded = own.map(({ r }) => cuentaDe(r) as string);
       const takesExpense = OFF_EXPENSE.has(propuesta.role) || propuesta.role === COST_OF_SALES;
       const expense =
         roleAccount && takesExpense && coded.some((a) => a !== roleAccount)
@@ -447,7 +447,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       if (propuesta.accountCode && elsewhere.some((a) => !finer.has(a))) {
         openedOffRoleAccount[propuesta.role] = propuesta.accountCode;
       }
-      for (const [i, { r, amount }] of renglones.entries()) {
+      for (const [i, { r, amount }] of own.entries()) {
         if (accounts[i] !== coded[i]) movedToRoleAccount.push({ line_number: r.line_number, account_id: accounts[i] });
         lineas.push({
           account_id: accounts[i],
