@@ -586,6 +586,9 @@ describe('MNE-001-1375 · the PTU distribution takes it from the employee file',
       await cli('employee', 'create', '--file', record(number, person(number, { position: text })), '--hire-date', '2020-01-01');
       await pastRun(day, day, number, 'ptu', 1000);
     }
+    // Two spellings of one worker in one year: by its bytes the capital goes first.
+    await position('O2', 'f05', '2025-05-15');
+    await pastRun('2025-05-20', '2025-05-20', 'O2', 'ptu', 1000);
     expect((await sheet()).said).toContain('Positions with PTU on file from 2023 to 2025: "Cajera", "F-20", "F05", "Gerente", "Vigilante".');
 
     // The same books in a database that sorts by its bytes give the same sheet, the amounts included.
