@@ -565,8 +565,9 @@ describe('el contrato de los carriles sobre el árbol real', () => {
   it('el mismo árbol da el mismo número dos veces seguidas', () => {
     // `fs.readdirSync` no promete orden. Sin el `sort` del recorrido, esta
     // prueba pasa en un sistema de archivos y falla en otro.
+    // It walks the whole tree once more, which takes the default 5 s on a loaded runner.
     expect(JSON.stringify(docsLanes())).toBe(JSON.stringify(lanes));
-  });
+  }, 30_000);
 
   it('el comando publicado devuelve exactamente el número publicado', () => {
     // `command` no es decorativo: es lo que alguien va a teclear cuando la

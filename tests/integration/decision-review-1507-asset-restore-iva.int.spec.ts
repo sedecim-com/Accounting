@@ -12,7 +12,7 @@ import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { approveDraft } from '../../src/ai/draft-service.js';
 import type { AgentContext } from '../../src/ai/context.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
-import type { KeyedText } from '../../src/utils/errors.js';
+import { textIn, type KeyedText } from '../../src/utils/errors.js';
 
 // ============================================================
 // DECISION REVIEW #1507 · UNDOING AN ASSET SALE DOES NOT LOWER THE VAT OF
@@ -101,7 +101,7 @@ const codes = (p: IvaWorkpaper): string[] => p.findings.map((h) => h.codigo);
 const keyOf = (p: IvaWorkpaper, code: string): string[] =>
   p.findings.filter((h) => h.codigo === code).map((h) => (h.mensaje as KeyedText).key);
 const tieOut = (p: IvaWorkpaper): string | undefined =>
-  p.findings.find((h) => h.codigo === 'IVA-WP-CHARGED-VS-LEDGER')?.mensaje as string | undefined;
+  p.findings.filter((h) => h.codigo === 'IVA-WP-CHARGED-VS-LEDGER').map((h) => textIn(h.mensaje, 'es'))[0];
 /** The administrator answers the key; a second answer reopens it first, as `pending reopen` does. */
 async function answer(value: string, reopen = false): Promise<void> {
   const scope = { tenantId: f.tenantId, entityId: f.entityId };

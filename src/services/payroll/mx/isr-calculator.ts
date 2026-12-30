@@ -123,7 +123,7 @@ export function monthlyIncomeForEligibility(
   return new Decimal(wage).dividedBy(days).times(DAYS_PER_MONTH);
 }
 
-/** The three `legal_parameters` keys the 2026 subsidy is computed from. */
+/** The three `legal_parameters` keys the subsidy is computed from. */
 export const EMPLOYMENT_SUBSIDY_LAW = {
   umaMonthly: 'uma.monthly',
   rate: 'employment_subsidy.uma_monthly_rate',

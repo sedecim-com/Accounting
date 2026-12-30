@@ -13,6 +13,7 @@ import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-se
 import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
 import { construirDiot, SERIALIZADOR_SAT, type DiotConstruida } from '../../src/services/sat/diot/index.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { textIn } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-760 (#692) · THE IVA PAPER SUBTRACTS A RECEIVED CREDIT NOTE'S
@@ -116,7 +117,7 @@ const finding = (d: DiotConstruida, code: string) => d.hallazgos.filter((h) => h
 /** A PUE bill whose VAT the doors posted to 1130 before MNE-001-492: declared whole in its month. */
 const pueBill = (date: string, amounts: { subtotal?: string; vat?: string } = {}, vendor = vendorId) =>
   seedBill(f, { vendorId: vendor, method: 'PUE', vatCode: '1130', date, ...amounts });
-const tieOut = (wp: IvaWorkpaper) => wp.findings.find((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER');
+const tieOut = (wp: IvaWorkpaper) => wp.findings.filter((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER').map((h) => textIn(h.mensaje, 'es'))[0];
 const noteLines = (wp: IvaWorkpaper) => wp.contributions.creditable.filter((c) => c.documentKind === 'credit_note');
 
 beforeAll(async () => {
@@ -188,12 +189,12 @@ describe('the paper of the note\'s month', () => {
     const july = await paper(7);
     expect(noteLines(july)).toEqual([]);
     expect(july.figures.creditable.tasa16.iva).toBe('0.0000');
-    expect(tieOut(july)?.mensaje).toContain(note.uuid);
-    expect(tieOut(july)?.mensaje).toContain('CFF art. 32');
+    expect(tieOut(july)).toContain(note.uuid);
+    expect(tieOut(july)).toContain('CFF art. 32');
     const august = await paper(8);
     expect(noteLines(august)).toEqual([]);
-    expect(tieOut(august)?.mensaje).toContain(note.uuid);
-    expect(tieOut(august)?.mensaje).not.toContain('CFF art. 32');
+    expect(tieOut(august)).toContain(note.uuid);
+    expect(tieOut(august)).not.toContain('CFF art. 32');
     // MNE-001-791: nor in any DIOT, and each of the two months says so.
     for (const [month, own] of [[7, 'yes'], [8, 'no']] as const) {
       const diot = await diotOf(month);

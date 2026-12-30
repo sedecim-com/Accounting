@@ -78,6 +78,21 @@ describe('more than the paycheck has is refused, never trimmed', () => {
     expect(err?.message).toContain('5378.91');
     expect(err?.message).toContain('o-1 (123/2026)');
     expect(err?.localized('es')).toContain('pensión alimenticia');
+    expect(err?.message).toContain('Check the amount filed against the order of the court');
+  });
+
+  // MNE-001-1437: with nothing earned the order is not what is wrong.
+  it('a fixed order against a period with no wages says to leave the worker out, not to touch the order', () => {
+    let err: ValidationError | null = null;
+    try {
+      withholdMaintenance([order('fixed', '1500')], { ...PAYCHECK, gross: 0, taxesWithheld: 0, available: 0 });
+    } catch (e) {
+      err = e as ValidationError;
+    }
+    expect(err?.message).toMatch(/Leave the worker out of the run's file/);
+    expect(err?.message).not.toMatch(/archive the order/);
+    expect(err?.localized('es')).toMatch(/Déjalo fuera del archivo de la corrida/);
+    expect(err?.localized('es')).not.toMatch(/archiva la orden/);
   });
 
   it('exactly what there is is withheld, to a net of zero: the minimum wage is no floor for it (LFT art. 97 fr. I)', () => {

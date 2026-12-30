@@ -89,6 +89,7 @@ const LIVA_PDF = 'https://www.diputados.gob.mx/LeyesBiblio/pdf/LIVA.pdf';
 const LFT_PDF = 'https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf';
 const SUBSIDY_DECREE_2024 = 'https://dof.gob.mx/nota_detalle.php?codigo=5725287&fecha=01/05/2024';
 const SUBSIDY_DECREE_2026 = 'https://dof.gob.mx/nota_detalle.php?codigo=5777649&fecha=31/12/2025';
+const SUBSIDY_DECREE_2027 = 'https://dof.gob.mx/nota_detalle.php?codigo=5809124&fecha=28/12/2026';
 
 /**
  * LISR arts. 34 and 35: the maximum rates the six seeded classes do not use
@@ -410,6 +411,48 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
       'Decreto que modifica el subsidio para el empleo, DOF 31-12-2025: only workers whose monthly ' +
       'income does not exceed 11,492.66 receive the subsidy. Replaces the 10,171.00 of the DOF ' +
       '31-12-2024 decree.',
+  },
+  // 2027 (#953, MNE-001-638): the same three rows migration 429 loads. The 2027 UMA is not here yet.
+  {
+    jurisdiction: 'MX',
+    key: 'employment_subsidy.uma_monthly_rate',
+    effectiveFrom: '2027-01-01',
+    value: '0.1782',
+    unit: 'rate',
+    sourceUrl: SUBSIDY_DECREE_2027,
+    sourceNote:
+      '«Decreto por el que se modifica el diverso que otorga el subsidio para el empleo», DOF ' +
+      '28-12-2026, Segundo transitorio: in January 2027 the monthly UMA is multiplied «por 17.82%, en ' +
+      'sustitución del porcentaje de 17.13%». The UMA in force that month is still the 2026 one, ' +
+      '3,566.22 (= 635.50 rounded once to the cent). Read on 2026-12-29.',
+  },
+  {
+    jurisdiction: 'MX',
+    key: 'employment_subsidy.uma_monthly_rate',
+    effectiveFrom: '2027-02-01',
+    value: '0.1713',
+    unit: 'rate',
+    sourceUrl: SUBSIDY_DECREE_2027,
+    sourceNote:
+      '«Decreto por el que se modifica el diverso que otorga el subsidio para el empleo», DOF ' +
+      '28-12-2026, Artículo Único: the monthly subsidy is 17.13 % of the monthly UMA; for periods ' +
+      'shorter than a month it is divided by 30.4 and multiplied by the days. In force from 1 January ' +
+      '2027, and from 1 February for this rate (its Segundo transitorio gives January another one). ' +
+      'Its recitals give 635.38 a month for it. How to round is the policy ' +
+      'subsidio_al_empleo_redondeo. Read on 2026-12-29.',
+  },
+  {
+    jurisdiction: 'MX',
+    key: 'employment_subsidy.monthly_income_cap',
+    effectiveFrom: '2027-01-01',
+    value: '12699.3900',
+    unit: 'MXN',
+    sourceUrl: SUBSIDY_DECREE_2027,
+    sourceNote:
+      '«Decreto por el que se modifica el diverso que otorga el subsidio para el empleo», DOF ' +
+      '28-12-2026, Artículo Único: only workers whose monthly income does not exceed 12,699.39 receive ' +
+      'the subsidy. Replaces the 11,492.66 of the DOF 31-12-2025 decree from 1 January 2027 (its ' +
+      'Primero transitorio). Read on 2026-12-29.',
   },
 
   // ── The subsidy in excess of the ISR (#600, MNE-001-440) ───────────────

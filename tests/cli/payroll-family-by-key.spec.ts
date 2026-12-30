@@ -90,12 +90,12 @@ describe('under es-MX, the ISN guards and the capture preview speak Spanish', ()
   it('the preview: who it reaches, the keys in use, and the overlap, at the same column', () => {
     setLanguage('es');
     const rate = { estado: 'JAL', vigenciaDesde: '2025-01-01', vigenciaHasta: null, tasa: '0.030000', regimen: 'tasa_plana' as const, exencionMensual: null, fundamento: CITA };
-    const lines = isn.lineasDeLaCaptura({ estado: 'JAL', tasa: '0.030000', regimen: 'tasa_plana', exencion: null, desde: '2026-01-01', hasta: null, fundamento: CITA,
-      cobertura: { criterio: 'centro_de_trabajo', criterioDefinido: false, alcanzados: 0, otras: [{ clave: 'JA', trabajadores: 4 }, { clave: '', trabajadores: 1 }] }, choques: [rate] });
+    const lines = isn.lineasDeLaCaptura({ estado: 'JA', tasa: '0.030000', regimen: 'tasa_plana', exencion: null, desde: '2026-01-01', hasta: null, fundamento: CITA,
+      cobertura: { criterio: 'centro_de_trabajo', criterioDefinido: false, alcanzados: 0, otras: [{ clave: 'JAL', trabajadores: 4 }, { clave: '', trabajadores: 1 }] }, choques: [rate] });
     expect(lines.slice(-4)).toEqual([
-      '  alcanza            NADIE: ningún trabajador vivo de esta entidad lleva "JAL" en employees.work_state',
-      '                     claves que sí se usan: JA=4, (vacía)=1',
-      '                     employees.work_state es VARCHAR(2) y esta clave tiene 3 letras: nunca puede coincidir. Captura la clave de 2 letras que llevan tus trabajadores, o corrige a los trabajadores.',
+      '  alcanza            NADIE: ningún trabajador vivo de esta entidad lleva "JA" en employees.work_state',
+      '                     claves que sí se usan: JAL=4, (vacía)=1',
+      '                     La clave del estado de un trabajador mexicano es la de tres letras del SAT (JAL, CMX, NLE). Con JA la tasa nunca alcanza a nadie: captura la clave de tres letras.',
       '  SOLAPE             JAL 2025-01-01 -> (abierta) a 0.030000: el disparador trg_isn_sin_solape va a rechazar esta escritura.',
     ]);
   });
@@ -145,7 +145,13 @@ describe('under es-MX, the isn and tax-deposit leaves speak Spanish', () => {
     db = { total: '1', rows: [LIABILITY] };
     const rows = await es(['tax-deposit', 'list', '--all-entities']);
     for (const s of ['1 de 1 renglón · 1,234.50 MXN a la vista · estado pending,late · todas las entidades', '1 renglón ya pasó su fecha límite y sigue abierto.',
+      '1 de ellos es mexicano (IMSS, INFONAVIT o impuesto sobre nómina). Esta versión no registra ese pago',
       'JAL 2020-06 1234.50, vence 2020-07-17; hoy sería 2020-07, vence sin fecha', 'Ninguna se recorre al día hábil: el artículo 12 del CFF']) expect(rows).toContain(s);
+    // A US row has its command to record the payment, so nothing is said of it.
+    db = { total: '1', rows: [{ ...LIABILITY, tax_type: '941', jurisdiction: 'US-FED' }] };
+    const us = await es(['tax-deposit', 'list']);
+    expect(us).toContain('1 renglón ya pasó su fecha límite y sigue abierto.');
+    expect(us).not.toContain('Esta versión no registra ese pago');
   });
 });
 
@@ -154,7 +160,7 @@ describe('under es-MX, employee, garnishment and pay-run speak Spanish', () => {
     const file = (body: unknown) => { const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mne804-')), 'e.json'); fs.writeFileSync(f, JSON.stringify(body)); return f; };
     const ok = { employee_number: 'E-1', first_name: 'Ana', last_name: 'Sintetica', hire_date: '2026-10-01', country_code: 'MX' };
     expect(await es(['employee', 'create', '-e', 'e1'])).toContain('Falta --file: los identificadores se leen de un archivo, nunca de banderas.');
-    expect(await es(['employee', 'create', '-e', 'e1', '--file', file([])])).toContain('la carga masiva es `employee import`.');
+    expect(await es(['employee', 'create', '-e', 'e1', '--file', file([])])).toContain('Esta versión no tiene carga masiva: corre el comando una vez por empleado.');
     expect(await es(['employee', 'create', '-e', 'e1', '--file', file({ ...ok, foo: 1 })])).toContain('--file trae campos desconocidos: foo.');
     expect(await es(['employee', 'create', '-e', 'e1', '--file', file({ first_name: 'Ana' })])).toContain('Falta employee_number, last_name, hire_date, country_code.');
     expect(await es(['employee', 'create', '-e', 'e1', '--file', file({ ...ok, hire_date: '1/10/2026' })])).toContain('hire_date "1/10/2026": usa AAAA-MM-DD.');

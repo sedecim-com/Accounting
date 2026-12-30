@@ -17,7 +17,7 @@
 | 5 | Nómina básica | Correr una quincena desde la terminal: ISR con subsidio, IMSS, INFONAVIT, ISN, asiento y la cédula para cotejar las cuotas del mes con el SUA. |
 | 6 | Cierre | Devengos, depreciación y checklist bloqueante, con `closing run`, expediente y periodo 13 al cierre del ejercicio. |
 | 7 | Estados financieros | Balanza, estado de resultados, balance y flujo de efectivo. |
-| 8 | Obligaciones del mes | Catálogo y balanza XML del Anexo 24, la DIOT en archivo que el SAT reciba, y el papel de trabajo de IVA definitivo e ISR provisional. El IVA al 8 % de la región fronteriza entra mientras rija su decreto, hasta el 31 de diciembre de 2026. |
+| 8 | Obligaciones del mes | Catálogo y balanza XML del Anexo 24, la DIOT en archivo que el SAT reciba, y el papel de trabajo de IVA definitivo e ISR provisional. El IVA al 8 % de la región fronteriza entra mientras rija su decreto, hasta el 31 de diciembre de 2027. |
 | 9 | Operación segura | Aislamiento por inquilino y por entidad, y un respaldo probado por restauración. |
 
 **La prueba de aceptación es una, y ejecutable:** [#311](https://github.com/sedecim-com/Accounting/issues/311). El mes de una PyME sintética recorre esos nueve pasos por el CLI, contra una base efímera y con cifras escritas a mano, como criterio ▶ del tablero. Mientras esa prueba no esté en verde en CI, el MVP no está entregado, diga lo que diga cualquier documento, este incluido. Se puede empezar ya, con un `it.todo` por cada issue abierta, y así la ruta se vacía sola.
@@ -246,9 +246,9 @@ El esquema viene del [Framework de Desarrollo Agéntico](https://claude.ai/artif
 |---|---|
 | `mvp` · `ola-0` … `ola-3` · `post-mvp` | Si la issue está en la ruta y cuándo conviene hacerla |
 | `difficulty:D1` … `D4` | Puntaje de 5 dimensiones. Decide el modelo, el esfuerzo y el presupuesto de tokens ([`ROUTING.md`](ROUTING.md)) |
-| `autonomy:A1` … `A3` | Cuánta supervisión humana hay. **A3 por omisión**: el repo maneja PII y funciones financieras reguladas |
-| `status:agent-ready` | Cumple la DoR, es D1–D2 y no está bloqueada: se puede tomar hoy |
-| `status:triage` | Le falta algo de la DoR (casi siempre, dividirse), o es D3–D4 y espera el `/confirmar` de un humano |
+| `autonomy:A1` … `A3` | Cuánta supervisión humana hay. **A2 por omisión** en la etapa de pruebas; A3 en rutas reservadas ([`ROUTING.md`](ROUTING.md)) |
+| `status:agent-ready` | Cumple la DoR, tiene la confirmación que corresponda y no está bloqueada: se puede tomar hoy |
+| `status:triage` | Le falta algo de la DoR o espera el `/confirmar` que corresponda según [`ROUTING.md`](ROUTING.md) |
 | `status:needs-clarification` | Espera una decisión del dueño (sección 4). No se empieza |
 | `status:blocked` | Espera a otra issue, que se nombra en el comentario |
 

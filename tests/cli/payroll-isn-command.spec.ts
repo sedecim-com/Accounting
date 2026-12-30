@@ -918,29 +918,27 @@ describe('lineasDeLaCaptura', () => {
     expect(texto).toMatch(/\(blank\)=3/);
   });
 
-  it('names the VARCHAR(2) trap when a three-letter key is captured against work_state', () => {
-    // Es el defecto que de verdad se cobra caro: «JAL» no puede casar jamás
-    // contra un `employees.work_state VARCHAR(2)`, y el motor no da error — da
-    // «falta la tasa» sobre una tasa que está capturada.
+  it('asks for the three-letter key when a two-letter one is captured against work_state', () => {
+    // Since migration 068 `employees.work_state` holds the SAT's three letters
+    // for a Mexican worker: «JA» reaches nobody, and the engine says the rate is
+    // missing about a rate that is captured.
     const texto = lineasDeLaCaptura(
-      datos({ estado: 'JAL', cobertura: cobertura({ alcanzados: 0 }) })
+      datos({ estado: 'JA', cobertura: cobertura({ alcanzados: 0 }) })
     ).join('\n');
-    expect(texto).toMatch(/VARCHAR\(2\)/);
-    expect(texto).toMatch(/can never match/);
+    expect(texto).toMatch(/three-letter one of the SAT/);
+    expect(texto).toMatch(/With JA the rate never reaches anybody/);
   });
 
-  it('does NOT cry VARCHAR(2) when the criterion reads the entity domicile', () => {
-    // `legal_entities.state_province` es VARCHAR(120): ahí «JAL» cabe de sobra,
-    // y un aviso que no aplica es ruido que enseña a ignorar los avisos.
-    const texto = lineasDeLaCaptura(
-      datos({
-        estado: 'JAL',
-        cobertura: cobertura({ criterio: 'domicilio_fiscal', alcanzados: 0 }),
-      })
+  it('says nothing of the letters for a three-letter key, nor when the entity domicile is read', () => {
+    const threeLetters = lineasDeLaCaptura(datos({ estado: 'JAL', cobertura: cobertura({ alcanzados: 0 }) })).join('\n');
+    expect(threeLetters).toMatch(/NOBODY/);
+    expect(threeLetters).not.toMatch(/three-letter/);
+    // `legal_entities.state_province` is free text: the length says nothing there.
+    const domicile = lineasDeLaCaptura(
+      datos({ estado: 'JA', cobertura: cobertura({ criterio: 'domicilio_fiscal', alcanzados: 0 }) })
     ).join('\n');
-    expect(texto).toMatch(/NOBODY/);
-    expect(texto).not.toMatch(/VARCHAR\(2\)/);
-    expect(texto).toMatch(/legal_entities\.state_province/);
+    expect(domicile).not.toMatch(/three-letter/);
+    expect(domicile).toMatch(/legal_entities\.state_province/);
   });
 
   it('never presents an unanswered policy as a decision of the firm', () => {

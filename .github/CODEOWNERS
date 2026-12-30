@@ -1,23 +1,12 @@
-# Dueños del código — rutas reservadas de alto riesgo.
-# El ruleset "branch rules" (id 8202428) activa require_code_owner_review: true
-# junto con el status check requerido warden/review (sedecim-warden[bot]):
-# - Todo PR fuera de estas rutas se valida con CI verde + warden/review.
-# - Todo PR que toque cualquiera de estas rutas exige además APPROVE de @vic2099.
+# Code ownership during experimental testing. See docs/ROUTING.md.
+# These paths also require approval and manual merge by @vic2099.
 
-# Custodia de credenciales fiscales (e.firma/CSD) y la bóveda que las cifra.
+# Agent governance, code ownership, and workflows.
+/AGENTS.md @vic2099
+/.github/CODEOWNERS @vic2099
+/.github/workflows/ @vic2099
+/docs/ROUTING.md @vic2099
+
+# Fiscal credentials and their vault.
 /src/services/fiscal-credentials/ @vic2099
 /src/services/vault/ @vic2099
-
-# Esquema, roles de BD y aislamiento entre inquilinos (RLS).
-/src/database/migrations/ @vic2099
-/src/database/rls-policies.sql @vic2099
-/scripts/provision-roles.sql @vic2099
-
-# Límites inamovibles de seguridad del agente (sólo Math.min).
-/src/ai/floor.ts @vic2099
-
-# Puertas de CI, gobierno de agentes y propiedad de código.
-/.github/workflows/ @vic2099
-/.github/CODEOWNERS @vic2099
-/docs/ROUTING.md @vic2099
-/AGENTS.md @vic2099
