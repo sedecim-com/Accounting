@@ -13,6 +13,7 @@ import {
   forEachGatewayNode,
   fuentes,
   leer,
+  linksInTables,
   literalText,
   noEvaluable,
   ok,
@@ -2899,6 +2900,7 @@ export const E0_0: Criterio[] = [
         G1b: 'docs/auditorias/G1b.md',
         G0: 'docs/auditorias/G0.md',
         G4a: 'docs/auditorias/G4a.md',
+        G3: 'docs/auditorias/G3.md',
         G4b: 'docs/auditorias/G4b.md',
         A6: 'docs/auditorias/A6.md',
         // W0–W1, el tablero como gateway: su registro nace con el tramo.
@@ -2907,16 +2909,13 @@ export const E0_0: Criterio[] = [
 
       const IN_THE_TREE: Record<string, string> = {};
 
-      // Only what a reader sees counts: a row inside a comment, which has no end
-      // when nobody closes it, leads nowhere.
-      const index = crudoDe('docs/historical-documents.md')
-        .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
-        .split('\n')
-        .filter((line) => line.startsWith('|'))
-        .join('\n');
+      // Only what a reader can follow counts: the links of the rows of a table, as
+      // GitHub renders them. The words of a link in a comment, in a block of code
+      // or in a row that lost its brackets are still in the file and lead nowhere.
+      const links = linksInTables(crudoDe('docs/historical-documents.md'));
       const isIndexed = (record: string | undefined, kind: 'blob' | 'tree' = 'blob'): boolean =>
         record !== undefined &&
-        index.includes(`](https://github.com/sedecim-com/accounting/${kind}/${ARCHIVE_COMMIT}/${record})`);
+        links.has(`https://github.com/sedecim-com/accounting/${kind}/${ARCHIVE_COMMIT}/${record}`);
       const isFiled = (record: string | undefined): boolean => record !== undefined && existe(record);
 
       if (!isIndexed('docs/auditorias/2026-08-31-integral', 'tree')) {
@@ -2978,6 +2977,24 @@ export const E0_0: Criterio[] = [
         de: '| 2026-09-01 | [F03](',
         a: '| 2026-09-01 | <!-- [F03](',
         porque: 'the row is still in the file and nobody can read it: a link inside a comment leads nowhere',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '| 2026-09-01 | [F03](',
+        a: '| 2026-09-01 | F03](',
+        porque: 'without its bracket the row shows the address as text: nobody can follow it',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '## Audits of one stage\n',
+        a: '## Audits of one stage\n\n```\n',
+        porque: 'a block of code that nobody closes swallows the table: its rows are read as text, not as links',
+      },
+      {
+        archivo: 'docs/historical-documents.md',
+        de: '/docs/auditorias/G3.md)',
+        a: '/docs/auditorias/)',
+        porque: 'the catalogue claims G3, and its reading below does not know the G series: the list has to be checked whole',
       },
       {
         archivo: 'docs/historical-documents.md',

@@ -440,6 +440,56 @@ export async function contadoresAnualesSembrados(): Promise<Resultado> {
 }
 
 /**
+ * The addresses that a reader can follow from the tables of a Markdown page, as
+ * GitHub renders it. In doubt it leaves the link out: a criterion that asks for
+ * one must go red when nobody can click it, and the words of the address are in
+ * the file in every one of these cases. Left out: comments, blocks of code and of
+ * raw HTML (one that nobody closes reaches the end of the page), rows without a
+ * header and its line of dashes, cells beyond the columns of the header, code
+ * spans, escaped brackets, images and links without text.
+ */
+export function linksInTables(markdown: string): Set<string> {
+  const links = new Set<string>();
+  const cellsOf = (row: string) => row.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/);
+  let until: RegExp | null = null;
+  let columns = 0;
+  let before = '';
+  for (const line of markdown.replace(/<!--[\s\S]*?(?:-->|$)/g, '').split('\n')) {
+    const previous = before;
+    before = '';
+    if (until) {
+      if (until.test(line)) until = null;
+      continue;
+    }
+    const fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    const html = /^ {0,3}<([a-z!?/][a-z0-9]*)/i.exec(line)?.[1].toLowerCase();
+    if (fence) until = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`);
+    else if (html && /^(?:pre|script|style|textarea)$/.test(html)) until = new RegExp(`</${html}>`, 'i');
+    else if (html) until = /^\s*$/;
+    if (until) {
+      columns = 0;
+      if (html && until.test(line)) until = null;
+      continue;
+    }
+    if (!line.startsWith('|')) {
+      columns = 0;
+      continue;
+    }
+    if (columns === 0) {
+      const dashes = /^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(line) ? cellsOf(line).length : 0;
+      if (dashes > 0 && previous !== '' && cellsOf(previous).length === dashes) columns = dashes;
+      else before = line;
+      continue;
+    }
+    for (const cell of cellsOf(line).slice(0, columns)) {
+      const text = cell.replace(/(`+)[^`]+\1/g, '').replace(/\\./g, '').replace(/<[^>]*>/g, '');
+      for (const link of text.matchAll(/(?<!!)\[[^[\]]*[^[\]\s][^[\]]*\]\(([^()\s]+)\)/g)) links.add(link[1]);
+    }
+  }
+  return links;
+}
+
+/**
  * El trozo de un documento que va de un encabezado al siguiente, o `null` si
  * el encabezado ya no está.
  *
