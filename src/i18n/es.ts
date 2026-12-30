@@ -5778,6 +5778,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política {key} vale {value}, que fecha la corrección el {date}, y ese día no está en un periodo abierto (periodo {period}, estado {status}). No se escribió nada: aquí nunca se escribe en un periodo cerrado ni se reabre ninguno. Contesta {key} con otra opción en mnemosine pending, o abre primero el periodo.',
   'payroll.benefit_correction.earlier_year_not_open':
     '{count, plural, one {El pago {entries} es} other {Los pagos {entries} son}} del ejercicio {year}, que ya terminó y no está sellado: su corrección se fecha en {year}, nunca en el ejercicio en curso, y ningún periodo ordinario de {year} está abierto para fecharla. No se escribió nada: aquí nunca se escribe en un periodo cerrado ni se reabre ninguno. Abre el último periodo de {year} y vuelve a pedirla; una vez sellado {year}, el censo {count, plural, one {lo nombra} other {los nombra}} como de un ejercicio cerrado, cuya corrección va contra resultados de ejercicios anteriores.',
+  'payroll.benefit_correction.year_not_begun':
+    '{count, plural, one {El pago {entries} es} other {Los pagos {entries} son}} del ejercicio {year}, que empieza el {start}, y para esta entidad hoy es {date}: una corrección fechada hoy caería en otro ejercicio. No se escribió nada. Vuelve a pedirla cuando haya empezado {year}, o contesta {key} con last_payment_month en mnemosine pending, que la fecha en el mes del último pago.',
   'payroll.benefit_correction.reason_required':
     'Una corrección necesita su motivo: di por qué se pide (--reason). No se escribió nada.',
   'payroll.benefit_correction.entity_unknown':

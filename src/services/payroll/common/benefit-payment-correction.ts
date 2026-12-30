@@ -53,7 +53,9 @@ import { censusBenefitPayments, type BenefitPaymentFinding } from './benefit-pay
 // a draft is placed by its date alone and December 31 is December's; only
 // the income-tax draft names period 13 when it is approved. With no regular
 // period of that year open the request is refused, naming the payments and
-// the year. Either way the date must fall in an open period: this never
+// the year. A year that has not begun by the entity's day has no day in
+// course: `current_period` waits for it, since today belongs to another year.
+// Either way the date must fall in the year it corrects and in an open period: this never
 // writes into a closed one, and reopens nothing.
 // ============================================================
 
@@ -66,7 +68,9 @@ const KNOWN_PERIODS: readonly BenefitCorrectionPeriod[] = ['current_period', 'la
 
 /** Who writes these drafts (`ai_drafts.ai_model`) and how each is named: both persisted. */
 export const BENEFIT_CORRECTION_PRODUCER = 'mnemosine/benefit-correction';
-export const benefitCorrectionReference = (entityId: string): string => `benefit-correction:${entityId}`;
+export const benefitCorrectionReference = (entityId: string): string => `benefit-correction:${entityId.toLowerCase()}`;
+/** A reference holds the id as it was typed the day it was written: case, hyphens and braces name the same uuid. */
+const sameReference = (a: string, b: string): string => `translate(lower(${a}), '{}-', '') = translate(lower(${b}), '{}-', '')`;
 
 /** What a request would write, or wrote. */
 export interface BenefitCorrectionPlan {
@@ -175,7 +179,7 @@ export async function planBenefitCorrection(
   // The engine's own drafts, by producer and reference: never by a line's text.
   const drafts = await run<{ id: string; status: string; journal_entry_id: string | null; entry_date: string }>(
     `SELECT id, status, journal_entry_id, payload->>'entry_date' AS entry_date FROM ai_drafts
-      WHERE tenant_id = $1 AND entity_id = $2 AND ai_model = $3 AND payload->>'reference' = $4
+      WHERE tenant_id = $1 AND entity_id = $2 AND ai_model = $3 AND ${sameReference("payload->>'reference'", '$4')}
         AND status IN ('pending_review', 'approved')
       ORDER BY created_at DESC`,
     [scope.tenantId, scope.entityId, BENEFIT_CORRECTION_PRODUCER, reference]
@@ -231,6 +235,16 @@ export async function planBenefitCorrection(
       });
     }
     entryDate = last.rows[0].end_date;
+  }
+  if (year && fiscalYearOf(years, entryDate) !== year) {
+    // A payment dated ahead of the entity's day, the year before still in course: today is not of its year.
+    throw new ConflictError({
+      key: 'payroll.benefit_correction.year_not_begun',
+      params: {
+        count: corrects.length, entries: corrects.map((x) => x.entryNumber).join(', '), year: year.year_number,
+        start: year.start_date, date: entryDate, key: BENEFIT_CORRECTION_PERIOD_POLICY,
+      },
+    });
   }
   const open = await run<{ period_name: string; status: string }>(
     `SELECT period_name, status FROM fiscal_periods

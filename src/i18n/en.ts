@@ -6219,6 +6219,8 @@ export const EN = {
     'The policy {key} is {value}, which dates the correction on {date}, and that day is not in an open period (period {period}, status {status}). Nothing was written: this never writes into a closed period and reopens none. Answer {key} with another option in mnemosine pending, or open the period first.',
   'payroll.benefit_correction.earlier_year_not_open':
     '{count, plural, one {Payment {entries} is} other {Payments {entries} are}} of fiscal year {year}, which has ended and is not sealed: {count, plural, one {its} other {their}} correction is dated in {year}, never in the current year, and no regular period of {year} is open to date it in. Nothing was written: this never writes into a closed period and reopens none. Open the last period of {year} and ask again; once {year} is sealed, the census names {count, plural, one {it} other {them}} as of a closed year, whose correction goes against the results of prior years.',
+  'payroll.benefit_correction.year_not_begun':
+    '{count, plural, one {Payment {entries} is} other {Payments {entries} are}} of fiscal year {year}, which begins on {start}, and today is {date} for this entity: a correction dated today would land in another fiscal year. Nothing was written. Ask again once {year} has begun, or answer {key} with last_payment_month in mnemosine pending, which dates it in the month of the latest payment.',
   'payroll.benefit_correction.reason_required':
     'A correction needs its reason: say why it is asked for (--reason). Nothing was written.',
   'payroll.benefit_correction.entity_unknown':
