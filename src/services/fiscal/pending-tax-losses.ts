@@ -54,9 +54,9 @@ export const LOSS_LIFE_YEARS = 10;
 /** The first year of LISR arts. 78-A to 78-E (DOF 13-11-2026): what art. 78-C did not let a year take goes on for twenty. */
 const FIRST_YEAR_OF_LOSS_LIMIT = 2027;
 /**
- * The decimals of the updated losses in each paper. NOTE: in the provisional one
- * they are four and not two, because cutting to the cent before its settlement
- * rounds to the peso changes the payment: 101.47 x 1.0102 is 102.5050 there.
+ * The decimals of the updated losses in each paper. NOTE: the provisional one
+ * keeps four and not two, because its settlement rounds again: a loss cut to the
+ * cent first (102.50 for 102.5050) gives another payment.
  */
 export const LOSS_DECIMALS = { annual: 2, provisional: 4 } as const;
 
