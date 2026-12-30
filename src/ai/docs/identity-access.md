@@ -168,16 +168,19 @@ audit | revoke` (consent is recorded per user, with its version; `audit` shows
 every use). Only the e.firma is supported: a CSD (digital seal) is rejected
 upfront, and there is no CIEC path at all.
 
-What the consent text (version `2026-09-1`) tells the taxpayer: the e.firma
-authenticates with the SAT to download issued and received CFDI and their
-metadata, and seals the Anexo 24 files only when the firm sets
-`efirma_sellado_contabilidad_electronica = sellar_con_custodia`; submitting the
-files and filing any return stays manual in the SAT portal. A consent given
-under an earlier version keeps that version on its row. Storing the same
-e.firma again changes on that row only the limits stated that time
-(`--unattended`, `--no-unattended`, `--max-diario`); the others stay, and the
-new consent goes to the audit log. Do not describe the
-e.firma as doing more than this. The seal is `e-accounting catalog seal |
+The current consent text (version `2026-12-1`) names `mnemosyne sat cred audit`.
+The e.firma authenticates with the SAT to download issued and received CFDI
+and their metadata, including cancellations. It can also seal the Anexo 24
+chart of accounts and trial balance, but only when the firm sets
+`efirma_sellado_contabilidad_electronica = sellar_con_custodia`. A person
+must submit the files and file any returns in the SAT portal.
+
+Storing the same e.firma again preserves the original consent version on the
+credential row and records the new consent in the audit log. Only explicitly
+supplied limits (`--unattended`, `--no-unattended`, `--max-diario`) replace
+existing limits. Do not describe the e.firma as doing more than this.
+
+The seal is `e-accounting catalog seal |
 balance seal`, over the file already generated and archived; under any other
 policy value it refuses before touching the key. Each seal is a logged use
 with purpose `seal_anexo24`, the agent may not invoke either leaf, and nothing
@@ -201,6 +204,9 @@ or an administrator approved it for that entity, once or always, and only to
 ask the SAT for the list (metadata) of its CFDI. A person at a terminal gives
 it with `sat unattended approve --once|--always` (72 hours or 12 months;
 `--yes` gives nothing) and takes it back with `sat unattended withdraw
---reason`; the agent cannot give, extend or withdraw it. `sat cred status`
+--reason`; the agent cannot give, extend or withdraw it. An `--always` grant
+requires the current unattended consent version (`2026-12-1`); a grant under
+an older version no longer authorizes unattended access.
+`sat cred status`
 shows the live one and `sat cred audit` all of them. Every use that reached the key counts
 toward the cap, including one the SAT refused; a denied attempt does not.

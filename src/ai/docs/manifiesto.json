@@ -159,7 +159,7 @@
     "src/services/webhooks/webhook-service.ts": "00299be6f92ec457a7d9687b347ffc8efefa08f7",
     "src/services/integrations/index.ts": "dbc0e6ce18781390ac18dfab30d2f70576156225",
     "src/database/rls-policies.sql": "19dc2102fe607da9956cb6f53f55521bf8fbcc64",
-    "src/services/fiscal-credentials/service.ts": "89e5cda949fd97029bc848bf5d31e51ad57d0658",
+    "src/services/fiscal-credentials/service.ts": "f7d090d0139b133d219daff189d005b9dc8f2825",
     "src/services/reporting/report-service.ts": "8dccea04c0d34fede05e370324702d6233667e95",
     "src/services/ar/invoice-service.ts": "7b4842863f954726f81a5707f64910f85569c0c0",
     "src/services/ar/customer-service.ts": "823bafbe4df62b62dee1177cef4bbde166d18a22",
