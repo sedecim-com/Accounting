@@ -156,6 +156,78 @@ describe('MNE-001-1435 · food_service_kind answered «gasto»', () => {
   }, 60_000);
 });
 
+/** Each line of the document coded to the account given, as a person codes it before it is posted. */
+async function codeLines(id: string, codes: string[]): Promise<void> {
+  for (const [i, code] of codes.entries()) {
+    await query(
+      `UPDATE pre_registrations SET lines = jsonb_set(lines, ARRAY[$3::text, 'account_id'], to_jsonb($4::text)) WHERE id = $1 AND entity_id = $2`,
+      [id, f.entityId, String(i), f.cuentas[code]]
+    );
+  }
+}
+
+/** The account and net of each line of the bill, in its order. */
+async function billLines(bill: string): Promise<string[]> {
+  const { rows } = await query<{ line: string }>(
+    `SELECT a.code || ' ' || bl.line_amount::numeric(19,2) AS line
+       FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id JOIN accounts a ON a.id = bl.account_id
+      WHERE bl.bill_id = $1 AND b.entity_id = $2 ORDER BY bl.line_number`,
+    [bill, f.entityId]
+  );
+  return rows.map((r) => r.line);
+}
+
+// Merchandise 1,000.00 + 160.00 and catering 500.00 + 80.00 of a vendor of merchandise, both coded to 6100, on periodic
+// books: 1,740.00. The merchandise is cost of sales whatever is answered of the catering, which was what moved it.
+//   split_85: 42.50 · 6.80 · 457.50 + 73.20 = 530.70.
+describe('MNE-001-1435 · the answer about the catering leaves the merchandise beside it on 5100', () => {
+  const GOODS: Sold = ['10121800', 'Alimento para aves', 1000];
+  const CATERING: Sold = ['90101600', 'Banquete', 500];
+  const EXPECTED: Record<string, { entry: string[]; catering: string }> = {
+    gasto: { entry: ['1135 240.00/0.00', '2110 0.00/1740.00', '5100 1000.00/0.00', '5100 500.00/0.00'], catering: '5100 500.00' },
+    no_deducible: { entry: ['1135 160.00/0.00', '2110 0.00/1740.00', '5100 1000.00/0.00', '6900 580.00/0.00'], catering: '6100 500.00' },
+    split_85: { entry: ['1135 166.80/0.00', '2110 0.00/1740.00', '5100 1000.00/0.00', '6100 42.50/0.00', '6900 530.70/0.00'], catering: '6100 500.00' },
+  };
+  it.each(['PPD', 'PUE'] as const)('%s: in the entry and in the bill lines, with the three answers and in either order', async (method) => {
+    for (const [answer, { entry, catering }] of Object.entries(EXPECTED)) for (const sold of [[GOODS, CATERING], [CATERING, GOODS]]) {
+      const id = await upload(uuidv4().toUpperCase(), 'PET010101AB1', sold, method);
+      await codeLines(id, ['6100', '6100']);
+      await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+      await answerHeldDecision(f.entityId, id, { decision: 'food_service_kind', answer }, f.userId);
+      const { bill, lines } = await run(id);
+      expect(lines, answer).toEqual(entry);
+      expect(await billLines(bill), answer).toEqual(sold.map((s) => (s === GOODS ? '5100 1000.00' : catering)));
+    }
+  }, 180_000);
+});
+
+// A computer of 30,000.00 + 4,800.00 coded to 1210, and catering of 500.00, under the default `hold` of
+// `capitalized_purchase_not_deductible`. Given away, the catering is no part of the purchase and its answer contradicts nothing.
+describe('MNE-001-1435 · an asset beside catering, processed again after both answers', () => {
+  const answered = async (method: 'PPD' | 'PUE', discount: number, food: string) => {
+    const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1', [['43211500', 'Equipo de cómputo', 30000], ['90101600', 'Banquete', 500, discount]], method);
+    await codeLines(id, ['1210', '6100']);
+    await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+    await answerHeldDecision(f.entityId, id, { decision: 'gasto_vs_activo', answer: 'activo_fijo' }, f.userId);
+    await answerHeldDecision(f.entityId, id, { decision: 'food_service_kind', answer: food }, f.userId);
+    return run(id);
+  };
+  it.each(['PPD', 'PUE'] as const)('%s: given away it is posted with any answer; billed and not deductible it still waits', async (method) => {
+    for (const food of ['no_deducible', 'gasto', 'split_85']) {
+      expect((await answered(method, 500, food)).lines, food).toEqual(['1135 4800.00/0.00', '1210 30000.00/0.00', '2110 0.00/34800.00']);
+    }
+    await expect(answered(method, 0, 'no_deducible')).rejects.toMatchObject({ message: expect.stringMatching(/capitalized_purchase_not_deductible/) });
+  }, 180_000);
+});
+
+// Lodging 1,000.00 + 160.00 and a bar bill of 200.00 + 32.00: fr. XX names the consumption in the bar, 232.00.
+describe('MNE-001-1435 · a bar beside a hotel night', () => {
+  it.each(['PPD', 'PUE'] as const)('%s: 232.00 to 6900, and the lodging keeps its deduction and its credit', async (method) => {
+    const hotel = await run(await upload(uuidv4().toUpperCase(), 'HOT010101AB1', [['90101502', 'Bar', 200], ['90111800', 'Hospedaje', 1000]], method));
+    expect(hotel.lines).toEqual(['1135 160.00/0.00', '2110 0.00/1392.00', '6100 1000.00/0.00', '6900 232.00/0.00']);
+  }, 60_000);
+});
+
 // «Consumo de alimentos» on the generic key, 500.00 + 80.00, beside food of 1,000.00 + 160.00: 1,740.00 in all. Beside
 // catering it is the same question; beside a restaurant it is asked on its own, and the restaurant keeps its rule.
 //   split_85, either way: 1,500.00 x 0.085 = 127.50 · 20.40 · 1,372.50 + 219.60 = 1,592.10. Before, 585.00 · 93.60 · 1,061.40.

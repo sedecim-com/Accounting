@@ -72,6 +72,7 @@ const ids = (c: Classification) => c.decisions.map((d) => d.id);
 const WHOLE = ['gasto 1000.00/0.00', 'iva_pendiente_acreditar 160.00/0.00', 'cxp 0.00/1160.00'];
 const SPLIT = ['gasto 85.00/0.00', 'iva_pendiente_acreditar 13.60/0.00', 'gasto_no_deducible 1061.40/0.00', 'cxp 0.00/1160.00'];
 const NOT_DEDUCTIBLE = ['gasto_no_deducible 1160.00/0.00', 'cxp 0.00/1160.00'];
+const BAR_BESIDE_RESTAURANT = ['gasto 42.50/0.00', 'iva_pendiente_acreditar 6.80/0.00', 'gasto_no_deducible 1110.70/0.00', 'cxp 0.00/1160.00'];
 const CATERING_KEYS = ['90101600', '90101601', '90101602', '90101603', '90101604', '90101700', '90101701'];
 
 beforeEach(() => {
@@ -94,10 +95,11 @@ describe('a bar bill (90101502) is wholly non-deductible with its VAT: LISR art.
       .toEqual(NOT_DEDUCTIBLE);
   });
 
-  it('a bar line beside a restaurant line takes the whole CFDI to 6900, never 8.5 % of it', async () => {
+  it('a bar line beside a restaurant line keeps nothing, and the restaurant its 8.5 %', async () => {
     const c = await classify({ keys: ['90101501', '90101502'] });
-    expect(entry(c)).toEqual(NOT_DEDUCTIBLE);
-    expect(ids(c)).not.toContain('consumo_restaurante');
+    expect(ids(c)).toContain('consumo_restaurante');
+    // Half of the 1,000.00 + 160.00 each: 500.00 and 80.00 of the restaurant at 0.085, and the rest with the bar.
+    expect(entry(c)).toEqual(BAR_BESIDE_RESTAURANT);
   });
 });
 

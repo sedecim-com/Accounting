@@ -1,11 +1,11 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
-import { TIPO_RELACION, billedConcepts, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
-import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
+import { TIPO_RELACION, billedConcepts, partOfConcepts, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
+import { matchCase, type AccountRole, type CfdiCase, type PostingLine } from './cfdi-taxonomy.js';
 import {
-  billedSubtotal, decisionsFor, getDecision, isBarBill, lawFigure, lawFiguresNeeded, mealLinesBesideOthers, mealTakes, partInside, partOutside, restaurantShare, RESTAURANT_MEAL, DEFAULT_THRESHOLDS, FOOD_TO_CONFIRM, purchasesToCostOfSales, LAW_KEYS,
-  RESTAURANT_SPLIT,
+  BAR, billedSubtotal, conceptRules, decisionsFor, getDecision, hasBar, lawFigure, lawFiguresNeeded, mealLinesBesideOthers, restaurantShare, shareAmount,
+  RESTAURANT_MEAL, DEFAULT_THRESHOLDS, FOOD_TO_CONFIRM, purchasesToCostOfSales, LAW_KEYS,
   type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
@@ -43,7 +43,8 @@ export interface ProposedLine {
    * each a rate (the deductible share of a restaurant meal). The posting plan opens
    * the line by concept at its share. A concept in none, or no share at all, is carried whole.
    * `amount` is what the line carries of each share's concepts; the rest of the line is of the others.
-   * MNE-001-1435: `lines` are the line numbers the share is of; null, every one.
+   * MNE-001-1435: `lines` are the line numbers the share is of; null, every one. A CFDI whose concepts post on several
+   * roles has an expense line of each, and a concept no share names is of the first.
    */
   conceptShares?: Array<{ share: string; lines: number[] | null; amount: string }>;
   /**
@@ -560,165 +561,190 @@ export async function classifyParsed(
     Object.fromEntries(answered.filter((d) => d.id in answers).map((d) => [d.id, answers[d.id]])),
     effectiveThresholds.capitalizedNotDeductible
   );
-  // MNE-001-1435 · «Non-deductible», the firm's for restaurant meals or a person's for the rest of the food, moves
-  // the concepts its question is about and not the hotel night billed beside them: those are cut to nothing below.
-  // Every concept answered so is the whole CFDI, and the answer names the role of the expense as any other.
-  // A question whose only concepts were given away moves nothing, whatever its answer: it is left out of all that follows.
-  const asked = ([RESTAURANT_MEAL, FOOD_TO_CONFIRM] as const)
-    .filter((id) => points.some((d) => d.id === id))
-    .map((id) => ({ id, lines: mealLinesBesideOthers(facts, id) }));
-  const meals = asked.filter((m) => m.lines?.length !== 0);
-  const aboutNothing = new Set<string>(asked.filter((m) => m.lines?.length === 0).map((m) => m.id));
-  const moving = points.filter((d) => !aboutNothing.has(d.id));
-  const refusedMeals = meals.filter((m) => answers[m.id] === 'no_deducible');
-  const refusedWhole =
-    refusedMeals.some((m) => m.lines === null) ||
-    refusedMeals.reduce((n, m) => n + (m.lines?.length ?? 0), 0) === billedConcepts(facts.concepts ?? []).length;
-  const mealsApart = new Set<string>(refusedWhole ? [] : refusedMeals.map((m) => m.id));
-  const beside = moving.filter((d) => !mealsApart.has(d.id));
-  const together = roleOf(moving);
-  const besideRole = roleOf(beside);
-  // An asset, an advance or a third party's answered beside it keeps judging both answers together.
-  const byDocument =
-    'combination' in together || 'combination' in besideRole || (besideRole.role !== null && besideRole.role !== 'gasto') ? together : besideRole;
-  // CONTRACT (MNE-001-1435): «an expense, and not an asset» says what the purchase is, not that it is deducted: a CFDI
-  // that is all of it a meal answered non-deductible stays so, with its VAT and no credit, whoever kept it as an expense.
-  const answeredOverride =
-    'combination' in byDocument ? null
-      : refusedMeals.length > 0 && refusedWhole && byDocument.role === 'gasto' ? 'gasto_no_deducible'
-        : ((byDocument.role as AccountRole | null) ?? resolveRoleOverride(beside, answers));
-  // Decision review #1507 · A bar is never deductible (LISR art. 28 fr. XX): its expense,
-  // with its VAT, goes to the non-deductible role whatever answer kept it as an expense.
-  // An answer that makes it something else (an asset, an advance, a third party's) keeps
-  // its road, and a combination no entry follows is still held by the door.
-  const barBill = isBarBill(facts) && !('combination' in byDocument) && (answeredOverride === null || answeredOverride === 'gasto');
-  // #1508 · On periodic or direct-cost books (the inventory key) a purchase from a vendor that
-  // supplies merchandise for resale is cost of sales (LISR art. 39; Anexo 24, 501), not 6100. Only
-  // while no answer names a role: what a person answered for this CFDI is what posts. A meal
-  // is never merchandise, and keeps its split; a bar bill goes to the non-deductible role.
-  const directCost =
-    answeredOverride === null && !('combination' in byDocument) && facts.vendorSuppliesMerchandise === true &&
-    purchasesToCostOfSales(effectiveThresholds.inventoryPolicy) && !points.some((d) => d.id === RESTAURANT_MEAL) && mealsApart.size === 0 && !barBill;
-  const roleOverride: AccountRole | null = barBill ? 'gasto_no_deducible' : directCost ? 'costo_ventas' : answeredOverride;
-  if (barBill) {
-    warnings.push(
-      'Bar consumption (c_ClaveProdServ 90101502) is never deductible (LISR art. 28 fr. XX: «En ningún caso los consumos ' +
-        'en bares serán deducibles»): the CFDI, with its VAT, which is not creditable (LIVA art. 5o. fr. I), posts to the ' +
-        'non-deductible expense. If it also bills a restaurant meal, ask the vendor for a separate CFDI for the meal.'
-    );
-  }
-  // An asset or an inventory answered non-deductible, under `vat_to_non_deductible_expense`:
-  // the purchase keeps its price and its IVA, not creditable (LIVA art. 5o. fr. I), is one
-  // debit to the non-deductible expense, as the split meal's below.
-  // MNE-001-1056: on an entity whose purchase tax is cost the VAT is cost of the purchase, whatever the answer.
-  const vatIntoCost = opts.purchaseTaxIsCost === true && facts.direction === 'recibido';
-  const vatApart = 'vatToNonDeductible' in byDocument && !vatIntoCost;
 
-  // MNE-001-906 · The IVA of an expense that is not deductible is not creditable
-  // (LIVA art. 5o. fr. I). When an answer sends the expense line to the
-  // non-deductible role, the IVA the CFDI transfers joins that line and no line
-  // reaches an IVA role: one debit, as the AP door's draft moves both
-  // (cash-deductibility.ts). Withholdings, IEPS and local taxes keep their lines.
-  // MNE-001-1056: the same on an entity whose purchase tax is cost, where the
-  // VAT is no credit at all: it joins the expense line, whichever role an answer
-  // gives that line, and a meal under split_85 splits it with the line.
-  // MNE-001-1003: the same when the third-party question is answered with the
-  // receivable, the only answer that gives the expense line the receivable role.
-  // The expense is the third party's, not the entity's deduction, so its IVA is
-  // not the entity's to credit (LIVA art. 5o. fr. I, quoted in payables.md: only
-  // the outlays the taxpayer may deduct for income tax are strictly indispensable):
-  // the third party owes the whole CFDI.
-  const thirdPartyReceivable = roleOverride === 'cxc_terceros';
+  // CONTRACT (MNE-001-1435): each concept is decided by the rules that are about it. `conceptRules` says which ones are
+  // about some concepts only (a bar, a meal, food, fuel in cash, an asset beside merchandise); the rest of the CFDI follows
+  // the answers about the CFDI. So no answer about a banquet moves the merchandise, the asset or the hotel night beside it.
+  const posting = matched.posting;
+  const expense = posting.find((t) => t.role === 'gasto');
   const receivedVat = reclassRoles('received');
-  const isReceivedVat = (t: (typeof matched.posting)[number]): boolean =>
+  const isReceivedVat = (t: PostingLine): boolean =>
     t.side === 'debit' && (t.role === receivedVat.from || t.role === receivedVat.to);
-  const vatWithExpense =
-    (roleOverride === 'gasto_no_deducible' || thirdPartyReceivable || vatIntoCost) && matched.posting.some((t) => t.role === 'gasto')
-      ? matched.posting.filter(isReceivedVat).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0))
-      : null;
-
   // MNE-001-494 · A received IEPS is creditable only to a taxpayer of the tax, once paid (LIEPS art. 4,
   // fr. I and V); whether the entity is one is the panel's IEPS treatment key, cost by default. Answered
   // cost, or unanswered, the IEPS is cost of the purchase: it joins the expense line, whatever role an
   // answer gives that line, and the plan opens it by concept with each concept's IEPS. Answered
   // creditable, its own line keeps the pending IEPS role. Books off the Mexican ones keep a line of its
   // own on the creditable role (`offCashBasis`): no payment releases an IEPS there.
-  const isReceivedIeps = (t: (typeof matched.posting)[number]): boolean => t.side === 'debit' && t.role === RECEIVED_IEPS_PENDING_ROLE;
+  const isReceivedIeps = (t: PostingLine): boolean => t.side === 'debit' && t.role === RECEIVED_IEPS_PENDING_ROLE;
+  const amountOf = (is: (t: PostingLine) => boolean): Decimal =>
+    posting.filter(is).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0));
   const iepsWithExpense =
-    facts.direction === 'recibido' && opts.cashBasisVat !== false && answers[IEPS_TREATMENT] !== 'acreditable' &&
-    matched.posting.some((t) => t.role === 'gasto')
-      ? matched.posting.filter(isReceivedIeps).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0))
+    expense && facts.direction === 'recibido' && opts.cashBasisVat !== false && answers[IEPS_TREATMENT] !== 'acreditable'
+      ? amountOf(isReceivedIeps)
       : null;
 
-  // MNE-001-908 · A restaurant meal under split_85 (the firm's answer, or the
-  // panel's default while unanswered) keeps on the expense and on the IVA only the
-  // deductible share of LISR art. 28 fr. XX, the row of the CFDI's date; the rest
-  // of both goes to the non-deductible expense in one debit, since the IVA of the
-  // non-deductible share is not creditable (LIVA art. 5o. fr. I: IVA is creditable
-  // in the proportion in which the expense is deductible). Each share is cut at the
-  // cent and the rest is the difference, so the parts add up to the CFDI exactly.
-  // Another answer that moves the expense wins: no split. Decision review #1507: food
-  // that is not a restaurant meal by its key is split only on a person's split_85.
-  // CONTRACT (MNE-001-1435): only the meal's concepts are cut, each question's by its own answer, with their own discount
-  // and taxes; what is billed beside them stays whole. Answered non-deductible, a meal keeps nothing.
-  const mealAnswer = (id: string): string | undefined =>
-    answers[id] ?? (id === RESTAURANT_MEAL ? effectiveThresholds.restaurantPolicy : undefined);
-  const cuts = roleOverride === null || roleOverride === 'gasto'
-    ? meals.flatMap(({ id, lines: of }) =>
-        mealAnswer(id) === RESTAURANT_SPLIT
-          ? [{ id, share: lawFigure(lisr, 'restaurantRate').value, lines: of }]
-          : mealsApart.has(id) ? [{ id, share: '0', lines: of }] : [])
-    : [];
-  // What the meal of each question takes out of the entry's lines.
-  const takenByMeal = new Map(cuts.map((cut) => [cut.id, new Decimal(0)]));
-  const mealRates = [...new Set(cuts.map((c) => c.share))].join(' and ');
-  // The non-deductible debit apart from the expense line: the split meal's, or the IVA under `vatApart`.
+  const rules = !expense ? [] : conceptRules(
+    facts, new Set(points.map((d) => d.id)), answers, effectiveThresholds, () => lawFigure(lisr, 'restaurantRate').value
+  ).filter((rule) => rule.lines.length > 0);
+  const named = new Set(rules.flatMap((rule) => rule.lines));
+  const billed = new Set(billedConcepts(facts.concepts ?? []));
+  const besides = (facts.concepts ?? []).flatMap((c, i) => (billed.has(c) && !named.has(i + 1) ? [i + 1] : []));
+  // What an answer keeps whole settles after what it cuts, and what no rule names last: the cent the CFDI rounded an
+  // amount by is of a cut concept that has some of it, so it is never a credit nor a deduction nobody billed.
+  const parts = [...rules.filter((rule) => rule.share !== null), ...rules.filter((rule) => rule.share === null), null];
+  const partsOf = (rule: (typeof parts)[number]) => {
+    const own = new Set((rule ? rule.lines : (facts.concepts ?? []).map((_, i) => i + 1).filter((n) => !named.has(n))).map((n) => (facts.concepts ?? [])[n - 1]));
+    return partOfConcepts(facts, (c) => own.has(c));
+  };
+  const exact = parts.map(partsOf);
+  const net = shareAmount(
+    round2(new Decimal(expense?.amount(facts) ?? 0).plus(iepsWithExpense ?? 0).toNumber()),
+    exact.map((part) => part.net.plus(iepsWithExpense ? part.ieps : 0))
+  );
+  const vat = shareAmount(round2(amountOf(isReceivedVat).toNumber()), exact.map((part) => part.vat));
+
+  // An answer that falls on no amount moves nothing, whatever it is: it is left out before the answers are judged together.
+  const onNothing = new Set<string>([
+    ...parts.flatMap((rule, k) => (rule && rule.id !== BAR && net[k].plus(vat[k]).isZero() ? [rule.id] : [])),
+    ...([RESTAURANT_MEAL, FOOD_TO_CONFIRM] as const).filter((id) => points.some((d) => d.id === id) && mealLinesBesideOthers(facts, id)?.length === 0),
+  ]);
+  const moving = points.filter((d) => !onNothing.has(d.id));
+  const together = roleOf(moving);
+  const aboutCfdi = moving.filter((d) => !rules.some((rule) => rule.id === d.id) && d.id !== RESTAURANT_MEAL && d.id !== FOOD_TO_CONFIRM);
+  const ofCfdi = roleOf(aboutCfdi);
+  // An answer that makes it all something else (an asset, a third party's) reaches a CFDI whose every concept has a rule
+  // of its own, since it was about nothing else: it is judged with theirs.
+  const elsewhere = 'role' in ofCfdi && ofCfdi.role !== null && ofCfdi.role !== 'gasto';
+  const byDocument = 'combination' in together ? together : elsewhere && besides.length === 0 ? together : ofCfdi;
+  // «An expense» names the account when the question is what was bought. «Deductible» and «our own» answer another thing,
+  // and leave the purchase where it was: merchandise whose payment form is corrected is still cost of sales.
+  const saysWhatItIs = aboutCfdi.some((d) => d.id in answers && !d.options.some((o) => o.role === 'gasto_no_deducible' || o.role === 'cxc_terceros'));
+  const answeredOverride =
+    'combination' in byDocument || (byDocument.role === 'gasto' && !saysWhatItIs)
+      ? null
+      : ((byDocument.role as AccountRole | null) ?? resolveRoleOverride(aboutCfdi, answers));
+  // #1508 · On periodic or direct-cost books (the inventory key) a purchase from a vendor that
+  // supplies merchandise for resale is cost of sales (LISR art. 39; Anexo 24, 501), not 6100. Only
+  // while no answer names a role: what a person answered for this CFDI is what posts. A meal
+  // is never merchandise, and keeps its split.
+  const route: AccountRole =
+    !('combination' in byDocument) && facts.vendorSuppliesMerchandise === true && purchasesToCostOfSales(effectiveThresholds.inventoryPolicy)
+      ? 'costo_ventas' : 'gasto';
+  const restRole: AccountRole = answeredOverride ?? route;
+  if (hasBar(facts) && expense) {
+    warnings.push(
+      'Bar consumption (c_ClaveProdServ 90101502) is never deductible (LISR art. 28 fr. XX: «En ningún caso los consumos ' +
+        'en bares serán deducibles»): its concepts, with their VAT, which is not creditable (LIVA art. 5o. fr. I), post to the ' +
+        'non-deductible expense. What the CFDI bills beside them keeps its own rule.'
+    );
+  }
+
+  // Where the VAT of each concept goes. MNE-001-906: with an expense that is not deductible, since it is not creditable
+  // (LIVA art. 5o. fr. I): one debit, as the AP door's draft moves both (cash-deductibility.ts). MNE-001-1056: with the
+  // expense too on an entity whose purchase tax is cost, whichever the role. MNE-001-1003: with the receivable of a third
+  // party, whose expense it is and not the entity's deduction: the third party owes the whole CFDI. Withholdings, IEPS and
+  // local taxes keep their lines.
+  // An asset or an inventory answered non-deductible, under `vat_to_non_deductible_expense`: the purchase keeps its price
+  // and its VAT, not creditable, is one debit to the non-deductible expense.
+  const vatIntoCost = opts.purchaseTaxIsCost === true && facts.direction === 'recibido';
+  const vatApart = 'vatToNonDeductible' in byDocument && !vatIntoCost;
+  const thirdPartyReceivable = restRole === 'cxc_terceros';
+  const notDeductible = restRole === 'gasto_no_deducible' || vatApart;
+  // An answer about the whole CFDI (its payment form, a third party, or `elsewhere` with nothing beside) leaves no concept to its rule.
+  const whole = restRole === 'gasto_no_deducible' || thirdPartyReceivable || (elsewhere && besides.length === 0);
+
+  // MNE-001-908 · A meal under split_85 (the firm's answer, or the panel's default while unanswered; a person's, for the rest
+  // of the food) keeps on the expense and on the VAT only the deductible share of LISR art. 28 fr. XX, the row of the CFDI's
+  // date; the rest of both goes to the non-deductible expense in one debit, since VAT is creditable in the proportion in which
+  // the expense is deductible (LIVA art. 5o. fr. I). Each share is cut at the cent and the rest is the difference, so the parts
+  // add up to the CFDI exactly. Answered non-deductible, a concept keeps nothing.
+  const roles = new Map<AccountRole, { amount: Decimal; shares: NonNullable<ProposedLine['conceptShares']> }>();
+  const into = (role: AccountRole) => {
+    if (!roles.has(role)) roles.set(role, { amount: new Decimal(0), shares: [] });
+    return roles.get(role) as { amount: Decimal; shares: NonNullable<ProposedLine['conceptShares']> };
+  };
+  let creditable = new Decimal(0);
+  // The non-deductible debit apart from the expense lines: what a concept does not keep, and the VAT under `vatApart`.
   let notDeductibleApart = new Decimal(0);
+  // The shares a meal is cut at; a bar or a fuel refused is named by the non-deductible line alone.
+  const cuts: string[] = [];
+  into(restRole);
+  const unopened: NonNullable<ProposedLine['conceptShares']> = [];
+  parts.forEach((rule, k) => {
+    const option = rule?.role === 'answer' ? getDecision(rule.id)?.options.find((o) => o.value === answers[rule.id]) : undefined;
+    // An asset of its own stays one when the payment form is refused: only its VAT is lost.
+    // Answers that have no entry together move nothing: the CFDI waits, and its proposal is what the norm and the panel say.
+    const held = 'combination' in together && rule !== null && rule.id !== BAR && rule.id !== RESTAURANT_MEAL;
+    const own = rule !== null && !held && (!whole || (restRole === 'gasto_no_deducible' && option !== undefined && option.role !== 'gasto'));
+    const role: AccountRole = !own ? restRole : rule.role === 'gasto' ? 'gasto' : ((option?.role as AccountRole | undefined) ?? route);
+    const share = !own ? '1' : vatApart ? '0' : (rule.share ?? '1');
+    const withLine = vatIntoCost || role === 'gasto_no_deducible' || role === 'cxc_terceros';
+    const base = net[k].plus(withLine ? vat[k] : 0);
+    const kept = share === '1' ? base : restaurantShare(base, share);
+    if (!kept.isZero()) into(role).amount = into(role).amount.plus(kept);
+    notDeductibleApart = notDeductibleApart.plus(base).minus(kept);
+    if (!withLine) {
+      const credited = notDeductible ? new Decimal(0) : share === '1' ? vat[k] : restaurantShare(vat[k], share);
+      creditable = creditable.plus(credited);
+      notDeductibleApart = notDeductibleApart.plus(vat[k]).minus(credited);
+    }
+    if (own && share !== '1' && (rule.id === RESTAURANT_MEAL || rule.id === FOOD_TO_CONFIRM)) cuts.push(share);
+    if (!rule || (share === '1' && role === restRole)) return;
+    const shared = { share, lines: besides.length === 0 && rules.length === 1 ? null : rule.lines, amount: kept.toFixed(2) };
+    if (kept.isZero()) unopened.push(shared);
+    else into(role).shares.push(shared);
+  });
+  // The line of what no rule names comes first; one with nothing to post is no line while another one says the purchase.
+  if (roles.get(restRole)?.amount.isZero() && (roles.size > 1 || !notDeductibleApart.isZero())) roles.delete(restRole);
+  const opened = [...roles.keys()].filter((role) => role !== 'gasto_no_deducible' && role !== 'cxc_terceros');
+  if (opened.length > 0) {
+    // The plan opens the lines by concept, and reads on the first one the concepts that post on none of them.
+    const elsewhereLines = opened[0] !== restRole && besides.length > 0 ? [{ share: '0', lines: besides, amount: '0.00' }] : [];
+    into(opened[0]).shares.push(...unopened, ...elsewhereLines);
+  }
+  const mealRates = [...new Set(cuts)].join(' and ');
 
   const lines: ProposedLine[] = [];
   const missingRoles: AccountRole[] = [];
   const unparked = opts.cashBasisVat === false ? offCashBasis() : null;
-  for (const t of matched.posting) {
-    if (vatWithExpense && isReceivedVat(t)) continue;
+  for (const t of posting) {
     if (iepsWithExpense && isReceivedIeps(t)) continue;
-    if (vatApart && isReceivedVat(t)) {
-      notDeductibleApart = notDeductibleApart.plus(t.amount(facts));
+    if (expense && t === expense) {
+      for (const [role, { amount, shares }] of roles) {
+        const acct = roleMap.get(role);
+        if (!acct) missingRoles.push(role);
+        const ofRest = role === restRole;
+        const first = role === opened[0];
+        const withItsVat = vatIntoCost || role === 'gasto_no_deducible' || role === 'cxc_terceros';
+        lines.push({
+          role, accountCode: acct?.code ?? null, accountName: acct?.name ?? null, debit: round2(amount.toNumber()), credit: null,
+          description:
+            (mealRates !== '' && role === 'gasto'
+              ? besides.length === 0 && rules.length === 1
+                ? `Deductible share of the meal, ${mealRates} (LISR art. 28 fr. XX)`
+                : `${t.description}, with only the deductible share of its meal, ${mealRates} (LISR art. 28 fr. XX)`
+              : withItsVat
+                ? vatIntoCost
+                  ? 'Purchase with its VAT, which this entity does not recover: it is cost of the purchase'
+                  : thirdPartyReceivable
+                    ? 'Owed by the third party it was billed on behalf of, with its VAT, which is not this entity\'s to credit (LIVA art. 5-I)'
+                    : 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
+                : ofRest && role === 'costo_ventas'
+                  ? `Merchandise purchase to cost of sales (lleva_inventarios = ${effectiveThresholds.inventoryPolicy})`
+                  : t.description) +
+            (iepsWithExpense?.greaterThan(0) ? '; its IEPS is cost (tratamiento_ieps, LIEPS art. 4)' : ''),
+          ...(shares.length > 0 ? { conceptShares: shares } : {}),
+          ...(first && vatIntoCost ? { vatInCost: amountOf(isReceivedVat).toFixed(2) } : {}),
+          ...(first && iepsWithExpense?.greaterThan(0) ? { iepsInCost: iepsWithExpense.toFixed(2) } : {}),
+        });
+      }
       continue;
     }
-    const withItsVat = vatWithExpense !== null && t.role === 'gasto';
-    const withItsIeps = iepsWithExpense !== null && iepsWithExpense.greaterThan(0) && t.role === 'gasto';
-    let amount = new Decimal(t.amount(facts))
-      .plus(withItsVat ? vatWithExpense : 0)
-      .plus(withItsIeps ? iepsWithExpense : 0)
-      .toNumber();
-    const split = cuts.length > 0 && (t.role === 'gasto' || isReceivedVat(t));
-    const keptOf: string[] = [];
-    if (split) {
-      // At the cent before it is cut, so the shares of every amount add up to the CFDI.
-      amount = round2(amount);
-      let whole = new Decimal(amount);
-      let kept = new Decimal(0);
-      const taken: number[] = [];
-      for (const cut of cuts) {
-        taken.push(...(cut.lines ?? []));
-        const ofLine = (part: ReturnType<typeof partOutside>) => (t.role !== 'gasto'
-          ? part.vat
-          : part.net.plus(withItsVat ? part.vat : 0).plus(withItsIeps ? part.ieps : 0));
-        const meal = cut.lines === null
-          ? whole
-          : mealTakes(whole, ofLine(partInside(facts, cut.lines)), ofLine(partOutside(facts, taken)));
-        whole = whole.minus(meal);
-        takenByMeal.set(cut.id, (takenByMeal.get(cut.id) as Decimal).plus(meal));
-        keptOf.push(restaurantShare(meal, cut.share).toFixed(2));
-        kept = kept.plus(keptOf[keptOf.length - 1]);
-      }
-      const deductible = whole.plus(kept);
-      notDeductibleApart = notDeductibleApart.plus(new Decimal(amount).minus(deductible));
-      amount = deductible.toNumber();
-    }
+    let amount = expense && isReceivedVat(t) ? creditable.toNumber() : new Decimal(t.amount(facts)).toNumber();
     if (t.omitIfZero && Math.abs(amount) < 0.005) continue;
     const released = unparked?.get(t.role);
-    const role = t.role === 'gasto' && roleOverride ? roleOverride : released ? released.role : t.role;
+    const role = released ? released.role : t.role;
     // MNE-001-147: ISR withheld on a lease has its own mapping when the
     // withholding layout splits it (withholding-accounts.ts); otherwise the
     // default one.
@@ -751,26 +777,10 @@ export async function classifyParsed(
       accountName: acct?.name ?? null,
       debit: t.side === 'debit' ? round2(amount) : null,
       credit: t.side === 'credit' ? round2(amount) : null,
-      description: (split && t.role === 'gasto'
-        ? cuts[0].lines === null
-          ? `Deductible share of the meal, ${mealRates} (LISR art. 28 fr. XX)`
-          : `${t.description}, with only the deductible share of its meal, ${mealRates} (LISR art. 28 fr. XX)`
-        : withItsVat
-          ? vatIntoCost
-            ? 'Purchase with its VAT, which this entity does not recover: it is cost of the purchase'
-            : thirdPartyReceivable
-              ? 'Owed by the third party it was billed on behalf of, with its VAT, which is not this entity\'s to credit (LIVA art. 5-I)'
-              : 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
-          : directCost && t.role === 'gasto'
-            ? `Merchandise purchase to cost of sales (lleva_inventarios = ${effectiveThresholds.inventoryPolicy})`
-            : released ? released.description : t.description) +
-        (withItsIeps ? '; its IEPS is cost (tratamiento_ieps, LIEPS art. 4)' : ''),
-      ...(split && t.role === 'gasto' ? { conceptShares: cuts.map(({ share, lines: of }, k) => ({ share, lines: of, amount: keptOf[k] })) } : {}),
-      ...(withItsVat && vatIntoCost ? { vatInCost: vatWithExpense.toFixed(2) } : {}),
-      ...(withItsIeps ? { iepsInCost: iepsWithExpense.toFixed(2) } : {}),
+      description: released ? released.description : t.description,
     });
   }
-  if ((cuts.length > 0 || vatApart) && notDeductibleApart.greaterThan(0)) {
+  if (notDeductibleApart.greaterThan(0)) {
     const acct = roleMap.get('gasto_no_deducible');
     if (!acct) missingRoles.push('gasto_no_deducible');
     const firstCredit = lines.findIndex((l) => l.credit !== null);
@@ -780,14 +790,16 @@ export async function classifyParsed(
       accountName: acct?.name ?? null,
       debit: round2(notDeductibleApart.toNumber()),
       credit: null,
-      description: vatApart
+      description: notDeductible
         ? 'VAT of a purchase answered non-deductible, which is not creditable (LIVA art. 5o. fr. I)'
-        : 'Non-deductible share of the meal with its VAT, which is not creditable (LISR art. 28 fr. XX; LIVA art. 5o. fr. I)',
+        : cuts.length > 0
+          ? 'Non-deductible share of the meal with its VAT, which is not creditable (LISR art. 28 fr. XX; LIVA art. 5o. fr. I)'
+          : 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)',
     });
   }
   if (vatApart) {
     warnings.push(
-      `Answered ${roleOverride} and non-deductible: its VAT, ${notDeductibleApart.toFixed(2)}, is not creditable (LIVA art. 5o. fr. I) ` +
+      `Answered ${restRole} and non-deductible: its VAT, ${notDeductibleApart.toFixed(2)}, is not creditable (LIVA art. 5o. fr. I) ` +
         'and posts to the non-deductible expense by policy capitalized_purchase_not_deductible=vat_to_non_deductible_expense. ' +
         'The purchase itself is not deductible either (LISR art. 27 fr. III), and nothing records that on the asset card or the ' +
         'inventory yet: its tax depreciation, or its cost when sold, must not be deducted.'
@@ -842,11 +854,7 @@ export async function classifyParsed(
     );
   }
 
-  // At the cent, as the entry is.
-  const answeredOnNothing = [
-    ...cuts.map((cut) => cut.id).filter((id) => mealsApart.has(id) && takenByMeal.get(id)?.toDecimalPlaces(2).isZero()),
-    ...[...aboutNothing].filter((id) => id in answers),
-  ];
+  const answeredOnNothing = [...onNothing].filter((id) => id in answers);
 
   const hasBlocking = pending.some((p) => p.severity === 'blocking');
   const verdict: Verdict =

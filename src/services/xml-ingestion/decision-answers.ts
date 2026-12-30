@@ -1,6 +1,6 @@
 import { withTransaction } from '../../database/connection.js';
 import { AccountingError, NotFoundError, type ErrorMessageKey } from '../../utils/errors.js';
-import { getDecision, type DecisionPoint } from './cfdi-decisions.js';
+import { getDecision, RESTAURANT_SPLIT, type DecisionPoint } from './cfdi-decisions.js';
 import { CODABLE_STATUSES } from './pre-registration-coding.js';
 
 // ============================================================
@@ -153,7 +153,7 @@ export function answeredRole(answers: Record<string, string>, capitalizedNotDedu
  * `not_followed`: no line of the classifier sits on the role the answer names.
  * The classifier moves only the expense line, so a case with none follows no answer.
  * MNE-001-1435: an answer about concepts that come to 0.00 (`answeredOnNothing`, a meal
- * discounted whole) moves nothing and names no line: it is followed.
+ * discounted whole) moves nothing and names no line: it is followed, and contradicts no other.
  *
  * `off_role_account`: the classifier follows the answer, but the posting plan
  * opens that role into the document's lines and at least one is coded to an
@@ -176,15 +176,20 @@ export function answeredRole(answers: Record<string, string>, capitalizedNotDedu
  * (`answeredRole`), and the CFDI waits naming all of them.
  */
 export function answerWithoutEntry(answers: Record<string, string>, entry: EntryToJudge): AnswerWithoutEntry | null {
-  const together = answeredRole(answers, entry.capitalizedNotDeductible);
+  // Left out before the answers are judged together, as the classifier does: about nothing, one contradicts nothing.
+  const standing = Object.fromEntries(Object.entries(answers).filter(([decision]) => !entry.answeredOnNothing?.includes(decision)));
+  const together = answeredRole(standing, entry.capitalizedNotDeductible);
   if ('combination' in together) {
     return { why: 'combination', answers: together.combination, ...(together.panelKey ? { panelKey: together.panelKey } : {}) };
   }
-  const asked = Object.entries(answers).flatMap(([decision, answer]) => {
+  const asked = Object.entries(standing).flatMap(([decision, answer]) => {
     const options = getDecision(decision)?.options ?? [];
     const option = options.find((o) => o.value === answer);
-    if (!option?.role || option.keepsRoute || entry.answeredOnNothing?.includes(decision)) return [];
-    const follows = option.role === 'gasto' && !options.some((o) => o.role === 'gasto_no_deducible') ? ['gasto', 'gasto_no_deducible'] : [option.role];
+    if (!option?.role || option.keepsRoute) return [];
+    // A split of under half a cent leaves all of it on the non-deductible expense, which is the other part of that answer.
+    const eitherPart = answer === RESTAURANT_SPLIT || !options.some((o) => o.role === 'gasto_no_deducible');
+    // Merchandise at cost of sales is an expense too (#1508), whose account no answer on its deduction names.
+    const follows = option.role !== 'gasto' ? [option.role] : ['gasto', 'costo_ventas', ...(eitherPart ? ['gasto_no_deducible'] : [])];
     return [{ asked: { decision, answer, role: option.role }, follows }];
   });
   // Under `vat_to_non_deductible_expense` the non-deductible answer is the IVA's line, which a CFDI with no IVA has not.

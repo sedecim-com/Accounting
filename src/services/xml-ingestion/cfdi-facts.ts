@@ -196,7 +196,8 @@ export interface CfdiFacts {
  * purchase the CFDI is, what is withheld on it and on which account. One discounted whole has no amount for a rule to act
  * on, so its key, its words and its presence count for nothing. `by` says which amounts count: any, or the net alone for
  * the ISR, which is withheld on it. The concepts of one key are measured together, at the cent the ledger posts, so a
- * thousand calls of 0.004 are 4.00 and one leftover of 0.004 is nothing. A CFDI that bills nothing is read whole.
+ * thousand calls of 0.004 are 4.00 and one leftover of 0.004 is nothing. Leftovers of several keys that come to a cent
+ * between them are something: the header has that cent, and it is theirs. A CFDI that bills nothing is read whole.
  */
 export function billedConcepts(concepts: readonly ConceptFacts[], by: 'any' | 'net' = 'any'): readonly ConceptFacts[] {
   const amounts = (c: ConceptFacts) => (by === 'net' ? [c.net] : [c.net, c.vat, c.ieps]);
@@ -205,9 +206,11 @@ export function billedConcepts(concepts: readonly ConceptFacts[], by: 'any' | 'n
     const before = ofKey.get(c.key);
     ofKey.set(c.key, amounts(c).map((a, i) => (before?.[i] ?? new Decimal(0)).plus(a)));
   }
-  const billed = concepts.filter(
-    (c) => amounts(c).some((a) => a !== 0) && (ofKey.get(c.key) ?? []).some((sum) => !sum.toDecimalPlaces(2).isZero())
-  );
+  const comesToACent = (sums: readonly Decimal[]) => sums.some((sum) => !sum.toDecimalPlaces(2).isZero());
+  const some = concepts.filter((c) => amounts(c).some((a) => a !== 0));
+  const leftover = [...ofKey.values()].filter((sums) => !comesToACent(sums));
+  const together = amounts({} as ConceptFacts).map((_, i) => leftover.reduce((s, sums) => s.plus(sums[i]), new Decimal(0)));
+  const billed = by === 'any' && comesToACent(together) ? some : some.filter((c) => comesToACent(ofKey.get(c.key) ?? []));
   return billed.length > 0 ? billed : concepts;
 }
 

@@ -222,21 +222,21 @@ const receivedInvoice = (f: CfdiFacts): boolean => f.direction === 'recibido' &&
  * Decision review #1507 · A received CFDI with a bar concept, c_ClaveProdServ 90101502
  * (Bares). LISR art. 28 fr. XX: consumption in bars is in no case deductible.
  * That is the norm and not a choice, so no question and no panel key:
- * the classifier takes the whole CFDI, with its VAT (LIVA art. 5o. fr. I), to the
- * non-deductible expense. A bar line beside a restaurant line takes the CFDI with it:
- * the entry is one expense line, and 8.5 % of a bar is the one figure the law forbids.
+ * the classifier takes the bar's concepts, with their VAT (LIVA art. 5o. fr. I), to the
+ * non-deductible expense. The norm names the consumption in the bar and nothing else, so what is
+ * billed beside it keeps its own rule (MNE-001-1435).
  */
-export const isBarBill = (f: CfdiFacts): boolean => receivedInvoice(f) && f.clavesProdServ.includes(BAR_KEY);
+export const hasBar = (f: CfdiFacts): boolean => receivedInvoice(f) && f.clavesProdServ.includes(BAR_KEY);
 
 /** A catering or work-site cafeteria key: a canteen of LISR art. 28 fr. XXI or an event, not a restaurant by its key. */
 const isAskedFoodKey = (key: string): boolean => ASKED_FOOD_PREFIXES.some((p) => key.startsWith(p));
 const hasAskedFoodKey = (f: CfdiFacts): boolean => f.clavesProdServ.some(isAskedFoodKey);
 
-/** A restaurant meal by its product key: the class 9010 with no catering or cafeteria key. */
-const isRestaurantKey = (key: string): boolean => RESTAURANTE_PREFIXES.some((p) => key.startsWith(p)) && !isAskedFoodKey(key);
+/** A restaurant meal by its product key: the class 9010 with no bar, catering or cafeteria key. */
+const isRestaurantKey = (key: string): boolean => RESTAURANTE_PREFIXES.some((p) => key.startsWith(p)) && key !== BAR_KEY && !isAskedFoodKey(key);
 
-/** A received CFDI with a restaurant meal by its key and no bar. Only this one is split under the panel's `split_85` unanswered. */
-const isRestaurantMeal = (f: CfdiFacts): boolean => receivedInvoice(f) && !isBarBill(f) && f.clavesProdServ.some(isRestaurantKey);
+/** A received CFDI with a restaurant meal by its key. Only this one is split under the panel's `split_85` unanswered. */
+const isRestaurantMeal = (f: CfdiFacts): boolean => receivedInvoice(f) && f.clavesProdServ.some(isRestaurantKey);
 
 // Matches Spanish wording in real invoice descriptions — do not translate.
 const MEAL_WORDS = /\b(restaurante|consumo de alimentos|comida)\b/i;
@@ -266,7 +266,8 @@ function mealLines(
   const toConfirm = linesOf((c) => isAskedFoodKey(c.key) || namesMealOnGenericKey(c));
   return {
     [RESTAURANT_MEAL]: restaurant,
-    [FOOD_TO_CONFIRM]: restaurant.length + toConfirm.length > 0 || f.metodoPago === 'PPD' ? toConfirm : linesOf((c) => MEAL_WORDS.test(c.description)),
+    [FOOD_TO_CONFIRM]: restaurant.length + toConfirm.length > 0 || f.metodoPago === 'PPD'
+      ? toConfirm : linesOf((c) => c.key !== BAR_KEY && MEAL_WORDS.test(c.description)),
   };
 }
 
@@ -279,10 +280,9 @@ function mealLines(
  */
 const isFoodToConfirm = (f: CfdiFacts): boolean =>
   receivedInvoice(f) &&
-  !isBarBill(f) &&
   (hasAskedFoodKey(f) ||
     foodAsked(f).length > 0 ||
-    (f.metodoPago !== 'PPD' && !isRestaurantMeal(f) && MEAL_WORDS.test(f.conceptosDescripcion)));
+    (f.metodoPago !== 'PPD' && !isRestaurantMeal(f) && !hasBar(f) && MEAL_WORDS.test(f.conceptosDescripcion)));
 
 /** The lines the question on food names: the ones that bill something, or the ones given away when none does. */
 const foodAsked = (f: CfdiFacts): number[] => {
@@ -300,6 +300,79 @@ export function mealLinesBesideOthers(f: CfdiFacts, question: typeof RESTAURANT_
   return lines.length === 0 || lines.length === billedConcepts(f.concepts ?? []).length ? null : lines;
 }
 
+/** The purchase itself, an asset or an expense. */
+export const EXPENSE_OR_ASSET = 'gasto_vs_activo';
+/** The bar's norm, which asks nothing: its place among the questions that are about some concepts. */
+export const BAR = 'bar';
+
+/** What is decided about some concepts of a CFDI and not about the others: `share` of them stays deductible. */
+export interface ConceptRule {
+  id: string;
+  /** Line numbers, from 1. */
+  lines: number[];
+  /** `null`: the answer keeps them whole. `route`: on the account they would have had without the question. */
+  share: string | null;
+  role: 'route' | 'gasto' | 'answer';
+}
+
+/**
+ * MNE-001-1435 · The rules of this CFDI that are about some of its concepts, each with those concepts and what its
+ * answer leaves deductible of them; what no rule names follows the questions about the CFDI. A concept is in one rule
+ * at most, the first that names it. `asked` are the questions raised, `answers` theirs and the panel's.
+ *
+ * - A bar and a meal, by LISR art. 28 fr. XX and XXI; fuel paid in cash, by art. 27 fr. III second paragraph.
+ * - An asset, only where the vendor's other concepts are merchandise by the inventory key: there the product key alone
+ *   raises the question. Elsewhere it is about the disbursement, since what is billed with a good (its freight, its
+ *   installation) may be part of its cost (NIF C-6), and no key says so.
+ */
+export function conceptRules(
+  f: CfdiFacts, asked: ReadonlySet<string>, answers: Readonly<Record<string, string>>, t: PolicyThresholds, restaurantRate: () => string
+): ConceptRule[] {
+  const read = new Set(billedConcepts(f.concepts ?? []));
+  const linesOf = (is: (c: ConceptFacts) => boolean) => (f.concepts ?? []).flatMap((c, i) => (read.has(c) && is(c) ? [i + 1] : []));
+  const meals = mealLines(f);
+  const assets = linesOf((c) => isAssetKey(c.key));
+  const shareOf = (answer: string | undefined) => (answer === RESTAURANT_SPLIT ? restaurantRate() : answer === 'no_deducible' ? '0' : null);
+  const concepts = f.concepts ?? [];
+  const food = meals[FOOD_TO_CONFIRM].length === 0 ? null : shareOf(answers[FOOD_TO_CONFIRM]);
+  // Kept whole, what only a word called a meal is whatever the purchase is, unless the asset is another concept by its key.
+  const stillFood = (line: number) => isAskedFoodKey(concepts[line - 1].key) || (concepts[line - 1].key === GENERIC_KEY && assets.length > 0);
+  const rules: ConceptRule[] = [
+    ...(hasBar(f) ? [{ id: BAR, lines: linesOf((c) => c.key === BAR_KEY), share: '0', role: 'gasto' as const }] : []),
+    ...(asked.has(FUEL_IN_CASH) ? [{ id: FUEL_IN_CASH, lines: linesOf((c) => isFuelKey(c.key)), share: shareOf(answers[FUEL_IN_CASH]), role: 'route' as const }] : []),
+    ...(asked.has(RESTAURANT_MEAL) ? [{ id: RESTAURANT_MEAL, lines: meals[RESTAURANT_MEAL], share: shareOf(answers[RESTAURANT_MEAL] ?? t.restaurantPolicy), role: 'gasto' as const }] : []),
+    ...(asked.has(FOOD_TO_CONFIRM) ? [{
+      id: FOOD_TO_CONFIRM, share: food, role: food === null ? 'route' as const : 'gasto' as const,
+      lines: food === null ? meals[FOOD_TO_CONFIRM].filter(stillFood) : meals[FOOD_TO_CONFIRM],
+    }] : []),
+    ...(asked.has(EXPENSE_OR_ASSET) && f.vendorSuppliesMerchandise === true && purchasesToCostOfSales(t.inventoryPolicy)
+      ? [{ id: EXPENSE_OR_ASSET, lines: assets, share: null, role: 'answer' as const }] : []),
+  ];
+  const taken = new Set<number>();
+  return rules.map((rule) => {
+    const lines = rule.lines.filter((n) => !taken.has(n));
+    lines.forEach((n) => taken.add(n));
+    return { ...rule, lines };
+  });
+}
+
+/**
+ * MNE-001-1435 · An amount of the CFDI shared by parts of its concepts, each part's own exact amount given in the order
+ * they settle: each takes what the parts after it, at the cent, leave. So the cent by which the CFDI rounded an amount is
+ * of the first part that has some of it, however little: two meals whose VAT is 0.0032 each are the 0.01 of that VAT, and
+ * what is billed beside them with none credits none. A part with exactly nothing of the amount takes nothing.
+ */
+export function shareAmount(amount: Decimal.Value, parts: readonly Decimal[]): Decimal[] {
+  let left = new Decimal(amount);
+  const shared = parts.map((part, i) => {
+    const taken = mealTakes(left, part, parts.slice(i + 1).reduce((s, p) => s.plus(p), new Decimal(0)));
+    left = left.minus(taken);
+    return taken;
+  });
+  if (shared.length > 0) shared[shared.length - 1] = shared[shared.length - 1].plus(left);
+  return shared;
+}
+
 /** The net amount, VAT and IEPS of the concepts of those lines, and of the concepts outside them. */
 export const partInside = (f: CfdiFacts, lines: readonly number[]) => {
   const inside = new Set(lines.map((n) => (f.concepts ?? [])[n - 1]));
@@ -313,11 +386,11 @@ export const partOutside = (f: CfdiFacts, lines: readonly number[]) => {
 /**
  * MNE-001-1435 · What `lines` take of an amount of the CFDI: the amount less what stands outside them, at the
  * cent. The cent the CFDI's own rounding leaves falls on the meal and never on a VAT credit or an expense
- * nothing else on the CFDI states. Lines whose own part of that amount, `inside`, is 0.00 take none of it, that cent
- * included: a meal that was given away has no residue of its own.
+ * nothing else on the CFDI states. Lines with exactly nothing of that amount, `inside`, take none of it, that cent
+ * included: a meal that was given away has no residue of its own, and one of a fraction of a cent has.
  */
 export const mealTakes = (amount: Decimal.Value, inside: Decimal, outside: Decimal): Decimal =>
-  inside.toDecimalPlaces(2).isZero() ? new Decimal(0) : Decimal.max(0, new Decimal(amount).minus(outside.toDecimalPlaces(2)));
+  inside.isZero() ? new Decimal(0) : Decimal.max(0, new Decimal(amount).minus(outside.toDecimalPlaces(2)));
 
 /** What the CFDI's concepts cost, less its discount: the amount its expense posts, so the one a question quotes. */
 const netOfDiscount = (f: CfdiFacts): number => new Decimal(f.subtotal).minus(f.descuento).toNumber();
@@ -390,13 +463,17 @@ const ASKED_FOOD_PREFIXES = ['901016', '901017'];
  * (gaseous additives) is not fuel.
  */
 const COMBUSTIBLE_PREFIXES = ['1510', '15111510', '15111511', '15111512'];
+const isFuelKey = (key: string): boolean => COMBUSTIBLE_PREFIXES.some((p) => key.startsWith(p));
+const isAssetKey = (key: string): boolean => ACTIVO_FIJO_PREFIXES.some((p) => key.startsWith(p));
+/** The question on fuel paid in cash. */
+const FUEL_IN_CASH = 'combustible_efectivo';
 /** Decision review #1511 · The answer that sends a fuel back to the general cash limit. */
 export const NOT_VEHICLE_FUEL = 'not_vehicle_fuel';
 
 export const DECISIONS: DecisionPoint[] = [
   // ── Classification of the disbursement ──
   {
-    id: 'gasto_vs_activo',
+    id: EXPENSE_OR_ASSET,
     severity: 'blocking',
     question: 'Is this disbursement capitalized as a fixed asset or recorded as a period expense?',
     context: (f, t = DEFAULT_THRESHOLDS) =>
@@ -436,7 +513,7 @@ export const DECISIONS: DecisionPoint[] = [
       (merchandiseOnPerpetual(f, t) ||
         (thresholdSubtotal(f) >= t.capitalizationThreshold &&
           !(f.vendorSuppliesMerchandise === true && purchasesToCostOfSales(t.inventoryPolicy))) ||
-        f.clavesProdServ.some((c) => ACTIVO_FIJO_PREFIXES.some((p) => c.startsWith(p)))),
+        f.clavesProdServ.some(isAssetKey)),
     basis:
       'LISR arts. 31-38 (investments and depreciation); LISR art. 76 fr. XIV (perpetual inventory control). ' +
       'The threshold is company policy. ' +
@@ -596,7 +673,7 @@ export const DECISIONS: DecisionPoint[] = [
     basis: 'LISR art. 28 secs. XX and XXI.',
   },
   {
-    id: 'combustible_efectivo',
+    id: FUEL_IN_CASH,
     severity: 'blocking',
     question: 'Fuel paid in cash: not deductible regardless of the amount. How should I record it?',
     context: (f) => `${f.emisorNombre} · ${money(f.total, f.moneda)} · payment method 01 (cash)`,
@@ -618,7 +695,7 @@ export const DECISIONS: DecisionPoint[] = [
     applies: (f) =>
       f.direction === 'recibido' &&
       f.pagadoEnEfectivo &&
-      f.clavesProdServ.some((c) => COMBUSTIBLE_PREFIXES.some((p) => c.startsWith(p))),
+      f.clavesProdServ.some(isFuelKey),
     basis: 'LISR art. 27 sec. III, second paragraph (fuel for vehicles: always through banking channels); LIVA art. 5 sec. I.',
   },
 

@@ -365,7 +365,14 @@ provides:
     # account and takes no cent of the header: lodging 1,000.004 beside catering of 500.004 given away
     # posts 1,000.01 on the lodging whatever food_service_kind is answered (it is still asked). Nor is
     # it read as a bar, an advance, a fuel or a fixed asset, all of which took or held the whole CFDI,
-    # nor counted in the capitalization and prepaid thresholds. Rollback: revert the
+    # nor counted in the capitalization and prepaid thresholds, and its answer contradicts no other:
+    # equipment answered activo_fijo beside catering given away and answered no_deducible is posted,
+    # where it answered 422. An answer about some concepts moves no other: merchandise 1,000.00 beside
+    # catering 500.00 stays on 5100, in the entry and in its bill line, with the three answers to
+    # food_service_kind, where two of them took it to 6100. The same holds for fuel paid in cash and
+    # for an asset beside merchandise. A bar (90101502) takes its own concepts to 6900, no longer the
+    # whole CFDI, and efectivo_no_deducible = gasto leaves merchandise on 5100. The cent of VAT of two
+    # refused meals of 0.02 is on 6900, no longer on 1135. Rollback: revert the
     # commits; nothing is migrated, and a bill already posted keeps its entry and its lines.
     # CONTRACT (MNE-001-286, #97): POST /v1/bank-accounts/{account_id}/reconciliations opens
     # the session with the service of `bank reconciliation open`. It answers 422 when the
