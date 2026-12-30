@@ -205,7 +205,7 @@ Hay escenarios donde el **mismo XML** admite varios registros válidos según in
 
 Una decisión `blocking` impide postear; una `advisory` deja postear con su valor por omisión pero conviene confirmarla.
 
-Un bar (clave 90101502) no es una decisión: «En ningún caso los consumos en bares serán deducibles» (LISR 28 fr. XX), así que ese concepto, con su IVA, va al gasto no deducible (revisión de decisiones #1507). Lo demás que cobre el CFDI conserva su propia regla (MNE-001-1435).
+Un bar (clave 90101502) no es una decisión: «En ningún caso los consumos en bares serán deducibles» (LISR 28 fr. XX), así que ese concepto, con su IVA, va al gasto no deducible (revisión de decisiones #1507). Lo demás que cobre el CFDI conserva su propia regla, y el renglón de la factura dice la cuenta de cada concepto (MNE-001-1435).
 
 Los umbrales no están cableados: los resuelve el **panel de políticas** ([`pending-catalog.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/policy/pending-catalog.ts)) y se inyectan en el clasificador. Que esa inyección existiera y nadie la usara era un fallo real: el despacho contestaba `umbral_capitalizacion_mxn` y no cambiaba nada. Hoy `lleva_inventarios` gobierna incluso qué **opciones** se ofrecen: sólo con el valor literal `perpetuos` aparece la opción de inventario, para que un despacho a costo directo no acabe con compras capitalizadas por un clic distraído.
 

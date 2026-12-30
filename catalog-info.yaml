@@ -372,7 +372,14 @@ provides:
     # food_service_kind, where two of them took it to 6100. The same holds for fuel paid in cash and
     # for an asset beside merchandise. A bar (90101502) takes its own concepts to 6900, no longer the
     # whole CFDI, and efectivo_no_deducible = gasto leaves merchandise on 5100. The cent of VAT of two
-    # refused meals of 0.02 is on 6900, no longer on 1135. Rollback: revert the
+    # refused meals of 0.02 is on 6900, no longer on 1135. A concept that keeps nothing of its amount
+    # (a bar, a catering answered no_deducible) has its bill line on 6900 beside others too, where the
+    # line stayed on the account it was coded to. Under capitalized_purchase_not_deductible =
+    # vat_to_non_deductible_expense, a computer of 30,000.00 and catering of 500.00 paid in cash, an
+    # asset and both refused, post 30,000.00 on 1210 and 5,380.00 on 6900, where the catering went to
+    # 1210. Stating tratamiento_ieps leaves merchandise on 5100, where either value took it to 6100
+    # once another question was answered gasto; so does gasto answered to gasto_vs_anticipado. A bar is
+    # never capitalized: activo_fijo on a CFDI that bills only a bar answers 422. Rollback: revert the
     # commits; nothing is migrated, and a bill already posted keeps its entry and its lines.
     # CONTRACT (MNE-001-286, #97): POST /v1/bank-accounts/{account_id}/reconciliations opens
     # the session with the service of `bank reconciliation open`. It answers 422 when the
