@@ -15,8 +15,11 @@ import { logOperatorError } from '../src/utils/safe-error-log.js';
 // same code an approval runs, so each month gets its share by contribution
 // days. By default it writes NOTHING: it prints what --apply would change.
 // Running it again after --apply finds nothing. A run already in the row of its
-// month, paid or not, is not booked again, and a run whose rows it cannot prove
-// is named and left as it is (exit 1).
+// month, paid or not, is not booked again, and one approved after that row was
+// deposited, that no row holds, is booked once, also when its period is inside
+// the month. What it cannot explain is named and left as it is (exit 1): when it
+// says there is nothing to do, the rows of each month with approved runs add up
+// to what their paychecks charged.
 //
 //   npm run backfill:straddling-liabilities -- --tenant <uuid>
 //   npm run backfill:straddling-liabilities -- --tenant <uuid> --apply
@@ -38,7 +41,7 @@ async function main(): Promise<void> {
 
   const results = await resplitStraddlingLiabilities(tenantId, { apply });
   if (results.length === 0) {
-    console.log('No straddling pay run has a liability to re-split. Nothing to do.');
+    console.log('The IMSS and INFONAVIT rows of each month add up to what its approved runs charged. Nothing to do.');
     return;
   }
   for (const r of results) {

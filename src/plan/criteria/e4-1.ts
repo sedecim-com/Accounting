@@ -2592,8 +2592,8 @@ export const E4_1: Criterio[] = [
       },
       {
         archivo: 'src/services/payroll/common/employer-liability-service.ts',
-        de: '        AND pp.period_start <= $4::date AND pp.period_end >= $3::date`,',
-        a: '        AND pp.period_end >= $3::date AND pp.period_end <= $4::date`,',
+        de: '        AND pp.period_start <= $4::date AND pp.period_end >= $3::date',
+        a: '        AND pp.period_end >= $3::date AND pp.period_end <= $4::date',
         porque:
           'the month-end liability only sees periods that END in the month: the first month of a straddling week loses its share',
       },

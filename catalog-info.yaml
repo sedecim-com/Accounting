@@ -785,20 +785,38 @@ external:
     # payrun.approve.quota_rows_not_as_planned (409). The repair prints two more outcomes, with exit 1:
     # skipped_counted_twice and skipped_unproven. Whether a move is refused is asked of its whole run: the
     # conflict of one worker leaves the moves of all of them uncounted until the run is calculated again.
+    # Which runs the row of a month holds is read from its amount, in the order the runs were approved. The
+    # repair also books, in a row of its own, each run approved after the row of its month was deposited that is
+    # in none, one or several, and also when its period is inside the month. A row whose amount no set of runs
+    # explains, pending or not, is neither changed nor replaced. Every approval and every run of the repair adds
+    # up the months: one whose rows are not what its approved paychecks charged is named by the new finding
+    # quota_month_does_not_add_up (a warning, exit 0; in the repair, skipped_unproven and exit 1), so a repair
+    # that finds nothing means that every month adds up. pasivo_mensual_y_por_corrida_a_la_vez is said only of
+    # an overlap the amounts prove. The id of the run may be written in capitals or without hyphens, at the
+    # terminal and at POST /v1/payroll/pay-runs/:id/approve and /post-to-gl: the answers, the events and the
+    # reference of the entry carry the database's, and a run with a draft waiting is refused (409) so written too.
     # Rollback: revert the commit; nothing is migrated. ITS LIMIT: the earlier code does not read
-    # calculation_details.quota_days, and splits every paycheck by its whole period. Of two approved
+    # calculation_details.quota_days, and takes every paycheck for one of its whole period. Of two approved
     # differentials of October alone (week of 28 September to 4 October, 270.00 and 75.00 each) it states
-    # 231.42 and 64.28 in September, and refuses the sheet of October. Before a revert, list them, by tenant:
-    #   SELECT ps.entity_id, pr.id, pr.status, p.id FROM paychecks p JOIN pay_runs pr ON pr.id = p.pay_run_id
-    #     JOIN pay_periods pp ON pp.id = pr.pay_period_id JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id
-    #    WHERE p.calculation_details ? 'quota_days' AND (p.calculation_details #> '{quota_days,months}' IS NOT NULL
-    #       OR date_trunc('month', pp.period_start) <> date_trunc('month', pp.period_end));
+    # 231.42 and 64.28 in September, and refuses the sheet of October. And inside one month it states other
+    # DAYS with the same amounts, and refuses nothing: hired on 10 April, the fortnight of the 1st to the 15th
+    # charged 6 days and its sheet shows 15. Before a revert, list both kinds, tenant by tenant:
+    #   SELECT ps.entity_id, pr.id AS run, pr.status, p.id AS paycheck, pp.period_start::text, pp.period_end::text,
+    #          (p.calculation_details #>> '{quota_days,days}')::int AS days_charged, pp.period_end - pp.period_start + 1 AS days_of_period,
+    #          p.calculation_details #> '{quota_days,months}' IS NOT NULL AS by_month
+    #     FROM paychecks p JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
+    #     JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+    #     JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
+    #    WHERE p.tenant_id = '<tenant uuid>' AND p.calculation_details ? 'quota_days'
+    #    ORDER BY pp.period_start, pr.id, p.id;
     # None: the revert restores the earlier figures. Some in calculated runs alone: calculate those runs again
     # after it. Some approved or paid: do not generate, file or deposit those months with the earlier code. Their
     # paychecks are not rewritten: put this version back, run `npm run backfill:straddling-liabilities --
     # --tenant <uuid>`, read what it would change, and run it with --apply. It puts the pending rows the
-    # earlier code split back in their months, and leaves and names the deposited ones. It is verified when a second run finds
-    # nothing and the quota sheet of each month generates, which it does only when it ties to the liability.
+    # earlier code split back in their months, and leaves and names the deposited ones. It is verified when a
+    # second run finds nothing, the quota sheet of each month generates, which it does only when it ties to the
+    # liability, AND its days are days_charged, or those of each month in quota_days.months when by_month: a
+    # sheet that generates proves its amounts and not its days.
     # CONTRACT: the payroll CFDI's Folio is NOM-<employee number>-<pay date> when that fits
     # cfdv40.xsd (1-40 characters, no |), and otherwise NOM-<first 16 characters of the number,
     # | written ->.<8 hex digits of its SHA-256>-<pay date>, 40 characters at most (#1340,

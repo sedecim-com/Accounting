@@ -5,7 +5,7 @@ import type { TranslationKey } from '../../../i18n/index.js';
 import { ConflictError, ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
 import type { Queryable } from '../../../utils/sequence.js';
 import { getPolicy } from '../../policy/policy-service.js';
-import { planQuotaRows, type PlannedRow, type QuotaRow, type QuotaTax, type RunQuota } from './quota-liability-plan.js';
+import { monthsThatDoNotAddUp, planQuotaRows, type PlannedRow, type QuotaRow, type QuotaTax, type RunQuota } from './quota-liability-plan.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from '../mx/employment-subsidy.js';
 import { PTU_EARNING } from '../mx/isr-exemption.js';
@@ -53,9 +53,8 @@ import type { UsDepositSchedule } from '../usa/us-deposit-schedule.js';
 //    es parcial porque `pay_run_id` es nulable por diseño y en SQL dos NULL no
 //    son iguales: una UNIQUE normal dejaría pasar los repetidos sin avisar.
 //  · El renglón MENSUAL sí tiene pay_run_id NULL, así que ese índice no lo
-//    cubre. Su idempotencia es de otra clase: el importe se RECALCULA desde
-//    los recibos de las corridas que lleva y se sobreescribe, en vez de sumarse. Correrlo
-//    dos veces da el mismo total por construcción. El candado contra dos
+//    cubre. It is idempotent otherwise: its amount says which approved runs it
+//    holds, and a run already in it is not added again. El candado contra dos
 //    cierres simultáneos es un pg_advisory_xact_lock, que es de la base y no
 //    del proceso: dos instancias de la app comparten la base, no la memoria.
 //  · Neither is enough when the ANSWER OF THE PANEL changes between two closings,
@@ -72,8 +71,10 @@ import type { UsDepositSchedule } from '../usa/us-deposit-schedule.js';
 //    the runs it already held, and a run it holds gets no row of its own when it
 //    is accrued again, whether the row of the month was deposited or not.
 //    WHAT GOES IS REPLACED BY THE SAME MONEY, by run, month and tax, and a row
-//    the paychecks do not prove stays: `quota-liability-plan.ts` decides it, and
+//    the paychecks do not explain stays: `quota-liability-plan.ts` decides it, and
 //    `writeQuotaRows` checks what the table holds before the transaction ends.
+//    And every month of a run is added up: one that is not what its approved
+//    paychecks charged is named (`quota_month_does_not_add_up`).
 //
 // NO SE PISA LO YA DEPOSITADO. Un renglón con status distinto de 'pending' ya
 // se pagó o se dispensó; reescribirle el importe borraría la evidencia de lo
@@ -319,7 +320,7 @@ async function apuntarPorCorrida(
 
 /**
  * El renglón MENSUAL, que no pertenece a una corrida y por eso el índice
- * parcial no lo cubre. Se recalcula y se sobreescribe; el candado contra dos
+ * parcial no lo cubre. Se sobreescribe con lo que dice el plan; el candado contra dos
  * cierres a la vez es un lock consultivo de la transacción, que vive en la
  * base y por tanto lo comparten todas las instancias de la app.
  */
@@ -477,13 +478,15 @@ async function quotaRowsOf(
  * What each approved run charged for each of these months, by tax: every
  * paycheck split on its own (`quotaInMonth`), and apart those of workers who are
  * of another entity today. A run is calculated only with workers of the entity
- * of its schedule, so theirs were charged here and they were moved since.
+ * of its schedule, so theirs were charged here and they were moved since. In the
+ * order the runs were approved, which is that in which a row of the month took them.
  */
 async function quotasOfRuns(
   client: pg.PoolClient, ctx: { tenantId: string; entityId: string }, months: readonly string[]
 ): Promise<RunQuota[]> {
-  const { rows } = await client.query<ChargedQuotas & { run: string; of_entity: boolean }>(
+  const { rows } = await client.query<ChargedQuotas & { run: string; of_entity: boolean; first: string; last: string }>(
     `SELECT ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}, pr.id AS run,
+            pp.period_start::text AS first, pp.period_end::text AS last,
             e.entity_id = $2 AND e.country_code = 'MX' AS of_entity
        FROM paychecks p
        JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
@@ -492,29 +495,45 @@ async function quotasOfRuns(
        JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
       WHERE p.tenant_id = $1 AND ps.entity_id = $2
         AND pr.status IN ('approved', 'paid')
-        AND pp.period_start <= $4::date AND pp.period_end >= $3::date`,
+        AND pp.period_start <= $4::date AND pp.period_end >= $3::date
+      ORDER BY pr.approved_at NULLS LAST, pp.pay_date, pr.id`,
     [ctx.tenantId, ctx.entityId, months[0], finDeMes(months[months.length - 1])]
   );
   return [...new Set(rows.map((r) => r.run))].flatMap((run) => {
     const [own, elsewhere] = [true, false].map((ofEntity) => rows.filter((r) => r.run === run && r.of_entity === ofEntity));
-    return months.flatMap((month) => (['imss', 'infonavit'] as const).map((column): RunQuota => ({
-      run, month: month.slice(0, 7), taxType: `${column}_employer`,
-      own: aColumna(shareInMonth(own, column, month).toFixed(2)),
-      elsewhere: aColumna(shareInMonth(elsewhere, column, month).toFixed(2)),
-      moved: elsewhere.some((r) => !new Decimal(shareInMonth([r], column, month)).isZero()),
-    })));
+    return months.flatMap((month) => (['imss', 'infonavit'] as const).map((column): RunQuota => {
+      const by = (split: (payslips: typeof rows) => Decimal) => ({ own: aColumna(split(own).toFixed(2)), elsewhere: aColumna(split(elsewhere).toFixed(2)) });
+      const today = by((payslips) => shareInMonth(payslips, column, month));
+      return {
+        run, month: month.slice(0, 7), taxType: `${column}_employer`, ...today,
+        moved: elsewhere.some((r) => !new Decimal(shareInMonth([r], column, month)).isZero()),
+        earlier: SPLITS_OF_BEFORE.map((split) => by((payslips) => split(payslips, column, month)))
+          .filter((x) => x.own !== today.own || x.elsewhere !== today.elsewhere),
+      };
+    }));
   });
 }
 
 /**
+ * How versions before this one gave a month its part of a paycheck, which a row
+ * of the month they wrote may still hold: by all the days of the pay period,
+ * without the days it stored (MNE-001-1434), and whole in the month the period
+ * ends in (#231). A period inside one month is alike in all of them.
+ */
+const SPLITS_OF_BEFORE: ((payslips: (ChargedQuotas & { first: string; last: string })[], column: 'imss' | 'infonavit', monthStart: string) => Decimal)[] = [
+  (payslips, column, month) => shareInMonth(payslips.map((p) => ({ ...p, quota_months: null, period_start: p.first, period_end: p.last })), column, month),
+  (payslips, column, month) => payslips.filter((p) => inicioDeMes(p.last) === month).reduce((sum, p) => sum.plus(p[`${column}_employer`]), new Decimal(0)),
+];
+
+/**
  * Writes what the plan says, and then reads the rows again: each planned one
  * holds its amount and every other is as it was, the deposited ones first of
- * all. If not, the transaction is refused and nothing of it stays.
+ * all. If not, the transaction is refused and nothing of it stays. `after`: those rows.
  */
 async function writeQuotaRows(
   client: pg.PoolClient, run: { tenantId: string; entityId: string; payRunId: string }, stretches: readonly { start: string; end: string }[],
   booked: readonly QuotaRow[], plan: ReturnType<typeof planQuotaRows>
-): Promise<RenglonPasivo[]> {
+): Promise<{ written: RenglonPasivo[]; after: QuotaRow[] }> {
   const { tenantId, entityId, payRunId } = run;
   const filaOf = (row: { taxType: QuotaTax; start: string; end: string; amount: Decimal.Value }, owner: string | null): FilaPasivo => {
     const [, , frecuencia, dueDateOf] = QUOTA_TAXES.find(([taxType]) => taxType === row.taxType)!;
@@ -553,7 +572,7 @@ async function writeQuotaRows(
     && others.every((x) => after.some((y) => y.id === x.id && y.amount === x.amount && y.end === x.end && y.pending === x.pending))
     && written.every(({ row, owner }) => after.some((y) => same(y, row, owner) && y.pending && row.amount.equals(y.amount)));
   if (!holds) throw new ConflictError({ key: 'payrun.approve.quota_rows_not_as_planned', params: { id: payRunId } });
-  return out;
+  return { written: out, after };
 }
 
 function aColumna(importe: string): string {
@@ -589,8 +608,8 @@ export async function acumularPasivoPatronal(
 
 /**
  * ONE ACCRUAL OF AN ENTITY AT A TIME (MNE-001-1434). What a run owes is
- * written after reading what the others wrote: the row of the month is
- * recomputed from every approved paycheck, the due date of a US deposit from
+ * written after reading what the others wrote: the row of the month changes
+ * from the amount it has, the due date of a US deposit from
  * what the other pay dates accumulated, and an approval refuses a move of
  * quotas that another one changed. Two at once would not see each other: the
  * second would overwrite the row of the month without the first.
@@ -631,7 +650,7 @@ async function acumular(
   client: pg.PoolClient,
   entrada: EntradaAcumulacion
 ): Promise<ResultadoAcumulacion> {
-  const { tenantId, payRunId } = entrada;
+  const { tenantId } = entrada;
 
   // La corrida se BLOQUEA mientras se acumula: dos cierres simultáneos de la
   // misma corrida se ponen en fila, y el segundo ve lo que escribió el
@@ -646,13 +665,15 @@ async function acumular(
   // a medianoche local y el mes de causación se corre en cuanto la máquina no
   // está en UTC.
   const corrida = await client.query<{
+    id: string;
     status: string;
     entity_id: string;
     period_start: string;
     period_end: string;
     pay_date: string;
   }>(
-    `SELECT pr.status,
+    `SELECT pr.id,
+            pr.status,
             ps.entity_id,
             pp.period_start::text AS period_start,
             pp.period_end::text AS period_end,
@@ -662,12 +683,15 @@ async function acumular(
        JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
       WHERE pr.id = $1 AND pr.tenant_id = $2
       FOR UPDATE OF pr`,
-    [payRunId, tenantId]
+    [entrada.payRunId, tenantId]
   );
   if (corrida.rowCount === 0) {
-    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payroll.pay_run_not_found', params: { payRunId } }, 'pay_run_id');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payroll.pay_run_not_found', params: { payRunId: entrada.payRunId } }, 'pay_run_id');
   }
   const c = corrida.rows[0];
+  // From here on, the id as the database writes it: PostgreSQL reads a UUID in capitals or
+  // without hyphens, and the plan compares it with those of the rows (MNE-001-1434).
+  const payRunId = c.id;
   if (c.status !== 'approved' && c.status !== 'paid') {
     throw new ValidationError(
       { key: 'error.VALIDATION_ERROR.payroll.pay_run_not_closed', params: { payRunId, status: c.status } },
@@ -801,11 +825,10 @@ async function acumular(
   // what was deposited is not stated again, whichever way each run was booked.
   const byMonth = criterioProvision === 'mensual_al_cierre';
   const booked = await quotaRowsOf(client, { tenantId, entityId }, months[0], finDeMes(months[months.length - 1]));
-  const plan = planQuotaRows({
-    run: payRunId, approving: entrada.approving === true, byMonth, starts: stretches.map((s) => s.start), rows: booked,
-    quotas: await quotasOfRuns(client, { tenantId, entityId }, months),
-  });
-  renglones.push(...await writeQuotaRows(client, { tenantId, entityId, payRunId }, stretches, booked, plan));
+  const quotas = await quotasOfRuns(client, { tenantId, entityId }, months);
+  const plan = planQuotaRows({ run: payRunId, approving: entrada.approving === true, byMonth, starts: stretches.map((s) => s.start), rows: booked, quotas });
+  const { written, after } = await writeQuotaRows(client, { tenantId, entityId, payRunId }, stretches, booked, plan);
+  renglones.push(...written);
   const periodo = `${c.period_start} a ${c.period_end}`;
   if (byMonth && plan.remove.length > 0) {
     hallazgos.push({
@@ -841,6 +864,25 @@ async function acumular(
         rows: plan.twice.map((x) => ({
           key: 'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row' as const,
           params: { taxType: x.taxType, amount: x.amount, monthStart: x.start },
+        })),
+      },
+    });
+  }
+
+  // AND EVERY MONTH OF THE RUN IS ADDED UP, whatever the plan said: its rows as they are now against what its
+  // approved paychecks charged. One that differs is named, and never passes for clean. One said to be counted
+  // twice just above is not said again.
+  // CONTRACT: the finding `quota_month_does_not_add_up` (MNE-001-1434).
+  const outOfTie = monthsThatDoNotAddUp(quotas, after)
+    .filter((x) => !plan.twice.some((row) => row.taxType === x.taxType && x.month === row.start.slice(0, 7)));
+  if (outOfTie.length > 0) {
+    hallazgos.push({
+      codigo: 'quota_month_does_not_add_up', severidad: 'aviso', periodo,
+      mensaje: { key: 'payroll.finding.quota_month_does_not_add_up', params: { count: outOfTie.length } },
+      lists: {
+        rows: outOfTie.map((x) => ({
+          key: 'payroll.finding.quota_month_does_not_add_up.row' as const,
+          params: { taxType: x.taxType, month: x.month, booked: x.booked.toFixed(2), charged: x.charged.toFixed(2) },
         })),
       },
     });
@@ -1015,8 +1057,14 @@ async function acumular(
 // row of its own, whatever the panel says now. A month whose row holds quotas
 // booked by run too is reported and not written: with
 // `provision_cuotas_patronales` at «mensual_al_cierre» the repair leaves each
-// run in it once. So is a row whose amount the paychecks do not prove. A run
+// run in it once. So is a row whose amount the paychecks do not explain. A run
 // with no quotas, as those of the United States, has nothing to split.
+//
+// AND EACH MONTH IS RECONCILED WHOLE. A run approved after the row of its month
+// was deposited, that a version before this one left in no row, is owed in one
+// of its own, however many they are and also when its period is inside the
+// month. A month that still does not add up to its paychecks is named
+// (`quota_month_does_not_add_up`), so an empty answer means that all of them do.
 // ------------------------------------------------------------
 
 export interface StraddleResplit {
@@ -1054,72 +1102,121 @@ const WHOLE_ROW_SETTLED =
               AND date_trunc('month', l.period_start) <> date_trunc('month', l.period_end)
               AND l.status <> 'pending')`;
 
+/** An approved run to accrue again. `settled`: a whole-period row of it is no longer pending. */
+interface RunToRepair { id: string; entity_id: string; period_start: string; period_end: string; settled: boolean }
+
+/** The approved runs of the tenant that charged quotas: those whose period crosses a month or, with `ids`, those of them inside one. */
+async function runsToRepair(client: pg.PoolClient, tenantId: string, ids: readonly string[] | null): Promise<RunToRepair[]> {
+  const { rows } = await client.query<RunToRepair>(
+    `SELECT pr.id, ps.entity_id, pp.period_start::text AS period_start, pp.period_end::text AS period_end,
+            ${WHOLE_ROW_SETTLED} AS settled
+       FROM pay_runs pr
+       JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+       JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
+      WHERE pr.tenant_id = $1 AND pr.status IN ('approved', 'paid')
+        AND EXISTS (SELECT 1 FROM paychecks p
+                     WHERE p.pay_run_id = pr.id AND p.tenant_id = pr.tenant_id
+                       AND (p.imss_employer <> 0 OR p.infonavit_employer <> 0 OR p.calculation_details #> '{${QUOTA_DAYS_DETAIL},months}' IS NOT NULL))
+        AND CASE WHEN $2::uuid[] IS NULL THEN date_trunc('month', pp.period_start) <> date_trunc('month', pp.period_end)
+                 ELSE pr.id = ANY($2::uuid[]) AND date_trunc('month', pp.period_start) = date_trunc('month', pp.period_end) END
+      ORDER BY pp.period_start, pr.id`,
+    [tenantId, ids]
+  );
+  return rows;
+}
+
+/** The months of the tenant whose IMSS or INFONAVIT rows do not add up to what their approved runs charged, by entity, with those runs. */
+async function monthsOutOfTie(client: pg.PoolClient, tenantId: string): Promise<{ entityId: string; month: string; runs: string[] }[]> {
+  const { rows } = await client.query<{ entity_id: string; month: string }>(
+    `SELECT DISTINCT ps.entity_id, m::date::text AS month
+       FROM pay_runs pr
+       JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+       JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
+      CROSS JOIN LATERAL generate_series(date_trunc('month', pp.period_start::timestamp), pp.period_end::timestamp, interval '1 month') m
+      WHERE pr.tenant_id = $1 AND pr.status IN ('approved', 'paid')
+      ORDER BY 2, 1`,
+    [tenantId]
+  );
+  const found: { entityId: string; month: string; runs: string[] }[] = [];
+  for (const { entity_id: entityId, month } of rows) {
+    const quotas = await quotasOfRuns(client, { tenantId, entityId }, [month]);
+    const gaps = monthsThatDoNotAddUp(quotas, await quotaRowsOf(client, { tenantId, entityId }, month, finDeMes(month)));
+    if (gaps.length === 0) continue;
+    const charging = quotas.filter((q) => gaps.some((g) => g.taxType === q.taxType) && !(new Decimal(q.own).isZero() && !q.moved));
+    found.push({ entityId, month: month.slice(0, 7), runs: [...new Set(charging.map((q) => q.run))] });
+  }
+  return found;
+}
+
+/** Accrues one run again, and says what changed, or why nothing did; null when it had nothing to change and its months add up. */
+async function accrueAgain(tenantId: string, run: RunToRepair, apply: boolean): Promise<StraddleResplit | null> {
+  const base = { payRunId: run.id, entityId: run.entity_id, periodStart: run.period_start, periodEnd: run.period_end };
+  const untouched = (outcome: StraddleResplit['outcome'], findings: HallazgoNomina[] = []): StraddleResplit =>
+    ({ ...base, outcome, removed: [], added: [], findings });
+  if (run.settled) return untouched('skipped_settled');
+  let found: StraddleResplit | null = null;
+  const undo = (result: StraddleResplit | null) => {
+    found = result;
+    throw new ResplitRehearsal();
+  };
+  try {
+    await withTransaction(async (client) => {
+      const before = await liabilitySnapshot(client, tenantId, run.entity_id);
+      const accrual = await acumular(client, { tenantId, payRunId: run.id });
+      // Asked again: the row may have been deposited after the list was read. The accrual
+      // waited for that deposit, or holds the row until the end (MNE-001-1434).
+      const { rows: [now] } = await client.query<{ settled: boolean }>(
+        `SELECT ${WHOLE_ROW_SETTLED} AS settled FROM pay_runs pr WHERE pr.id = $1 AND pr.tenant_id = $2`,
+        [run.id, tenantId]
+      );
+      if (now.settled) undo(untouched('skipped_settled'));
+      const said = (code: string) => accrual.hallazgos.some((h) => h.codigo === code);
+      if (said('pasivo_mensual_y_por_corrida_a_la_vez')) undo(untouched('skipped_counted_twice', accrual.hallazgos));
+      const after = await liabilitySnapshot(client, tenantId, run.entity_id);
+      const removed = before.filter((x) => !after.includes(x));
+      const added = after.filter((x) => !before.includes(x));
+      if (removed.length === 0 && added.length === 0) {
+        undo(said('quota_rows_left_as_they_were') || said('quota_month_does_not_add_up') ? untouched('skipped_unproven', accrual.hallazgos) : null);
+      }
+      found = { ...base, outcome: 'resplit', removed, added, findings: accrual.hallazgos };
+      if (!apply) throw new ResplitRehearsal();
+    });
+  } catch (err) {
+    if (!(err instanceof ResplitRehearsal)) throw err;
+  }
+  return found;
+}
+
 export async function resplitStraddlingLiabilities(
   tenantId: string,
   options: { apply: boolean }
 ): Promise<StraddleResplit[]> {
-  const runs = await withTransaction((client) =>
-    client.query<{ id: string; entity_id: string; period_start: string; period_end: string; settled: boolean }>(
-      `SELECT pr.id, ps.entity_id, pp.period_start::text AS period_start, pp.period_end::text AS period_end,
-              ${WHOLE_ROW_SETTLED} AS settled
-         FROM pay_runs pr
-         JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
-         JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
-        WHERE pr.tenant_id = $1 AND pr.status IN ('approved', 'paid')
-          AND EXISTS (SELECT 1 FROM paychecks p
-                       WHERE p.pay_run_id = pr.id AND p.tenant_id = pr.tenant_id
-                         AND (p.imss_employer <> 0 OR p.infonavit_employer <> 0 OR p.calculation_details #> '{${QUOTA_DAYS_DETAIL},months}' IS NOT NULL))
-          AND date_trunc('month', pp.period_start) <> date_trunc('month', pp.period_end)
-        ORDER BY pp.period_start, pr.id`,
-      [tenantId]
-    )
-  );
-
   const results: StraddleResplit[] = [];
-  for (const run of runs.rows) {
-    const base = {
-      payRunId: run.id, entityId: run.entity_id,
-      periodStart: run.period_start, periodEnd: run.period_end,
-    };
-    if (run.settled) {
-      results.push({ ...base, outcome: 'skipped_settled', removed: [], added: [], findings: [] });
-      continue;
+  /** Changed nothing, and its month does not add up: another run may be what it lacks, so it is said at the end and once. */
+  const waiting: StraddleResplit[] = [];
+  const monthsOf = (x: StraddleResplit) => splitByContributionMonth(x.periodStart, x.periodEnd, 0).map((s) => s.start.slice(0, 7));
+  const touches = (x: StraddleResplit, out: { entityId: string; month: string }) => x.entityId === out.entityId && monthsOf(x).includes(out.month);
+  const again = async (runs: RunToRepair[]) => {
+    for (const run of runs) {
+      const result = await accrueAgain(tenantId, run, options.apply);
+      if (!result) continue;
+      const named = result.findings.some((h) => h.codigo === 'quota_rows_left_as_they_were' || h.codigo === 'pasivo_mensual_y_por_corrida_a_la_vez');
+      const crosses = run.period_start.slice(0, 7) !== run.period_end.slice(0, 7);
+      (result.outcome === 'skipped_unproven' && !(named && crosses) ? waiting : results).push(result);
     }
-    let found: StraddleResplit | null = null;
-    try {
-      await withTransaction(async (client) => {
-        const before = await liabilitySnapshot(client, tenantId, run.entity_id);
-        const accrual = await acumular(client, { tenantId, payRunId: run.id });
-        // Asked again: the row may have been deposited after the list was read. The accrual
-        // waited for that deposit, or holds the row until the end (MNE-001-1434).
-        const { rows: [now] } = await client.query<{ settled: boolean }>(
-          `SELECT ${WHOLE_ROW_SETTLED} AS settled FROM pay_runs pr WHERE pr.id = $1 AND pr.tenant_id = $2`,
-          [run.id, tenantId]
-        );
-        if (now.settled) {
-          found = { ...base, outcome: 'skipped_settled', removed: [], added: [], findings: [] };
-          throw new ResplitRehearsal();
-        }
-        const said = (code: string) => accrual.hallazgos.some((h) => h.codigo === code);
-        const skipped = (outcome: 'skipped_counted_twice' | 'skipped_unproven') => {
-          found = { ...base, outcome, removed: [], added: [], findings: accrual.hallazgos };
-          throw new ResplitRehearsal();
-        };
-        if (said('pasivo_mensual_y_por_corrida_a_la_vez')) skipped('skipped_counted_twice');
-        const after = await liabilitySnapshot(client, tenantId, run.entity_id);
-        const removed = before.filter((x) => !after.includes(x));
-        const added = after.filter((x) => !before.includes(x));
-        if (removed.length === 0 && added.length === 0) {
-          if (said('quota_rows_left_as_they_were')) skipped('skipped_unproven');
-          throw new ResplitRehearsal();
-        }
-        found = { ...base, outcome: 'resplit', removed, added, findings: accrual.hallazgos };
-        if (!options.apply) throw new ResplitRehearsal();
-      });
-    } catch (err) {
-      if (!(err instanceof ResplitRehearsal)) throw err;
-    }
-    if (found) results.push(found);
+  };
+  await again(await withTransaction((client) => runsToRepair(client, tenantId, null)));
+
+  // The months that still do not add up: a run inside one of them may be in no row either.
+  const out = await withTransaction((client) => monthsOutOfTie(client, tenantId));
+  await again(await withTransaction((client) => runsToRepair(client, tenantId, [...new Set(out.flatMap((x) => x.runs))])));
+
+  // And what is left is never silent. A rehearsal wrote nothing, so a month one of its runs would change is told there.
+  const left = options.apply ? await withTransaction((client) => monthsOutOfTie(client, tenantId)) : out;
+  for (const month of left) {
+    if (results.some((x) => touches(x, month) && !(options.apply && x.outcome === 'resplit'))) continue;
+    const result = waiting.find((x) => touches(x, month));
+    if (result) results.push(result);
   }
   return results;
 }

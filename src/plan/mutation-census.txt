@@ -1580,7 +1580,7 @@ anchor	src/plan/criteria/e4-1.ts	de: " const s = splitByContributionMonth(r.peri
 anchor	src/plan/criteria/e4-1.ts	de: ' AND pp.period_start <= $4 AND pp.period_end >= $3',
 anchor	src/plan/criteria/e4-1.ts	de: ' const stretches = splitByContributionMonth(c.period_start, c.period_end, 0);',
 anchor	src/plan/criteria/e4-1.ts	de: ' const share = splitByContributionMonth(paycheck.period_start, paycheck.period_end, amount).find((s) => s.start.slice(0, 7) === month);',
-anchor	src/plan/criteria/e4-1.ts	de: ' AND pp.period_start <= $4::date AND pp.period_end >= $3::date`,',
+anchor	src/plan/criteria/e4-1.ts	de: ' AND pp.period_start <= $4::date AND pp.period_end >= $3::date',
 anchor	src/plan/criteria/e4-1.ts	de: " case 'pension_alimenticia':\n return 'child_support';",
 anchor	src/plan/criteria/e4-1.ts	de: ' throw new Error(\n `Unknown garnishment amount_type',
 anchor	src/plan/criteria/e4-1.ts	de: " CHECK (amount_type IN ('fixed', 'percent_disposable', 'percent_gross'));",

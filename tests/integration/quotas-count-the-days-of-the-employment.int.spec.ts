@@ -12,10 +12,15 @@ import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { approvePayRun, calculatePayRun, createPayRun, type PayRunInput } from '../../src/services/payroll/common/pay-run-service.js';
 import { acumularPasivoPatronal, resplitStraddlingLiabilities } from '../../src/services/payroll/common/employer-liability-service.js';
+import { draftPayRunEntry, postPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
+import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
 import { generateSuaFile } from '../../src/services/payroll/mx/sua-generator.js';
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
-import { payRunWarningText } from '../../src/cli/pay-run-command.js';
+import { Command } from 'commander';
+import { payRunWarningText, registerPayRunCommand } from '../../src/cli/pay-run-command.js';
+import payrollRouter from '../../src/api/rest/routes/payroll.js';
+import { levantar, pedir, sesionDe } from './helpers/servidor.js';
 import { findingText } from '../../src/i18n/payroll-finding-text.js';
 
 // What another person does meanwhile, run once: `act`, between two reads of one calculation, before the detail of the other
@@ -181,6 +186,16 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
     return warnings.filter((w) => 'reason' in w);
   }
 
+  /** What the query of `catalog-info.yaml` lists of this tenant before a revert. */
+  async function listedBeforeARevert() {
+    const lines = readFileSync(resolve(process.cwd(), 'catalog-info.yaml'), 'utf8').split('\n').map((l) => l.trim().replace(/^#\s*/, ''));
+    const from = lines.findIndex((l) => l.startsWith('SELECT ps.entity_id, pr.id AS run'));
+    const sql = lines.slice(from, lines.findIndex((l, i) => i >= from && l.endsWith(';')) + 1).join('\n').replace(';', '');
+    return (await query<{ status: string; run: string; period_start: string; days_charged: number; days_of_period: number; by_month: boolean }>(
+      sql.replace("'<tenant uuid>'", '$1'), [f.tenantId]
+    )).rows;
+  }
+
   /** The findings of an approval, each with the workers it names. */
   const approvedWith = async (runId: string) => Object.fromEntries((await approvePayRun(runId, f.userId, scope())).hallazgos.map(
     (h) => [h.codigo, (h.lists?.rows ?? []).map((r) => [r.key.split('.').pop(), r.params?.employee])]
@@ -245,6 +260,25 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       quota_days: { start: '2026-04-10', end: '2026-04-15', days: 6 },
     });
     expect(joined.notices).toEqual([]);
+  });
+
+  it('the query to read before a revert lists a period of one month too, of this tenant alone, and its days are those of the sheet', async () => {
+    const outside = f;
+    await newTenant('MNE-001-1434 · before a revert');
+    try {
+      const april = await newPeriod('2026-04-01', '2026-04-15');
+      const { runId } = await calculated(inputOf(april, await newEmployee('2026-04-10', { sbc: '500' }), [salary(5000)]));
+      const nss = nssOf(hired);
+      await approvePayRun(runId, f.userId, scope());
+      // Control: with every day of the period there is nothing the earlier code would read otherwise.
+      const whole = await calculated(inputOf(await newPeriod('2026-04-16', '2026-04-30'), await newEmployee('2025-01-06', { sbc: '500' }), [salary(5000)]));
+      await approvePayRun(whole.runId, f.userId, scope());
+      expect(await listedBeforeARevert()).toEqual([expect.objectContaining({
+        run: runId, status: 'approved', period_start: '2026-04-01', period_end: '2026-04-15', days_charged: 6, days_of_period: 15, by_month: false,
+      })]);
+      // From the 10th to the 15th, by hand: six days of 98.34276 and of 25.00.
+      expect(await sheetLine(4, nss)).toMatchObject({ days: 6, employer: '590.06', housing: '150.00' });
+    } finally { f = outside; }
   });
 
   it('left on the 10th: that day counts, the run says it, and says what a late notice would change', async () => {
@@ -1445,6 +1479,154 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       expect(await owed(10)).toEqual({ imss: '1376.80', housing: '350.00' });
     });
 
+    describe('the run is the same however its id is written', () => {
+      const spellings: [string, (id: string) => string][] = [
+        ['as the database writes it', (id) => id], ['in capitals', (id) => id.toUpperCase()], ['without hyphens', (id) => id.replaceAll('-', '')],
+        ['in braces', (id) => `{${id}}`],
+      ];
+      const byRest = async (id: string) => {
+        const server = await levantar([['/payroll', payrollRouter]], sesionDe(f));
+        try { return (await pedir(server, 'POST', `/payroll/pay-runs/${id}/approve`)).status; } finally { await server.cerrar(); }
+      };
+      const byCli = async (id: string) => {
+        const { rows: [{ email }] } = await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId]);
+        const as = (x: string) => x;
+        let exit = -1;
+        const written = [vi.spyOn(process.stdout, 'write').mockReturnValue(true), vi.spyOn(process.stderr, 'write').mockReturnValue(true)];
+        try {
+          const program = new Command('mnemosine');
+          registerPayRunCommand(program, {
+            palette: { dim: as, bold: as, cyan: as, red: as, green: as, yellow: as }, shutdown: (c: number) => { exit = c; }, reportError: () => {}, confirm: async () => true,
+          });
+          await program.parseAsync(['node', 'mnemosine', 'pay-run', 'approve', id, '--yes', '--json', '-e', f.entityId, '-t', f.tenantId, '-u', email]);
+        } finally { written.forEach((w) => w.mockRestore()); }
+        return exit;
+      };
+
+      it.each(spellings)('approved by the terminal and by REST, and accrued again, %s: the same rows and the same sheet', async (_name, written) => {
+        for (const [door, done] of [[byCli, 0], [byRest, 200]] as const) {
+          for (const mode of [byRun, monthly]) {
+            await newTenant(`MNE-001-1434 · id ${uuidv4().slice(0, 8)}`);
+            await provisioned(mode);
+            const run = await weekly('2026-10-12', '2026-10-18');
+            const rehearsed = await approvePayRun(written(run), f.userId, scope(), { dryRun: true });
+            const quotas = rehearsed.renglones.filter((x) => x.taxType !== 'isn').map((x) => [x.taxType, x.importe, x.payRunId]);
+            expect(quotas).toEqual([['imss_employer', '688.40', mode === byRun ? run : null], ['infonavit_employer', '175.00', mode === byRun ? run : null]]);
+            expect(await door(written(run))).toBe(done);
+            // By hand, seven days of an SBC of 500.
+            expect(await owed(10)).toEqual({ imss: '688.40', housing: '175.00' });
+            await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: written(run) });
+            expect(await owed(10)).toEqual({ imss: '688.40', housing: '175.00' });
+          }
+        }
+      }, 300_000);
+
+      it('calculated by an id in capitals, a second run of the period moves what the first charged elsewhere', async () => {
+        const r = await october(byRun);
+        const input = inputOf(r.period, r.employee, [salary(5000)]);
+        const { warnings } = await calculatePayRun(r.a.toUpperCase(), input, scope());
+        expect(warnings.map((w) => ('reason' in w ? w.reason : ''))).toContain('quota_month_moved');
+        await provisioned(byRun);
+        await approvePayRun(r.a.toUpperCase(), f.userId, scope());
+        expect([await owed(9), await owed(10)]).toEqual([three, none]);
+      });
+    });
+
+    describe('approval, obligations and entry: each whole or not at all, and a retry adds nothing', () => {
+      /** Any write of this tenant to the table that satisfies `when` fails, while `act` runs. */
+      const failing = async (table: string, when: string, act: () => Promise<void>) => {
+        const name = `fails_${uuidv4().replaceAll('-', '')}`;
+        await query(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'the write fails halfway'; END $f$`);
+        await query(`CREATE TRIGGER ${name} BEFORE INSERT ON ${table} FOR EACH ROW WHEN (${when}) EXECUTE FUNCTION ${name}()`);
+        try { await act(); } finally { await query(`DROP FUNCTION ${name}() CASCADE`); }
+      };
+      const statusOf = async (run: string) => (await query<{ status: string }>(
+        'SELECT status FROM pay_runs WHERE id = $1 AND tenant_id = $2', [run, f.tenantId]
+      )).rows[0].status;
+      const obligations = async () => (await query<{ tax: string; amount: string }>(
+        `SELECT tax_type AS tax, SUM(amount)::numeric(14,2)::text AS amount FROM employer_tax_liabilities WHERE tenant_id = $1 GROUP BY 1 ORDER BY 1`, [f.tenantId]
+      )).rows.map((x) => [x.tax, x.amount]);
+      const entries = async () => (await query<{ kind: string; debits: string; credits: string }>(
+        `SELECT source_type AS kind, total_debits::numeric(14,2)::text AS debits, total_credits::numeric(14,2)::text AS credits
+           FROM journal_entries WHERE entity_id = $1 ORDER BY 1`, [f.entityId]
+      )).rows;
+      const mapped = () => seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);
+      // By hand: seven days of an SBC of 500, and 3 % of the 5,000.00 paid.
+      const week = [['imss_employer', '688.40'], ['infonavit_employer', '175.00'], ['isn', '150.00']];
+
+      it.each<[string, Mode, string]>([
+        ['the first obligation', byRun, `NEW.tax_type = 'imss_employer'`], ['the second one', byRun, `NEW.tax_type = 'infonavit_employer'`],
+        ['the last one', byRun, `NEW.tax_type = 'isn'`], ['the row of the month', monthly, 'NEW.pay_run_id IS NULL'],
+      ])('%s cannot be written (%s): the run is not approved, nothing of it stays, and the retry records each once', async (_name, mode, when) => {
+        const run = await weekly('2026-10-12', '2026-10-18');
+        await provisioned(mode);
+        await failing('employer_tax_liabilities', `NEW.tenant_id = '${f.tenantId}' AND ${when}`, async () => {
+          await expect(approvePayRun(run, f.userId, scope())).rejects.toThrow('the write fails halfway');
+        });
+        expect([await statusOf(run), await obligations()]).toEqual(['calculated', []]);
+        await approvePayRun(run, f.userId, scope());
+        expect([await statusOf(run), await obligations()]).toEqual(['approved', week]);
+        await expect(approvePayRun(run, f.userId, scope())).rejects.toThrow('Cannot approve pay run in status approved');
+        await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: run });
+        expect(await obligations()).toEqual(week);
+      });
+
+      it('the same run approved twice at once: one approval, and its obligations once', async () => {
+        const run = await weekly('2026-10-12', '2026-10-18');
+        const done = await Promise.allSettled([approvePayRun(run, f.userId, scope()), approvePayRun(run.toUpperCase(), f.userId, scope())]);
+        expect(done.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+        expect(await obligations()).toEqual(week);
+      });
+
+      it.each<[string, { hire?: string; left?: string }, string[][]]>([
+        // By hand, six days of 98.34276 and 25.00, and three.
+        ['joined on Tuesday', { hire: '2026-10-13' }, [['imss_employer', '590.06'], ['infonavit_employer', '150.00'], ['isn', '150.00']]],
+        ['left on Wednesday', { left: '2026-10-14' }, [['imss_employer', '295.03'], ['infonavit_employer', '75.00'], ['isn', '150.00']]],
+      ])('%s: its days are what is recorded, by run and by month', async (_name, { hire = '2025-01-06', left: gone }, expected) => {
+        for (const mode of [byRun, monthly]) {
+          await newTenant(`MNE-001-1434 · part ${uuidv4().slice(0, 8)}`);
+          await provisioned(mode);
+          const { runId } = await calculated(inputOf(await newPeriod('2026-10-12', '2026-10-18', 'weekly'), await newEmployee(hire, { left: gone, sbc: '500' }), [salary(5000)]));
+          await approvePayRun(runId, f.userId, scope());
+          expect(await obligations()).toEqual(expected);
+        }
+      });
+
+      it('the entry: refused before the approval; when its payment cannot be written neither stays; the retry posts each once', async () => {
+        await mapped();
+        const run = await weekly('2026-10-12', '2026-10-18');
+        await expect(postPayRunEntry(run, f.userId, f.tenantId, f.entityId)).rejects.toThrow('only an approved or paid run is posted');
+        await approvePayRun(run, f.userId, scope());
+        const posted = () => postPayRunEntry(run.toUpperCase(), f.userId, f.tenantId, f.entityId);
+        await failing('journal_entries', `NEW.entity_id = '${f.entityId}' AND NEW.source_type = 'pay_run_payment'`, async () => {
+          await expect(posted()).rejects.toThrow('the write fails halfway');
+        });
+        expect(await entries()).toEqual([]);
+        const { entry } = await posted();
+        const both = await entries();
+        expect(both.map((x) => [x.kind, x.debits === x.credits])).toEqual([['pay_run', true], ['pay_run_payment', true]]);
+        // What it debits as the employer's: the obligations just recorded, 688.40, 175.00 and 150.00.
+        const burden = entry.lines.filter((l) => l.debit_amount !== null).reduce((x, l) => x.plus(l.debit_amount!), new Decimal(0)).minus(5000);
+        expect(burden.toFixed(2)).toBe('1013.40');
+        await expect(posted()).rejects.toThrow('is already posted');
+        expect(await entries()).toEqual(both);
+      });
+
+      it.each<[string, (id: string) => string]>([['in capitals', (id) => id.toUpperCase()], ['without hyphens', (id) => id.replaceAll('-', '')]])(
+        'a run with a draft waiting is refused %s too, and a draft made with it is seen by the others', async (_name, written) => {
+          await mapped();
+          const [one, two] = [await weekly('2026-10-12', '2026-10-18'), await weekly('2026-10-19', '2026-10-25')];
+          for (const [run, first, then] of [[one, one, written(one)], [two, written(two), two]]) {
+            await approvePayRun(run, f.userId, scope());
+            const { entry } = await draftPayRunEntry(first, f.tenantId, f.entityId);
+            expect([entry.payRunId, entry.reference]).toEqual([run, `pay-run:${run}`]);
+            await expect(postPayRunEntry(then, f.userId, f.tenantId, f.entityId)).rejects.toThrow('already has draft');
+            await expect(draftPayRunEntry(then, f.tenantId, f.entityId)).rejects.toThrow('already has draft');
+          }
+          expect(await entries()).toEqual([]);
+        });
+    });
+
     describe('a run accrued again, or a worker moved to another entity: what goes is replaced by the same money', () => {
       const twoWeeks = { imss: '1376.80', housing: '350.00' };
       const repair = (apply = true) => resplitStraddlingLiabilities(f.tenantId, { apply });
@@ -1619,10 +1801,7 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
         );
         await refusedSheet(10);
         // The question `catalog-info.yaml` asks before a revert names this paycheck, and the one of the run nobody approved.
-        const asked = readFileSync(resolve(process.cwd(), 'catalog-info.yaml'), 'utf8').split('\n').map((l) => l.trim().replace(/^#\s*/, ''));
-        const from = asked.findIndex((l) => l.startsWith('SELECT ps.entity_id, pr.id, pr.status, p.id FROM paychecks p'));
-        const listed = await query<{ entity_id: string; status: string }>(asked.slice(from, asked.findIndex((l, i) => i >= from && l.endsWith(';')) + 1).join('\n').replace(';', ''));
-        expect(listed.rows.filter((r) => r.entity_id === f.entityId).map((r) => r.status).sort()).toEqual(['approved', 'calculated']);
+        expect((await listedBeforeARevert()).map((r) => [r.status, r.by_month]).sort()).toEqual([['approved', true], ['calculated', true]]);
         await provisioned(mode);
         expect(await outcomes(false)).toEqual(['resplit']);
         await refusedSheet(10);
@@ -1630,6 +1809,145 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
         expect([await owed(9), await owed(10)]).toEqual([none, three]);
         expect(await repair()).toEqual([]);
         expect(await paychecks()).toEqual(before);
+      });
+
+      describe('the runs of a month have to explain its rows', () => {
+        // By hand: the week of 12 October is 688.40 and 175.00; that of the 26th has six days of October, 590.06 and 150.00,
+        // and one of November; that of 28 September three of September and four of October, 393.37 and 100.00.
+        const [october12, october19] = [['2026-10-12', '2026-10-18'], ['2026-10-19', '2026-10-25']] as const;
+        const first = { imss: '688.40', housing: '175.00' };
+        /** `runs` approved after October was deposited, in no row, as a version before this one left them. */
+        const leftOut = async (runs: string[]) => {
+          for (const run of runs) await approve(run, monthly);
+          await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND pay_run_id = ANY($2::uuid[]) AND tax_type <> 'isn' AND period_end BETWEEN '2026-10-01' AND '2026-10-31'`, [f.tenantId, runs]);
+        };
+        const paidOctober = async () => {
+          await approve(await weekly(...october12), monthly);
+          await deposit(10);
+        };
+        const change = (amount: string, tax = 'imss_employer', month = 10) => query(
+          `UPDATE employer_tax_liabilities SET amount = $3 WHERE tenant_id = $1 AND tax_type = $2 AND EXTRACT(MONTH FROM period_end) = $4`, [f.tenantId, tax, amount, month]
+        );
+        const codes = (results: Awaited<ReturnType<typeof repair>>) => results.map((x) => [x.outcome, x.findings.map((h) => h.codigo).filter((c) => c.startsWith('quota_'))]);
+
+        it.each<[string, readonly (readonly [string, string])[], { imss: string; housing: string }]>([
+          ['the two weeks across its ends', [['2026-10-26', '2026-11-01'], ['2026-09-28', '2026-10-04']], { imss: '1671.83', housing: '425.00' }],
+          ['a week inside it', [october19], { imss: '1376.80', housing: '350.00' }],
+          ['one of each, and another like the one that was paid', [['2026-10-26', '2026-11-01'], october19, october12], { imss: '2655.26', housing: '675.00' }],
+        ])('October deposited, and approved after it: %s. The repair books each once, and what was paid stays', async (_name, weeks, expected) => {
+          await paidOctober();
+          const runs: string[] = [];
+          for (const [start, end] of weeks) runs.push(await weekly(start, end));
+          await leftOut(runs);
+          await refusedSheet(10);
+          const before = await stored();
+          expect((await repair(false)).map((x) => [x.outcome, x.added.length])).toEqual(runs.map(() => ['resplit', 2]));
+          expect(await stored()).toEqual(before);
+          expect(await outcomes()).toEqual(runs.map(() => 'resplit'));
+          expect(await owed(10)).toEqual(expected);
+          expect(await total(10, ['deposited'])).toEqual(first);
+          for (const mode of [byRun, monthly]) {
+            await provisioned(mode);
+            expect(await repair()).toEqual([]);
+          }
+          expect([await owed(10), await total(10, ['deposited'])]).toEqual([expected, first]);
+        });
+
+        it('what was deposited is not what any of its runs charged: nothing is booked or touched, and the month is named every time', async () => {
+          await approve(await weekly(...october12), monthly);
+          await change('700.00');
+          await deposit(10);
+          await leftOut([await weekly('2026-10-26', '2026-11-01')]);
+          // The INFONAVIT of the same month is explained, and is booked.
+          const [done] = await repair();
+          expect([done.outcome, done.added.length]).toEqual(['resplit', 1]);
+          expect(await total(10)).toEqual({ imss: '700.00', housing: '325.00' });
+          const before = await stored();
+          for (const apply of [false, true]) {
+            const said = await repair(apply);
+            expect(codes(said)).toEqual([['skipped_unproven', ['quota_rows_left_as_they_were', 'quota_month_does_not_add_up']]]);
+            expect(findingText(said[0].findings.find((h) => h.codigo === 'quota_month_does_not_add_up')!, 'en'))
+              .toContain('imss_employer of 2026-10: 700.00 in its rows, 1278.46 charged.');
+          }
+          expect(await stored()).toEqual(before);
+        });
+
+        it.each<[Mode]>([[monthly], [byRun]])('a pending row of the month with an amount nobody charged is kept and named, not replaced: %s', async (mode) => {
+          const across = await weekly('2026-10-26', '2026-11-01');
+          await approve(across, monthly);
+          await change('700.00');
+          await provisioned(mode);
+          const before = await stored();
+          for (const apply of [false, true, true]) {
+            const said = await repair(apply);
+            expect(codes(said)).toEqual([['skipped_unproven', ['quota_rows_left_as_they_were', 'quota_month_does_not_add_up']]]);
+            expect(findingText(said[0].findings[0], 'en')).toContain('imss_employer 700.00, 2026-10-01 to 2026-10-31, of the month');
+          }
+          expect(await stored()).toEqual(before);
+          // Another run approved then is owed beside it, and says it; once a person puts the amount right, the month takes both.
+          const next = await weekly(...october12);
+          expect(codesOf(await approve(next, mode)).filter((c) => c.startsWith('quota_'))).toEqual(['quota_rows_left_as_they_were', 'quota_month_does_not_add_up']);
+          expect(await liability(next, 'imss_employer')).toEqual([{ period: '2026-10', amount: '688.40' }]);
+          await query(`UPDATE employer_tax_liabilities SET amount = 590.06 WHERE tenant_id = $1 AND amount = 700`, [f.tenantId]);
+          await provisioned(monthly);
+          await repair();
+          expect(await owed(10)).toEqual({ imss: '1278.46', housing: '325.00' });
+          expect(await repair()).toEqual([]);
+        });
+
+        it('a month whose rows by run lack one inside it, or hold an amount nobody charged, is not declared clean', async () => {
+          const [one, two] = [await weekly(...october12), await weekly(...october19)];
+          for (const run of [one, two]) await approve(run, byRun);
+          expect(await repair()).toEqual([]);
+          await query(`UPDATE employer_tax_liabilities SET amount = 700 WHERE tenant_id = $1 AND pay_run_id = $2 AND tax_type = 'imss_employer'`, [f.tenantId, one]);
+          expect(codes(await repair())).toEqual([['skipped_unproven', ['quota_rows_left_as_they_were', 'quota_month_does_not_add_up']]]);
+          await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND pay_run_id = $2 AND tax_type = 'imss_employer'`, [f.tenantId, one]);
+          expect(await outcomes()).toEqual(['resplit']);
+          expect([await owed(10), await repair()]).toEqual([{ imss: '1376.80', housing: '350.00' }, []]);
+        });
+
+        it('an overlap an earlier version deposited is named: the month states a week twice, and nothing of it is touched', async () => {
+          const [one, two] = [await weekly(...october12), await weekly('2026-10-26', '2026-11-01')];
+          await approve(one, byRun);
+          await approve(two, byRun);
+          await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND pay_run_id = $2 AND tax_type <> 'isn' AND period_end = '2026-10-31'`, [f.tenantId, two]);
+          await query(
+            `INSERT INTO employer_tax_liabilities (tenant_id, entity_id, tax_type, jurisdiction, period_start, period_end, amount, due_date, status)
+             VALUES ($1, $2, 'imss_employer', 'MX', '2026-10-01', '2026-10-31', 1278.46, '2026-11-17', 'deposited'),
+                    ($1, $2, 'infonavit_employer', 'MX', '2026-10-01', '2026-10-31', 325, '2026-11-17', 'deposited')`, [f.tenantId, f.entityId]
+          );
+          const before = await stored();
+          for (const mode of [byRun, monthly]) {
+            await provisioned(mode);
+            const said = await repair(false);
+            // By month, the day of November goes to the row of its month: that alone changes.
+            expect(codes(said)).toEqual([[mode === byRun ? 'skipped_unproven' : 'resplit', ['quota_month_does_not_add_up']]]);
+            expect(findingText(said[0].findings.find((h) => h.codigo === 'quota_month_does_not_add_up')!, 'es')).toContain('imss_employer de 2026-10: 1966.86 en sus renglones, 1278.46 cobrados');
+          }
+          expect(await stored()).toEqual(before);
+        });
+
+        it.each(['pending', 'deposited'])('months an earlier version provisioned by all the days of the week, October %s', async (status) => {
+          const { b } = await october(monthly);
+          expect([await owed(9), await owed(10)]).toEqual([none, three]);
+          // October alone was charged. By hand, 3 days in 7 of 295.03 are 126.44, and of 75.00 are 32.14.
+          await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND tax_type <> 'isn'`, [f.tenantId]);
+          await query(
+            `INSERT INTO employer_tax_liabilities (tenant_id, entity_id, tax_type, jurisdiction, period_start, period_end, amount, due_date, status)
+             SELECT $1, $2, x.tax, 'MX', x.first::date, x.last::date, x.amount::numeric, '2026-11-17', CASE WHEN x.first = '2026-10-01' THEN $3 ELSE 'pending' END
+               FROM (VALUES ('imss_employer', '2026-09-01', '2026-09-30', '126.44'), ('imss_employer', '2026-10-01', '2026-10-31', '168.59'),
+                            ('infonavit_employer', '2026-09-01', '2026-09-30', '32.14'), ('infonavit_employer', '2026-10-01', '2026-10-31', '42.86')) AS x(tax, first, last, amount)`,
+            [f.tenantId, f.entityId, status]
+          );
+          const before = await stored();
+          await provisioned(byRun);
+          expect(codes(await repair())).toEqual([['skipped_unproven', ['quota_rows_left_as_they_were', 'quota_month_does_not_add_up']]]);
+          expect(await stored()).toEqual(before);
+          await provisioned(monthly);
+          expect((await repair()).map((x) => [x.payRunId, x.outcome])).toEqual([[b, status === 'pending' ? 'resplit' : 'skipped_unproven']]);
+          if (status === 'deposited') expect(await stored()).toEqual(before);
+          else expect([await owed(9), await owed(10), await repair()]).toEqual([none, three, []]);
+        });
       });
 
       it('something else that changes a row while it is written: the approval is refused and nothing of it stays', async () => {

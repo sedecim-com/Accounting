@@ -183,6 +183,20 @@ describe('the employer liability findings print today\'s Spanish', () => {
     );
   });
 
+  it('MNE-001-1434 · a month that does not add up says both amounts, in each language', () => {
+    const h: HallazgoNomina = {
+      codigo: 'quota_month_does_not_add_up', severidad: 'aviso',
+      mensaje: { key: 'payroll.finding.quota_month_does_not_add_up', params: { count: 1 } },
+      lists: { rows: [{ key: 'payroll.finding.quota_month_does_not_add_up.row', params: { taxType: 'imss_employer', month: '2026-10', booked: '700.00', charged: '590.06' } }] },
+    };
+    expect(findingText(h, 'es')).toMatch(
+      /^Los renglones de cuotas patronales de un mes no suman lo que cobraron los recibos aprobados: imss_employer de 2026-10: 700\.00 en sus renglones, 590\.06 cobrados\. /
+    );
+    expect(findingText(h, 'en')).toMatch(
+      /^The employer contribution rows of a month do not add up to what the approved paychecks charged: imss_employer of 2026-10: 700\.00 in its rows, 590\.06 charged\. /
+    );
+  });
+
   it('the rows of a month booked both ways are rendered in the same language as their sentence', () => {
     const row = (taxType: string, amount: string): ErrorMessageKey => ({
       key: 'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row',

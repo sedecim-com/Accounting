@@ -150,7 +150,7 @@ export interface PayRunEntry {
  */
 async function buildPayRunEntry(
   client: pg.PoolClient,
-  payRunId: string,
+  requestedId: string,
   tenantId: string,
   entityId: string
 ): Promise<PayRunEntry> {
@@ -158,6 +158,7 @@ async function buildPayRunEntry(
   // terminals, a terminal and the API, a draft and a --post) serialize here,
   // so the second one sees the first one's entry or draft and refuses.
   const prResult = await client.query<{
+    id: string;
     tenant_id: string;
     status: string;
     journal_entry_id: string | null;
@@ -173,7 +174,7 @@ async function buildPayRunEntry(
     totals_er_taxes: string;
     totals_post: string;
   }>(
-    `SELECT pr.tenant_id, pr.status, pr.journal_entry_id, pr.pay_period_id, ps.entity_id, pr.tax_year_used,
+    `SELECT pr.id, pr.tenant_id, pr.status, pr.journal_entry_id, pr.pay_period_id, ps.entity_id, pr.tax_year_used,
             pp.pay_date, pp.period_end,
             pr.total_gross AS totals_gross,
             pr.total_pre_tax_deductions AS totals_pretax,
@@ -186,7 +187,7 @@ async function buildPayRunEntry(
      JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id
      WHERE pr.id = $1 AND pr.tenant_id = $2 AND ps.entity_id = $3
        FOR UPDATE OF pr`,
-    [payRunId, tenantId, entityId]
+    [requestedId, tenantId, entityId]
   );
   // T9 (#96): LA ENTIDAD LA DECIDE EL TOKEN, NO EL ID QUE SE MANDA.
   //
@@ -205,8 +206,11 @@ async function buildPayRunEntry(
   // No encuentra = no existe: el llamador no puede distinguir la corrida ajena
   // de una inventada, que es lo que impide usar esta puerta para descubrir qué
   // sociedades hay.
-  if (prResult.rows.length === 0) throw new NotFoundError('Pay run', payRunId);
+  if (prResult.rows.length === 0) throw new NotFoundError('Pay run', requestedId);
   const pr = prResult.rows[0];
+  // CONTRACT: the id the database writes. A draft is found by the text of its reference, and one asked for in capitals or without
+  // hyphens would book the run beside its draft (MNE-001-1434).
+  const payRunId = pr.id;
 
   // ONLY A SEALED RUN REACHES THE LEDGER. This used to post a `draft` or a
   // `calculated` run, whose paychecks can still be recalculated: the ledger
@@ -556,7 +560,7 @@ export async function draftPayRunEntry(
         // nothing here is a guess. What the review adds is a person's yes.
         confidence: 1,
         reasoning:
-          `Journal entry of approved pay run ${payRunId}: gross wages and employer taxes against net pay ` +
+          `Journal entry of approved pay run ${entry.payRunId}: gross wages and employer taxes against net pay ` +
           'and each withholding payable, from payroll_account_mapping.',
         model: PAYROLL_DRAFT_PRODUCER,
       },
@@ -570,7 +574,7 @@ export async function draftPayRunEntry(
             payload: draftPayloadOf(entry.payment),
             confidence: 1,
             reasoning:
-              `Payment of approved pay run ${payRunId} on its pay date: the net its entry owes in wages ` +
+              `Payment of approved pay run ${entry.payRunId} on its pay date: the net its entry owes in wages ` +
               `payable (${WAGES_RECOGNITION_KEY} = accrue_at_period_end), against the bank.`,
             model: PAYROLL_DRAFT_PRODUCER,
           },
@@ -615,9 +619,9 @@ export async function postPayRunEntry(
         description,
       })),
       userId,
-      { sourceType: 'pay_run', sourceId: payRunId, reference: entry.reference, autoPost: true, client }
+      { sourceType: 'pay_run', sourceId: entry.payRunId, reference: entry.reference, autoPost: true, client }
     );
-    await linkPayRunEntry(client, { payRunId, tenantId, entityId: entry.entityId, journalEntryId: je.id });
+    await linkPayRunEntry(client, { payRunId: entry.payRunId, tenantId, entityId: entry.entityId, journalEntryId: je.id });
     const paid = entry.payment
       ? await createJournalEntry(
           entry.entityId,
@@ -631,7 +635,7 @@ export async function postPayRunEntry(
             description,
           })),
           userId,
-          { sourceType: PAY_RUN_PAYMENT_SOURCE, sourceId: payRunId, reference: entry.payment.reference, autoPost: true, client }
+          { sourceType: PAY_RUN_PAYMENT_SOURCE, sourceId: entry.payRunId, reference: entry.payment.reference, autoPost: true, client }
         )
       : null;
     return { journalEntryId: je.id, entryNumber: je.entry_number, paymentEntryId: paid?.id ?? null, entry };

@@ -145,7 +145,7 @@ export async function calculatePayRun(
   const totals = await withTransaction((client) => calculateRunOn(client, payRunId, input, scope, ptu));
   // After the commit: a webhook never announces a calculation that rolled back.
   await dispatchEvent(input.tenant_id, 'payroll.run.calculated', {
-    pay_run_id: payRunId,
+    pay_run_id: totals.id,
     total_gross: totals.gross,
     total_net: totals.net,
     employee_count: totals.employees,
@@ -172,7 +172,7 @@ async function calculateRunOn(
   request: PayRunInput,
   scope: Scope,
   ptu?: PtuRunRequest
-): Promise<{ gross: string; net: string; employees: number; warnings: PayRunWarning[] }> {
+): Promise<{ id: string; gross: string; net: string; employees: number; warnings: PayRunWarning[] }> {
   // LA PRIMERA ESCRITURA ES LA PUERTA, y no tenía cerradura: `WHERE id = $1`
   // a secas. Medido contra Postgres, `POST /pay-runs/<corrida de B>/calculate`
   // con una sesión de A contestaba 200 y dejaba la corrida de B con
@@ -190,10 +190,10 @@ async function calculateRunOn(
   // The row stays locked until the commit, so an approval or another
   // calculation of this run waits for this one instead of interleaving.
   const alcance = alcanceDeCorrida(scope, 'pay_runs.pay_period_id', 2);
-  const puerta = await client.query<{ pay_period_id: string }>(
+  const puerta = await client.query<{ id: string; pay_period_id: string }>(
     `UPDATE pay_runs SET status = 'calculating' WHERE id = $1 AND ${alcance.sql}
         AND status IN ('draft', 'calculating', 'calculated')
-     RETURNING pay_period_id`,
+     RETURNING id, pay_period_id`,
     [payRunId, ...alcance.valores]
   );
   if (puerta.rowCount === 0) {
@@ -365,7 +365,7 @@ async function calculateRunOn(
   if (closing.rowCount !== 1) {
     throw new ConflictError({ key: 'payrun.calculate.changed_meanwhile', params: { id: payRunId } });
   }
-  return { gross: totalGross.toFixed(2), net: totalNet.toFixed(2), employees: input.employee_inputs.length, warnings };
+  return { id: puerta.rows[0]?.id ?? payRunId, gross: totalGross.toFixed(2), net: totalNet.toFixed(2), employees: input.employee_inputs.length, warnings };
 }
 
 export interface PayRunSummary {
@@ -419,11 +419,14 @@ export async function getPayRun(payRunId: string, scope: Scope): Promise<PayRunS
  * una parálisis; lo que no se permite es que se vuelva un cero silencioso.
  */
 export async function approvePayRun(
-  payRunId: string,
+  requestedId: string,
   approvedBy: string,
   scope: Scope,
   options: { dryRun?: boolean } = {}
 ): Promise<ResultadoAcumulacion> {
+  // The run is the one the database found, by the id it writes: PostgreSQL also reads one in capitals or without hyphens
+  // (MNE-001-1434).
+  let payRunId = requestedId;
   let tenantId = '';
   let pasivo: ResultadoAcumulacion | undefined;
   const alcance = alcanceDeCorrida(scope, 'pay_runs.pay_period_id', 2);
@@ -442,11 +445,12 @@ export async function approvePayRun(
       // porque el `FOR UPDATE` de esta misma línea tiene la fila tomada hasta
       // el final de la transacción. Fuera de una transacción con bloqueo, el
       // predicado tiene que ir en el UPDATE —ver `markPayRunPaid`.
-      const res = await client.query<{ status: string; tenant_id: string }>(
-        `SELECT status, tenant_id FROM pay_runs WHERE id = $1 AND ${alcance.sql} FOR UPDATE`,
-        [payRunId, ...alcance.valores]
+      const res = await client.query<{ id: string; status: string; tenant_id: string }>(
+        `SELECT id, status, tenant_id FROM pay_runs WHERE id = $1 AND ${alcance.sql} FOR UPDATE`,
+        [requestedId, ...alcance.valores]
       );
-      if (res.rows.length === 0) throw new NotFoundError('Pay run', payRunId);
+      if (res.rows.length === 0) throw new NotFoundError('Pay run', requestedId);
+      payRunId = res.rows[0].id;
       if (res.rows[0].status !== 'calculated') {
         throw new ConflictError(`Cannot approve pay run in status ${res.rows[0].status}`);
       }
@@ -495,13 +499,13 @@ export async function markPayRunPaid(payRunId: string, scope: Scope): Promise<vo
   // previa, porque esto no corre en transacción con bloqueo: mirar primero y
   // escribir después deja la ventana entre las dos sentencias.
   const alcance = alcanceDeCorrida(scope, 'pay_runs.pay_period_id', 2);
-  const res = await query<{ tenant_id: string }>(
+  const res = await query<{ id: string; tenant_id: string }>(
     `UPDATE pay_runs SET status = 'paid', paid_at = NOW()
-     WHERE id = $1 AND ${alcance.sql} AND status = 'approved' RETURNING tenant_id`,
+     WHERE id = $1 AND ${alcance.sql} AND status = 'approved' RETURNING id, tenant_id`,
     [payRunId, ...alcance.valores]
   );
   if (res.rows[0]) {
-    await dispatchEvent(res.rows[0].tenant_id, 'payroll.run.paid', { pay_run_id: payRunId });
+    await dispatchEvent(res.rows[0].tenant_id, 'payroll.run.paid', { pay_run_id: res.rows[0].id });
     payRunStateTransitions.inc({ from: 'approved', to: 'paid', country: 'unknown' });
     return;
   }
