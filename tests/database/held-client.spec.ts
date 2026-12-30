@@ -156,6 +156,61 @@ describe('withReadSnapshot (MNE-001-1301)', () => {
     expect(poolRelease).toHaveBeenCalledWith(undefined);
   });
 
+  /** Each statement takes a turn of the clock; `log` has when it starts, when it ends and when the client goes back. */
+  const slowly = (): string[] => {
+    const log: string[] = [];
+    clientQuery.mockImplementation(async (sql: string) => {
+      log.push(sql);
+      await new Promise((ok) => setTimeout(ok, 5));
+      log.push(`end ${sql}`);
+      return { rows: [], rowCount: 0 };
+    });
+    poolRelease.mockImplementation(() => log.push('release'));
+    return log;
+  };
+  const wait = () => new Promise((ok) => setTimeout(ok, 40));
+
+  it('a body refused by its first read does not send the others: the one running ends, and only then the ROLLBACK', async () => {
+    const log = slowly();
+    const own = new Error('refused by the first answer');
+    const others: Array<Promise<unknown>> = [];
+    await expect(withReadSnapshot(() => {
+      others.push(query('SELECT 2').then(() => query('SELECT 2b')), query('SELECT 3'), query('SELECT 4'));
+      return Promise.all([Promise.reject(own), ...others]);
+    })).rejects.toBe(own);
+    const outcomes = await Promise.allSettled(others);
+    await wait();
+    expect(log.slice(log.indexOf(`end ${MARK}`) + 1)).toEqual(['SELECT 2', 'end SELECT 2', 'ROLLBACK', 'end ROLLBACK', 'release']);
+    expect(outcomes.map((o) => o.status)).toEqual(['rejected', 'rejected', 'rejected']);
+    expect(poolRelease).toHaveBeenCalledWith(undefined);
+  });
+
+  it('the refusal comes from the first of four reads, as the panel of the cash flow reads them', async () => {
+    const log = slowly();
+    const own = new Error('no such answer');
+    const answered = (n: number) => query(`SELECT ${n}`).then(() => { if (n === 1) throw own; });
+    await expect(withReadSnapshot(() => Promise.all([1, 2, 3, 4].map(answered)))).rejects.toBe(own);
+    await wait();
+    // The second had begun when the first was refused, or had not: it ends before the ROLLBACK, and nothing comes after it.
+    const reads = log.filter((l) => l.startsWith('SELECT'));
+    expect(log.slice(log.indexOf('ROLLBACK'))).toEqual(['ROLLBACK', 'end ROLLBACK', 'release']);
+    expect(reads.map((l) => log.includes(`end ${l}`))).toEqual(reads.map(() => true));
+    expect(reads).not.toContain('SELECT 4');
+  });
+
+  it('a body that ends well without waiting for its reads: they end before the COMMIT, and one asked later is refused', async () => {
+    const log = slowly();
+    let later!: Promise<unknown>;
+    await withReadSnapshot(async () => {
+      void query('SELECT 1');
+      void query('SELECT 2');
+      later = wait().then(() => query('SELECT late'));
+    });
+    await expect(later).rejects.toThrow(/has ended/);
+    expect(log.slice(log.indexOf(`end ${MARK}`) + 1))
+      .toEqual(['SELECT 1', 'end SELECT 1', 'SELECT 2', 'end SELECT 2', 'COMMIT', 'end COMMIT', 'release']);
+  });
+
   it('refuses a writing transaction inside it', async () => {
     await expect(withReadSnapshot(() => withTransaction(async () => undefined))).rejects.toThrow(/a snapshot only reads/);
     expect(sent()).toEqual([OPENING, MARK, 'ROLLBACK']);

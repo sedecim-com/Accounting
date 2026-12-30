@@ -356,29 +356,48 @@ export async function getClient(): Promise<pg.PoolClient> {
  * It only reads: the server refuses a write on this connection, and a
  * withTransaction() inside is refused here, because it would take a second
  * connection while this one is held. Inside another snapshot it is that one.
+ *
+ * The connection goes back with nothing running on it. A body can end with
+ * reads still asked (the first refusal of a Promise.all does not wait for the
+ * others): when it fails, the one running is let finish and the others are never
+ * sent; when it does not, those already asked finish. A read asked later is
+ * refused: the connection is already another operation's.
  */
 export async function withReadSnapshot<T>(fn: () => Promise<T>): Promise<T> {
   const ctx = dbContext.getStore();
   if (ctx?.read) return fn();
   const { client, release } = await checkOut();
   let broken: unknown;
+  // One statement at a time, in the order they were asked: the callers read in parallel too.
+  let last: Promise<unknown> = Promise.resolve();
+  let closed = false;
   try {
     await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     if (ctx?.tenantId) await applyTenant(client, ctx.tenantId);
     // A read that fails is the caller's to answer, as outside: some go on with a default. Without
     // going back to here, the server would refuse every read after it. Nothing is lost: nothing is written.
     await client.query('SAVEPOINT before_the_reads');
-    // One statement at a time, in the order they were asked: the callers read in parallel too.
-    let last: Promise<unknown> = Promise.resolve();
     const read = <R extends pg.QueryResultRow>(text: string, params?: unknown[]): Promise<pg.QueryResult<R>> => {
-      const next = last.then(() => client.query<R>(text, params));
-      last = next.catch(() => client.query('ROLLBACK TO SAVEPOINT before_the_reads').catch(() => undefined));
+      const next = last.then(async () => {
+        if (closed) throw new Error('A read of a withReadSnapshot that has ended: its connection was given back');
+        try {
+          return await client.query<R>(text, params);
+        } catch (error) {
+          await client.query('ROLLBACK TO SAVEPOINT before_the_reads').catch(() => undefined);
+          throw error;
+        }
+      });
+      last = next.catch(() => undefined);
       return next;
     };
     const result = await dbContext.run({ ...ctx, read }, fn);
+    await last;
+    closed = true;
     await client.query('COMMIT');
     return result;
   } catch (error) {
+    closed = true;
+    await last;
     broken = await rollBack(client);
     throw error;
   } finally {

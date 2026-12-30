@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { Router } from 'express';
+import pg from 'pg';
 import {
   acceptSealOverUnsealedMonths, closeOverEarlierOpenPeriods, crearEntidadHermana, crearInquilino, sealYearWithoutAttestations, type Fixture,
 } from './helpers/tenant-fixture.js';
@@ -512,6 +513,37 @@ describe('another session posts between the statement and the movement of the ba
     expect(second).toBe(first);
     expect(await count()).toBe(first + 1);
     await expect(withReadSnapshot(() => query('UPDATE accounts SET name = name WHERE id = $1', [unplaced]))).rejects.toMatchObject({ code: '25006' });
+  });
+
+  it('a panel answer nobody knows, in the first of its four reads: nothing of the report runs after its ROLLBACK, on a connection the next operation takes at once', async () => {
+    const key = 'flujo_efectivo_metodo';
+    const answer = (value: string) => query(
+      `UPDATE policy_decisions SET resolved_value = $3 WHERE tenant_id = $1 AND entity_id = $2 AND key = $4`,
+      [f.tenantId, f.entityId, value, key]
+    );
+    const { politicasDeFlujo } = await import('../../src/services/reporting/cash-flow-service.js');
+    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, key, 'indirecto', f.userId);
+    expect((await answer('a method nobody knows')).rowCount).toBe(1);
+    const log: string[] = [];
+    const real = pg.Client.prototype.query;
+    const spy = vi.spyOn(pg.Client.prototype, 'query').mockImplementation(function spied(this: pg.Client, ...args: unknown[]) {
+      const said = String((args[0] as { text?: string }).text ?? args[0]);
+      const inside = (this as unknown as { processID: number }).processID;
+      log.push(`${inside} ${said.split(/\s+/).slice(0, 2).join(' ')}`);
+      return (real as (...a: unknown[]) => unknown).apply(this, args) as never;
+    });
+    try {
+      await expect(withReadSnapshot(() => politicasDeFlujo(f.entityId))).rejects.toMatchObject({ code: 'POLICY_VALUE_UNKNOWN' });
+      const next = Number((await query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0].pid);
+      await new Promise((ok) => setTimeout(ok, 200));
+      const own = log.filter((l) => l.startsWith(`${next} `)).map((l) => l.slice(`${next} `.length));
+      expect(own.filter((l) => l === 'ROLLBACK')).toHaveLength(1);
+      // The same connection, and the next operation is all it runs from then on.
+      expect(own.slice(own.lastIndexOf('ROLLBACK') + 1).filter((l) => !/^(BEGIN|COMMIT|SELECT set_config)/.test(l))).toEqual(['SELECT pg_backend_pid()']);
+    } finally {
+      spy.mockRestore();
+      await answer('indirecto');
+    }
   });
 
   it('300.00 to an account with no section are refused before the sale, during it and after it: it hides nothing', async () => {
