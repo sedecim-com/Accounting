@@ -60,7 +60,7 @@ export interface TurnRecipient {
   model: string;
   /** For people. */
   host?: string;
-  /** A digest of the whole address, to compare. Absent when the address could not be told. */
+  /** A digest of the whole route, to compare. Absent when it could not be told, or a credential is part of it. */
   address?: string;
 }
 
@@ -89,6 +89,8 @@ export interface SessionCallbacks {
 export interface LlmSession {
   /** Human-readable label: "hermes · Hermes-4-405B". */
   readonly label: string;
+  /** Who receives what it sends: what `chat` announces, and what its requests are held to (recipient.ts). */
+  readonly recipient?: TurnRecipient;
   /** Runs a full turn (agentic loop included). Returns the final text. */
   runTurn(userInput: string, signal?: AbortSignal): Promise<string>;
   /** Discards the conversation history. */

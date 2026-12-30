@@ -7,25 +7,19 @@ vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(), withTransaction: vi.fn(), enterTenant: vi.fn(), currentTenant: vi.fn(),
 }));
 
-/** Both SDKs doubled at the module: the sessions are built by the real factory and no provider is called. */
-const sdk = vi.hoisted(() => ({ openai: vi.fn(), toolRunner: vi.fn(), anthropic: vi.fn() }));
-vi.mock('openai', () => ({
-  default: class { chat = { completions: { create: sdk.openai } }; },
-}));
-vi.mock('@anthropic-ai/sdk', () => ({
-  default: class { beta = { messages: { toolRunner: sdk.toolRunner, create: sdk.anthropic } }; },
-}));
-
 import { query } from '../../../src/database/connection.js';
 import { CooldownRegistry, createLlmSession, createLlmSessionWithFailover } from '../../../src/ai/providers/index.js';
 import { historyFromTranscript, type SessionHistory } from '../../../src/ai/session-history.js';
 import type { AgentContext } from '../../../src/ai/context.js';
 import { recipientOf } from '../../../src/ai/providers/recipient.js';
 import type { LlmSession, ResolvedProfile, TurnRecipient } from '../../../src/ai/providers/types.js';
+import { fakeTransport, type Answer, type Sent } from './fake-transport.js';
 
 /**
  * MNE-001-392: `chat --continue` gives the model its earlier turns. These cases
- * read the REQUEST each runner sends, not the runner's own state.
+ * read the REQUEST each runner sends, not the runner's own state. Both SDKs are
+ * the real ones, over a doubled network. Who may receive them when an address,
+ * a model or a header changes is in resumed-recipient.spec.ts.
  */
 
 const CTX: AgentContext = {
@@ -50,6 +44,8 @@ let turns: Array<Array<{ role: string; text: string }>>;
 let summaries: number;
 /** Models that answer 503 to everything. */
 let down: Set<string>;
+/** What a turn answers in place of its text, if anything. */
+let tool: ((sent: Sent) => Answer | undefined) | undefined;
 let cwd: string;
 
 beforeEach(() => {
@@ -61,33 +57,17 @@ beforeEach(() => {
   vi.stubEnv('MNEMOSINE_PROVIDER', '');
   (query as unknown as Mock).mockReset().mockResolvedValue({ rows: [], rowCount: 0 });
 
-  const textOf = (content: unknown): string =>
-    typeof content === 'string' ? content : ((content ?? []) as Array<{ text?: string }>).map((b) => b.text ?? '').join('');
-  const seen = (messages: Array<{ role: string; content: unknown }>) =>
-    messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, text: textOf(m.content) }));
-
-  sdk.openai.mockReset().mockImplementation(async (body: { model: string; tools?: unknown; messages: Array<{ role: string; content: unknown }> }) => {
-    if (body.tools) turns.push(seen(body.messages));
+  tool = undefined;
+  fakeTransport((sent) => {
+    if (sent.isTurn) turns.push(sent.messages);
     else summaries++;
-    if (down.has(body.model)) throw Object.assign(new Error('Service Unavailable'), { status: 503 });
-    return { choices: [{ message: { role: 'assistant', content: body.tools ? 'ok' : 'They spoke of a bill and a fee.' }, finish_reason: 'stop' }] };
-  });
-  sdk.anthropic.mockReset().mockImplementation(async () => {
-    summaries++;
-    return { content: [{ type: 'text', text: 'They spoke of a bill and a fee.' }], stop_reason: 'end_turn' };
-  });
-  const final = { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' };
-  sdk.toolRunner.mockReset().mockImplementation((params: { messages: Array<{ role: string; content: unknown }> }) => {
-    turns.push(seen(params.messages));
-    return {
-      async *[Symbol.asyncIterator]() { yield { on: () => {}, finalMessage: async () => final }; },
-      done: async () => final,
-      params: { messages: [...params.messages, { role: 'assistant', content: final.content }] },
-    };
+    if (down.has(sent.model)) return { status: 503 };
+    return sent.isTurn ? (tool?.(sent) ?? { text: 'ok' }) : { text: 'They spoke of a bill and a fee.' };
   });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   fs.rmSync(cwd, { recursive: true, force: true });
 });
 
@@ -186,15 +166,15 @@ describe.each(PROFILES)('$runner: a chat that goes on from another day', ({ prof
 describe('a failover chain with a history', () => {
   const link = (model: string, base_url = 'https://x.example/v1') => ({ type: 'openai-compatible' as const, model, base_url, stream: false });
   /** Who answered a turn while the profile `name` of this chain was as `profile` says. */
-  const by = (name: string, profile = link(`${name}-model`)) => recipientOf({ ...profile, name });
+  const by = (name: string, profile = link(`${name}-model`)): Promise<TurnRecipient> => recipientOf({ ...profile, name });
   const withheld = vi.fn();
   const done = vi.fn();
   beforeEach(() => { withheld.mockClear(); done.mockClear(); });
-  async function chain(historial: SessionHistory | undefined, historyHeldBy: TurnRecipient | null = null, cooldowns = new CooldownRegistry()): Promise<LlmSession> {
+  async function chain(historial: SessionHistory | undefined, heldBy: TurnRecipient | null | Promise<TurnRecipient> = null, cooldowns = new CooldownRegistry()): Promise<LlmSession> {
     fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), JSON.stringify({
       providers: { head: { ...link('head-model'), failover: ['backup'] }, backup: link('backup-model') },
     }));
-    return createLlmSessionWithFailover('head', CTX, { onTurnComplete: done }, { cwd, historial, historyHeldBy, historySession: 'resumed', onHistoryWithheld: withheld, cooldowns });
+    return createLlmSessionWithFailover('head', CTX, { onTurnComplete: done }, { cwd, historial, historyHeldBy: await heldBy, historySession: 'resumed', onHistoryWithheld: withheld, cooldowns });
   }
 
   // SECURITY: an error chooses the fallback once the question is typed, so nobody can be asked first.
@@ -215,22 +195,19 @@ describe('a failover chain with a history', () => {
     expect(turns[0].map((m) => m.text).join('\n')).toContain(BILL);
     expect(turns[1]).toEqual([{ role: 'user', text: 'How much was it?' }]);
     expect(withheld.mock.calls).toEqual([['backup']]);
-    expect(done.mock.calls.map(([record]) => record.answeredBy)).toEqual([by('backup')]);
+    expect(done.mock.calls.map(([record]) => record.answeredBy)).toEqual([await by('backup')]);
   });
 
   // SECURITY: what the first request leaves out, the model could ask `session_search` for in the second.
   describe('and searching the past sessions', () => {
     /** The answers of the chain: a search first, then text. The store holds the resumed session alone. */
     const searches = (model: string): void => {
-      const answer = sdk.openai.getMockImplementation()!;
       let asked = false;
-      sdk.openai.mockImplementation(async (body: { model: string }) => {
-        const usual = await answer(body);
-        if (asked || body.model !== model) return usual;
+      tool = (sent) => {
+        if (asked || sent.model !== model) return undefined;
         asked = true;
-        const call = { id: 'c1', type: 'function', function: { name: 'session_search', arguments: '{"query":"bill"}' } };
-        return { choices: [{ message: { role: 'assistant', content: null, tool_calls: [call] }, finish_reason: 'tool_calls' }] };
-      });
+        return { tool: { name: 'session_search', input: { query: 'bill' } } };
+      };
       (query as unknown as Mock).mockImplementation(async (sql: string, params: unknown[] = []) =>
         sql.includes('ai_messages') && !params.includes('resumed')
           ? { rows: [{ session_id: 'resumed', seq: 1, role: 'assistant', snippet: `It is ${BILL}.`, created_at: new Date(0), session_title: 'bill', match_count: '1' }], rowCount: 1 }
@@ -264,11 +241,11 @@ describe('a failover chain with a history', () => {
     });
 
     it.each([['alone', false], ['with a fallback', true]])('/new before the first message keeps them from the requested one too, %s', async (_case, fallback) => {
-      const open = async (heldBy: TurnRecipient | null): Promise<LlmSession> => {
+      const open = async (heldBy: Promise<TurnRecipient>): Promise<LlmSession> => {
         fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), JSON.stringify({
           providers: { head: { ...link('head-model'), ...(fallback ? { failover: ['backup'] } : {}) }, backup: link('backup-model') },
         }));
-        return createLlmSessionWithFailover('head', CTX, {}, { cwd, historial: history(), historyHeldBy: heldBy, historySession: 'resumed', cooldowns: new CooldownRegistry() });
+        return createLlmSessionWithFailover('head', CTX, {}, { cwd, historial: history(), historyHeldBy: await heldBy, historySession: 'resumed', cooldowns: new CooldownRegistry() });
       };
       searches('head-model');
       const s = await open(by('another'));
@@ -276,13 +253,15 @@ describe('a failover chain with a history', () => {
       await s.runTurn('How much was it?');
       expect(sentTo(0)).not.toContain(BILL);
       expect(sentTo(0)).toContain('NOT searched');
-      // Whoever held them has them already.
+      // Whoever held them too: the contract says it of everyone (catalog-info.yaml).
       turns = [];
       searches('head-model');
       const own = await open(by('head'));
       own.reset();
       await own.runTurn('How much was it?');
-      expect(sentTo(0)).toContain(BILL);
+      expect(turns).toHaveLength(2);
+      expect(sentTo(0)).not.toContain(BILL);
+      expect(sentTo(0)).toContain('NOT searched');
     });
   });
 
@@ -332,7 +311,7 @@ describe('a failover chain with a history', () => {
       providers: { head: { ...link('head-model'), failover: ['backup'] }, backup: link('backup-model') },
     }));
     const s = await createLlmSessionWithFailover('head', CTX, {}, {
-      cwd, historial: history(), historyHeldBy: by('backup'), cooldowns: new CooldownRegistry(),
+      cwd, historial: history(), historyHeldBy: await by('backup'), cooldowns: new CooldownRegistry(),
       sessionFactory: async (p, _ctx, _callbacks, opts) => {
         given.push(opts.historial!.messages.length);
         (opts.historial!.messages as unknown[]).length = 0;

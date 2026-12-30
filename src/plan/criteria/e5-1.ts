@@ -778,11 +778,17 @@ export const E5_1: Criterio[] = [
         if (!starts.test(codigoDe(file))) return falla(`${file} does not start its conversation from the history it receives`);
       }
       // SECURITY: a fallback is chosen by an error, after the question is typed.
-      if (!/const held = sameRecipient\(opts\.historyHeldBy, recipientOf\(resolved\)\);\s*const mayRead = held \|\| candidate\.name === name;/.test(factory)
+      if (!/if \(requested\) return ask\(true\);\s*const held = sameRecipient\(opts\.historyHeldBy, recipient\.who\);\s*return ask\(held\)/.test(factory)
         || !/historial: mayRead \? structuredClone\(sessionOpts\.historial\) : undefined,/.test(factory)) {
         return falla('a fallback receives the earlier turns without having held them');
       }
-      return ok('the stored messages of the resumed session reach both runners, each bounded by the window of its profile, and no fallback that did not hold them');
+      // And the requested one is read again at each turn: it is held to who was announced.
+      if (!/const recipient = requested \? announced : await resolveRecipient\(resolved\);/.test(factory)
+        || !/if \(carriesTurns && !announced\) throw \(changed = new RecipientChangedError\(to\.who\)\);/.test(factory)
+        || (factory.match(/watchRequests\(client, profile, onRequest\);/g) ?? []).length !== 2) {
+        return falla('the earlier turns leave for a recipient that is not the one announced');
+      }
+      return ok('the stored messages of the resumed session reach both runners, each bounded by the window of its profile, no fallback that did not hold them, and only in requests to the recipient that was announced');
     },
     mutantes: [
       {
@@ -808,6 +814,12 @@ export const E5_1: Criterio[] = [
         de: 'historial: mayRead ? structuredClone(sessionOpts.historial) : undefined,',
         a: 'historial: structuredClone(sessionOpts.historial),',
         porque: 'every candidate of the chain receives what was said to another provider, which nobody was told (MNE-001-392)',
+      },
+      {
+        archivo: 'src/ai/providers/index.ts',
+        de: 'if (carriesTurns && !announced) throw ',
+        a: 'if (carriesTurns && !announced) void ',
+        porque: 'the profile changed after the notice and the earlier turns leave for the new address all the same (MNE-001-392)',
       },
     ],
   },

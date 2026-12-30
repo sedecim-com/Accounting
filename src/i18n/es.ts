@@ -9680,6 +9680,8 @@ QUÉ QUEDA REGISTRADO
     'Esta sesión se tuvo con {before}; con tu primer mensaje, sus turnos anteriores van a {now}. Con /new empiezas sin ellos.',
   'root.chat.resumed_unknown':
     'Esta sesión no dice a dónde se envió cada uno de sus turnos anteriores (consta: {before}); con tu primer mensaje van a {now}. Con /new empiezas sin ellos.',
+  'root.chat.recipient_changed':
+    'Tu mensaje no se envió: desde el aviso cambió el proveedor o su dirección, y los turnos anteriores de esta sesión irían ahora a {now}. Envíalo otra vez para seguir ahí; con /new empiezas sin ellos.',
   'root.chat.another_address': '{provider}, en otra dirección',
   'root.chat.turns_withheld': '{provider} contesta sin los turnos anteriores de esta sesión: no se le envían ni puede buscarlos.',
   'root.chat.interrupted': 'Interrumpido.',

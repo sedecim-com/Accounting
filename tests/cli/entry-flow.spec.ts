@@ -17,7 +17,6 @@ import {
   repairCommandFor,
   shouldShowBanner,
   rejectionReasonFrom,
-  createProvenanceTracker,
 } from '../../src/cli/mnemosine.js';
 import { missingCredentialHint } from '../../src/cli/provider-readiness.js';
 import { KEY_URLS } from '../../src/ai/providers/credential-state.js';
@@ -114,35 +113,6 @@ describe('rejectionReasonFrom', () => {
       abort: false,
       reason: 'duplicate invoice',
     });
-  });
-});
-
-describe('createProvenanceTracker', () => {
-  const track = (startsAs?: { name: string; model: string }) => {
-    const committed: Array<{ name: string; model: string }> = [];
-    const tracker = createProvenanceTracker((p) => committed.push(p));
-    if (startsAs) tracker.startsAs(startsAs);
-    return { committed, completes: (provider: string, model: string) => tracker.onTurnComplete({ provider, model, host: 'x.example', address: 'a' }), tracker };
-  };
-
-  it('writes who answered a completed turn, once, and again only when it changes', () => {
-    const { committed, completes } = track({ name: 'claude', model: 'm-a' });
-    completes('claude', 'm-a');
-    expect(committed).toEqual([]);
-    completes('hermes', 'm-b');
-    completes('hermes', 'm-b');
-    expect(committed).toEqual([{ name: 'hermes', model: 'm-b' }]);
-    completes('hermes', 'm-c');
-    completes('claude', 'm-a');
-    expect(committed.slice(1)).toEqual([{ name: 'hermes', model: 'm-c' }, { name: 'claude', model: 'm-a' }]);
-  });
-
-  it('a turn that does not say who answered writes nothing, and a row nobody read is written', () => {
-    const { committed, completes, tracker } = track();
-    tracker.onTurnComplete(undefined);
-    expect(committed).toEqual([]);
-    completes('claude', 'm-a');
-    expect(committed).toEqual([{ name: 'claude', model: 'm-a' }]);
   });
 });
 

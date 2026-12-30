@@ -170,19 +170,21 @@ export async function setTitleIfEmpty(
 }
 
 /**
- * Re-points the session's provenance columns after a `/provider` hot-swap
- * or a resume under a different profile, so the audit record names the
- * provider actually producing the turns.
+ * Re-points the session's provenance columns at the provider that produced a
+ * turn. recordTurn runs it inside the turn's own transaction (MNE-001-392).
  */
 export async function updateSessionProvider(
   sessionId: string,
   provider: string,
-  model: string
+  model: string,
+  client?: Queryable
 ): Promise<void> {
-  await query(
+  const r = await runQuery(
+    client,
     `UPDATE ai_sessions SET provider = $2, model = $3 WHERE id = $1`,
     [sessionId, provider, model]
   );
+  if (r.rowCount !== 1) throw new Error(`Session ${sessionId} does not exist in this tenant`);
 }
 
 /**
@@ -277,15 +279,22 @@ export async function listSessions(
  * never leaves a committed user row without its assistant answer.
  * withTransaction re-applies the tenant set_config on its client, so
  * RLS scoping is preserved for every row.
+ *
+ * The session's row takes who answered in the SAME transaction and first of
+ * all: with it comes the lock of the row, so two terminals on one session
+ * record their turns one after the other, and the row names whoever answered
+ * the last one, whatever each terminal had read before (MNE-001-392).
  */
 export async function recordTurn(sessionId: string, record: TurnRecord): Promise<void> {
   await withTransaction(async (client) => {
+    const by = record.answeredBy;
+    if (by) await updateSessionProvider(sessionId, by.provider, by.model, client);
     await setTitleIfEmpty(sessionId, record.userInput, client);
     // Who answered goes with the turn: the session's own columns name the last one only (MNE-001-392).
     await appendMessage(sessionId, {
       role: 'user',
       content: record.userInput,
-      toolCalls: record.answeredBy && { answered_by: record.answeredBy },
+      toolCalls: by && { answered_by: by },
     }, client);
     for (const use of record.toolUses) {
       await appendMessage(sessionId, {

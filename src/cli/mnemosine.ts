@@ -24,7 +24,7 @@ import {
 import {
   createLlmSession,
   createLlmSessionWithFailover,
-  recipientOf,
+  RecipientChangedError,
   sameRecipient,
   resolveProfile,
   listProfiles,
@@ -68,7 +68,6 @@ import {
   getSessionMessages,
   listSessions,
   recordTurn,
-  updateSessionProvider,
   type MessageRow,
   type SessionRow,
 } from '../ai/session-store.js';
@@ -248,7 +247,7 @@ import { diffTrialBalance } from '../ai/external-service.js';
 import { ExternalCredentialError } from '../services/integrations/accounting/entity-credentials.js';
 import { planOnboarding, executeOnboarding } from '../ai/onboarding-service.js';
 import type { AskUserFn } from '../ai/tools/index.js';
-import type { SessionCallbacks, TurnRecipient } from '../ai/providers/types.js';
+import type { ResolvedProfile, SessionCallbacks, TurnRecipient } from '../ai/providers/types.js';
 
 // ============================================================
 // MNEMOSINE CLI
@@ -357,29 +356,6 @@ export function rejectionReasonFrom(
 export interface ProviderProvenance {
   name: string;
   model: string;
-}
-
-/**
- * Keeps the session's row naming who answered its last completed turn, and
- * writes only when that changes. The turn itself says who it was. No event of
- * the walk does: a provider that is asked may produce nothing, and one that is
- * cooling down is skipped without any event at all (MNE-001-392).
- */
-export function createProvenanceTracker(commit: (p: ProviderProvenance) => void) {
-  let onRecord: ProviderProvenance | null = null;
-  return {
-    /** What the row says already: the session was created, or found, with it. */
-    startsAs({ name, model }: ProviderProvenance): void {
-      onRecord = { name, model };
-    },
-    onTurnComplete(answeredBy: TurnRecipient | undefined): void {
-      if (!answeredBy) return;
-      const by = { name: answeredBy.provider, model: answeredBy.model };
-      if (onRecord?.name === by.name && onRecord.model === by.model) return;
-      onRecord = by;
-      commit(by);
-    },
-  };
 }
 
 function isInterrupt(err: unknown): boolean {
@@ -594,14 +570,16 @@ async function buildSession(
 }
 
 /**
- * The profile the person asked for, or the default, and where it sends. With no
- * credential yet: the first turn may still be answered by a fallback, and the
- * session has to be recorded and the notice printed before it.
+ * Who the session that was just opened sends to: what it is held to, not a second
+ * reading of the configuration (MNE-001-392). It is told with no credential yet
+ * too: the first turn may be answered by a fallback, and the session has to be
+ * recorded and the notice printed before it.
  */
-function requestedProfile(providerFlag?: string, modelFlag?: string): TurnRecipient {
+function requestedRecipient(session: LlmSession, providerFlag?: string, modelFlag?: string): TurnRecipient {
+  if (session.recipient) return session.recipient;
   const { profiles, defaultName } = listProfiles();
-  const name = providerFlag || defaultName;
-  return recipientOf({ ...profiles[name], name, model: modelFlag ?? profiles[name].model });
+  const provider = providerFlag || defaultName;
+  return { provider, model: modelFlag ?? profiles[provider].model };
 }
 
 /** A recipient as a person reads it: `claude · model · host`. */
@@ -1581,20 +1559,11 @@ chatCommand
         sessionId = null;
         stderr.write(ce.dim(`${t('root.chat.transcript_off', { reason: err instanceof Error ? err.message : String(err) })}\n`));
       };
-      // The audit row names the provider that produces the turns, whether a
-      // failover, a cooldown, `/provider` or the resumption brought it.
-      const provenance = createProvenanceTracker((p) => {
-        if (!sessionId) return;
-        const sid = sessionId;
-        recordChain = recordChain
-          .then(() => updateSessionProvider(sid, p.name, p.model))
-          .catch(transcriptOff);
-      });
       callbacks.onTurnComplete = (record) => {
+        // Whoever held the whole session no longer does: another one just answered in it.
+        if (!sameRecipient(heldBy, record.answeredBy)) heldBy = null;
         if (!sessionId) return;
         const sid = sessionId;
-        // Ahead of the turn's own rows in the serialized chain.
-        provenance.onTurnComplete(record.answeredBy);
         // Serialized: seq is MAX+1 per insert, so turns must not interleave.
         recordChain = recordChain.then(() => recordTurn(sid, record)).catch(transcriptOff);
       };
@@ -1606,11 +1575,32 @@ chatCommand
       // before the model session exists, which is born with its turns. What
       // fails here is told below, where the transcript starts: it is not a
       // startup failure to diagnose.
+      let heldBy: TurnRecipient | null = null;
       let found: { resumed: ResumedChat | null; failure?: { err: unknown } } = { resumed: null };
       const earlierTurns = async (ctx: AgentContext): Promise<ResumedChat | null> => {
         found = await findResumedChat(ctx, opts, terminalKey)
           .then((resumed) => ({ resumed }), (err: unknown) => ({ resumed: null, failure: { err } }));
+        heldBy = found.resumed?.heldBy ?? null;
         return found.resumed;
+      };
+      // SECURITY: the resumed session stays apart from here on: after /new, or when it could not be
+      // announced. It outlives the model session, which `/provider` replaces (MNE-001-392).
+      let setApart = false;
+      const startOver = (): void => {
+        setApart = true;
+        session.reset();
+      };
+      /**
+       * The session `/provider` opens. Nothing of the resumed one was announced to
+       * it: it finds those turns only if every one of them was already its own.
+       */
+      const openOn = async (profile: ResolvedProfile): Promise<LlmSession> => {
+        const resumed = found.resumed?.session.id;
+        if (!resumed) return createLlmSession(profile, ctx, callbacks);
+        const opened: LlmSession = await createLlmSession(profile, ctx, callbacks, {
+          withheldSession: () => (setApart || !sameRecipient(heldBy, opened.recipient) ? resumed : undefined),
+        });
+        return opened;
       };
 
       // ─── State-aware startup ───
@@ -1693,7 +1683,6 @@ chatCommand
           // A conversation goes on with the person's words, not with a scripted first message.
           seedMessage = undefined;
           sessionId = row.id;
-          provenance.startsAs({ name: row.provider, model: row.model });
           console.log(c.dim(t('root.chat.resuming', { id: row.id })));
           console.log(c.dim(`  ${t('root.chat.last_active', { title: row.title ?? `${row.provider} · ${row.model}`, when })}`));
           // A reminder for the person: the model was given more than this, the
@@ -1713,25 +1702,24 @@ chatCommand
           // SECURITY: said before anything is sent: the person may leave, or type
           // /new.
           const notice = historial && resumedNotice(
-            { ...resumed, session: { name: row.provider, model: row.model } }, requestedProfile(opts.provider, opts.model)
+            { ...resumed, session: { name: row.provider, model: row.model } }, requestedRecipient(session, opts.provider, opts.model)
           );
           if (notice) console.log(c.yellow(`${notice}\n`));
         }
         if (!sessionId) {
-          const profile = requestedProfile(opts.provider, opts.model);
+          const profile = requestedRecipient(session, opts.provider, opts.model);
           sessionId = await createSession(ctx, {
             provider: profile.provider,
             model: profile.model,
             terminalKey,
           });
-          provenance.startsAs({ name: profile.provider, model: profile.model });
         }
       } catch (err) {
         // --resume with a bad id is a user error: fail loudly instead of
         // silently opening an unrecorded chat.
         if (opts.resume) throw err;
         // SECURITY: the notice above may not have been printed: nothing goes out unannounced.
-        session.reset();
+        startOver();
         transcriptOff(err);
       }
 
@@ -1781,7 +1769,7 @@ chatCommand
 
         if (line === '/exit' || line === '/quit' || line === '/salir') break;
         if (line === '/new' || line === '/nueva') {
-          session.reset();
+          startOver();
           console.log(c.dim(`${t('root.chat.restarted')}\n`));
           continue;
         }
@@ -1805,7 +1793,7 @@ chatCommand
             // session stays, and the answer says what is missing (MNE-001-444).
             const swap = await switchProvider(target, {
               currentLabel: session.label,
-              open: (p) => createLlmSession(p, ctx, callbacks),
+              open: openOn,
             });
             if (!swap.switched) {
               console.log(c.yellow(swap.message) + '\n');
@@ -1858,7 +1846,10 @@ chatCommand
           await runChatTurn(session, line, ac.signal);
         } catch (err) {
           if (isInterrupt(err)) return;
-          reportSessionError(err, currentProvider);
+          // SECURITY: not a failure to report but the notice again, for who it is now, and the prompt with it.
+          if (err instanceof RecipientChangedError) {
+            console.log(c.yellow(t('root.chat.recipient_changed', { now: recipientLabel(err.to) })));
+          } else reportSessionError(err, currentProvider);
         }
         stdout.write('\n\n');
       }

@@ -139,6 +139,11 @@ describe('touchSession / setTitleIfEmpty / updateSessionProvider', () => {
     expect(sql).toMatch(/UPDATE ai_sessions SET provider = \$2, model = \$3/);
     expect(params).toEqual(['sess-1', 'hermes', 'Hermes-4-405B']);
   });
+
+  it('and refuses a session nobody has here, instead of changing no row in silence', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    await expect(updateSessionProvider('sess-9', 'hermes', 'h')).rejects.toThrow(/does not exist in this tenant/);
+  });
 });
 
 describe('latestSession', () => {
@@ -252,6 +257,19 @@ describe('recordTurn', () => {
     expect(clientQuery.mock.calls[3][1][1]).toBe('assistant');
     expect(clientQuery.mock.calls[3][1][2]).toBe('Draft created.');
     expect(clientQuery.mock.calls[4][0]).toMatch(/SET last_active_at/);
+  });
+
+  // The row's lock comes with it, so it goes before anything else of the turn (MNE-001-392).
+  it('who answered goes to the session\'s row and to the turn, in the same transaction and first', async () => {
+    clientQuery.mockResolvedValue({ rows: [{ seq: 1 }], rowCount: 1 });
+    const answeredBy = { provider: 'hermes', model: 'h', host: 'x.example', address: 'a' };
+    await recordTurn('sess-1', { userInput: 'hola', assistantText: 'Hola.', toolUses: [], answeredBy });
+    expect(mockTx).toHaveBeenCalledTimes(1);
+    expect(mockQuery).not.toHaveBeenCalled();
+    expect(clientQuery.mock.calls).toHaveLength(5);
+    expect(clientQuery.mock.calls[0][0]).toMatch(/UPDATE ai_sessions SET provider = \$2, model = \$3/);
+    expect(clientQuery.mock.calls[0][1]).toEqual(['sess-1', 'hermes', 'h']);
+    expect(JSON.parse(clientQuery.mock.calls[2][1][4] as string)).toEqual({ answered_by: answeredBy });
   });
 
   it('writes no tool rows on a tool-less turn', async () => {

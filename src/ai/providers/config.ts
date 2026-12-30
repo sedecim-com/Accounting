@@ -1120,8 +1120,8 @@ export function isProjectOrigin(origin: string | null | undefined, home = os.hom
   return !!origin && origin !== userConfigPath(home);
 }
 
-export const ANTHROPIC_DEFAULT_URL = 'https://api.anthropic.com';
-export const OPENAI_DEFAULT_URL = 'https://api.openai.com/v1';
+const ANTHROPIC_DEFAULT_URL = 'https://api.anthropic.com';
+const OPENAI_DEFAULT_URL = 'https://api.openai.com/v1';
 
 /**
  * Where a profile's credential really goes, as origins (scheme and host), the

@@ -201,9 +201,12 @@ output when a connection problem is unclear.
   provider the chat is resumed with, even if the session was held with another:
   a line says so before the first message, by who answered each stored turn, or
   that some turns do not say it. The same provider means the same profile name,
-  model and address. A fallback of its `failover` chain gets them only if it
+  model and address, routing headers included. If it changes after that line,
+  nothing is sent and the chat says where those turns would go now; the next
+  message goes there. A fallback of its `failover` chain gets them only if it
   answered all of them; any other one answers the question without them, its
-  `session_search` leaves that session out, and the chat says so. If your
+  `session_search` leaves that session out, and the chat says so. After `/new`
+  no provider finds it, `/provider` included. If your
   search says that session was not searched, tell the user; do not guess it.
 - `hermes-agent` and `openclaw` run their OWN tools server-side: on those
   channels you have NO accounting tools — say so instead of citing figures.

@@ -877,13 +877,20 @@ external:
     # #1431). They go to the provider the chat is resumed with, whichever ones held the session,
     # which a line says before the first message; and to a fallback of its chain only when that
     # one received every one of those turns: any other starts without them, says so, and its
-    # `session_search` leaves that session out; so does the requested one's after a `/new` typed
-    # before the first message. Who is who goes by the profile's name, its model and the address
-    # it sends to (src/ai/providers/recipient.ts), never by the name alone; what a turn does not
-    # say is told as unknown. Each turn keeps it (`answered_by` in the tool_calls of its `user`
-    # row: provider, model, host and a digest of the address, no credential, no migration). The
-    # session's row takes the provider of the turn that completes, whatever brought it there; it
-    # used to when `/provider` opened it. Before, nothing said earlier was sent.
+    # `session_search` leaves that session out. The recipient that is announced is the one the
+    # requests are held to, the SDK's retries included: if it is another when they leave, nothing
+    # is sent, a new line says who it is now, and only a message typed after it goes there. A
+    # redirect is not followed while those turns are in the session. After a `/new`, typed before
+    # the first message or after it, nobody's `session_search` finds that session, whoever held
+    # it, nor does the one that `/provider` opens later; with no `/new`, that one finds it only if
+    # it answered every turn. Who is who goes by the profile's name, its model and the route its
+    # client really sends to: origin, path, query and the headers that are not the SDK's own
+    # (src/ai/providers/recipient.ts), never by the name alone; what a turn does not say, or what
+    # depends on a credential that is not the account's, is told as unknown. Each turn keeps it
+    # (`answered_by` in the tool_calls of its `user` row: provider, model, host and a digest of
+    # the route, no credential, no migration). The session's row takes the provider of the turn
+    # in the transaction that writes it; it used to when `/provider` opened it. Before, nothing
+    # said earlier was sent.
     # Rollback: revert the pull request; `chat` without the flag sends nothing, as before.
   - aws-secrets-manager          # backend del vault de credenciales fiscales; local-dev en desarrollo
   - zkverify                     # simulado, sin llamadas reales; lo retira el ADR-0009
