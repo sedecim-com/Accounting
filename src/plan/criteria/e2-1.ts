@@ -438,8 +438,8 @@ export const E2_1: Criterio[] = [
       },
       {
         archivo: 'src/services/payroll/common/pay-run-service.ts',
-        de: "WHERE id = $1 AND ${alcance.sql} AND status = 'approved' RETURNING tenant_id",
-        a: "WHERE id = $1 AND tenant_id = $2 AND status = 'approved' RETURNING tenant_id",
+        de: "WHERE id = $1 AND ${alcance.sql} AND status = 'approved' RETURNING id, tenant_id",
+        a: "WHERE id = $1 AND tenant_id = $2 AND status = 'approved' RETURNING id, tenant_id",
         porque: 'a pay run holds no `entity_id`: bounded by its tenant alone, it is bounded by the wider axis and not by the payroll path',
       },
     ],
@@ -505,8 +505,8 @@ export const E2_1: Criterio[] = [
       },
       {
         archivo: 'src/services/payroll/common/pay-run-service.ts',
-        de: "WHERE id = $1 AND ${alcance.sql} AND status = 'approved' RETURNING tenant_id",
-        a: "WHERE id = $1 AND status = 'approved' RETURNING tenant_id",
+        de: "WHERE id = $1 AND ${alcance.sql} AND status = 'approved' RETURNING id, tenant_id",
+        a: "WHERE id = $1 AND status = 'approved' RETURNING id, tenant_id",
         porque:
           '`status = paid` AFIRMA QUE EL DINERO SALIÓ, y vuelve a poder afirmarse sobre la corrida de cualquier entidad: la mentira queda escrita en la fila de otro despacho',
       },
