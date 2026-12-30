@@ -1,6 +1,6 @@
 # mnemosine
 
-> Gemela en español de [`README.md`](README.md) · source_sha: bb3800952567b376ad5945fc897581912d5bc6c9
+> Gemela en español de [`README.md`](README.md) · source_sha: 20a439337b702336ac5b1e75f56a47053b092f0d
 
 > Agente contable de partida doble para despachos en México, desde la terminal · Tier-1 · Dominio: contabilidad · Owner: @vic2099 · Ficha: [`catalog-info.yaml`](catalog-info.yaml)
 
@@ -113,7 +113,8 @@ lo mismo en palabras más sencillas está en las notas de la versión,
 - **Las NIIF son conocimiento del agente, no comportamiento**, y las NIF viven
   dentro de los motores, sin módulo propio. Lo que falta de cada una está en
   `docs/SCOPE.md`, «El objetivo».
-- **La nómina de Estados Unidos es parcial**: hay calculadores registrados para
+- **La nómina de Estados Unidos no es parte de la 1.0**, y lo que hay es
+  parcial: hay calculadores registrados para
   los 50 estados y el Distrito de Columbia, y sólo cinco tienen parámetros
   sembrados (PRD-003, D-03).
 - **GraphQL se retiró** ([#101](https://github.com/sedecim-com/Accounting/issues/101)).

@@ -41,6 +41,7 @@ import {
 } from './kernel/index.js';
 import { confirmarConReintento, yesNoPrompt } from './kernel/confirmacion.js';
 import { t } from '../i18n/index.js';
+import { listDates } from './list-period.js';
 import { cargaDelOperador, conLlave, hashDeCarga, mirarLlave } from '../services/idempotency/idempotency-store.js';
 import { returnNotices } from './inventory-command.js';
 
@@ -136,6 +137,8 @@ Examples:
   mnemosine credit-note list --open
   # Returns only, for one customer.
   mnemosine credit-note list --type devolucion --customer "Grupo Alameda"
+  # The notes dated in July 2026.
+  mnemosine credit-note list --period 2026-07
 `,
   issue: `
 Examples:
@@ -364,6 +367,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
           status: opts.status?.[0],
           type: opts.type,
           open: opts.open,
+          ...(await listDates(ctx.entityId, opts)),
           limit: opts.all ? 500 : (opts.limit ?? 50),
           offset: opts.offset,
         });

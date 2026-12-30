@@ -124,9 +124,9 @@ import { findingText } from '../i18n/payroll-finding-text.js';
 //
 // LA SEXTA · LA CAPTURA COMPRUEBA SI ESA CLAVE LA USA ALGUIEN, Y ES LA
 // COMPROBACIÓN MÁS ÚTIL DE LA HOJA. `mx_isn_tasas_estatales.estado` es
-// VARCHAR(3) —la clave c_Estado del SAT, «JAL»— y `employees.work_state` es
-// VARCHAR(2), porque nació para los estados de EE. UU. Una tasa capturada como
-// «JAL» NO PUEDE casar nunca contra un `work_state` de dos caracteres: el
+// VARCHAR(3) —la clave c_Estado del SAT, «JAL»— y `employees.work_state` también,
+// desde la 068; pero en él caben además las claves de dos letras de EE. UU. Una
+// tasa capturada como «JAL» no casa contra un `work_state` que dice «JA»: el
 // motor no da error, da el hallazgo `isn_sin_tasa_capturada` sobre una tasa que
 // está capturada. Así que antes de escribir se lee la plantilla real y se dice
 // cuántos trabajadores llevan esa clave y cuáles llevan otra. Es lo que
@@ -543,8 +543,9 @@ export function lineasDeLaCaptura(datos: {
       const keys = cobertura.otras.map((o) => `${o.clave === '' ? t('payroll.isn_rate_set.blank_key') : o.clave}=${o.trabajadores}`).join(', ');
       lineas.push(`${' '.repeat(21)}${t('payroll.isn_rate_set.keys_in_use', { keys })}`);
     }
-    if (estado.length === 3 && cobertura.criterio === 'centro_de_trabajo') {
-      lineas.push(`${' '.repeat(21)}${t('payroll.isn_rate_set.key_too_long')}`);
+    // Since migration 068 a Mexican worker carries the SAT's three letters.
+    if (estado.length !== 3 && cobertura.criterio === 'centro_de_trabajo') {
+      lineas.push(`${' '.repeat(21)}${t('payroll.isn_rate_set.key_not_three_letters', { state: estado })}`);
     }
   }
 
@@ -1300,6 +1301,9 @@ export function registerTaxDepositCommand(program: Command, deps: PayrollIsnComm
         err.write(c.dim(`  ${t('payroll.tax_deposit.summary', summary)}\n`));
         if (vencidos.length > 0) {
           err.write(c.red(`  ${t('payroll.tax_deposit.overdue', { count: vencidos.length })}\n`));
+          // `tax-deposit record` takes US rows only (MNE-001-979).
+          const mexican = vencidos.filter((p) => !String(p.jurisdiccion).startsWith('US-')).length;
+          if (mexican > 0) err.write(c.yellow(`  ${t('payroll.tax_deposit.overdue_mx', { count: mexican })}\n`));
         }
         const undated = pintadas.filter((p) => p.fecha_limite === '');
         if (undated.length > 0) {

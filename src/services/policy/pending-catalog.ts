@@ -3200,11 +3200,11 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'Governs `bank reconciliation close`. With "cero_exacto" the session only reaches `balanced` ' +
       'when the two sides agree to the cent, and the close checklist can be read as proof the cash ' +
-      'was verified. With a tolerance, anything under it is carried as a named reconciling item ' +
-      'instead of blocking — faster to close, and the residual has to be chased later or it ages.',
+      'was verified. With a tolerance, a difference up to the amount given with --tolerance does not ' +
+      'block: it stays written on the session, with no item, owner or date to chase it by.',
     options: [
       { value: 'cero_exacto', label: 'Exactly zero: nothing closes until the two sides agree to the cent' },
-      { value: 'tolerancia_con_residual', label: 'Allow a residual under the tolerance, carried as a named item' },
+      { value: 'tolerancia_con_residual', label: 'Allow a difference up to the tolerance, written on the session' },
     ],
     defaultValue: 'cero_exacto',
     defaultRationale:
@@ -3213,7 +3213,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'A bank reconciliation that "almost" agrees is the oldest place for an error to hide: the residual is small every month and never the same small thing. Whether your firm closes on an exact zero is a real policy — some do, some carry a tolerance and chase it.',
     whatIDo:
-      'With "cero_exacto" I refuse to close a session whose two sides differ by a cent, and tell you what is unexplained. With a tolerance I close it and leave the residual as a reconciling item with an owner and a date, so it cannot quietly age.',
+      'With "cero_exacto" I refuse to close a session whose two sides differ by a cent, and tell you what is unexplained. With a tolerance I close it and write the difference on the session. I open no item for it: whoever closes has to follow it up.',
     ifSkipped:
       'I demand an exact zero. Nothing breaks; some months you will have to chase a cent before I close.',
     priority: 36,
@@ -3504,7 +3504,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question:
       'How do you round the employment subsidy of a pay period shorter than a month: once, on the period amount, or first on the daily amount?',
     impact:
-      'It moves the subsidy of a week or a quincena by a few cents, and with it the ISR withheld, the cash handed to the worker and the payroll CFDI. In 2026 only January changes: the quincena is 264.58 with one rounding and 264.60 rounding the daily amount first.',
+      'It moves the subsidy of a week or a quincena by a few cents, and with it the ISR withheld, the cash handed to the worker and the payroll CFDI. In 2026 only January changes: the quincena is 264.58 with one rounding and 264.60 rounding the daily amount first. In January 2027 it is 313.57 or 313.50.',
     options: [
       {
         value: 'producto_al_centavo',
@@ -3526,7 +3526,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'Every Mexican pay run computes the monthly subsidy to the cent and derives the period from that rounded monthly amount, in the way you choose here. The payslip note names the rounding used.',
     ifSkipped:
-      'I round once, on the period amount. From February to December the two options give the same figures.',
+      'I round once, on the period amount. From February to December 2026 the two options give the same figures; in 2027 they differ by a few cents.',
     priority: 42,
   },
   // #430 · MNE-001-398. Decided by the owner in MNE-001-397. Read by

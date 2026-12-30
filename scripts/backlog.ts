@@ -27,9 +27,9 @@
  *
  * Sprints are numbered as the owner calls them: done work counts as delivered
  * in the sprint before `schedule.first_open_sprint`, and open work starts at
- * that sprint, which begins on `schedule.start`. Owner decisions go in the
- * first open sprint and do not use capacity: a task waiting on one can never
- * land in it.
+ * that sprint, which begins on `schedule.start`. An owner decision goes in the
+ * first sprint after everything it waits on, the first open one when it waits
+ * on nothing, and uses no capacity: a task waiting on it lands in a later one.
  *
  * WHAT MAKES A TASK ATOMIC is checked, not assumed: D1–D3 only (a D4 is split
  * before it enters), and at most MAX_TASK_LINES unless the task is marked
@@ -210,11 +210,19 @@ export function validate(backlog: Backlog, requirements: Set<string>, prdNumber:
       if (t.status === 'done' && target.status === 'open') {
         errors.push(`${t.id}: marked done but depends on ${dep}, still open`);
       }
-      // Waves are releases: release N ships when waves ≤ N are done, so a task
-      // that waits on a later wave would hold its release hostage to a later
-      // one. Decisions have no wave.
-      if (!isDecision(t) && !isDecision(target) && (target.wave ?? 0) > (t.wave ?? 0)) {
-        errors.push(`${t.id}: wave ${t.wave} cannot depend on ${dep}, of the later wave ${target.wave}`);
+    }
+
+    // Waves are releases: release N ships when waves ≤ N are done, so a task
+    // that waits on a later wave would hold its release hostage to a later
+    // one. A decision has no wave, so the wait is followed through it.
+    if (!isDecision(t)) {
+      for (const { task: target, via } of workBehind(t, byId)) {
+        if ((target.wave ?? 0) <= (t.wave ?? 0)) continue;
+        errors.push(
+          via.length === 0
+            ? `${t.id}: wave ${t.wave} cannot depend on ${target.id}, of the later wave ${target.wave}`
+            : `${t.id}: wave ${t.wave} cannot wait, through ${via.join(' and ')}, on ${target.id}, of the later wave ${target.wave}`,
+        );
       }
     }
   }
@@ -227,6 +235,26 @@ export function validate(backlog: Backlog, requirements: Set<string>, prdNumber:
   const cycle = findCycle(backlog.tasks);
   if (cycle) errors.push(`dependency cycle: ${cycle.join(' → ')}`);
   return errors;
+}
+
+/**
+ * The tasks `t` waits on directly or with only decisions in between, each once,
+ * with those decisions in order. A cycle ends the walk: `findCycle` names it.
+ */
+function workBehind(t: Task, byId: Map<string, Task>): { task: Task; via: string[] }[] {
+  const found: { task: Task; via: string[] }[] = [];
+  const seen = new Set([t.id]);
+  const walk = (from: Task, via: string[]): void => {
+    for (const dep of from.depends_on) {
+      const target = byId.get(dep);
+      if (!target || seen.has(dep)) continue;
+      seen.add(dep);
+      if (isDecision(target)) walk(target, [...via, dep]);
+      else found.push({ task: target, via });
+    }
+  };
+  walk(t, []);
+  return found;
 }
 
 function findCycle(tasks: Task[]): string[] | null {
@@ -255,11 +283,11 @@ function findCycle(tasks: Task[]): string[] | null {
 
 /**
  * Suggested sprint per task: `first_open_sprint - 1` for done work (delivered),
- * `first_open_sprint` for open decisions, and for everything else the earliest
- * sprint after all its dependencies that still has room in the task's lane
- * (and in the sprint, when `capacity_per_sprint` is declared). One queue for
- * every wave: the wave only orders who goes first under contention. Assumes a
- * validated backlog.
+ * and for open work the earliest sprint after all its dependencies that still
+ * has room in the task's lane (and in the sprint, when `capacity_per_sprint` is
+ * declared). A decision waits for its dependencies too, and takes no room. One
+ * queue for every wave: the wave only orders who goes first under contention.
+ * Assumes a validated backlog.
  */
 export function schedule(backlog: Backlog): Map<string, number> {
   const first = backlog.schedule.first_open_sprint ?? 1;
@@ -270,7 +298,6 @@ export function schedule(backlog: Backlog): Map<string, number> {
 
   for (const t of backlog.tasks) {
     if (t.status === 'done') sprint.set(t.id, first - 1);
-    else if (isDecision(t)) sprint.set(t.id, first);
     else pending.push(t);
   }
 
@@ -279,8 +306,11 @@ export function schedule(backlog: Backlog): Map<string, number> {
   let queue = pending;
   for (let s = first; queue.length > 0; s++) {
     if (s > first + 500) throw new Error('scheduling did not converge: check the capacities');
-    const ready = queue
-      .filter((t) => t.depends_on.every((d) => (sprint.get(d) ?? Infinity) < s))
+    const unblocked = queue.filter((t) => t.depends_on.every((d) => (sprint.get(d) ?? Infinity) < s));
+    // A decision takes no builder: it goes as soon as what it waits on is in.
+    for (const t of unblocked.filter(isDecision)) sprint.set(t.id, s);
+    const ready = unblocked
+      .filter((t) => !isDecision(t))
       .sort(
         (a, b) =>
           (a.wave ?? 9) - (b.wave ?? 9) ||
@@ -307,16 +337,21 @@ export function schedule(backlog: Backlog): Map<string, number> {
  * 1 for a task nothing waits on, and one more than its longest dependent chain
  * otherwise. Without it, a lane at capacity picks by file order and can leave
  * the head of a long chain for later, which pushes the MVP a sprint per link.
+ *
+ * A decision is a link of the chain: it takes no room in a lane, but what waits
+ * on it lands in a later sprint. One with no work behind it counts 0, because
+ * no release waits for it.
  */
 export function chainLengths(tasks: Task[]): Map<string, number> {
-  const open = tasks.filter((t) => t.status === 'open' && !isDecision(t));
+  const open = tasks.filter((t) => t.status === 'open');
   const dependents = new Map<string, Task[]>(open.map((t) => [t.id, []]));
   for (const t of open) for (const d of t.depends_on) dependents.get(d)?.push(t);
   const length = new Map<string, number>();
   const visit = (t: Task): number => {
     const known = length.get(t.id);
     if (known !== undefined) return known;
-    const n = 1 + Math.max(0, ...dependents.get(t.id)!.map(visit));
+    const behind = Math.max(0, ...dependents.get(t.id)!.map(visit));
+    const n = isDecision(t) && behind === 0 ? 0 : 1 + behind;
     length.set(t.id, n);
     return n;
   };
@@ -380,10 +415,12 @@ export function render(backlog: Backlog, sprints: Map<string, number>): string {
   const done = backlog.tasks.filter((t) => t.status === 'done');
   const last = Math.max(first - 1, ...work.map((t) => sprints.get(t.id)!));
   const lastOf = (ts: Task[]): string => {
-    const pending = ts.filter((t) => t.status === 'open' && !isDecision(t));
+    const pending = ts.filter((t) => t.status === 'open');
     return pending.length === 0 ? 'hecho' : `S${Math.max(...pending.map((t) => sprints.get(t.id)!))}`;
   };
-  const mvp = lastOf(work.filter((t) => t.priority === 'Must'));
+  // The decisions count too, as in the traceability table: a Must review left open is a Must not done.
+  const mvp = lastOf(open.filter((t) => t.priority === 'Must'));
+  const lastOfAll = Math.max(last, ...open.map((t) => sprints.get(t.id)!));
   const byId = new Map(backlog.tasks.map((t) => [t.id, t]));
   const waves = [...new Set(backlog.tasks.filter((t) => !isDecision(t)).map((t) => t.wave ?? 9))].sort((a, b) => a - b);
   const sprintsOf = (w: number): number[] => work.filter((t) => (t.wave ?? 9) === w).map((t) => sprints.get(t.id)!);
@@ -403,7 +440,7 @@ export function render(backlog: Backlog, sprints: Map<string, number>): string {
     '',
     `Cada requisito de [PRD-001](../prd/PRD-001-mvp.md) se traduce en tareas atómicas: un solo resultado verificable, un solo repo, D1–D3 y menos de ${MAX_TASK_LINES} líneas por PR. El **sprint es sugerido y calculado**, y el plan corre **en paralelo todo lo que puede**: una tarea entra en el primer sprint después del de todo lo que necesita, ${cap}, sea de la ola que sea. Lo decidió el dueño el 2026-09-29, y reemplaza la regla del 2026-09-28 de no abrir una ola hasta tener en el calendario toda la anterior. **Cada ola de docs/MVP.md §3 marca una entrega**: la entrega N sale cuando está hecho todo lo de las olas ≤ N. Si un carril se llena, entra primero la ola más temprana; después, Must antes que Should y Could. Lo hecho cuenta como entregado en S${delivered}; el trabajo abierto empieza en S${first}, el ${start}, con sprints de ${days} días.`,
     '',
-    `**Resumen:** ${work.length} tareas abiertas y ${decisions.length} ${decisions.length === 1 ? 'decisión' : 'decisiones'} del dueño; ${done.length} ${done.length === 1 ? 'ya hecha' : 'ya hechas'}, entregadas en S${delivered}. Con la capacidad declarada, **lo Must termina en ${mvp}** y la última tarea cae en S${last}, que termina el ${ends(last)}. **Antes de fiarse de esa fecha:** la capacidad sale de la velocidad medida (\`_capacity_why\` en el JSON), y el cálculo no espera a las tareas con fecha propia ni a terceros, ni cuenta las que falta registrar.`,
+    `**Resumen:** ${work.length} tareas abiertas y ${decisions.length} ${decisions.length === 1 ? 'decisión' : 'decisiones'} del dueño; ${done.length} ${done.length === 1 ? 'ya hecha' : 'ya hechas'}, entregadas en S${delivered}. Con la capacidad declarada, **lo Must termina en ${mvp}** y lo último, decisiones incluidas, cae en S${lastOfAll}, que termina el ${ends(lastOfAll)}. **Antes de fiarse de esa fecha:** la capacidad sale de la velocidad medida (\`_capacity_why\` en el JSON), y el cálculo no espera a las tareas con fecha propia ni a terceros, ni cuenta las que falta registrar.`,
     '',
     '## Por etapa',
     '',
@@ -455,16 +492,16 @@ export function render(backlog: Backlog, sprints: Map<string, number>): string {
 
   lines.push(
     '',
-    `## Decisiones del dueño: S${first}`,
+    '## Decisiones del dueño',
     '',
-    `Ninguna tarea que espera una decisión puede caer en S${first}. Cada día que una decisión se retrasa, se retrasan sus tareas.`,
+    `El sprint de una decisión es el primero en que ya está todo lo que ella espera (S${first} si no espera nada), y ninguna tarea que la espera cae en ese sprint ni antes. Cada día que una decisión se retrasa, se retrasan sus tareas. Una «Revisión D4» es trabajo que no cabe en una tarea atómica, porque trata datos personales o rompe un contrato sin dejar salida (docs/ROUTING.md): se hace y se revisa en su issue, y aquí sólo se registra la revisión del dueño. La columna «Bloquea» dice qué tareas la esperan, si hay alguna.`,
     '',
-    '| ID | Decisión | Issue | Bloquea |',
-    '|---|---|---|---|',
+    '| ID | Decisión | Issue | Sprint | Espera | Bloquea |',
+    '|---|---|---|---|---|---|',
   );
   for (const d of decisions) {
     const blocks = open.filter((t) => t.depends_on.includes(d.id)).map((t) => t.id);
-    lines.push(`| ${d.id} | ${cell(d.title)} | ${issueLink(d.issue)} | ${blocks.join(', ') || '—'} |`);
+    lines.push(`| ${d.id} | ${cell(d.title)} | ${issueLink(d.issue)} | S${sprints.get(d.id)} | ${d.depends_on.join(', ') || '—'} | ${blocks.join(', ') || '—'} |`);
   }
 
   lines.push(
