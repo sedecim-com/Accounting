@@ -137,33 +137,46 @@ describe('the release SBOM workflow', () => {
     const upload = `      - uses: ${UPLOAD}v7\n        with:\n          name: sbom-\${{ github.ref_name }}\n          path: sbom.cdx.json\n          if-no-files-found: error\n`;
     const named = (ref: string, inputs = '          name: copy\n          path: copy.json\n'): string =>
       `      - name: Copy\n        if: always()\n        with:\n${inputs}        uses: ${UPLOAD}${ref}\n`;
-    /** The workflow of the repository, with its upload replaced. */
-    const withUploads = (...steps: string[]): string => {
-      expect(CODE).toContain('      - uses: actions/upload-artifact@');
-      return CODE.slice(0, CODE.indexOf('      - uses: actions/upload-artifact@')) + steps.join('');
-    };
+    /** A workflow of these cases alone: how the real one is written is not theirs to ask. */
+    const withUploads = (...steps: string[]): string =>
+      `jobs:\n  sbom:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n      - run: npm ci\n${steps.join('')}`;
+    /** The right one, in the three ways to write the same step. */
+    const spelled: Array<[string, string]> = [
+      ['as the first key', upload],
+      ['with a name before it', upload.replace('      - uses:', '      - name: Upload the SBOM\n        uses:')],
+      ['between quotes', upload.replace(`${UPLOAD}v7`, `'${UPLOAD}v7.0.2'`)],
+    ];
     const its = '          name: sbom-${{ github.ref_name }}\n          path: sbom.cdx.json\n          if-no-files-found: error\n';
 
     it('one, named, with an exact version and its inputs before `uses`: right', () => {
       expectOneUpload(withUploads(named('v7.0.2', its)));
-      expectOneUpload(withUploads(upload));
     });
 
-    it.each(['v7', 'v7.0.2', 'main'])('a second one, named, at %s: refused', (ref) => {
-      const code = withUploads(upload, named(ref));
-      expect(uploadsOf(code).map(refOf)).toEqual(['v7', ref]);
-      expect(() => expectOneUpload(code)).toThrow();
+    describe.each(spelled)('its action %s', (_how, step) => {
+      it('alone: right', () => {
+        expectOneUpload(withUploads(step));
+      });
+
+      it.each(['v7', 'v7.0.2', 'main'])('and a second one, named, at %s: refused', (ref) => {
+        const code = withUploads(step, named(ref));
+        expect(uploadsOf(code).map(refOf)).toEqual([refOf(uploadsOf(step)[0]), ref]);
+        expect(() => expectOneUpload(code)).toThrow(/length/);
+      });
     });
 
     it('one at a branch, and one written as `{ uses: … }` beside the right one: refused', () => {
-      expect(() => expectOneUpload(withUploads(named('main', its)))).toThrow();
-      expect(() => expectOneUpload(withUploads(upload, `      - { uses: ${UPLOAD}main }\n`))).toThrow();
+      const atABranch = withUploads(named('main', its));
+      const inBraces = withUploads(upload, `      - { uses: ${UPLOAD}main }\n`);
+      expect(() => expectOneUpload(atABranch)).toThrow(/match/);
+      expect(() => expectOneUpload(inBraces)).toThrow(/length/);
     });
 
     it('the inputs of another step do not stand for its own', () => {
       const other = `      - uses: actions/download-artifact@v7\n        with:\n${its}`;
-      expect(() => expectOneUpload(withUploads(named('v7'), other))).toThrow();
-      expect(() => expectOneUpload(withUploads(other, `      - uses: ${UPLOAD}v7\n`))).toThrow();
+      const after = withUploads(named('v7'), other);
+      const before = withUploads(other, `      - uses: ${UPLOAD}v7\n`);
+      expect(() => expectOneUpload(after)).toThrow(/match object/);
+      expect(() => expectOneUpload(before)).toThrow(/match object/);
     });
 
     it('reads every step of the workflow there is, in its order', () => {
