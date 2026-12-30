@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Command } from 'commander';
+import Decimal from 'decimal.js';
 import { closeDatabase, query, withTenant } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { registerAnnualFigureCommand } from '../../src/cli/annual-figure-command.js';
@@ -9,7 +10,9 @@ import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpa
 import { recordPendingLoss } from '../../src/services/fiscal/pending-tax-losses.js';
 import { lastFiledAnnualReturnYear, recordIncomeTaxInput } from '../../src/services/fiscal/provisional-income-tax-inputs.js';
 import { buildProvisionalIncomeTaxWorkpaper, settleProvisionalIncomeTax } from '../../src/services/fiscal/provisional-income-tax.js';
+import { createJournalEntry } from '../../src/services/accounting/posting.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { JournalEntryType } from '../../src/types/index.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
 // ============================================================
@@ -310,6 +313,44 @@ describe('the cents and the factor of each loss, the same in both papers', () =>
     }
     expect((await filing(byYear))?.byOrigin)
       .toBe('2020:100.0000x1.0102(2025-11..2026-06)=101.0200 2023:1.4700x1.0102(2025-11..2026-06)=1.4850');
+  });
+
+  // Two losses with a factor each, 100,000.55 of 2020 and 50,000.33 of 2023,
+  // coefficient 0.1000, rate 30 %, income of 2,000,000.00 by June and 500,000.00
+  // more in July and in August. By hand:
+  //   June    updated to December, no factor above 1: 150,000.88
+  //           200,000.00 - 150,000.88 = 49,999.12 x 30 % = 14,999.74
+  //   July    100,000.55 x 1.0250 + 50,000.33 x 1.0102 = 153,010.8971
+  //           250,000.00 - 153,010.90 = 96,989.10 x 30 % = 29,096.73, less June's: 14,096.99
+  //   August  300,000.00 - 153,010.90 = 146,989.10 x 30 % = 44,096.73, less both: 15,000.00
+  it('three payments in a row with a factor for each loss: the calculation and the filing paper pay the same, and add up to the tax of the last', async () => {
+    const fx = await company('three payments');
+    await recordIncomeTaxInput(scope(fx), { kind: 'profit_coefficient', value: '0.1000', ...returnOf(2025), recordedBy: fx.userId });
+    await lose(fx, 2020, '100000.5500', 2025, DECEMBER);
+    await lose(fx, 2023, '50000.3300', 2025, '2025-11');
+    for (const [date, amount] of [['2026-02-10', '2000000.00'], ['2026-07-10', '500000.00'], ['2026-08-10', '500000.00']]) {
+      await createJournalEntry(fx.entityId, date, JournalEntryType.STANDARD, 'MNE-001-921 sales', [
+        { account_id: fx.roles['cxc'], debit_amount: amount, credit_amount: null, description: 'x' },
+        { account_id: fx.cuentas['4100'], debit_amount: null, credit_amount: amount, description: 'x' },
+      ], fx.userId, { autoPost: true });
+    }
+    let paid = '0.00';
+    for (const [month, losses, tax, payable] of [
+      [6, '150000.8800', '14999.74', '14999.74'], [7, '153010.8971', '29096.73', '14096.99'], [8, '153010.8971', '44096.73', '15000.00'],
+    ] as const) {
+      const options = { tenantId: fx.tenantId, entityId: fx.entityId, year: 2026, month, ptuPaidInYear: '0',
+        priorProvisionalPayments: paid, priorProvisionalReason: 'The payments of the months before' };
+      const calculated = await buildProvisionalIncomeTaxWorkpaper(options);
+      expect(calculated.blockedBy).toEqual([]);
+      expect(calculated.figures.pendingLosses).toBe(losses);
+      const lines = calculated.settlement!.lines;
+      expect(lines.find((l) => l.key === 'tax_caused')?.cents).toBe(tax);
+      expect(calculated.settlement!.resultCents).toBe(payable);
+      const [paper] = (await generateFilingWorkpaper({ ...options, forms: ['isr'] })).sections;
+      expect(paper.lines.map(({ key, cents, whole }) => ({ key, cents, whole }))).toEqual(lines);
+      paid = new Decimal(paid).plus(payable).toFixed(2);
+    }
+    expect(paid).toBe('44096.73');
   });
 
   it.each([['50.0049', '50.00', '50.00'], ['50.0050', '50.01', '49.99'], ['50.0051', '50.01', '49.99']])(
