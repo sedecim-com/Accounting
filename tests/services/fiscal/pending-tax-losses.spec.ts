@@ -116,7 +116,7 @@ describe('the provisional payment, against the figure of four decimals', () => {
       for (const values of [[value], [older, new Decimal(value).minus(older).toFixed(4)]]) {
         const now = (await read(values, factor, 'provisional')).updated;
         for (const rounding of ['cada_renglon', 'solo_el_pago'] as const) {
-          expect(payment(now, income, rounding), `${values} x ${factor}, income ${income}, ${rounding}`).toEqual(payment(was, income, rounding));
+          expect(payment(now, income, rounding), `${values.join(' + ')} x ${factor}, income ${income}, ${rounding}`).toEqual(payment(was, income, rounding));
         }
       }
     }
