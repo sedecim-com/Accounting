@@ -10612,6 +10612,7 @@ WHAT IS RECORDED
     'This assistant creates the current fiscal year. A company incorporated after it is registered with {create}, and its first year with {year}.',
   'init.identity.no_name': 'Without a name I cannot create the entity; section incomplete.',
   'init.identity.no_tax_id': 'Without {label} I cannot create the entity; section incomplete.',
+  'init.identity.input_ended': 'The input ended before the day was answered: no entity was created.',
   'init.identity.created': 'Entity "{name}" created ({taxId}, {country}, {currency})',
   'init.identity.tenant_pinned': 'Tenant pinned in {path} (RLS isolation active)',
   'init.identity.chart_seeded': 'Chart of accounts seeded ({count, plural, one {# account} other {# accounts}})',

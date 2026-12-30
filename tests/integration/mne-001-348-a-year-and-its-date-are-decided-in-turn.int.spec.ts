@@ -8,7 +8,7 @@ import { IdentidadSection } from '../../src/cli/init/s1-identity.js';
 import type { SectionContext } from '../../src/cli/init/section.js';
 import { listClosablePeriods } from '../../src/ai/close-service.js';
 import type { AgentContext } from '../../src/ai/context.js';
-import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
+import { query, closeDatabase, currentTenant, enterTenant, withTenant, withTransaction } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { createFiscalYear, ensureFiscalYear } from '../../src/services/accounting/fiscal-calendar-service.js';
 import { ensurePriorYear } from '../../src/services/accounting/opening-prior-year.js';
@@ -269,5 +269,55 @@ describe('init, given a day after the year it creates', () => {
       fs.rmSync(wizardHome, { recursive: true, force: true });
       enterTenant(f.tenantId);
     }
+  }, 60_000);
+});
+
+describe('init --yes over a company already there, incorporated next year', () => {
+  it('is refused, and neither the .env nor the tenant in force changes', async () => {
+    const own = await crearInquilino('MNE-348 not yet');
+    await query('UPDATE legal_entities SET is_active = false WHERE tenant_id = $1', [own.tenantId]);
+    const next = `${new Date().getFullYear() + 1}-01-01`;
+    const { entityId } = await createEntity({
+      name: 'Sintetica por nacer SA', taxId: 'SPN270101QK8', country: 'MX', tenantId: own.tenantId, createdBy: own.userId, incorporatedOn: next,
+    });
+    const wizardHome = fs.mkdtempSync(path.join(os.tmpdir(), 'mne348-yes-'));
+    const pinned = process.env.MNEMOSINE_TENANT;
+    process.env.MNEMOSINE_TENANT = own.tenantId;
+    const ctx: SectionContext = {
+      rl: null, flags: { yes: true }, print: () => undefined, askText: async () => null, askSecret: async () => null,
+      confirm: async (_q, byDefault = true) => byDefault,
+    };
+    try {
+      const wizard = new IdentidadSection({ cwd: wizardHome, home: wizardHome });
+      await expect(withTenant(own.tenantId, () => wizard.configure(ctx))).rejects.toMatchObject({ code: 'FISCAL_YEAR_BEFORE_INCORPORATION' });
+      expect(currentTenant()).toBe(f.tenantId);
+      expect(fs.readdirSync(wizardHome)).toEqual([]);
+      expect(await firstDays(entityId)).toEqual([]);
+    } finally {
+      if (pinned === undefined) delete process.env.MNEMOSINE_TENANT;
+      else process.env.MNEMOSINE_TENANT = pinned;
+      fs.rmSync(wizardHome, { recursive: true, force: true });
+      enterTenant(f.tenantId);
+    }
+  }, 60_000);
+});
+
+describe('a year asked for the entity of another firm', () => {
+  it('is not found, with the year there or not, and waits for no lock of that row', async () => {
+    const id = await company();
+    await createFiscalYear(id, 2026, AFTER);
+    const other = await crearInquilino('MNE-348 another firm');
+    // Whoever holds the row would stop a lock on it: the refusal must come while it is held.
+    await withTransaction(async (holder) => {
+      await holder.query('SELECT 1 FROM legal_entities WHERE id = $1 AND tenant_id = $2 FOR UPDATE', [id, f.tenantId]);
+      for (const year of [2026, 2027]) {
+        const answer = withTenant(other.tenantId, () => ensureFiscalYear(id, year, AFTER));
+        const late = new Promise((_, no) => setTimeout(() => no(new Error('it waited for the lock')), 10_000));
+        await expect(Promise.race([answer, late]), String(year)).rejects.toMatchObject({
+          statusCode: 404, messageKey: { key: 'error.RESOURCE_NOT_FOUND.period.other_tenant' },
+        });
+      }
+    });
+    expect(await firstDays(id)).toHaveLength(13);
   }, 60_000);
 });

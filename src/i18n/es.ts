@@ -9482,6 +9482,7 @@ QUÉ QUEDA REGISTRADO
     'Este asistente crea el ejercicio en curso. Una sociedad constituida después se da de alta con {create}, y su primer ejercicio con {year}.',
   'init.identity.no_name': 'Sin un nombre no puedo crear la entidad; la sección queda incompleta.',
   'init.identity.no_tax_id': 'Sin {label} no puedo crear la entidad; la sección queda incompleta.',
+  'init.identity.input_ended': 'La entrada terminó antes de contestar el día: no se creó ninguna entidad.',
   'init.identity.created': 'Se creó la entidad "{name}" ({taxId}, {country}, {currency})',
   'init.identity.tenant_pinned': 'Inquilino fijado en {path} (aislamiento RLS activo)',
   'init.identity.chart_seeded':

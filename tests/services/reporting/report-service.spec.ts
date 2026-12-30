@@ -2224,6 +2224,24 @@ describe('resolvePeriodRange — the entity owns the definition of a period', ()
     expect(mockQuery.mock.calls.filter((c) => /end_date = \$3/.test(String(c[0])) && c[1][1] === '2026-12-10')).toEqual([]);
   });
 
+  it('a year is the one written, never its last two digits in the 1900s (MNE-001-1034)', async () => {
+    mockQuery.mockImplementation(async (sql: string) =>
+      ({ rows: /fiscal_year_start_month/.test(sql) ? [{ start_month: 1, start_date: null, end_date: null, incorporated_on: null }] : [] }));
+    const range = async (expr: string) => {
+      const r = await resolvePeriodRange(ENTITY, expr);
+      return [r.start_date, r.end_date];
+    };
+    expect(await range('0099')).toEqual(['0099-01-01', '0099-12-31']);
+    expect(await range('FY0026')).toEqual(['0026-01-01', '0026-12-31']);
+    expect(await range('0026-02')).toEqual(['0026-02-01', '0026-02-28']);
+    expect(await range('0026-Q1')).toEqual(['0026-01-01', '0026-03-31']);
+    expect(await range('0026..2026')).toEqual(['0026-01-01', '2026-12-31']);
+    calendarOf(7);
+    expect(await range('0100')).toEqual(['0099-07-01', '0100-06-30']);
+    await expect(resolvePeriodRange(ENTITY, '0000')).rejects.toThrow('No period matches "0000"');
+    await expect(resolvePeriodRange(ENTITY, '2026..0026')).rejects.toThrow('before it starts');
+  });
+
   it('only a month may find a period that starts after its first day (MNE-001-348)', async () => {
     mockQuery.mockResolvedValue({ rows: [] });
     await resolvePeriodRange(ENTITY, '2026-05');

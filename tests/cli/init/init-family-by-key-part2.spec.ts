@@ -11,8 +11,11 @@ import path from 'node:path';
 const m = vi.hoisted(() => ({ seedAccounting: vi.fn(), createEntity: vi.fn(), fiscalYear: vi.fn() }));
 vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(), withTransaction: vi.fn(), enterTenant: vi.fn(), currentTenant: vi.fn(),
+  withTenant: vi.fn(async (_tenant: string, fn: () => Promise<unknown>) => fn()),
 }));
-vi.mock('../../../src/services/entity/entity-service.js', () => ({ createEntity: m.createEntity }));
+vi.mock('../../../src/services/entity/entity-service.js', async (original) => ({
+  ...(await original<Record<string, unknown>>()), createEntity: m.createEntity,
+}));
 vi.mock('../../../src/services/accounting/entity-accounting.js', () => ({ ensureEntityAccounting: m.seedAccounting }));
 vi.mock('../../../src/services/accounting/fiscal-calendar-service.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -20,7 +23,8 @@ vi.mock('../../../src/services/accounting/fiscal-calendar-service.js', async (or
 }));
 
 import { resetLanguage, setLanguage } from '../../../src/i18n/index.js';
-import { query } from '../../../src/database/connection.js';
+import { enterTenant, query, withTenant } from '../../../src/database/connection.js';
+import { AccountingError } from '../../../src/utils/errors.js';
 import { IdentidadSection } from '../../../src/cli/init/s1-identity.js';
 import { cachedEntityLocale, followEntityLanguage } from '../../../src/cli/kernel/entity-context.js';
 import { UsuariosSection } from '../../../src/cli/init/s2-users.js';
@@ -149,6 +153,31 @@ describe('under es-MX the identity step prints Spanish', () => {
         '  Este asistente crea el ejercicio en curso. Una sociedad constituida después se da de alta con mnemosine entity create --incorporated-on, y su primer ejercicio con mnemosine year create.'
       );
     }
+  });
+
+  it('the RFC is judged as the entity will keep it: a hyphen or a space does not make a person a company (MNE-001-348)', async () => {
+    mockQuery.mockResolvedValue({ rows: [] });
+    m.createEntity.mockReset();
+    m.createEntity.mockResolvedValue({ tenantId: 't1', entityId: 'e1' });
+    for (const [rfc, asked, kept] of [['sipe-800101 ab1', 0, 'SIPE800101AB1'], ['sin-260515 ab1', 1, 'SIN260515AB1']] as const) {
+      const c = ctx({ flags: { entity: 'Nueva', country: 'MX', rfc } });
+      await new IdentidadSection({ cwd: tmp, home: tmp }).configure(c);
+      expect(c.prompts.filter((p) => p.includes('incorporated')), rfc).toHaveLength(asked);
+      expect(m.createEntity.mock.lastCall![0]).toMatchObject({ taxId: kept });
+    }
+  });
+
+  it('a year refused for the entity already there pins no tenant, neither in the .env nor in the process (MNE-001-348)', async () => {
+    entities([ALFA]);
+    const refused = new AccountingError('FISCAL_YEAR_BEFORE_INCORPORATION', 'never had that year');
+    m.fiscalYear.mockRejectedValue(refused);
+    (enterTenant as unknown as Mock).mockClear();
+    await expect(new IdentidadSection({ cwd: tmp, home: tmp }).configure(ctx({ confirms: [false] }))).rejects.toBe(refused);
+    // The year was judged under the entity's own tenant, for that call only.
+    expect(withTenant).toHaveBeenLastCalledWith('t1', expect.any(Function));
+    expect(enterTenant).not.toHaveBeenCalled();
+    expect(process.env.MNEMOSINE_TENANT).toBeUndefined();
+    expect(fs.readdirSync(tmp)).toEqual([]);
   });
 
   it('the refusals, the prompts, the checks and the title', async () => {

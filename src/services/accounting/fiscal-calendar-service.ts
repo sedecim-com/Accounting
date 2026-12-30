@@ -526,6 +526,10 @@ async function inquilinoDeEntidad(client: pg.PoolClient, entityId: string): Prom
   return tenantOfTheEntity(entityId, r.rows[0]?.tenant_id);
 }
 
+function notOfTheTenant(entity: string, tenant: string): NotFoundError {
+  return new NotFoundError({ key: 'error.RESOURCE_NOT_FOUND.period.other_tenant', params: { entity, tenant } });
+}
+
 /**
  * The entity's tenant, held against the context's.
  *
@@ -539,10 +543,7 @@ async function inquilinoDeEntidad(client: pg.PoolClient, entityId: string): Prom
 function tenantOfTheEntity(entityId: string, ofTheEntity: string | undefined): string {
   const ofTheContext = currentTenant();
   if (ofTheContext && ofTheContext !== ofTheEntity) {
-    throw new NotFoundError({
-      key: 'error.RESOURCE_NOT_FOUND.period.other_tenant',
-      params: { entity: entityId, tenant: ofTheContext },
-    });
+    throw notOfTheTenant(entityId, ofTheContext);
   }
   if (!ofTheEntity) {
     throw new AccountingError('TENANT_NO_RESUELTO', { key: 'error.TENANT_NO_RESUELTO.period', params: { entity: entityId } });
@@ -686,6 +687,13 @@ export interface EnsureFiscalYearOptions {
   actor?: () => Promise<string>;
 }
 
+/** A day in UTC, of the year as written: `Date.UTC` reads 0 to 99 as 1900 to 1999. */
+export function utcDay(year: number, monthIndex: number, day: number): Date {
+  const at = new Date(0);
+  at.setUTCFullYear(year, monthIndex, day);
+  return at;
+}
+
 /**
  * The first and last day of fiscal year `yearNumber` for an entity whose year
  * starts in `startMonth` (MNE-001-330). A year is named by the year it ends
@@ -694,8 +702,8 @@ export interface EnsureFiscalYearOptions {
 export function fiscalYearBounds(yearNumber: number, startMonth: number): { start: string; end: string } {
   const startYear = startMonth === 1 ? yearNumber : yearNumber - 1;
   return {
-    start: isoDay(new Date(Date.UTC(startYear, startMonth - 1, 1))),
-    end: isoDay(new Date(Date.UTC(startYear, startMonth + 11, 0))),
+    start: isoDay(utcDay(startYear, startMonth - 1, 1)),
+    end: isoDay(utcDay(startYear, startMonth + 11, 0)),
   };
 }
 
@@ -806,22 +814,28 @@ export async function ensureFiscalYear(
   now: Date = new Date(),
   opts: EnsureFiscalYearOptions = {}
 ): Promise<EnsureFiscalYearResult> {
+  const tenantInForce = currentTenant();
   const create = () => withTransaction(async (client): Promise<EnsureFiscalYearResult> => {
     // The row lock comes before anything is read: `entity edit` takes the same
     // one to change the day of incorporation, so of a year and a day decided at
     // once, the second sees the first. NOTE: `NO KEY UPDATE` and not `UPDATE`,
     // which would stop the foreign key check of every entry of the entity: a
     // hard close holds the period this waits for below, and writes entries.
+    // Another tenant's entity is neither locked nor told from one that is not there.
     const { rows: [entity] } = await client.query<{
       fiscal_year_start_month: number; incorporation_country: string | null;
       accounting_standard: string | null; tenant_id: string; incorporated_on: string | null;
     }>(
       `SELECT le.fiscal_year_start_month, le.incorporation_country, le.accounting_standard, le.tenant_id,
               le.incorporated_on::text AS incorporated_on
-         FROM legal_entities le WHERE le.id = $1 FOR NO KEY UPDATE`,
-      [entityId]
+         FROM legal_entities le WHERE le.id = $1 AND ($2::uuid IS NULL OR le.tenant_id = $2::uuid)
+          FOR NO KEY UPDATE`,
+      [entityId, tenantInForce ?? null]
     );
-    if (!entity) throw new NotFoundError('Legal entity', entityId);
+    if (!entity) {
+      if (tenantInForce) throw notOfTheTenant(entityId, tenantInForce);
+      throw new NotFoundError('Legal entity', entityId);
+    }
     // A statement of its own: it has to see the year the lock waited for.
     const { rows: [kept] } = await client.query<{ id: string; n: string }>(
       `SELECT fy.id, count(fp.id)::text AS n
@@ -852,8 +866,8 @@ export async function ensureFiscalYear(
     let firstPeriodId = '';
     let months = 0;
     for (let m = 1; m <= 12; m++) {
-      const start = new Date(Date.UTC(startYear, startMonth + m - 2, 1));
-      const end = new Date(Date.UTC(startYear, startMonth + m - 1, 0));
+      const start = utcDay(startYear, startMonth + m - 2, 1);
+      const end = utcDay(startYear, startMonth + m - 1, 0);
       if (isoDay(end) < bounds.start) continue; // The company did not exist yet.
       // Months already over, and the month we are living in, start open; the
       // rest start 'future' and are opened deliberately with `period open`.

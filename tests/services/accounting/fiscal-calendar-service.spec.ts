@@ -236,10 +236,13 @@ describe("the tenant of a period's act is the entity's (MNE-001-1175)", () => {
   });
 
   it('year create reads the tenant with the entity and writes no year under another one', async () => {
-    client.query.mockResolvedValueOnce({ rows: [{ ...noYear().rows[0], tenant_id: 'tenant-2' }] }).mockResolvedValueOnce({ rows: [] });
+    client.query.mockResolvedValueOnce({ rows: [] });
     const err = await ensureFiscalYear(ENTITY, 2026).catch((e: unknown) => e);
     expect(err).toMatchObject({ statusCode: 404, messageKey: otherTenant });
-    expect(client.query).toHaveBeenCalledTimes(2);
+    // One statement, which asks for the entity in that tenant before it locks anything.
+    expect(client.query).toHaveBeenCalledTimes(1);
+    expect(txSql(0)).toMatch(/WHERE le\.id = \$1 AND \(\$2::uuid IS NULL OR le\.tenant_id = \$2::uuid\) FOR NO KEY UPDATE$/);
+    expect(txParams(0)).toEqual([ENTITY, 'tenant-1']);
   });
 });
 

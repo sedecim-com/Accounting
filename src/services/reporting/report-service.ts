@@ -18,7 +18,7 @@ import {
 } from './criterio-archivadas.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { zoneForEntity } from '../policy/today.js';
-import { entityFiscalYearBounds, fiscalYearBounds as datesOfFiscalYear, resolvePeriod } from '../accounting/fiscal-calendar-service.js';
+import { entityFiscalYearBounds, fiscalYearBounds as datesOfFiscalYear, resolvePeriod, utcDay } from '../accounting/fiscal-calendar-service.js';
 import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
 import { COLLECTED_ON_THE_SPOT_SQL, CREDIT_NOTE_REFUND_SOURCE, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, collectedAsOfSql, noteAppliedOnSql, voidedAfterSql } from '../ar/customer-service.js';
 import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-due-as-of.js';
@@ -120,9 +120,10 @@ export interface PeriodRange {
   fiscal_year?: true;
 }
 
-const MONTH_RE = /^(\d{4})-(\d{2})$/;
-const QUARTER_RE = /^(\d{4})-?Q([1-4])$/i;
-const YEAR_RE = /^(?:FY)?(\d{4})$/i;
+// There is no year 0000, and Postgres has no date in it.
+const MONTH_RE = /^((?!0000)\d{4})-(\d{2})$/;
+const QUARTER_RE = /^((?!0000)\d{4})-?Q([1-4])$/i;
+const YEAR_RE = /^(?:FY)?((?!0000)\d{4})$/i;
 
 function pad(n: number): string {
   return String(n).padStart(2, '0');
@@ -130,8 +131,7 @@ function pad(n: number): string {
 
 /** Last calendar day of a month, computed in UTC so no local zone can shift it. */
 function lastDayOfMonth(year: number, month: number): string {
-  const d = new Date(Date.UTC(year, month, 0));
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  return utcDay(year, month, 0).toISOString().slice(0, 10);
 }
 
 interface FiscalPeriodRow {

@@ -126,7 +126,7 @@ describe('the first fiscal year of a company', () => {
     incorporated('2026-05-15');
     await ensureFiscalYear(ENTITY, 2026, NOW);
     const [entity, kept, insert] = client.query.mock.calls.map((c) => String(c[0]).replace(/\s+/g, ' '));
-    expect(entity).toMatch(/le\.incorporated_on::text AS incorporated_on FROM legal_entities le WHERE le\.id = \$1 FOR NO KEY UPDATE$/);
+    expect(entity).toMatch(/le\.incorporated_on::text AS incorporated_on FROM legal_entities le WHERE le\.id = \$1 AND \(.*\) FOR NO KEY UPDATE$/);
     expect(kept).toMatch(/FROM fiscal_years fy .* WHERE fy\.entity_id = \$1 AND fy\.year_number = \$2/);
     expect(insert).toMatch(/^INSERT INTO fiscal_years/);
   });

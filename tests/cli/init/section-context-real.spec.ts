@@ -1,3 +1,6 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import * as readline from 'node:readline/promises';
 import { PassThrough, Writable } from 'node:stream';
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
@@ -31,8 +34,23 @@ vi.mock('../../../src/services/policy/policy-service.js', async (importOriginal)
 vi.mock('../../../src/services/policy/policy-preview.js', () => ({
   previewFor: vi.fn(),
 }));
+const m = vi.hoisted(() => ({ createEntity: vi.fn(), fiscalYear: vi.fn() }));
+vi.mock('../../../src/database/connection.js', () => ({
+  query: vi.fn(async () => ({ rows: [] })), withTransaction: vi.fn(), enterTenant: vi.fn(), currentTenant: vi.fn(), withTenant: vi.fn(),
+}));
+vi.mock('../../../src/services/entity/entity-service.js', async (original) => ({
+  ...(await original<Record<string, unknown>>()), createEntity: m.createEntity,
+}));
+vi.mock('../../../src/services/accounting/entity-accounting.js', () => ({
+  ensureEntityAccounting: vi.fn(async () => ({ cuentasBaseCreadas: [], accountsCreated: [], rolesMapped: 0, unmapped: [] })),
+}));
+vi.mock('../../../src/services/accounting/fiscal-calendar-service.js', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  ensureFiscalYear: m.fiscalYear, currentFiscalYearNumber: vi.fn(async () => new Date().getFullYear()),
+}));
 
 import { makeSectionContext } from '../../../src/cli/init-command.js';
+import { IdentidadSection } from '../../../src/cli/init/s1-identity.js';
 import { PoliciesSection } from '../../../src/cli/init/s4-policies.js';
 import { resolveEntity } from '../../../src/ai/context.js';
 import { seedPolicies, listPending, resolvePolicy } from '../../../src/services/policy/policy-service.js';
@@ -56,8 +74,8 @@ function row(key: string, defaultValue: string, priority: number) {
 const CARD_1 = row('umbral_capitalizacion_mxn', '20000', 10);
 const CARD_2 = row('ingest_auto_post', 'false', 20);
 
-/** What the person does at each prompt: press Enter, or end the input (Ctrl+D). */
-type Keystroke = 'enter' | 'eof';
+/** What the person does at each prompt: press Enter, end the input (Ctrl+D), or type a line. */
+type Keystroke = 'enter' | 'eof' | { line: string };
 
 /**
  * A readline over a PassThrough. A line written while no question is pending
@@ -72,7 +90,7 @@ function terminal(keys: Keystroke[], prompt: string) {
       echoed += chunk.toString('utf-8');
       if (echoed.endsWith(prompt) && next < keys.length) {
         const key = keys[next++];
-        setImmediate(() => (key === 'enter' ? input.write('\n') : input.end()));
+        setImmediate(() => (key === 'eof' ? input.end() : input.write(key === 'enter' ? '\n' : `${key.line}\n`)));
       }
       done();
     },
@@ -126,6 +144,62 @@ describe('init policy section over a real readline', () => {
     expect(out).not.toContain('── 2/2 · ');
     expect(out).toContain(t('init.policies.stopping'));
     expect(resolvePolicy).not.toHaveBeenCalled();
+  });
+});
+
+describe('the day of incorporation over a real readline (MNE-001-348)', () => {
+  const thisYear = new Date().getFullYear();
+  let home: string;
+  const pinned = process.env.MNEMOSINE_TENANT;
+  beforeEach(() => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'init-348-'));
+    delete process.env.MNEMOSINE_TENANT;
+    m.createEntity.mockResolvedValue({ tenantId: 't1', entityId: 'e1' });
+    m.fiscalYear.mockResolvedValue({ created: true, periods: 13, calendar: { start: `${thisYear}-01-01`, months: 12 } });
+  });
+  afterEach(() => {
+    if (pinned === undefined) delete process.env.MNEMOSINE_TENANT;
+    else process.env.MNEMOSINE_TENANT = pinned;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  async function runIdentity(keys: Keystroke[], yes = false) {
+    const term = terminal(keys, `  ${t('init.identity.incorporated_prompt')} `);
+    rl = term.rl;
+    const lines: string[] = [];
+    const flags = { entity: 'Nueva SA', country: 'MX', rfc: 'SIN260515AB1', yes };
+    // With an .env of the person's own already there, the step asks only the day.
+    fs.mkdirSync(path.join(home, '.mnemosine'), { mode: 0o700 });
+    fs.writeFileSync(path.join(home, '.mnemosine', '.env'), '', { mode: 0o600 });
+    await new IdentidadSection({ cwd: home, home }).configure(makeSectionContext(rl, flags, {}, (l = '') => void lines.push(l)));
+    return { lines, typed: term.typed() };
+  }
+
+  it.each([
+    ['after a refused day', [{ line: `${thisYear + 1}-01-01` }, 'eof']],
+    ['after an unreadable day', [{ line: '2026-02-30' }, 'eof']],
+    ['at the first question', ['eof']],
+  ] as Array<[string, Keystroke[]]>)('input that ends %s creates no entity and pins no tenant', async (_when, keys) => {
+    const { lines, typed } = await runIdentity(keys);
+    expect(typed).toBe(keys.length);
+    expect(m.createEntity).not.toHaveBeenCalled();
+    expect(m.fiscalYear).not.toHaveBeenCalled();
+    expect(process.env.MNEMOSINE_TENANT).toBeUndefined();
+    expect(fs.readFileSync(path.join(home, '.mnemosine', '.env'), 'utf-8')).toBe('');
+    expect(lines.at(-1)).toBe(`  ${t('init.identity.input_ended')}`);
+  });
+
+  it.each([
+    ['Enter', ['enter'], false, 1],
+    ['Enter after a refused day', [{ line: `${thisYear + 1}-01-01` }, 'enter'], false, 2],
+    ['--yes, which asks nothing', [], true, 0],
+  ] as Array<[string, Keystroke[], boolean, number]>)('%s is the whole year, as it says', async (_what, keys, yes, asked) => {
+    const { typed } = await runIdentity(keys, yes);
+    expect(typed).toBe(asked);
+    expect(m.createEntity).toHaveBeenCalledTimes(1);
+    expect(m.createEntity.mock.lastCall![0].incorporatedOn).toBeUndefined();
+    expect(process.env.MNEMOSINE_TENANT).toBe('t1');
+    expect(fs.readFileSync(path.join(home, '.mnemosine', '.env'), 'utf-8')).toContain('MNEMOSINE_TENANT=t1');
   });
 });
 
