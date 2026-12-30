@@ -111,7 +111,7 @@ Commands:
   obligation|obligacion                  The entity's obligations with the tax authority: what is due, and what was filed
   portfolio|cartera [options]            List the clients you were granted: the current period of each, its ended periods still open, and the drafts and questions that wait for a person
   w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
-  annual|anual                           The year of the entity: the figures read off its filed annual return, and its income tax and its counted inventory proposed at close
+  annual|anual                           The year of the entity: the figures read off its filed annual return, its exempt pay, and its income tax and its counted inventory proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
   isr                                    Income tax of wages (ISR): the annual tax of each worker
   legal-parameter|parametro-legal        The figures of the law, each with the date it starts to rule and its official source
@@ -12598,8 +12598,8 @@ Examples:
 ```
 Usage: mnemosine annual|anual [options] [command]
 
-The year of the entity: the figures read off its filed annual return, and its
-income tax and its counted inventory proposed at close
+The year of the entity: the figures read off its filed annual return, its exempt
+pay, and its income tax and its counted inventory proposed at close
 
 Options:
   -h, --help            display help for command
@@ -12608,6 +12608,9 @@ Commands:
   figure|cifra          Figures of a filed annual return that the provisional
                         payments need
   income-tax|isr        The income tax of the year (LISR art. 9, NIF D-4)
+  exempt-pay|exento     The pay of the year that is exempt income for the
+                        workers, and its non-deductible part (LISR art. 28 fr.
+                        XXX)
   inventory|inventario  The inventory of the year, for an entity that does not
                         keep it by item (NIF C-4)
   help [command]        display help for command
@@ -12788,12 +12791,63 @@ Options:
   -h, --help                               display help for command
 
 The accounting result is the year's revenue less its expenses as the ledger holds them, closing entries left out. The captured items take it to the accumulable income and the authorized deductions; less the PTU paid it is the utilidad fiscal, and less the pending losses updated to June the resultado fiscal, at the rate in force on 31 December (LISR art. 9).
-The PTU base takes off neither the PTU paid nor the losses, and takes off the non-deductible exempt pay (LISR art. 9, last two paragraphs). An item not captured counts as zero, and the paper says so.
+The PTU base takes off neither the PTU paid nor the losses, and takes off the non-deductible exempt pay (LISR art. 9, last two paragraphs). An item not captured counts as zero, and the paper says so; only the non-deductible exempt pay is calculated from the paychecks of the year while no one captures it.
 It writes nothing.
 
 Examples:
   The workpaper of 2026:
     mnemosine annual income-tax show --year 2026
+```
+
+### `mnemosine annual exempt-pay` (alias: exento)
+
+```
+Usage: mnemosine annual exempt-pay|exento [options] [command]
+
+The pay of the year that is exempt income for the workers, and its
+non-deductible part (LISR art. 28 fr. XXX)
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  calculate|calcular [options]  Compute the exempt pay of the year by earning
+                                type, the quotient of benefits, the factor and
+                                the non-deductible amount; writes nothing
+  help [command]                display help for command
+```
+
+#### `mnemosine annual exempt-pay calculate` (alias: calcular)
+
+```
+Usage: mnemosine annual exempt-pay calculate|calcular [options]
+
+Compute the exempt pay of the year by earning type, the quotient of benefits,
+the factor and the non-deductible amount; writes nothing
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            calendar year of the pay (YYYY): what was paid from 1 January to 31 December
+  -h, --help                               display help for command
+
+The figures are those of the approved and paid pay runs paid in the year. The quotient is the benefits, taxed and exempt, over pay plus benefits, cut at four decimals (RMF rule 3.3.1.29). The factor is 0.53 when it is lower than the one of the year before, 0.47 when it is equal or higher, and 0.53 when one of the two cannot be known.
+
+Pay is wages, overtime and commissions (keys 001, 019 and 028); every other key is a benefit. Exempt PTU counts in the quotient and not in the amount, because PTU is not a deduction (LISR art. 28 fr. XXVI). Travel expenses (050) and pay assimilated to wages (046) are left out of both.
+
+It posts and files nothing. `annual income-tax show` takes the amount while no one captured another.
+
+Examples:
+  The sheet of 2026:
+    mnemosine annual exempt-pay calculate --year 2026
+  The same, as JSON:
+    mnemosine annual exempt-pay calculate --year 2026 --json
 ```
 
 ### `mnemosine annual inventory` (alias: inventario)

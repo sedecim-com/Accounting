@@ -108,7 +108,20 @@ export interface AnnualIsrSheet {
   findings: Array<{ code: string; text: KeyedText }>;
 }
 
-interface WorkerYear {
+/**
+ * The paychecks of a year, shared with the exempt pay of the year (MNE-001-944):
+ * approved and paid runs whose pay date falls in it, of the Mexican workers of
+ * the entity. $1 is the entity, $2 its tenant and $3 the year.
+ */
+export const PAYCHECKS_OF_YEAR_SQL = `paychecks p
+         JOIN employees e ON e.id = p.employee_id AND e.entity_id = $1 AND e.tenant_id = $2 AND e.country_code = 'MX'
+         JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2 AND pr.status IN ('approved', 'paid')
+         JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
+        WHERE p.tenant_id = $2 AND pp.pay_date BETWEEN make_date($3, 1, 1) AND make_date($3, 12, 31)`;
+/** The exempt part of an earning line `pe`; a line from before the parts were stored is exempt or taxed whole, as its flag says. */
+export const EXEMPT_PART_SQL = 'COALESCE(pe.isr_exempt_amount, CASE WHEN pe.is_taxable_isr THEN 0 ELSE pe.amount END)';
+
+export interface WorkerYear {
   employee_id: string;
   employee_number: string;
   name: string;
@@ -133,18 +146,14 @@ interface WorkerYear {
 }
 
 /** One statement, bounded by the entity and its tenant: each worker with a paycheck or an opening figure in the year. */
-async function readYear(client: pg.PoolClient, { tenantId, entityId }: EntityScope, year: number): Promise<WorkerYear[]> {
+export async function readYear(client: pg.PoolClient, { tenantId, entityId }: EntityScope, year: number): Promise<WorkerYear[]> {
   const { rows } = await client.query<WorkerYear>(
     `WITH checks AS (
        SELECT p.id, p.employee_id, pp.pay_date, pp.period_start, p.gross_earnings, COALESCE(p.taxable_wages_isr, 0) AS taxable,
               COALESCE(p.subsidio_empleo, 0) AS subsidy,
               GREATEST(COALESCE(p.isr_withheld, 0) - COALESCE(p.subsidio_empleo, 0), 0) AS withheld,
               COALESCE(p.calculation_details -> $6 ->> 'treatment' = $7, false) AS not_withheld
-         FROM paychecks p
-         JOIN employees e ON e.id = p.employee_id AND e.entity_id = $1 AND e.tenant_id = $2 AND e.country_code = 'MX'
-         JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2 AND pr.status IN ('approved', 'paid')
-         JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
-        WHERE p.tenant_id = $2 AND pp.pay_date BETWEEN make_date($3, 1, 1) AND make_date($3, 12, 31)
+         FROM ${PAYCHECKS_OF_YEAR_SQL}
      ), paid AS (
        SELECT employee_id, MIN(period_start)::text AS first_day, MAX(pay_date)::text AS last_pay, SUM(gross_earnings) AS gross,
               SUM(taxable) AS taxable, SUM(subsidy) AS subsidy, SUM(withheld) AS withheld,
@@ -152,7 +161,7 @@ async function readYear(client: pg.PoolClient, { tenantId, entityId }: EntitySco
          FROM checks GROUP BY employee_id
      ), lines AS (
        SELECT c.employee_id, bool_or(pe.cfdi_clave_sat = ANY($4)) AS separation,
-              SUM(COALESCE(pe.isr_exempt_amount, CASE WHEN pe.is_taxable_isr THEN 0 ELSE pe.amount END)) AS exempt
+              SUM(${EXEMPT_PART_SQL}) AS exempt
          FROM checks c JOIN paycheck_earnings pe ON pe.paycheck_id = c.id GROUP BY c.employee_id
      ), leaves AS (
        SELECT c.employee_id, SUM(d.amount) AS amount
@@ -191,6 +200,29 @@ async function readYear(client: pg.PoolClient, { tenantId, entityId }: EntitySco
   return rows;
 }
 
+/**
+ * Who was here on 1 January, was not paid here before the year and has no period that reaches it
+ * was paid somewhere else first: a payroll adopted midway, with no opening figure to say how much.
+ */
+export function paidElsewhereFirst(w: WorkerYear, year: number): boolean {
+  return w.hired <= `${year}-01-01` && Object.keys(w.opening ?? {}).length === 0 && !w.paid_before
+    && (w.first_day ?? '') > `${year}-01-01`;
+}
+
+/** The runs of the entity's Mexican payroll paid in the year that nobody approved yet: no reading of the year counts them. */
+export async function runsNotApproved(client: pg.PoolClient, scope: EntityScope, year: number): Promise<number> {
+  const { rows: [open] } = await client.query<{ runs: number }>(
+    `SELECT COUNT(*)::int AS runs
+       FROM pay_runs pr
+       JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
+       JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.entity_id = $1 AND ps.country_code = 'MX'
+      WHERE pr.tenant_id = $2 AND pr.status IN ('draft', 'calculating', 'calculated')
+        AND pp.pay_date BETWEEN make_date($3, 1, 1) AND make_date($3, 12, 31)`,
+    [scope.entityId, scope.tenantId, year]
+  );
+  return open.runs;
+}
+
 /** Who art. 97 leaves out, and whose year the system does not hold whole. Every reason that applies. */
 function exclusionsOf(
   w: WorkerYear,
@@ -207,9 +239,7 @@ function exclusionsOf(
     files_own_return: ownReturn.has(w.employee_number),
     not_wage_earner: !SUBORDINATE_CONTRACTS.test(w.contract ?? '01') || (w.regime ?? WAGES_REGIME) !== WAGES_REGIME,
     separation_payments: w.separation,
-    // Who was here on 1 January, was not paid here before the year and has no period that reaches it
-    // was paid somewhere else first: a payroll adopted midway, with no opening figure to say how much.
-    year_incomplete: !startedLate && opened === 0 && !w.paid_before && (w.first_day ?? '') > `${year}-01-01`,
+    year_incomplete: paidElsewhereFirst(w, year),
     opening_figures_incomplete: opened > 0 && opened < MX_OPENING_YTD_BASES.length,
   };
   return ANNUAL_ISR_EXCLUSIONS.filter((r) => facts[r]);
@@ -283,17 +313,9 @@ export async function readAnnualIsr(
       };
     });
 
-    const { rows: [open] } = await client.query<{ runs: number }>(
-      `SELECT COUNT(*)::int AS runs
-         FROM pay_runs pr
-         JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
-         JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.entity_id = $1 AND ps.country_code = 'MX'
-        WHERE pr.tenant_id = $2 AND pr.status IN ('draft', 'calculating', 'calculated')
-          AND pp.pay_date BETWEEN make_date($3, 1, 1) AND make_date($3, 12, 31)`,
-      [scope.entityId, scope.tenantId, year]
-    );
+    const runs = await runsNotApproved(client, scope, year);
     const findings: AnnualIsrSheet['findings'] = [];
-    if (open.runs > 0) findings.push({ code: 'RUNS-NOT-APPROVED', text: { key: 'isr.annual.finding.runs_not_approved', params: { runs: open.runs, year } } });
+    if (runs > 0) findings.push({ code: 'RUNS-NOT-APPROVED', text: { key: 'isr.annual.finding.runs_not_approved', params: { runs, year } } });
     if (withoutDecember > 0) {
       findings.push({ code: 'DECEMBER-NOT-PAID', text: { key: 'isr.annual.finding.december_not_paid', params: { workers: withoutDecember, year } } });
     }

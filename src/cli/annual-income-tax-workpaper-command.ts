@@ -4,6 +4,7 @@ import { resolveReviewer } from '../ai/draft-service.js';
 import { entityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
 import {
+  EXEMPT_PAY_SOURCE,
   KINDS,
   WORKPAPER_ITEM_KINDS,
   buildAnnualIncomeTaxWorkpaper,
@@ -89,6 +90,9 @@ export function workpaperLines(p: AnnualIncomeTaxWorkpaper): Array<Record<string
     line('book_expenses', p.book.expenses, null, 'report-service'),
     line('accounting_result', p.book.result),
     ...p.items.map((i) => line(i.kind, i.amount, i.article, i.source)),
+    // Beside the item: what the paychecks give, whoever captured another figure.
+    ...(p.exempt_pay ? [line('exempt_pay_calculated', p.exempt_pay.non_deductible, 'LISR 28 fr. XXX',
+      `${EXEMPT_PAY_SOURCE} (x ${p.exempt_pay.factor}; ${p.exempt_pay.quotient ?? '?'} / ${p.exempt_pay.previous_quotient ?? '?'})`)] : []),
     line('accumulable_income', p.accumulable_income, 'LISR 9'),
     line('authorized_deductions', p.authorized_deductions, 'LISR 9'),
     line('fiscal_profit', p.fiscal_profit, 'LISR 9 fr. I'),

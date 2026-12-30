@@ -12061,7 +12061,7 @@ QUÉ QUEDA REGISTRADO
     'No hay forma 941 preparada para {quarters} de {year}: prepárala con `mnemosine filing prepare --form 941 --quarter {year}-QN`.',
   // ==== end of MNE-001-982 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
-  'help.annual.description': 'El ejercicio de la entidad: las cifras leídas de su declaración anual presentada, y su ISR y su inventario contado propuestos al cierre',
+  'help.annual.description': 'El ejercicio de la entidad: las cifras leídas de su declaración anual presentada, sus pagos exentos, y su ISR y su inventario contado propuestos al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',
   'help.annual.figure.record.description': 'Registra una cifra de una declaración anual presentada, con esa declaración como fuente y quién la capturó',
   'help.annual.figure.record.option.kind': 'qué cifra es: {kinds}',
@@ -12338,7 +12338,7 @@ QUÉ QUEDA REGISTRADO
   'help.annual.income_tax.show.option.year': 'ejercicio del papel de trabajo (AAAA)',
   'help.annual.income_tax.show.footer':
     'El resultado contable son los ingresos del ejercicio menos sus gastos como los tiene el mayor, sin los asientos de cierre. Las partidas capturadas lo llevan a los ingresos acumulables y a las deducciones autorizadas; menos la PTU pagada es la utilidad fiscal, y menos las pérdidas pendientes actualizadas a junio el resultado fiscal, a la tasa vigente al 31 de diciembre (LISR art. 9).\n' +
-    'La base de la PTU no resta la PTU pagada ni las pérdidas, y sí resta la parte no deducible de los pagos exentos (LISR art. 9, sus dos últimos párrafos). Una partida sin capturar cuenta como cero, y el papel lo dice.\n' +
+    'La base de la PTU no resta la PTU pagada ni las pérdidas, y sí resta la parte no deducible de los pagos exentos (LISR art. 9, sus dos últimos párrafos). Una partida sin capturar cuenta como cero, y el papel lo dice; sólo los pagos exentos no deducibles se calculan con los recibos de nómina del ejercicio mientras nadie los capture.\n' +
     'No escribe nada.\n' +
     '\nEjemplos:\n' +
     '  El papel de trabajo de 2026:\n' +
@@ -12354,6 +12354,50 @@ QUÉ QUEDA REGISTRADO
   'annual.income_tax.workpaper.finding.deduction_control_excluded': 'El despacho contesta {exclusion} a isr_deduction_control_exclusion: los límites de la LISR art. 78-A no aplican (art. 78-E).',
   'error.VALIDATION_ERROR.income_tax_workpaper.regime': 'La entidad tributa en el régimen {regime}: el papel de trabajo del art. 9 LISR es el del régimen general (601).',
   // ==== end of MNE-001-850 ====
+  // ==== MNE-001-944 (#1422) · the exempt pay of the year and its non-deductible part, `annual exempt-pay calculate`; see en.ts ====
+  'help.annual.exempt_pay.description':
+    'Los pagos del ejercicio que son ingreso exento para los trabajadores, y su parte no deducible (LISR art. 28 fr. XXX)',
+  'help.annual.exempt_pay.calculate.description':
+    'Calcula los pagos exentos del ejercicio por tipo de percepción, el cociente de prestaciones, el factor y el importe no deducible; no escribe nada',
+  'help.annual.exempt_pay.calculate.option.year':
+    'año de calendario de los pagos (AAAA): lo pagado del 1 de enero al 31 de diciembre',
+  'help.annual.exempt_pay.calculate.footer':
+    'Las cifras son las de las corridas de nómina aprobadas y pagadas cuya fecha de pago cae en el año. El cociente son las prestaciones, gravadas y exentas, entre remuneraciones más prestaciones, cortado a cuatro decimales (regla 3.3.1.29 de la RMF). El factor es 0.53 cuando es menor que el del año anterior, 0.47 cuando es igual o mayor, y 0.53 cuando uno de los dos no se puede conocer.\n\nSon remuneración los sueldos, las horas extra y las comisiones (claves 001, 019 y 028); toda otra clave es prestación. La PTU exenta cuenta en el cociente y no en el importe, porque la PTU no es deducible (LISR art. 28 fr. XXVI). Los viáticos (050) y los asimilados a salarios (046) quedan fuera de los dos.\n\nNo asienta ni presenta nada. `annual income-tax show` toma el importe mientras nadie capture otro.\n\nEjemplos:\n  La hoja de 2026:\n    mnemosine annual exempt-pay calculate --year 2026\n  La misma, en JSON:\n    mnemosine annual exempt-pay calculate --year 2026 --json',
+  'annual.exempt_pay.year_invalid':
+    '--year "{value}" no es válido: escribe un año AAAA entre {min} y {max}. No se leyó nada.',
+  'annual.exempt_pay.summary':
+    'Pagos exentos de {year} sujetos al factor: {counted}; a {factor}, {amount} no es deducible (LISR art. 28 fr. XXX).',
+  'annual.exempt_pay.factor.kept':
+    'Las prestaciones no disminuyeron: {quotient} de lo pagado en {year}, {before} en {previous}.',
+  'annual.exempt_pay.factor.reduced':
+    'Las prestaciones disminuyeron: {quotient} de lo pagado en {year}, {before} en {previous}.',
+  'annual.exempt_pay.factor.unknown':
+    'Las prestaciones de {year} y de {previous} no se pueden comparar, así que el factor es 0.53.',
+  'annual.exempt_pay.outside_payroll':
+    'Lo que la empresa paga por sus trabajadores fuera de la nómina (seguros, gastos médicos, planes de ahorro o de pensiones) no está en esta hoja, y la regla lo cuenta. Revisa el factor con ello.',
+  'annual.exempt_pay.finding.no_pay':
+    '{year}: este sistema no tiene remuneraciones ni prestaciones aprobadas, así que ese año no tiene cociente.',
+  'annual.exempt_pay.finding.opening_figures':
+    '{year}: {workers, plural, one {# trabajador tiene} other {# trabajadores tienen}} cifras de apertura de la nómina anterior. No dicen qué parte fue prestación, así que el cociente de ese año no se puede conocer. Su parte exenta cuenta entera bajo el factor: descuenta la PTU exenta que traiga.',
+  'annual.exempt_pay.finding.opening_incomplete':
+    '{year}: {workers, plural, one {las cifras de apertura de # trabajador no dicen} other {las cifras de apertura de # trabajadores no dicen}} cuánto fue exento: esa parte no se cuenta. Registra isr_total_income e isr_taxable_income con `employee opening-ytd add`.',
+  'annual.exempt_pay.finding.paid_elsewhere':
+    '{year}: {workers, plural, one {# trabajador estaba} other {# trabajadores estaban}} el 1 de enero y no {workers, plural, one {tiene} other {tienen}} pagos desde entonces, así que el año no está completo y su cociente no se puede conocer. Registra lo pagado antes del sistema con `employee opening-ytd add`.',
+  'annual.exempt_pay.finding.no_key':
+    '{year}: sin clave del SAT, así que ni remuneración ni prestación: {types}. El cociente de ese año no se puede conocer. Su parte exenta cuenta bajo el factor.',
+  'annual.exempt_pay.finding.december_not_paid':
+    '{year}: el último pago contado es del {through}. El año no está completo, y su cociente va a cambiar.',
+  'annual.exempt_pay.finding.travel_expenses':
+    'Los viáticos exentos por {exempt} no se cuentan: su deducción tiene regla propia (LISR art. 28 fr. V).',
+  'error.VALIDATION_ERROR.annual_exempt_pay.not_mexican':
+    'La parte no deducible de los pagos exentos es ley mexicana (LISR art. 28 fr. XXX), y esta entidad no lleva libros mexicanos.',
+  'annual.income_tax.workpaper.finding.exempt_pay_calculated':
+    'Los pagos exentos no deducibles son los calculados con los recibos de nómina de {year}: {amount} a {factor}, porque nadie los capturó. Míralos con `mnemosine annual exempt-pay calculate --year {year}`.',
+  'annual.income_tax.workpaper.finding.exempt_pay_differs':
+    'Los pagos exentos no deducibles capturados son {captured}, y los recibos de nómina de {year} dan {amount} a {factor}. Rige lo capturado. Míralos con `mnemosine annual exempt-pay calculate --year {year}`.',
+  'annual.income_tax.workpaper.finding.exempt_pay_review':
+    'El cálculo de los pagos exentos de {year} tiene {count, plural, one {# punto} other {# puntos}} por revisar: {codes}.',
+  // ==== end of MNE-001-944 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
   // ==== MNE-001-884 · annual inventory close (issue #1464) ====
   'policy.inventory_period_end_method.question':

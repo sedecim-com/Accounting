@@ -1,0 +1,216 @@
+import Decimal from 'decimal.js';
+import type pg from 'pg';
+import { withTransaction } from '../../../database/connection.js';
+import type { EntityScope } from '../../../database/scope.js';
+import type { TranslationKey } from '../../../i18n/index.js';
+import { NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
+import { keepsMexicanBooks } from '../../jurisdiction/jurisdiction.js';
+import { EXEMPT_PART_SQL, PAYCHECKS_OF_YEAR_SQL, paidElsewhereFirst, readYear, runsNotApproved, type WorkerYear } from './annual-isr.js';
+import { PERCEPTION_KEY_BY_EARNING_TYPE } from './cfdi-nomina-generator.js';
+
+// ============================================================
+// THE EXEMPT PAY OF THE YEAR AND ITS NON-DEDUCTIBLE PART — MNE-001-944 (#1422)
+//
+// A READING: nothing is written. Pay that is exempt income for the worker is
+// not deductible for the company up to 0.53 of it, or 0.47 when the benefits
+// did not go down from one year to the next (LISR art. 28 fr. XXX). RMF rule
+// 3.3.1.29 says how that is told: benefits over pay plus benefits, this year
+// against the year before; lower, 0.53. Both quotients are CUT at the fourth
+// decimal before they are compared (CFF art. 17-A, last paragraph). The texts
+// are quoted in the corpus: payroll.md, «Exempt pay of the year».
+//
+//   · pay for the work itself (keys 001, 019 and 028) is not a benefit; every
+//     other key is, taxed and exempt alike (minute of the SAT, 2019).
+//   · pay assimilated to wages (046) is out of both sides, and travel expenses
+//     (050) have a deduction rule of their own (LISR art. 28 fr. V).
+//   · exempt PTU (003) counts in the quotient and NOT in the non-deductible
+//     amount: PTU is no deduction at all (art. 28 fr. XXVI), and art. 9 fr. I
+//     already takes it off the profit.
+//
+// It reads the same paychecks as the annual ISR of each worker (annual-isr.ts).
+// When a quotient cannot be known the factor is 0.53, the one that needs no
+// comparison, and the sheet says which year and why.
+// ============================================================
+
+/** LISR art. 28 fr. XXX. The law writes both numbers; they are not a rate that is published by period. */
+export const EXEMPT_PAY_FACTORS = { reduced: '0.53', kept: '0.47' } as const;
+
+export const EXEMPT_PAY_TREATMENTS = ['pay', 'benefit', 'profit_sharing', 'travel_expenses', 'assimilated', 'no_key'] as const;
+export type ExemptPayTreatment = (typeof EXEMPT_PAY_TREATMENTS)[number];
+
+const TREATMENT_BY_KEY: Readonly<Record<string, ExemptPayTreatment>> = {
+  '001': 'pay', '019': 'pay', '028': 'pay', '003': 'profit_sharing', '046': 'assimilated', '050': 'travel_expenses',
+};
+/** What enters the quotient, and what the factor is applied to. */
+const IN_QUOTIENT: ReadonlySet<ExemptPayTreatment> = new Set(['pay', 'benefit', 'profit_sharing']);
+const UNDER_THE_FACTOR: ReadonlySet<ExemptPayTreatment> = new Set(['pay', 'benefit', 'no_key']);
+
+const ZERO = new Decimal(0);
+const cents = (d: Decimal): string => d.toFixed(2);
+
+/** The SAT key of a line: the one its earning type has, or the one stored on it. */
+function keyOf(earningType: string, stored: string): string | null {
+  const known = Object.hasOwn(PERCEPTION_KEY_BY_EARNING_TYPE, earningType) ? PERCEPTION_KEY_BY_EARNING_TYPE[earningType].key : stored;
+  return known === '' ? null : known;
+}
+
+export function treatmentOf(key: string | null): ExemptPayTreatment {
+  if (key === null) return 'no_key';
+  return Object.hasOwn(TREATMENT_BY_KEY, key) ? TREATMENT_BY_KEY[key] : 'benefit';
+}
+
+/** Benefits over pay plus benefits, cut at the fourth decimal. Null when nothing was paid. */
+export function benefitQuotient(benefits: Decimal.Value, payAndBenefits: Decimal.Value): string | null {
+  const total = new Decimal(payAndBenefits);
+  return total.gt(0) ? new Decimal(benefits).div(total).toDecimalPlaces(4, Decimal.ROUND_DOWN).toFixed(4) : null;
+}
+
+/** 0.53 when the quotient went down or one of the two is not known; 0.47 when it did not go down. */
+export function exemptPayFactor(quotient: string | null, previous: string | null): string {
+  return quotient !== null && previous !== null && new Decimal(quotient).gte(previous) ? EXEMPT_PAY_FACTORS.kept : EXEMPT_PAY_FACTORS.reduced;
+}
+
+export interface ExemptPayLine {
+  earning_type: string;
+  key: string | null;
+  treatment: ExemptPayTreatment;
+  paid: string;
+  exempt: string;
+  /** The exempt part the factor is applied to. */
+  counted: string;
+}
+
+export interface AnnualExemptPay {
+  year: number;
+  /** Whether the system has any pay of the year: a paycheck or an opening figure. */
+  has_pay: boolean;
+  lines: ExemptPayLine[];
+  /** Total less taxable of the opening figures of the year, whose type nobody recorded. Null when there are none. */
+  opening: { paid: string; exempt: string } | null;
+  exempt: string;
+  counted: string;
+  /** Null when it cannot be known; the findings say why. */
+  quotient: string | null;
+  previous_quotient: string | null;
+  factor: string;
+  non_deductible: string;
+  findings: Array<{ code: string; text: KeyedText }>;
+}
+
+interface YearOfPay {
+  lines: ExemptPayLine[];
+  opening: { paid: string; exempt: string } | null;
+  hasPay: boolean;
+  quotient: string | null;
+  findings: AnnualExemptPay['findings'];
+}
+
+/** The opening figures of the year, and the workers whose figures do not say how much was exempt. */
+function openingOf(workers: readonly WorkerYear[]): { workers: number; unknown: number; paid: Decimal; exempt: Decimal } {
+  const sum = { workers: 0, unknown: 0, paid: ZERO, exempt: ZERO };
+  for (const { opening } of workers) {
+    if (opening === null) continue;
+    sum.workers += 1;
+    const { isr_total_income: total, isr_taxable_income: taxable } = opening;
+    if (total === undefined || taxable === undefined || new Decimal(taxable).gt(total)) { sum.unknown += 1; continue; }
+    sum.paid = sum.paid.plus(total);
+    sum.exempt = sum.exempt.plus(total).minus(taxable);
+  }
+  return sum;
+}
+
+/** One year of pay: its lines by type and key, its quotient, and what keeps that quotient from being known. Bounded by the entity and its tenant. */
+async function readYearOfPay(client: pg.PoolClient, scope: EntityScope, year: number): Promise<YearOfPay> {
+  const workers = await readYear(client, scope, year);
+  const { rows } = await client.query<{ earning_type: string; key: string; paid: string; exempt: string }>(
+    `SELECT pe.earning_type, btrim(COALESCE(pe.cfdi_clave_sat, '')) AS key, SUM(pe.amount)::text AS paid, SUM(${EXEMPT_PART_SQL})::text AS exempt
+       FROM paycheck_earnings pe
+      INNER JOIN (SELECT p.id FROM ${PAYCHECKS_OF_YEAR_SQL}) c ON c.id = pe.paycheck_id
+      GROUP BY 1, 2
+      ORDER BY pe.earning_type COLLATE "C", btrim(COALESCE(pe.cfdi_clave_sat, '')) COLLATE "C"`,
+    [scope.entityId, scope.tenantId, year]
+  );
+  // The key of the type rules, so two stored keys of one known type are one line.
+  const byLine = new Map<string, { earning_type: string; key: string | null; paid: Decimal; exempt: Decimal }>();
+  for (const r of rows) {
+    const key = keyOf(r.earning_type, r.key);
+    const id = `${r.earning_type}\n${key ?? ''}`;
+    const line = byLine.get(id) ?? { earning_type: r.earning_type, key, paid: ZERO, exempt: ZERO };
+    byLine.set(id, { ...line, paid: line.paid.plus(r.paid), exempt: line.exempt.plus(r.exempt) });
+  }
+  const lines = [...byLine.values()].map((l): ExemptPayLine => {
+    const treatment = treatmentOf(l.key);
+    return {
+      earning_type: l.earning_type, key: l.key, treatment, paid: cents(l.paid), exempt: cents(l.exempt),
+      counted: cents(UNDER_THE_FACTOR.has(treatment) ? l.exempt : ZERO),
+    };
+  });
+
+  const findings: AnnualExemptPay['findings'] = [];
+  const note = (code: string, key: TranslationKey, params: Record<string, string | number> = {}): void => {
+    findings.push({ code, text: { key, params: { year, ...params } } });
+  };
+  const hasPay = workers.length > 0;
+  const opening = openingOf(workers);
+  const elsewhere = workers.filter((w) => paidElsewhereFirst(w, year)).length;
+  const noKey = lines.filter((l) => l.treatment === 'no_key').map((l) => l.earning_type);
+  const sum = (over: ReadonlySet<ExemptPayTreatment>): Decimal =>
+    lines.filter((l) => over.has(l.treatment)).reduce((s, l) => s.plus(l.paid), ZERO);
+  // The leave discounted is pay the worker did not earn, as in the annual ISR.
+  const leave = workers.reduce((s, w) => s.plus(w.leave), ZERO);
+  const known = opening.workers === 0 && elsewhere === 0 && noKey.length === 0;
+  const quotient = known
+    ? benefitQuotient(sum(new Set<ExemptPayTreatment>(['benefit', 'profit_sharing'])), sum(IN_QUOTIENT).minus(leave))
+    : null;
+
+  if (known && quotient === null) note('NO-PAY', 'annual.exempt_pay.finding.no_pay');
+  if (opening.workers > 0) note('OPENING-FIGURES', 'annual.exempt_pay.finding.opening_figures', { workers: opening.workers });
+  if (opening.unknown > 0) note('OPENING-FIGURES-INCOMPLETE', 'annual.exempt_pay.finding.opening_incomplete', { workers: opening.unknown });
+  if (elsewhere > 0) note('PAID-ELSEWHERE-FIRST', 'annual.exempt_pay.finding.paid_elsewhere', { workers: elsewhere });
+  if (noKey.length > 0) note('LINES-WITHOUT-KEY', 'annual.exempt_pay.finding.no_key', { types: noKey.join(', ') });
+  const runs = await runsNotApproved(client, scope, year);
+  if (runs > 0) note('RUNS-NOT-APPROVED', 'isr.annual.finding.runs_not_approved', { runs });
+  const lastPay = workers.reduce((last, w) => ((w.last_pay ?? '') > last ? w.last_pay as string : last), '');
+  if (lastPay !== '' && lastPay < `${year}-12-01`) note('DECEMBER-NOT-PAID', 'annual.exempt_pay.finding.december_not_paid', { through: lastPay });
+  return {
+    lines, hasPay, quotient, findings,
+    opening: opening.workers > 0 ? { paid: cents(opening.paid), exempt: cents(opening.exempt) } : null,
+  };
+}
+
+/** The sheet of `year` for a caller that already holds its transaction: the annual ISR paper. */
+export async function annualExemptPay(client: pg.PoolClient, scope: EntityScope, year: number): Promise<AnnualExemptPay> {
+  const now = await readYearOfPay(client, scope, year);
+  const before = await readYearOfPay(client, scope, year - 1);
+  const add = (pick: (l: ExemptPayLine) => string): Decimal =>
+    now.lines.reduce((s, l) => s.plus(pick(l)), new Decimal(now.opening?.exempt ?? 0));
+  const counted = add((l) => l.counted);
+  const factor = exemptPayFactor(now.quotient, before.quotient);
+  const travel = now.lines.filter((l) => l.treatment === 'travel_expenses').reduce((s, l) => s.plus(l.exempt), ZERO);
+  const findings = [...now.findings, ...before.findings];
+  if (!travel.isZero()) {
+    findings.push({ code: 'TRAVEL-EXPENSES', text: { key: 'annual.exempt_pay.finding.travel_expenses', params: { exempt: cents(travel) } } });
+  }
+  return {
+    year, has_pay: now.hasPay, lines: now.lines, opening: now.opening,
+    exempt: cents(add((l) => l.exempt)), counted: cents(counted),
+    quotient: now.quotient, previous_quotient: before.quotient, factor,
+    non_deductible: counted.times(factor).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2),
+    findings,
+  };
+}
+
+/** The sheet of `year`. An entity that does not keep Mexican books is refused: this is the LISR. */
+export async function readAnnualExemptPay(scope: EntityScope, year: number): Promise<AnnualExemptPay> {
+  return withTransaction(async (client) => {
+    const { rows: [entity] } = await client.query<{ country: string | null; standard: string | null }>(
+      'SELECT incorporation_country AS country, accounting_standard AS standard FROM legal_entities WHERE id = $1 AND tenant_id = $2',
+      [scope.entityId, scope.tenantId]
+    );
+    if (!entity) throw new NotFoundError('Legal entity', scope.entityId);
+    if (!keepsMexicanBooks(entity.country, entity.standard)) {
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.annual_exempt_pay.not_mexican' }, 'entity');
+    }
+    return annualExemptPay(client, scope, year);
+  });
+}

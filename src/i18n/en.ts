@@ -13338,7 +13338,7 @@ WHAT IS RECORDED
     'No Form 941 is prepared for {quarters} of {year}: prepare it with `mnemosine filing prepare --form 941 --quarter {year}-QN`.',
   // ==== end of MNE-001-982 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
-  'help.annual.description': 'The year of the entity: the figures read off its filed annual return, and its income tax and its counted inventory proposed at close',
+  'help.annual.description': 'The year of the entity: the figures read off its filed annual return, its exempt pay, and its income tax and its counted inventory proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',
   'help.annual.figure.record.description': 'Record a figure of a filed annual return, with that return as its source and who captured it',
   'help.annual.figure.record.option.kind': 'which figure it is: {kinds}',
@@ -13616,7 +13616,7 @@ WHAT IS RECORDED
   'help.annual.income_tax.show.option.year': 'fiscal year of the workpaper (YYYY)',
   'help.annual.income_tax.show.footer':
     'The accounting result is the year\'s revenue less its expenses as the ledger holds them, closing entries left out. The captured items take it to the accumulable income and the authorized deductions; less the PTU paid it is the utilidad fiscal, and less the pending losses updated to June the resultado fiscal, at the rate in force on 31 December (LISR art. 9).\n' +
-    'The PTU base takes off neither the PTU paid nor the losses, and takes off the non-deductible exempt pay (LISR art. 9, last two paragraphs). An item not captured counts as zero, and the paper says so.\n' +
+    'The PTU base takes off neither the PTU paid nor the losses, and takes off the non-deductible exempt pay (LISR art. 9, last two paragraphs). An item not captured counts as zero, and the paper says so; only the non-deductible exempt pay is calculated from the paychecks of the year while no one captures it.\n' +
     'It writes nothing.\n' +
     '\nExamples:\n' +
     '  The workpaper of 2026:\n' +
@@ -13632,6 +13632,50 @@ WHAT IS RECORDED
   'annual.income_tax.workpaper.finding.deduction_control_excluded': 'The firm answers {exclusion} to isr_deduction_control_exclusion: the limits of LISR art. 78-A do not apply (art. 78-E).',
   'error.VALIDATION_ERROR.income_tax_workpaper.regime': 'The entity is in tax regime {regime}: the workpaper of LISR art. 9 is the general regime\'s (601).',
   // ==== end of MNE-001-850 ====
+  // ==== MNE-001-944 (#1422) · the exempt pay of the year and its non-deductible part, `annual exempt-pay calculate` ====
+  'help.annual.exempt_pay.description':
+    'The pay of the year that is exempt income for the workers, and its non-deductible part (LISR art. 28 fr. XXX)',
+  'help.annual.exempt_pay.calculate.description':
+    'Compute the exempt pay of the year by earning type, the quotient of benefits, the factor and the non-deductible amount; writes nothing',
+  'help.annual.exempt_pay.calculate.option.year':
+    'calendar year of the pay (YYYY): what was paid from 1 January to 31 December',
+  'help.annual.exempt_pay.calculate.footer':
+    'The figures are those of the approved and paid pay runs paid in the year. The quotient is the benefits, taxed and exempt, over pay plus benefits, cut at four decimals (RMF rule 3.3.1.29). The factor is 0.53 when it is lower than the one of the year before, 0.47 when it is equal or higher, and 0.53 when one of the two cannot be known.\n\nPay is wages, overtime and commissions (keys 001, 019 and 028); every other key is a benefit. Exempt PTU counts in the quotient and not in the amount, because PTU is not a deduction (LISR art. 28 fr. XXVI). Travel expenses (050) and pay assimilated to wages (046) are left out of both.\n\nIt posts and files nothing. `annual income-tax show` takes the amount while no one captured another.\n\nExamples:\n  The sheet of 2026:\n    mnemosine annual exempt-pay calculate --year 2026\n  The same, as JSON:\n    mnemosine annual exempt-pay calculate --year 2026 --json',
+  'annual.exempt_pay.year_invalid':
+    '--year "{value}" is not valid: write a year YYYY between {min} and {max}. Nothing was read.',
+  'annual.exempt_pay.summary':
+    'Exempt pay of {year} under the factor: {counted}; at {factor}, {amount} is not deductible (LISR art. 28 fr. XXX).',
+  'annual.exempt_pay.factor.kept':
+    'The benefits did not go down: {quotient} of what was paid in {year}, {before} in {previous}.',
+  'annual.exempt_pay.factor.reduced':
+    'The benefits went down: {quotient} of what was paid in {year}, {before} in {previous}.',
+  'annual.exempt_pay.factor.unknown':
+    'The benefits of {year} and {previous} cannot be compared, so the factor is 0.53.',
+  'annual.exempt_pay.outside_payroll':
+    'What the company pays for its workers outside the payroll (insurance, medical expenses, savings or pension plans) is not in this sheet, and the rule counts it. Review the factor with it.',
+  'annual.exempt_pay.finding.no_pay':
+    '{year}: this system has no approved wages or benefits, so that year has no quotient.',
+  'annual.exempt_pay.finding.opening_figures':
+    '{year}: {workers, plural, one {# worker has} other {# workers have}} opening figures from the previous payroll. They do not say which part was a benefit, so the quotient of that year cannot be known. Their exempt pay counts whole under the factor: take out of it any exempt PTU.',
+  'annual.exempt_pay.finding.opening_incomplete':
+    '{year}: {workers, plural, one {the opening figures of # worker do} other {the opening figures of # workers do}} not say how much was exempt: that part is not counted. Record isr_total_income and isr_taxable_income with `employee opening-ytd add`.',
+  'annual.exempt_pay.finding.paid_elsewhere':
+    '{year}: {workers, plural, one {# worker was} other {# workers were}} here on 1 January with no pay from then, so the year is not whole and its quotient cannot be known. Record what was paid before the system with `employee opening-ytd add`.',
+  'annual.exempt_pay.finding.no_key':
+    '{year}: with no SAT key, so neither pay nor benefit: {types}. The quotient of that year cannot be known. Their exempt part counts under the factor.',
+  'annual.exempt_pay.finding.december_not_paid':
+    '{year}: the last pay counted is of {through}. The year is not whole, and its quotient will change.',
+  'annual.exempt_pay.finding.travel_expenses':
+    'Exempt travel expenses for {exempt} are not counted: their deduction has its own rule (LISR art. 28 fr. V).',
+  'error.VALIDATION_ERROR.annual_exempt_pay.not_mexican':
+    'The non-deductible part of exempt pay is Mexican law (LISR art. 28 fr. XXX), and this entity does not keep Mexican books.',
+  'annual.income_tax.workpaper.finding.exempt_pay_calculated':
+    'The non-deductible exempt pay is the one calculated from the paychecks of {year}: {amount} at {factor}, because no one captured it. See `mnemosine annual exempt-pay calculate --year {year}`.',
+  'annual.income_tax.workpaper.finding.exempt_pay_differs':
+    'The non-deductible exempt pay captured is {captured}, and the paychecks of {year} give {amount} at {factor}. The captured one stands. See `mnemosine annual exempt-pay calculate --year {year}`.',
+  'annual.income_tax.workpaper.finding.exempt_pay_review':
+    'The calculation of the exempt pay of {year} has {count, plural, one {# point} other {# points}} to review: {codes}.',
+  // ==== end of MNE-001-944 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
   // ==== MNE-001-884 · annual inventory close (issue #1464) ====
   'policy.inventory_period_end_method.question':

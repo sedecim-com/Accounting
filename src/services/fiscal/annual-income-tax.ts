@@ -6,6 +6,7 @@ import type { TranslationKey } from '../../i18n/index.js';
 import { NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
 import { currentIncomeTax } from '../accruals/income-tax-provision.js';
 import { ptuBase } from '../accruals/ptu.js';
+import { annualExemptPay } from '../payroll/mx/annual-exempt-pay.js';
 import { LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
 import { queryTrialBalanceRows } from '../reporting/report-service.js';
 import { annualIncomeThresholdAt, readDeductionControlExclusion } from './deduction-control.js';
@@ -40,8 +41,10 @@ import {
 // of migration 433, until this paper reads their engines. Two already exist
 // (`asset book diff`, MNE-001-885, and the updated deduction of investments of
 // `asset tax-schedule export`, MNE-001-917), and reading them is part 2; the
-// inflation adjustment is MNE-001-920 and the exempt pay MNE-001-944. The pending
-// losses are the capture `annual figure record` already keeps for the
+// inflation adjustment is MNE-001-920. The non-deductible exempt pay has its
+// engine (annual-exempt-pay.ts, MNE-001-944): while a person's capture stands it
+// rules and the paper names the difference; with none, the calculated one enters.
+// The pending losses are the capture `annual figure record` already keeps for the
 // provisional paper (migration 166), from the previous year's return, until
 // MNE-001-921 keeps them by year of origin. A kind with no capture counts as
 // zero and the paper names it: capture 0 to say it is zero.
@@ -78,6 +81,9 @@ export const KINDS = {
 } as const satisfies Record<string, { effect: ItemEffect; article: string }>;
 export type WorkpaperItemKind = keyof typeof KINDS;
 export const WORKPAPER_ITEM_KINDS = Object.keys(KINDS) as WorkpaperItemKind[];
+
+/** The source of the exempt pay when nobody captured it: the command that shows where it comes from. */
+export const EXEMPT_PAY_SOURCE = 'mnemosine annual exempt-pay calculate';
 
 /** c_RegimenFiscal 601, the general regime of legal entities, whose art. 9 this is. */
 const GENERAL_REGIME = '601';
@@ -129,7 +135,8 @@ export interface WorkpaperItem {
   article: string;
   amount: string;
   source: string;
-  recorded_at: string;
+  /** Null for a figure this paper calculated: nobody captured it. */
+  recorded_at: string | null;
 }
 
 export interface WorkpaperFinding {
@@ -144,6 +151,8 @@ export interface AnnualIncomeTaxWorkpaper {
   book: { income: string; expenses: string; result: string };
   items: WorkpaperItem[];
   not_captured: WorkpaperItemKind[];
+  /** What the paychecks of the year give for `non_deductible_exempt_pay`. Null when the system has no pay of the year. */
+  exempt_pay: { non_deductible: string; factor: string; quotient: string | null; previous_quotient: string | null } | null;
   losses: {
     source_fiscal_year: number; source_document: string; captured: string;
     updated_through: string; updated_to: string; factor: string; updated: string;
@@ -237,6 +246,28 @@ export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: nu
       const row = captured.find((c) => c.kind === kind);
       return row ? [{ ...row, effect: KINDS[kind].effect, article: KINDS[kind].article }] : [];
     });
+    // LISR art. 28 fr. XXX: a person's capture rules over the figure of the paychecks.
+    const pay = await annualExemptPay(client, scope, year);
+    const exemptPay = pay.has_pay ? pay : null;
+    if (exemptPay) {
+      const { non_deductible: amount, factor } = exemptPay;
+      const own = items.find((i) => i.kind === 'non_deductible_exempt_pay');
+      if (!own) {
+        items.push({
+          kind: 'non_deductible_exempt_pay', ...KINDS.non_deductible_exempt_pay, amount: new Decimal(amount).toFixed(4),
+          source: EXEMPT_PAY_SOURCE, recorded_at: null,
+        });
+        items.sort((a, b) => WORKPAPER_ITEM_KINDS.indexOf(a.kind) - WORKPAPER_ITEM_KINDS.indexOf(b.kind));
+        note('ISR-ANNUAL-EXEMPT-PAY-CALCULATED', 'annual.income_tax.workpaper.finding.exempt_pay_calculated', { year, amount, factor });
+      } else if (new Decimal(own.amount).toFixed(2) !== amount) {
+        note('ISR-ANNUAL-EXEMPT-PAY-DIFFERS', 'annual.income_tax.workpaper.finding.exempt_pay_differs',
+          { year, captured: new Decimal(own.amount).toFixed(2), amount, factor });
+      }
+      if (exemptPay.findings.length > 0) {
+        note('ISR-ANNUAL-EXEMPT-PAY-REVIEW', 'annual.income_tax.workpaper.finding.exempt_pay_review',
+          { year, count: exemptPay.findings.length, codes: exemptPay.findings.map((f) => f.code).join(', ') });
+      }
+    }
     const notCaptured = WORKPAPER_ITEM_KINDS.filter((k) => !items.some((i) => i.kind === k));
     if (notCaptured.length > 0) {
       note('ISR-ANNUAL-ITEMS-NOT-CAPTURED', 'annual.income_tax.workpaper.finding.items_not_captured', { kinds: notCaptured.join(', '), year });
@@ -302,6 +333,10 @@ export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: nu
       book: { income: money(bookIncome), expenses: money(bookExpenses), result: money(bookIncome.minus(bookExpenses)) },
       items,
       not_captured: notCaptured,
+      exempt_pay: exemptPay && {
+        non_deductible: exemptPay.non_deductible, factor: exemptPay.factor,
+        quotient: exemptPay.quotient, previous_quotient: exemptPay.previous_quotient,
+      },
       losses,
       accumulable_income: money(figures.accumulableIncome),
       authorized_deductions: money(figures.authorizedDeductions),
