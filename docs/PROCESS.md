@@ -8,9 +8,9 @@ Este documento describe el flujo real, no uno aspiracional. Si algo aquí no coi
 plan (issues + criterios ejecutables)
   → un ejecutor toma UNA issue
   → implementa contra src/plan/criteria/<paquete>.ts (si cierra o reabre un paquete)
-  → PR contra develop, con los cinco checks de CI en verde
-  → auto-merge en cuanto pasan (sin revisión de otro vendor, ver §4)
-  → merge a develop
+  → PR contra develop (claude/next-1-1 para 1.1), con nueve controles de CI en verde
+  → revisión independiente de Warden sobre el HEAD exacto; aprobación del dueño en rutas reservadas (§4)
+  → fusión en la rama de destino
   → release se corta de develop y se fusiona a main con un tag (ADR-0008)
   → docs/HISTORY.md se actualiza si el PR cierra un sprint/hito
 ```
@@ -33,7 +33,7 @@ Si la issue proviene de un tramo ya redactado en la secuencia del plan (Vía A o
 
 Un PR = una issue = un tema. Un PR que arregla tres cosas no se puede revisar ni revertir (`CONTRIBUTING.md`). Rama con nombre propio, nunca `patch-1`.
 
-**Ramas** ([ADR-0008](adr/0008-develop-release-branches.md)): la rama de trabajo nace de `develop` y su PR va contra `develop`. `release` se corta de `develop` y se fusiona a `main` con un tag; `main` no recibe PRs de trabajo. La excepción es un arreglo urgente, que nace del último tag en `hotfix/*` y vuelve a `develop` el mismo día. En la transición, los PRs que ya estaban abiertos contra `main` terminan ahí; después `develop` se sincroniza desde `main` con una fusión, y todo lo nuevo va contra `develop`.
+**Ramas** ([ADR-0008](adr/0008-develop-release-branches.md)): la rama de trabajo nace de `develop` y su PR va contra `develop`; para 1.1 se usa `claude/next-1-1` como origen y destino de integración. `release` se corta de `develop` y se fusiona a `main` con un tag; `main` no recibe PRs de trabajo. La excepción es un arreglo urgente, que nace del último tag en `hotfix/*` y vuelve a `develop` el mismo día. En la transición, los PRs que ya estaban abiertos contra `main` terminan ahí; después `develop` se sincroniza desde `main` con una fusión, y todo lo nuevo va contra `develop`.
 
 Si el cambio cierra un paquete del tablero (`src/plan/criteria/<paquete>.ts`), el criterio (o el nuevo criterio que lo prueba) se añade a `--exigir` en `.github/workflows/ci.yml` **en el mismo commit**. Si lo reabre, se quita ahí mismo y se dice por qué en el cuerpo del PR — la reapertura viaja en el diff, a la vista, nunca en un comentario aparte.
 
@@ -50,13 +50,13 @@ npm run plan:status         # el estado del plan no se escribe: se pregunta
 npm run test:integration     # necesita Postgres real; corre en CI aparte (aislamiento por inquilino)
 ```
 
-CI exige en verde: **Tipos**, **Pruebas unitarias**, **Integración contra Postgres**, **Aislamiento por inquilino**, **Estado del plan**. Un rojo se arregla, no se explica en un comentario (`CONTRIBUTING.md`).
+Controles obligatorios de CI: **Tipos**, **Pruebas unitarias**, **Integración contra Postgres**, **Aislamiento por inquilino**, **Estado del plan**, **Lint**, **Commit subjects**, **Branch flow** y **Ensayo de restauración**. Un rojo se corrige, no se omite.
 
 **Los archivos del idioma se fusionan solos** (MNE-001-818, #311). Dos PRs que bajan el español de archivos distintos y corren `language:status -- --tighten` y `--write` ya no chocan en `docs/language-baseline.json`, `docs/language.md` ni `docs/language.es.md` con la fusión de tres vías de GitHub, sin driver ni configuración local: un carril contado por archivo no guarda total (su techo es la suma de sus suelos), el bloque publicado no imprime cifras que muevan esas corridas, y el `source_sha` de la gemela se calcula sin el bloque generado. Siguen chocando, y es a propósito, dos PRs que bajan el **mismo** archivo (o dos archivos vecinos en el desglose) y cualquier línea escrita a mano; `--check` sigue en rojo ante un bloque o un sello viejos.
 
-## 4. Sin review por otro vendor
+## 4. Revisión independiente en la etapa de pruebas
 
-Ya no hay revisión obligatoria de otro modelo o CLI: Witness (`witness-vic[bot]`) dejó de ser requisito el 2026-11-15, por decisión del dueño. La puerta es la CI: un PR con los cinco checks en verde se fusiona por auto-merge, sin aprobaciones. Ningún agente espera la etiqueta `witness:*` ni un dictamen de Witness para avanzar; donde A2 o A3 piden que el dueño revise el PR, eso sigue igual, salvo lo que el dueño delegó en el coordinador (`docs/ROUTING.md`, «Quién revisa»).
+Además de los nueve controles, se exige `warden/review` de `sedecim-warden[bot]` para el HEAD vigente. Witness está retirado. En `claude/next-1-1` rige `subrama-1-1`. La aprobación por ruta se determina con el `CODEOWNERS` de la base, nunca con el propuesto por el PR. Para las seis rutas reservadas se exige aprobación formal y fusión manual por `@vic2099`, sin auto-merge. Fuera de ellas se aplica la política de `docs/ROUTING.md`.
 
 ## 5. Si el plan está mal: comentar y PARAR
 
