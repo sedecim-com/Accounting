@@ -1,9 +1,12 @@
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Command } from 'commander';
 import express from 'express';
+import pg from 'pg';
 import { v4 as uuidv4 } from 'uuid';
 import { closeDatabase, query, withTransaction } from '../../src/database/connection.js';
 import { registerEmployeeCommand } from '../../src/cli/employee-command.js';
@@ -39,6 +42,13 @@ import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js'
 //   · A position that matches none that was paid PTU gives no figure: the
 //     sheet asks, and only the employer states a 0.
 // ============================================================
+
+/** The address of another database of the server of the suite, with the role that may create one. */
+const at = (database: string): string => {
+  const url = new URL((process.env.TEST_ADMIN_DATABASE_URL || process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL) as string);
+  url.pathname = `/${database}`;
+  return url.toString();
+};
 
 let f: Fixture;
 let srv: Servidor;
@@ -303,15 +313,16 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
     ]);
   });
 
-  it.each([
+  it.each<[string, (n: number) => string, ((kept: string) => string)?]>([
     ['one of them outside the basic plane', (n: number) => `${'a'.repeat(n - 1)}\u{1D7DA}`],
     ['all of them outside it', (n: number) => '\u{1D7DA}'.repeat(n)],
-    ['words of one such character', (n: number) => `${[...'\u{1D7DA} '.repeat(n)].slice(0, n - 2).join('')}ab`],
-  ])('REST, the file and the edit count characters, not UTF-16 units, %s: 99 and 100 are kept whole, 101 is refused', async (_what, text) => {
+    ['words of one such character typed with spare spaces', (n: number) => `${[...'\u{1D7DA} '.repeat(n)].slice(0, n - 2).join('')}ab`, (kept: string) => `  ${kept.replaceAll(' ', '   ')} `],
+  ])('REST, the file and the edit count characters, not UTF-16 units, %s: 99 and 100 are kept whole, 101 is refused', async (_what, text, typedAs = (kept: string) => kept) => {
     await cli('employee', 'create', '--file', record('E1', person('E1')), '--hire-date', '2024-01-01');
     for (const n of [99, 100, 101]) {
-      const position = text(n);
-      expect([...position]).toHaveLength(n);
+      const kept = text(n);
+      expect([...kept]).toHaveLength(n);
+      const position = typedAs(kept);
       const fits = n <= 100;
       const rest = await pedir(srv, 'POST', '/v1/payroll/employees', { entity_id: f.entityId, hire_date: '2026-02-01', ...person('E2'), position });
       expect(rest.status, `REST ${n}`).toBe(fits ? 201 : 422);
@@ -320,7 +331,7 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
       const edit = await cli('employee', 'edit', 'E1', '--position', position, '--position-from', '2025-01-01');
       expect(edit.exitCode === 0, `edit ${n}`).toBe(fits);
       const { rows } = await query(`SELECT puesto FROM employees WHERE entity_id = $1 AND employee_number IN ('E2', 'E3') OR id = $2`, [f.entityId, await idOf('E1')]);
-      if (fits) expect(rows).toEqual([{ puesto: position }, { puesto: position }, { puesto: position }]);
+      if (fits) expect(rows).toEqual([{ puesto: kept }, { puesto: kept }, { puesto: kept }]);
       else expect(rows).toEqual([{ puesto: text(100) }]);
       await query(`DELETE FROM employees WHERE entity_id = $1 AND employee_number IN ('E2', 'E3')`, [f.entityId]);
     }
@@ -576,8 +587,52 @@ describe('MNE-001-1375 · the PTU distribution takes it from the employee file',
       await pastRun(day, day, number, 'ptu', 1000);
     }
     expect((await sheet()).said).toContain('Positions with PTU on file from 2023 to 2025: "Cajera", "F-20", "F05", "Gerente", "Vigilante".');
+
+    // The same books in a database that sorts by its bytes give the same sheet, the amounts included.
+    const admin = new pg.Client({ connectionString: at('postgres') });
+    await admin.connect();
+    const here = new URL(process.env.DATABASE_URL as string).pathname.slice(1);
+    const byByte = `mnem_1375_c_${randomBytes(4).toString('hex')}`;
+    const copy = path.join(dir, 'books.dump');
+    const clients: pg.Client[] = [];
+    try {
+      await admin.query(`CREATE DATABASE ${byByte} TEMPLATE template0 LOCALE_PROVIDER libc LOCALE 'C'`);
+      execFileSync('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', '--file', copy, '--dbname', at(here)]);
+      execFileSync('pg_restore', ['--no-owner', '--no-privileges', '--exit-on-error', '--dbname', at(byByte), copy]);
+      const seen: Array<{ order: unknown; missing: unknown; served: unknown }> = [];
+      for (const database of [here, byByte]) {
+        const client = new pg.Client({ connectionString: at(database) });
+        await client.connect();
+        clients.push(client);
+        const read = (appliedOn: string) =>
+          readPtuDistribution(entityScope(f.tenantId, f.entityId), { year: 2025, roles: new Map(), appliedOn }, client as unknown as pg.PoolClient);
+        seen.push({
+          order: (await client.query(`SELECT array_agg(x ORDER BY x) AS o, min(x) AS first FROM unnest(ARRAY['cajera', 'Cajera', 'F05', 'F-20']) x`)).rows,
+          missing: await read('2026-04-30'),
+          served: await read('2026-01-31'),
+        });
+      }
+      const [linguistic, bytes] = seen;
+      // Without this the comparison would prove nothing: the two databases do sort these positions differently.
+      expect(linguistic.order).not.toEqual(bytes.order);
+      expect(bytes).toMatchObject({ missing: linguistic.missing, served: linguistic.served });
+      const cashier = { employee_number: 'N', share: '60000.00', cap: '45000.00', paid: '45000.00' };
+      expect(linguistic.missing).toMatchObject({
+        positions_on_file: { paid: ['Cajera', 'F-20', 'F05', 'Gerente', 'Vigilante'] },
+        workers: expect.arrayContaining([expect.objectContaining({ ...cashier, position_average_source: null })]) as unknown,
+      });
+      // On 31 January N was a cashier: in 2025 the cashiers S and O1 were paid 60,000.00 and 1,000.00, 30,500.00 on
+      // average, so the three years give (50,000 + 55,000 + 30,500) / 3 = 45,166.67.
+      expect(linguistic.served).toMatchObject({
+        workers: expect.arrayContaining([expect.objectContaining({ ...cashier, position_average: '45166.67', cap: '45166.67', paid: '45166.67' })]) as unknown,
+      });
+    } finally {
+      for (const client of clients) await client.end();
+      await admin.query(`DROP DATABASE IF EXISTS ${byByte}`);
+      await admin.end();
+    }
     for (const number of ['O1', 'O2', 'O3']) await takeBack(number);
-  });
+  }, 180_000);
 
   it('who left is read in the position held on the day of leaving', async () => {
     // X, a cashier from the hire, was recorded as a manager from September before anyone recorded that X had left in June.
