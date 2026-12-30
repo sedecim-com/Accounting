@@ -97,9 +97,9 @@ export async function groupingCodesStateIn(run: Run, today: string): Promise<Gro
             coalesce(bool_or(vigente_hasta IS NULL OR vigente_hasta >= $2::date)
               FILTER (WHERE vigente_desde <= $2::date), false) AS in_force,
             bool_or(${ANSWERED}) AS answered,
-            ${iso('max(vigente_hasta) FILTER (WHERE vigente_desde <= $2::date)')} AS until,
-            ${iso('max(GREATEST(vigente_desde, vigente_hasta)) FILTER (WHERE vigente_desde <= $2::date) + 1')} AS back_since,
-            ${iso(`min(vigente_desde) FILTER (WHERE ${startsAfter('$2::date')}) - 1`)} AS back_until
+            ${iso(`max(${ENDS}) FILTER (WHERE ${STARTS} <= $2::date)`)} AS until,
+            ${iso(`max(GREATEST(${STARTS}, ${ENDS})) FILTER (WHERE ${STARTS} <= $2::date) + 1`)} AS back_since,
+            ${iso(`min(${STARTS}) FILTER (WHERE ${startsAfter('$2::date')}) - 1`)} AS back_until
        FROM sat_codigos_agrupadores
       GROUP BY codigo
       ORDER BY codigo COLLATE "C"`,
