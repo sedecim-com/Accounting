@@ -6,7 +6,7 @@ import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/ten
 import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { reverseJournalEntry } from '../../src/services/accounting/posting.js';
-import { runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
+import { planMonthlyProvisions, runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
 import { textIn } from '../../src/utils/errors.js';
 
 /**
@@ -559,6 +559,16 @@ describe('el mes revertido se puede volver a correr', () => {
     const mirror = await reverseJournalEntry(segunda.journalEntryId as string, A.userId, { reason: 'reversed by mistake' });
     await reverseJournalEntry(mirror.id, A.userId, { reason: 'put back' });
     expect(await saldoAcreedor(A.entityId, A.roles.provision_aguinaldo)).toBe(conJulio);
+    expect((await planMonthlyProvisions(A.entityId, A.periodos[7])).rows).toEqual([]);
+    expect(await runMonthlyProvisions(A.entityId, A.periodos[7], A.userId)).toMatchObject({ processed: 0, errors: [] });
+    expect(await saldoAcreedor(A.entityId, A.roles.provision_aguinaldo)).toBe(conJulio);
+
+    // MNE-001-1433: a third reversal takes it out again, the preview offers both workers, and the run posts it once.
+    const { rows: [second] } = await query<{ id: string }>('SELECT reversed_by_entry_id AS id FROM journal_entries WHERE id = $1', [mirror.id]);
+    await reverseJournalEntry(second.id, A.userId, { reason: 'out after all' });
+    expect(await saldoAcreedor(A.entityId, A.roles.provision_aguinaldo)).toBe(antes);
+    expect((await planMonthlyProvisions(A.entityId, A.periodos[7])).rows).toHaveLength(2);
+    expect(await runMonthlyProvisions(A.entityId, A.periodos[7], A.userId)).toMatchObject({ processed: 2, errors: [] });
     expect(await runMonthlyProvisions(A.entityId, A.periodos[7], A.userId)).toMatchObject({ processed: 0, errors: [] });
     expect(await saldoAcreedor(A.entityId, A.roles.provision_aguinaldo)).toBe(conJulio);
   });

@@ -169,9 +169,18 @@ describe('filing post --form iva proposes March as a draft, and a person posts i
     const { rows } = await query<{ id: string }>(
       `SELECT id FROM journal_entries WHERE entity_id = $1 AND source_type = $2`, [f.entityId, IVA_SETTLEMENT_SOURCE]
     );
-    await reverseJournalEntry(rows[0].id, f.userId, { reason: 'spec', reversalDate: '2026-03-31' });
-    expect(await tieOuts(3)).toEqual([]);
-    expect((await planIvaSettlement(scope(), '2026-03')).resultCents).toBe('6400.00');
+    let last = rows[0].id;
+    // MNE-001-1433: with 1 and 3 reversals the month is owed; with 2 it is in the ledger, and is not proposed a second time.
+    for (const reversals of [1, 2, 3]) {
+      last = (await reverseJournalEntry(last, f.userId, { reason: 'spec', reversalDate: '2026-03-31' })).id;
+      expect(await tieOuts(3), `${reversals} reversals`).toEqual([]);
+      expect(await balance('2122', '2026-03-31')).toBe(reversals === 2 ? '-6400.00' : '0.00');
+      if (reversals === 2) {
+        expect((await refused(planIvaSettlement(scope(), '2026-03'))).messageKey?.key).toBe('fiscal.iva_settlement.already_posted');
+      } else {
+        expect((await planIvaSettlement(scope(), '2026-03')).resultCents).toBe('6400.00');
+      }
+    }
   });
 });
 

@@ -41,8 +41,8 @@ export function isIvaSettlementDraft(draft: { ai_model: string; payload: { refer
 }
 
 /**
- * What the IVA determinations dated in the range, and the reversals of any,
- * left on one account, debits and credits apart: the IVA workpaper takes it
+ * What the IVA determinations, and the reversals of any (and of those), dated
+ * in the range left on one account, debits and credits apart: the IVA workpaper takes it
  * out of the month's movement of its role accounts. Entity-scoped in the SQL;
  * the movement is read from report-service, the one layer that sums ledger
  * lines (E4.2).
@@ -56,11 +56,12 @@ export async function settlementMovementOnAccounts(
   const out = new Map<string, { debit: Decimal; credit: Decimal }>();
   if (accountIds.length === 0) return out;
   const { rows } = await client.query<{ id: string }>(
-    `SELECT je.id FROM journal_entries je
-      WHERE je.entity_id = $1 AND je.status = 'posted' AND je.entry_date BETWEEN $2::date AND $3::date
-        AND (je.source_type = $4
-             OR EXISTS (SELECT 1 FROM journal_entries o
-                         WHERE o.id = je.reverses_entry_id AND o.entity_id = je.entity_id AND o.source_type = $4))`,
+    `WITH RECURSIVE own AS (
+       SELECT id, reversed_by_entry_id, status, entry_date FROM journal_entries WHERE entity_id = $1 AND source_type = $4
+       UNION ALL
+       SELECT m.id, m.reversed_by_entry_id, m.status, m.entry_date
+         FROM own JOIN journal_entries m ON m.id = own.reversed_by_entry_id AND m.entity_id = $1
+     ) SELECT id FROM own WHERE status = 'posted' AND entry_date BETWEEN $2::date AND $3::date`,
     [entityId, range.desde, range.hasta, IVA_SETTLEMENT_SOURCE]
   );
   if (rows.length === 0) return out;

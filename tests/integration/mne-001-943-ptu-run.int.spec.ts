@@ -7,7 +7,7 @@ import { resolveEntity } from '../../src/ai/context.js';
 import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
 import { registerPtuCommand } from '../../src/cli/ptu-command.js';
 import { proposePtuAtClose } from '../../src/services/accruals/ptu.js';
-import { createJournalEntry, drainAttestations, postJournalEntry } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, drainAttestations, postJournalEntry, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { JournalEntryType } from '../../src/types/index.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { approvePayRun, calculatePayRun, createPayRun, markPayRunPaid } from '../../src/services/payroll/common/pay-run-service.js';
@@ -310,6 +310,11 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
     expect(none.exitCode).toBe(5);
     expect(none.err).toContain('No worker is left to pay in the PTU of 2025');
     await approvePayRun(runs.second, f.userId, scope);
+    // MNE-001-1433: the first run reversed and put back took its 78,000.00 once: the 12,007.06 left are held for this one.
+    const { rows: [first] } = await query<{ id: string }>('SELECT journal_entry_id AS id FROM pay_runs WHERE id = $1', [runs.first]);
+    const mirror = await reverseJournalEntry(first.id, f.userId, { reason: 'MNE-001-1433 spec' });
+    await reverseJournalEntry(mirror.id, f.userId, { reason: 'MNE-001-1433 spec' });
+    expect(await provision()).toBe('12007.06');
     await postPayRunEntry(runs.second, f.userId, f.tenantId, f.entityId);
     expect(await provision()).toBe('0.00');
   });

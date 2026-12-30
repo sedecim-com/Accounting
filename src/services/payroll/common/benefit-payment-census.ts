@@ -3,7 +3,7 @@ import { query } from '../../../database/connection.js';
 import { toCalendarDate } from '../../../utils/calendar-date.js';
 import { queryEntryMovementsOnAccount } from '../../reporting/report-service.js';
 import { getPolicy } from '../../policy/policy-service.js';
-import { RENGLON_VIGENTE } from '../../accruals/prepaid-service.js';
+import { RENGLON_VIGENTE, entryStands } from '../../accruals/prepaid-service.js';
 import {
   ACCRUED_BENEFITS,
   benefitFactsOfRuns,
@@ -259,7 +259,7 @@ export async function unconsumedVacationProvisions(
                       JOIN paycheck_earnings pe ON pe.paycheck_id = p.id AND pe.earning_type = ANY($4)
                       JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2
                       JOIN journal_entries je ON je.id = pr.journal_entry_id AND je.entity_id = $1
-                       AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL AND je.entry_date > $3::date
+                       AND ${entryStands('je')} AND je.entry_date > $3::date
                      WHERE p.employee_id = s.employee_id AND p.tenant_id = $2
                   ) AS paid
              FROM benefit_provision_schedules s

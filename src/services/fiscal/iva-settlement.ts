@@ -4,6 +4,7 @@ import { withTransaction } from '../../database/connection.js';
 import { entityScope } from '../../database/scope.js';
 import { AccountingError, ConflictError } from '../../utils/errors.js';
 import { createDraft, type DraftPayload } from '../../ai/draft-service.js';
+import { entryStands } from '../accruals/prepaid-service.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 import { PARKED_WITHHELD_VAT_ROLE } from '../accounting/withheld-vat-parking.js';
 import { filedReturnInForce } from './filed-returns.js';
@@ -167,7 +168,7 @@ export async function planIvaSettlement(scope: Scope, month: string, client?: pg
          LEFT JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = d.entity_id
         WHERE d.tenant_id = $1 AND d.entity_id = $2 AND d.ai_model = $3 AND d.payload->>'reference' = $4
           AND (d.status = 'pending_review'
-               OR (d.status = 'approved' AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL))
+               OR (d.status = 'approved' AND ${entryStands('je')}))
         ORDER BY d.created_at LIMIT 1`,
       [scope.tenantId, scope.entityId, IVA_SETTLEMENT_PRODUCER, reference]
     );

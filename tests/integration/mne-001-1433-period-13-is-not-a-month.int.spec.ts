@@ -7,7 +7,7 @@ import { registerEntryCommand } from '../../src/cli/entry-command.js';
 import { registerPrepaidCommand } from '../../src/cli/prepaid-command.js';
 import { closeOverEarlierOpenPeriods, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { runMonthlyAmortization, runMonthlyDeferredRevenue } from '../../src/services/accruals/amortization-run.js';
-import { deferredRevenueBacking } from '../../src/services/accruals/prepaid-service.js';
+import { anticiposActivos, deferredRevenueBacking } from '../../src/services/accruals/prepaid-service.js';
 import { cancelSchedule } from '../../src/services/accruals/schedule-cancellation.js';
 import { explainCloseCheck } from '../../src/services/accounting/close-explain.js';
 import { createFiscalYear, reopenClosedPeriod, restorePeriodStatus } from '../../src/services/accounting/fiscal-calendar-service.js';
@@ -856,6 +856,45 @@ describe('December booked in period 13 by the earlier version, reversed, and its
   const whole = { depreciation: '24000.00', insurance: '6000.00', policy: '1000.00', revenue: '12000.00', card: '24000.00' };
   const without = { depreciation: '22000.00', insurance: '5000.00', policy: '0.00', revenue: '11000.00', card: '22000.00' };
 
+  const DECEMBER = { depreciation: 2000, insurance: 1000, policy: 1000, revenue: 1000 };
+  /** Debits and credits apart, of each result account and of its balance-sheet side: [debit, credit]. */
+  const gross = async ({ f }: Books) => {
+    const { rows } = await query<{ id: string; debit: string; credit: string }>(
+      `SELECT l.account_id AS id, COALESCE(SUM(l.debit_amount), 0)::numeric(20,2)::text AS debit, COALESCE(SUM(l.credit_amount), 0)::numeric(20,2)::text AS credit
+         FROM journal_entries je JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+        WHERE je.entity_id = $1 AND je.status = 'posted' GROUP BY 1`, [f.entityId]);
+    const { rows: [asset] } = await query<{ expense: string; accumulated: string }>(
+      `SELECT depreciation_expense_account_id AS expense, accumulated_depreciation_account_id AS accumulated FROM fixed_assets WHERE entity_id = $1`, [f.entityId]);
+    const of = (id: string) => { const r = rows.find((x) => x.id === id); return [Number(r?.debit ?? 0), Number(r?.credit ?? 0)]; };
+    return {
+      depreciation: of(asset.expense), accumulated: of(asset.accumulated), insurance: of(f.cuentas['6120']), policy: of(f.cuentas['6130']),
+      prepaid: of(f.roles.gasto_anticipado), revenue: of(f.roles.ingreso), deferred: of(f.roles.ingreso_cobrado_por_anticipado),
+    };
+  };
+  /** By hand: `on` times December was charged and `off` times it was taken back, over eleven months. */
+  const grossAfter = (on: number, off: number) => {
+    const { depreciation: d, insurance: i, policy: p, revenue: r } = DECEMBER;
+    return {
+      depreciation: [22000 + on * d, off * d], accumulated: [off * d, 22000 + on * d],
+      insurance: [5000 + on * i, off * i], policy: [on * p, off * p], prepaid: [12000 + off * (i + p), 5000 + on * (i + p)],
+      revenue: [off * r, 11000 + on * r], deferred: [11000 + on * r, 24000 + off * r],
+    };
+  };
+  /** The schedules as `prepaid list` and `deferred-revenue list` read them: [run to date, left]. */
+  const schedules = async ({ f }: Books) => Object.fromEntries(
+    [...await anticiposActivos(f.entityId), ...await anticiposActivos(f.entityId, 'deferred_revenue')]
+      .map((s) => [s.description === 'December policy' ? 'policy' : s.kind, [Number(s.amortized_to_date), Number(s.remaining_amount)]]));
+  // A schedule run whole is no longer listed.
+  const run = { prepaid_expense: [6000, 6000], deferred_revenue: [12000, 12000] };
+  const owed = { policy: [0, 1000], prepaid_expense: [5000, 7000], deferred_revenue: [11000, 13000] };
+  /** What the prepaid and the deferred accounts of the ledger hold at the cut of a period. */
+  const heldAt = async ({ f, periods }: Books, number: number) => (await query<{ held: string }>(
+    `SELECT SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::numeric(20,2)::text AS held
+       FROM journal_entries je JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+      WHERE je.entity_id = $1 AND je.status = 'posted' AND l.account_id = $2 AND ($3 OR je.fiscal_period_id <> $4)`,
+    [f.entityId, f.roles.gasto_anticipado, number === 13, periods.get(13)]
+  )).rows[0].held;
+
   it('with 0 and 2 reversals the month is there and nothing asks for it; with 1 and 3 it is owed, and the runs post it once', async () => {
     const b = await books('MX');
     const { f } = b;
@@ -877,6 +916,15 @@ describe('December booked in period 13 by the earlier version, reversed, and its
       const there = reversals % 2 === 0;
       const at = `after ${reversals} reversals`;
       expect(await net(b), at).toEqual(there ? whole : without);
+      expect(await gross(b), at).toEqual(grossAfter(1 + Math.floor(reversals / 2), Math.ceil(reversals / 2)));
+      expect(await schedules(b), at).toEqual(there ? run : owed);
+      // 1160 took 12,000.00 and no credit of the policy's 1,000.00: December's cut never sees what period 13 holds.
+      expect([await heldAt(b, 12), await heldAt(b, 13)], at).toEqual(['7000.00', there ? '5000.00' : '7000.00']);
+      for (const number of [12, 13]) {
+        const [liability] = await deferredRevenueBacking(f.entityId, { id: b.periods.get(number)!, end: '2025-12-31' });
+        const left = number === 13 && there ? '12000.0000' : '13000.0000';
+        expect([liability.ledger, liability.scheduled], `${at}, cut of ${number}`).toEqual([left, left]);
+      }
       for (const number of [12, 13]) {
         expect((await boxes(b, number)).found.map((x) => x.is_complete), `${at}, checklist of ${number}`).toEqual([there, there, there]);
       }
@@ -886,6 +934,8 @@ describe('December booked in period 13 by the earlier version, reversed, and its
       expect([plan.renglones.length, plan.omitidos.map((o) => o.motivo)], at).toEqual(there ? [0, ['ya_corrido']] : [1, []]);
       const prepaid = await cli(b, ['prepaid', 'run', '--period', 'December 2025', '--dry-run']);
       expect([prepaid.codes, prepaid.out.includes('December policy')], at).toEqual([[0], !there]);
+      const deferred = await cli(b, ['deferred-revenue', 'run', '--period', 'December 2025', '--dry-run']);
+      expect([deferred.codes, /13,?000/.test(deferred.out)], at).toEqual([[0], !there]);
       expect((await cli(b, ['prepaid', 'list', '--as-of', '2025-12-31'])).out.includes('December policy'), at).toBe(!there);
       if (there || reversals === 3) {
         const held = await heldByTheYearEnd(b);
@@ -893,6 +943,10 @@ describe('December booked in period 13 by the earlier version, reversed, and its
         await runMonth(b, 12);
         expect(await net(b), `${at}, run`).toEqual(whole);
         if (there) expect(await heldByTheYearEnd(b), `${at}, run`).toEqual(held);
+        else {
+          expect(await gross(b), `${at}, run`).toEqual(grossAfter(3, 2));
+          expect(await schedules(b), `${at}, run`).toEqual(run);
+        }
       }
       await restorePeriodStatus(f.entityId, b.periods.get(12)!, 'hard_close', f.userId, 'The case is over');
     }

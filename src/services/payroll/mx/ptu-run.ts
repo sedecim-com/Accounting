@@ -4,6 +4,7 @@ import type { EntityScope } from '../../../database/scope.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
 import { toCalendarDate } from '../../../utils/calendar-date.js';
 import { queryAccumulatedBalances } from '../../reporting/report-service.js';
+import { entryStands } from '../../accruals/prepaid-service.js';
 import type { ProvisionCharge } from '../common/benefit-payment.js';
 import { PTU_EARNING } from './isr-exemption.js';
 import { cutWorkers, liveClose, readPtuDistribution, type PtuDistributionSheet, type PtuRole } from './ptu-distribution.js';
@@ -99,7 +100,7 @@ interface OtherPtu {
   paid: string;
   /** Null: a `ptu` line typed without a sheet. */
   roles: NamedRoles | null;
-  /** The run has an entry in the ledger that nobody reversed. */
+  /** The entry of the run stands in the ledger. */
   booked: boolean;
 }
 
@@ -115,7 +116,7 @@ async function otherPtuOfYear(
             p.calculation_details -> $5 -> 'roles' AS roles,
             EXISTS (SELECT 1 FROM journal_entries je
                      WHERE je.id = pr.journal_entry_id AND je.entity_id = $2
-                       AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL) AS booked
+                       AND ${entryStands('je')}) AS booked
        FROM paychecks p
        JOIN employees e ON e.id = p.employee_id AND e.tenant_id = $1 AND e.entity_id = $2
        JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $1 AND pr.status = ANY($6) AND pr.id <> $4

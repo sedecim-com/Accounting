@@ -295,6 +295,16 @@ describe('paid on the 15th against eleven closes', () => {
     expect(r.paidOverProvision).toEqual([]);
     // The reversal gave 2202 its 13,726.03 back: the whole year is owed again.
     expect(await owed(before, 'provision_aguinaldo')).toBe('15000.0000');
+    decemberEntryId = r.journalEntryId as string;
+  });
+
+  it('that reversal reversed too, the bonus is paid again and December takes it off: with two reversals as with none (MNE-001-1433)', async () => {
+    const { rows: [run] } = await query<{ mirror: string }>('SELECT reversed_by_entry_id AS mirror FROM journal_entries WHERE id = $1', [runEntryId]);
+    await reverseJournalEntry(run.mirror, before.f.userId, { reason: 'MNE-001-1433 spec' });
+    await reverseJournalEntry(decemberEntryId, before.f.userId, { reason: 'MNE-001-1433 spec' });
+    const r = await close(before, 12);
+    expect(r.aguinaldo).toBe('0.0000');
+    expect(await owed(before, 'provision_aguinaldo')).toBe('0.0000');
   });
 });
 

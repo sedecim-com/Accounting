@@ -586,6 +586,9 @@ provides:
     # again: these runs, `payroll accrue` and their replays by idempotency key no longer post it a
     # second time, the asset's card carries it from that reversal on, `asset reconcile` counts it at
     # its date, and `ptu accrue` and `ptu close` find such an entry instead of drafting it again.
+    # The entry of a pay run put back the same way counts as paid: `payroll accrue` takes off what
+    # it paid over a provision, and the settlement of a worker no longer owes that bonus again.
+    # `filing post --form iva` and the close of the VAT proration refuse to propose such a month twice.
     # Nothing posted before is touched. Rollback: revert the commit;
     # nothing is migrated.
     # CONTRACT (MNE-001-914, #308): under the new panel key provisional_isr_customer_advances

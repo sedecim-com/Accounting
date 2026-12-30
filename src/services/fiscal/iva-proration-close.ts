@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
 import { AccountingError, ConflictError } from '../../utils/errors.js';
 import { createDraft, type DraftPayload } from '../../ai/draft-service.js';
+import { entryStands } from '../accruals/prepaid-service.js';
 import { ivaDelDesglose } from '../sat/diot/index.js';
 import { buildIvaWorkpaper, type Proration } from './iva-workpaper.js';
 import { destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER } from './credit-destination.js';
@@ -83,7 +84,7 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
          LEFT JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = d.entity_id
         WHERE d.tenant_id = $1 AND d.entity_id = $2 AND d.ai_model = $3 AND d.payload->>'reference' = $4
           AND (d.status = 'pending_review'
-               OR (d.status = 'approved' AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL))
+               OR (d.status = 'approved' AND ${entryStands('je')}))
         ORDER BY d.created_at LIMIT 1`,
       [scope.tenantId, scope.entityId, IVA_PRORATION_CLOSE_PRODUCER, reference]
     );
