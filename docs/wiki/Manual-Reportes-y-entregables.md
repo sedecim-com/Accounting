@@ -264,7 +264,7 @@ mnemosine rep reconcile
 mnemosine vendor list --no-tax-id
 ```
 
-**La contabilidad electrónica (Anexo 24)** —catálogo y balanza—. El XML sale **sin sello**. Sellarlo aquí, con `e-accounting catalog seal` y `e-accounting balance seal`, exige que la política `efirma_sellado_contabilidad_electronica` esté en `sellar_con_custodia` y la e.firma guardada; enviarlo por el Buzón Tributario es un acto tuyo, fuera del sistema.
+**La contabilidad electrónica (Anexo 24)** —catálogo y balanza—. El XML sale **sin sello**. Sellarlo aquí, con `e-accounting catalog seal` y `e-accounting balance seal`, exige que la política `efirma_sellado_contabilidad_electronica` esté en `sellar_con_custodia` y la e.firma guardada. Sin `--type`, `balance seal` toma la última balanza generada del periodo, normal o complementaria, y dice cuál fue. Enviarlo por el Buzón Tributario es un acto tuyo, fuera del sistema.
 
 ```bash
 mnemosine e-accounting catalog generate --period 2026-08 --dry-run

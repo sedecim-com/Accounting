@@ -1020,6 +1020,11 @@ export interface ResultadoImportacionMapeo {
   code: string;
   resultado: 'aplicado' | 'sin_cuenta' | 'valor_vacio' | 'fuera_de_catalogo';
   detalle?: string;
+  /**
+   * Why a row was refused for its code, by key (MNE-001-1378): the command prints it in its reader's
+   * language, on the first run and on a replay under the same idempotency key.
+   */
+  aviso?: KeyedText;
   /** The row was applied and its code is a heading with subaccounts (MNE-001-1280). */
   headingNotice?: KeyedText;
 }
@@ -1080,9 +1085,10 @@ export async function importAccountMappings(
     if (ctxVal) {
       const v = await validarCodigoAgrupador(ctxVal, valor);
       if (v.accion === 'rechazar') {
-        // The result is stored with its idempotency key, in Spanish as always; no surface prints this field.
+        // The result is stored with its idempotency key. `aviso` is the reason by key, which `account map import`
+        // prints for each refused row; `detalle` is its Spanish, as results stored before this one carry it.
         resultados.push({
-          code: par.code, resultado: 'fuera_de_catalogo', detalle: v.aviso && textIn(v.aviso, 'es'),
+          code: par.code, resultado: 'fuera_de_catalogo', detalle: v.aviso && textIn(v.aviso, 'es'), ...(v.aviso && { aviso: v.aviso }),
         });
         continue;
       }

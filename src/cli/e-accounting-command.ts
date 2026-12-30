@@ -547,6 +547,8 @@ Examples:
 Examples:
   # Seal the archived July balance. Nothing is filed: upload it in the SAT portal.
   mnemosine e-accounting balance seal --period 2026-07
+  # The amended one, when a normal balance was generated after it.
+  mnemosine e-accounting balance seal --period 2026-07 --type C
   # The year-end balance (month 13) of fiscal year 2026.
   mnemosine e-accounting balance seal --period 2026 --closing
 `,
@@ -1051,7 +1053,7 @@ Examples:
     leaf.action(
       (opts: CommonOpts & { period?: string; type?: string; closing?: boolean; yes?: boolean }) =>
         run(async () => {
-          const envelopeType = document === 'balanza' ? exigirTipoDeEnvio(opts.type) : undefined;
+          const envelopeType = document === 'balanza' ? exigirTipoDeEnvio(opts.type) : 'N';
           const catalogMonth = document === 'catalogo' ? mesDelCatalogo(opts.period) : undefined;
           const ctx = await entidadDeEscritura(opts);
           const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
@@ -1068,7 +1070,7 @@ Examples:
             document,
             year: period.anio,
             month: Number(period.mes),
-            envelopeType: envelopeType ?? 'N',
+            ...(envelopeType !== undefined ? { envelopeType } : {}),
             actor: reviewer.email,
             userId: reviewer.userId,
           });
@@ -1081,6 +1083,7 @@ Examples:
               sealed_from: sealed.sealedFrom,
               // The hash `generate` printed: the accountant checks it is the file they reviewed.
               sealed_from_hash: sealed.sourceHash,
+              ...(document === 'balanza' ? { tipo_envio: sealed.envelopeType } : {}),
               certificate_number: sealed.certificateNumber,
               bytes: sealed.artifact.bytes,
               sat_zip_name: zipNameOf(sealed.fileName),
@@ -1092,6 +1095,9 @@ Examples:
           const c = deps.palette;
           process.stderr.write(
             `\n  ${t('anexo24.seal.done', { certificate: sealed.certificateNumber })}\n` +
+              (document === 'balanza'
+                ? `  ${t('anexo24.seal.envelope_type', { type: sealed.envelopeType, chosen: envelopeType === undefined ? 'last' : 'given' })}\n`
+                : '') +
               c.yellow(`  ⚠ ${t('anexo24.seal.nothing_filed')}`) +
               '\n\n'
           );

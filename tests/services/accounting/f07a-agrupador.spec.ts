@@ -405,10 +405,10 @@ describe('la siembra del c_CodAgrup', () => {
 
     const [sql, params] = mockQuery.mock.calls[0] as [string, unknown[]];
     expect(sql).toMatch(/ON CONFLICT \(codigo, vigente_desde\) DO NOTHING/);
-    expect((params[0] as string[])[0]).toBe('100');
+    expect((params[2] as string[])[0]).toBe('100');
     // El padre se deriva del código y viaja a la columna de jerarquía.
-    const codigos = params[0] as string[];
-    const padres = params[3] as (string | null)[];
+    const codigos = params[2] as string[];
+    const padres = params[5] as (string | null)[];
     expect(padres[codigos.indexOf('102.01')]).toBe('102');
     expect(padres[codigos.indexOf('102')]).toBeNull();
   });

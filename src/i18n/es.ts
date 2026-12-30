@@ -252,9 +252,9 @@ export const ES: Record<keyof typeof EN, string> = {
     'La cuenta {code} está archivada: un rol que apunta a una cuenta retirada rompe el posteo automático.',
   // the SAT grouping codes
   'accounting.grouping_code.catalog_not_seeded':
-    'El catálogo del SAT no está sembrado para {date}: el código "{code}" se guarda SIN VALIDAR. Siembra el c_CodAgrup del Anexo 24 de ese ejercicio para que esta comprobación sirva.',
+    'El catálogo del SAT no está sembrado para {date}: el código "{code}" se guarda SIN VALIDAR. `npm run migrate` carga la lista que trae esta versión, la del Anexo 24 de la RMF 2026 (DOF del 13 de enero de 2026), contra la que se comprueban los códigos desde {since}; `doctor` dice si está cargada.',
   'accounting.grouping_code.not_in_catalog':
-    'El código agrupador "{code}" no está en el catálogo c_CodAgrup vigente al {date}. El SAT revisa ese catálogo por ejercicio: un código válido hace unos años puede no serlo hoy.',
+    'El código agrupador "{code}" no está en el catálogo c_CodAgrup cargado en esta instalación y vigente al {date}. Si el SAT lo tiene en su lista, aquí falta o venció para ese día, y `doctor` dice cómo está la lista; si no lo tiene, elige otro.',
   'accounting.grouping_code.invalid': 'Código agrupador inválido: {code}',
   'accounting.grouping_code.heading':
     'El código agrupador {code} «{name}» se acepta, y es un rubro: la regla 2.8.1.5 fr. I de la RMF 2026 pide el valor de la subcuenta de primer nivel más apropiada para la cuenta. Tiene {subaccounts}{more, plural, =0 {} one {, y una más: {last}} other {, y # más, hasta {last}}}.',
@@ -8879,6 +8879,9 @@ QUÉ QUEDA REGISTRADO
   'ledger.account.map.import.repeated': ' [repetido: resultado de la primera corrida]',
   'ledger.account.map.import.no_account': '  · {code}: no existe en el catálogo',
   'ledger.account.map.import.empty_value': '  · {code}: valor vacío, omitido',
+  'ledger.account.map.import.refused':
+    '; {refused, plural, one {1 fila rechazada} other {{refused} filas rechazadas}}: el catálogo de agrupadores vigente en esta instalación no admitió el código',
+  'ledger.account.map.import.outside_catalog': '  · {code}: esta fila no se aplicó. {reason}',
   'ledger.account.map.check.available': 'Verificaciones disponibles: {checks}',
   'ledger.account.map.check.unknown': 'Verificación desconocida: {unknown}. Disponibles: {checks}.',
   'ledger.account.map.check.level_retired':
@@ -9389,6 +9392,22 @@ QUÉ QUEDA REGISTRADO
     'Una versión más nueva de mnemosine migró esta base: tiene {count, plural, one {# migración} other {# migraciones}} que esta copia no conoce, la última {last}. Esta copia se detiene aquí y la deja como estaba.',
   'database.newer.way_out':
     'Actualiza esta copia a la versión que migró la base, o restaura el respaldo hecho antes de esa actualización: docs/wiki/Production-upgrade.es.md, «Volver».',
+  'database.back_in_force.usage':
+    'npm run migrate no conoce lo que se le pidió, y no hizo nada. Sin argumentos, migra. También acepta --show-row, y --back-in-force <código>=<primer día>/<último día>[,...] junto con --database=<nombre>@<identificador de su servidor>, como los imprime `doctor`.',
+  'database.back_in_force.not_an_identity':
+    'npm run migrate no hizo nada: lo que se le dio en --database no es la identidad de una base, que es su nombre, una @ y el identificador de su servidor. Copia completa la orden que imprime `doctor`.',
+  'database.back_in_force.unproven':
+    'el rol {role} no puede leer el identificador del servidor, y el nombre {database} por sí solo no distingue esta base de otra que se llame igual. Quien administra el servidor puede permitirlo, conectado a esta base: GRANT EXECUTE ON FUNCTION pg_control_system() TO {role}. Lo necesitan el rol de DATABASE_URL y el de MIGRATION_DATABASE_URL. Después vuelve a correr `doctor`. Si el proveedor no permite ese permiso, ninguna orden de mnemosine repone estos códigos: esa persona agrega los renglones a mano, conectada a esta base',
+  'database.back_in_force.no_proof': 'No se escribió nada: {why}.',
+  'database.back_in_force.other_database':
+    'No se escribió nada: esto se pidió para otra base, y npm run migrate se conecta a {actual}. Revisa DATABASE_URL y MIGRATION_DATABASE_URL, y vuelve a correr `doctor`.',
+  'database.back_in_force.refused': 'No se escribió nada en {database}. Vuelve a correr `doctor` para ver cómo están ahora los códigos.',
+  'database.back_in_force.reason':
+    '  {code}: {reason, select, changed {sus fechas cambiaron: ahora volvería a estar vigente desde el {since} {until, select, none {sin término} other {hasta el {until}}}} missing {nadie le puso término, y npm run migrate lo carga} not_today {su último renglón empieza hoy y está anulado, así que ningún renglón puede ponerlo vigente hoy} other {ya está vigente}}',
+  'database.back_in_force.not_listed':
+    '  {count, plural, one {# de los códigos no está} other {# de los códigos no están}} en la lista del SAT que trae esta versión.',
+  'database.back_in_force.done':
+    '{count, plural, one {# código agrupador vuelve a estar vigente} other {# códigos agrupadores vuelven a estar vigentes}} en {database}, cada uno con un renglón propio:',
   'error.MIGRATIONS_MISSING':
     'Esta copia de mnemosine no tiene migraciones que pueda leer en {dir}, así que no puede saber si una versión más nueva migró la base, y se detiene aquí. Instálala o compílala de nuevo (npm run build), y comprueba que esta cuenta puede leer esa carpeta.',
   'root.entities.renamed': '`mnemosine entities` ahora es `mnemosine entity list`; el nombre anterior sigue funcionando.',
@@ -14828,6 +14847,21 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.legal_parameters.fix':
     'mnemosine legal-parameter import <archivo.json> --source <URL oficial>  (cada fila con su fecha de entrada; lo cargado se ve con mnemosine legal-parameter list)',
   // ---- end of MNE-001-328 ----
+  'doctor.grouping_codes.ok':
+    '{count, plural, other {los # códigos del Anexo 24 están cargados: uno que no esté entre ellos se rechaza o se avisa}}',
+  'doctor.grouping_codes.in_force':
+    '{loaded} de los {listed, plural, other {#}} códigos del Anexo 24 están vigentes: {checked, select, no {cualquier código se guarda sin comprobarse} other {uno válido puede rechazarse o avisarse}}',
+  'doctor.grouping_codes.missing': '{count, plural, one {# no está cargado} other {# no están cargados}}',
+  'doctor.grouping_codes.ended':
+    '{count, plural, one {# está cargado y venció en una fecha ya pasada} other {# están cargados y vencieron en una fecha ya pasada}}: {codes}{more, plural, =0 {} other { y # más}}',
+  'doctor.grouping_codes.others':
+    '{count, plural, one {también está vigente, y se acepta, # código que no es de la lista} other {también están vigentes, y se aceptan, # códigos que no son de la lista}}: {codes}{more, plural, =0 {} other { y # más}}',
+  'doctor.grouping_codes.ended_fix':
+    'alguien les puso esa fecha de término, y npm run migrate la respeta. Averigua por qué: el que el SAT retiró se queda como está. Para los que el SAT conserva, esto agrega un renglón con los días que dice y no cambia ninguno, en la base que nombra y sólo si nada cambió desde entonces (quita de la orden los demás): {command}',
+  'doctor.grouping_codes.ended_unproven':
+    'alguien les puso esa fecha de término, y npm run migrate la respeta. Averigua por qué: el que el SAT retiró se queda como está. Para reponer los que el SAT conserva falta una prueba de qué base es ésta: {why}',
+  'doctor.grouping_codes.ended_not_today':
+    '{count, plural, one {el último renglón de # código empieza hoy y está anulado, así que ningún renglón puede ponerlo vigente hoy} other {los últimos renglones de # códigos empiezan hoy y están anulados, así que ningún renglón puede ponerlos vigentes hoy}}: {codes}{more, plural, =0 {} other { y # más}}. Vuelve a correr `doctor` mañana',
   // ==== doctor and init by key, part 1 (MNE-001-813, issue #153); see en.ts ====
   'doctor.check.database_connection': 'Base de datos',
   'doctor.check.database_text_collation': 'Orden del texto',
@@ -14858,6 +14892,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.check.precedent_contradicts_policy': 'Memoria contra el panel de políticas',
   'doctor.check.anexo24_xsd_validator_on_path': 'Validador xmllint',
   'doctor.check.legal_parameters_in_force_today': 'Parámetros legales',
+  'doctor.check.sat_grouping_codes_loaded': 'Códigos agrupadores del SAT',
   'doctor.check.payroll_account_mapping': 'Mapeo contable de la nómina',
   'doctor.check.sat_code_mappings': 'Mapeo de claves de producto del SAT',
   'doctor.check.employer_tax_liabilities': 'Impuestos patronales (EE. UU.)',
@@ -15326,6 +15361,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'anexo24.seal.done':
     'Sellado con la e.firma (certificado {certificate}): Sello, noCertificado y Certificado puestos, ' +
     'y el archivo valida contra el XSD del SAT.',
+  'anexo24.seal.envelope_type':
+    'La balanza sellada es la {type, select, C {complementaria (C)} other {normal (N)}}{chosen, select, given {} other {: la última generada de este periodo, porque no se dio --type}}.',
   'anexo24.seal.nothing_filed':
     'NO SE PRESENTÓ NADA ANTE EL SAT. El SAT no tiene servicio web para recibir este archivo: ' +
     'cárgalo tú en el portal del SAT (Contabilidad electrónica) y guarda el acuse de recepción.',
@@ -15441,7 +15478,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'e_accounting.subledger.blocked':
     'No se generó ningún archivo entregable: {blocking, plural, one {# hallazgo bloqueante} other {# hallazgos bloqueantes}} arriba. Corrige lo que señalan y vuelve a generar.',
   // --- end of MNE-001-667 ---
-  'help.e_accounting.seal.option.type': 'tipo de envío de la balanza archivada: N normal, C complementaria',
+  'help.e_accounting.seal.option.type': 'tipo de envío de la balanza archivada: N normal, C complementaria (sin él, la última generada)',
   'help.e_accounting.seal.option.closing': 'la balanza de cierre, archivada como mes 13',
   'help.e_accounting.seal.option.output': 'escribe además el XML sellado en esta ruta, o el ZIP que pide el SAT si termina en .zip',
 

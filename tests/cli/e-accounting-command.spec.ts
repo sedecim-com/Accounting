@@ -66,6 +66,7 @@ vi.mock('../../src/services/sat/anexo24/seal.js', () => ({
     return Promise.resolve({
       xml: '<sealed/>',
       sealedFrom: 'art-unsealed',
+      envelopeType: (req as { envelopeType?: string }).envelopeType ?? 'C',
       sourceHash: 's'.repeat(64),
       fileName: 'AAA010101AAA202607CT.XML',
       certificateNumber: '00001000000000000145',
@@ -951,6 +952,16 @@ describe('catalog seal · balance seal (EFIRMA-4, #442)', () => {
     expect(r.exitCode).toBe(ExitCode.OK);
     expect(mundo.ultimoSello).toMatchObject({ document: 'balanza', year: 2026, month: 13, envelopeType: 'C' });
     expect(r.err).toContain(t('anexo24.seal.nothing_filed'));
+    expect(r.err).toContain('The balance sealed is the amended one (C).');
+  });
+
+  it('balance seal without --type asks for the last one of either type, and says which it found (MNE-001-1378)', async () => {
+    const r = await correr(['e-accounting', 'balance', 'seal', '--period', '2026-07', '--json', ...E]);
+    expect(r.exitCode).toBe(ExitCode.OK);
+    expect(mundo.ultimoSello).toMatchObject({ document: 'balanza', month: 7 });
+    expect(mundo.ultimoSello).not.toHaveProperty('envelopeType');
+    expect((JSON.parse(r.out) as { rows: unknown[] }).rows[0]).toMatchObject({ tipo_envio: 'C' });
+    expect(r.err).toContain('the amended one (C): the one generated last for this period, since no --type was given.');
   });
 });
 

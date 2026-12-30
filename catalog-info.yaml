@@ -609,6 +609,10 @@ provides:
     # note and of each stamped payroll receipt of a pay run, with TipCamb next to Moneda when
     # the document has a rate; a voucher whose origin carries a CFDI the file does not declare
     # gets the warning `origin-cfdi-without-node` (#608, MNE-001-896).
+    # CONTRACT (MNE-001-1378): `e-accounting balance seal` with no --type seals the trial
+    # balance generated last, normal or amended, where it used to take the normal one always;
+    # the receipt says which in `tipo_envio` (N or C). --type N keeps the previous behaviour.
+    # Rollback: revert the commit; no row is written differently.
     # CONTRACT: under anexo24_niveles_a_presentar = hasta_subcuenta_primer_nivel the catalogue,
     # the trial balance and the accounts auxiliary declare each ledger account with its
     # first-level subaccounts, deeper levels rolled up into them (RMF 2026 rule 2.8.1.5

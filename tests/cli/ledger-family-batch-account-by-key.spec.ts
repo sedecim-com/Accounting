@@ -175,6 +175,19 @@ const IMPORTED = [
   { code: '9999', resultado: 'sin_cuenta' },
   { code: '1120', resultado: 'valor_vacio' },
 ];
+// MNE-001-1378: a row whose code the catalogue in force here did not admit, as the service answers it and as the idempotency store keeps it.
+const REFUSED = [
+  { code: '1130', resultado: 'aplicado' },
+  {
+    code: '1140', resultado: 'fuera_de_catalogo',
+    aviso: { key: 'accounting.grouping_code.not_in_catalog', params: { code: '199.99', date: '2026-12-24' } },
+  },
+  { code: '1120', resultado: 'valor_vacio' },
+];
+const NOT_ADMITTED = {
+  en: 'The grouping code "199.99" is not in the c_CodAgrup catalog loaded in this installation and in force on 2026-12-24. If the SAT lists it, it is missing or ended here on that day, and `doctor` says how the list is; if the SAT does not, choose another.',
+  es: 'El código agrupador "199.99" no está en el catálogo c_CodAgrup cargado en esta instalación y vigente al 2026-12-24. Si el SAT lo tiene en su lista, aquí falta o venció para ese día, y `doctor` dice cómo está la lista; si no lo tiene, elige otro.',
+};
 
 type Where = 'error' | 'out' | 'err' | 'asked';
 type Case = { key: string; argv: string[]; setup?: () => void; confirm?: boolean; where: Where; en: string; es: string; prefix?: boolean };
@@ -464,6 +477,24 @@ const CASES: Case[] = [
   { key: 'ledger.account.map.import.empty_value', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador', '--dry-run'], where: 'err',
     setup: () => { vi.mocked(importAccountMappings).mockResolvedValue(IMPORTED as never); },
     en: '  · 1120: empty value, skipped\n', es: '  · 1120: valor vacío, omitido\n' },
+  // MNE-001-1378: the row refused for its code is named with the account, the code and the validator's reason,
+  // on the first run and on the replay under the same key, and the line of the result is not the one of a success.
+  { key: 'ledger.account.map.import.outside_catalog', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador', '--dry-run'], where: 'err',
+    setup: () => { vi.mocked(importAccountMappings).mockResolvedValue(REFUSED as never); },
+    en: `  · 1140: this row was not applied. ${NOT_ADMITTED.en}\n`,
+    es: `  · 1140: esta fila no se aplicó. ${NOT_ADMITTED.es}\n` },
+  { key: 'ledger.account.map.import.outside_catalog', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador'], where: 'err',
+    setup: () => { keyStore.repetido = true; keyStore.resultado = { resultados: REFUSED }; },
+    en: `  · 1140: this row was not applied. ${NOT_ADMITTED.en}\n`,
+    es: `  · 1140: esta fila no se aplicó. ${NOT_ADMITTED.es}\n` },
+  { key: 'ledger.account.map.import.refused', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador', '--dry-run'], where: 'out',
+    setup: () => { vi.mocked(importAccountMappings).mockResolvedValue(REFUSED as never); },
+    en: "! 1/3 mappings applicable (sat-agrupador); 1 row refused: the grouping catalog in force in this installation did not admit the code (dry-run: nothing was written)\n",
+    es: '! 1/3 mapeos aplicables (sat-agrupador); 1 fila rechazada: el catálogo de agrupadores vigente en esta instalación no admitió el código (dry-run: nada se escribió)\n' },
+  { key: 'ledger.account.map.import.refused', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador'], where: 'out',
+    setup: () => { keyStore.repetido = true; keyStore.resultado = { resultados: [...REFUSED, { ...REFUSED[1], code: '1150' }] }; },
+    en: "! 1/4 mappings applied (sat-agrupador); 2 rows refused: the grouping catalog in force in this installation did not admit the code [repeated: the result of the first run]\n",
+    es: '! 1/4 mapeos aplicados (sat-agrupador); 2 filas rechazadas: el catálogo de agrupadores vigente en esta instalación no admitió el código [repetido: resultado de la primera corrida]\n' },
   { key: 'ledger.account.map.check.available', argv: ['account', 'map', 'check', '--check', ','], where: 'out',
     en: 'Available checks: coverage\n', es: 'Verificaciones disponibles: coverage\n' },
   { key: 'ledger.account.map.check.unknown', argv: ['account', 'map', 'check', '--check', 'saldo'], where: 'error',
