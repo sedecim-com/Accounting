@@ -177,7 +177,7 @@ El informe cuenta `.ts` y `src/database/migrations/*.sql`. Fuera quedan (comando
 | `scripts/rol-auditor.sql` | 186 | 96 | 2 |
 | `.github/workflows/ci.yml` | 181 | 98 | 0 |
 | `src/database/rls-policies.sql` | 146 | 65 | 22 (mixto) |
-| [witness-triage.yml (archivo histórico)](https://github.com/sedecim-com/Accounting/blob/14b91ff5fbc703b36be07bbe7962e042ff3be95f/.github/workflows/witness-triage.yml) | 95 | 52 | 1 |
+| [witness-triage.yml (archivo histórico)](https://github.com/sedecim-com/Accounting/blob/b31e62a993809ece636b6c97baffe0e343c223c1/.github/workflows/witness-triage.yml) | 95 | 52 | 1 |
 | `eslint.config.mjs` | 84 | 6 | 63 (inglés) |
 | `scripts/provision-roles.sql` | 60 | 36 | 0 |
 | `scripts/verify-isolation.sh` | 19 | 9 | 0 |
