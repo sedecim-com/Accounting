@@ -134,11 +134,11 @@ describe('draft approve', () => {
   });
 
   it('the draft of an engine stays in the menu of review', async () => {
-    for (const model of ['mnemosine/income-tax-provision', 'mnemosine/benefit-correction']) {
+    for (const model of ['mnemosyne/income-tax-provision', 'mnemosyne/benefit-correction']) {
       const id = await proposeDraft(ctx, { model });
       const hash = await hashSeen(id);
-      expect(await refused(id, ['approve', id, '--hash', hash, '--yes'], 11)).toContain('mnemosine review');
-      expect(await refused(id, ['reject', id, '--reason', 'no'], 11)).toContain('mnemosine review');
+      expect(await refused(id, ['approve', id, '--hash', hash, '--yes'], 11)).toContain('mnemosyne review');
+      expect(await refused(id, ['reject', id, '--reason', 'no'], 11)).toContain('mnemosyne review');
     }
   });
 
@@ -159,7 +159,7 @@ describe('draft approve', () => {
     });
     const message = await refused(id, ['approve', id, '--hash', await hashSeen(id), '--yes'], 11);
     expect(message).toContain('SIN060101AB1');
-    expect(message).toContain('mnemosine review');
+    expect(message).toContain('mnemosyne review');
     const vendors = await query('SELECT 1 FROM vendors WHERE entity_id = $1', [f.entityId]);
     expect(vendors.rows).toHaveLength(0);
   });

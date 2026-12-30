@@ -4,7 +4,7 @@ import { SecretContextMismatchError, SecretVaultError } from '../../src/services
 import type { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 
 const CTX = { tenantId: 'tenant-a', entityId: 'entity-1', kind: 'efirma' };
-const PREFIX = 'mnemosine/prod';
+const PREFIX = 'mnemosyne/prod';
 const NAME = `${PREFIX}/fiscal/tenant-a/entity-1/efirma`;
 const ARN = `arn:aws:secretsmanager:us-east-1:123456789012:secret:${NAME}-AbCdEf`;
 
@@ -31,7 +31,7 @@ describe('AwsSecretsManagerVault', () => {
   it('creates the secret as binary, with the KMS key and tenant tags', async () => {
     const send = vi.fn().mockResolvedValueOnce({ ARN, VersionId: 'v1' });
     const v = new AwsSecretsManagerVault({
-      region: 'us-east-1', prefix: PREFIX, kmsKeyId: 'alias/mnemosine',
+      region: 'us-east-1', prefix: PREFIX, kmsKeyId: 'alias/mnemosyne',
       client: { send } as unknown as SecretsManagerClient,
     });
     const ref = await v.put(CTX, Buffer.from('material'));
@@ -41,7 +41,7 @@ describe('AwsSecretsManagerVault', () => {
     expect(input.Name).toBe(NAME);
     expect(input.SecretBinary).toBeInstanceOf(Buffer);
     expect(input.SecretString).toBeUndefined(); // binary, not string
-    expect(input.KmsKeyId).toBe('alias/mnemosine');
+    expect(input.KmsKeyId).toBe('alias/mnemosyne');
     expect(input.Tags).toEqual(
       expect.arrayContaining([{ Key: 'tenant_id', Value: 'tenant-a' }])
     );

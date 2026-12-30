@@ -80,11 +80,11 @@ describe('GroundingGuard', () => {
   it('honors a custom answer-length threshold', () => {
     const guard = new GroundingGuard('es', { minAnswerChars: 5 });
     guard.beginTurn();
-    expect(guard.needsNudge('Usa mnemosine review')).toBe(true);
+    expect(guard.needsNudge('Usa mnemosyne review')).toBe(true);
   });
 
   it('the nudge text is labeled as harness-injected, not the user', () => {
-    expect(groundingNudge('en')).toMatch(/MNEMOSINE HARNESS/);
+    expect(groundingNudge('en')).toMatch(/MNEMOSYNE HARNESS/);
     expect(groundingNudge('en')).toMatch(/NOT the user/);
   });
 

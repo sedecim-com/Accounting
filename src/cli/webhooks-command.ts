@@ -14,7 +14,7 @@ import { describeCommand, exitCodeFor, optionByKey, usageError, ExitCode } from 
 import { t, type TranslationKey } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine webhooks (alias: ganchos)
+// mnemosyne webhooks (alias: ganchos)
 // Management surface for inbound webhook tokens (item 22):
 //   create      — issues a token and prints the RAW value ONCE
 //   list        — names, kinds and last use (never tokens/hashes)

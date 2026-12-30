@@ -63,9 +63,9 @@ describe('el registro de códigos del cierre', () => {
     expect(CLOSE_CHECK_ITEMS['rep-missing']).toBe('Payments in period have their REP');
   });
 
-  it('cada código tiene remedio, y el remedio es un comando de mnemosine', () => {
+  it('cada código tiene remedio, y el remedio es un comando de mnemosyne', () => {
     for (const codigo of CLOSE_CHECK_CODES) {
-      expect(REMEDIO_DE[codigo], `${codigo} sin remedio`).toMatch(/^mnemosine /);
+      expect(REMEDIO_DE[codigo], `${codigo} sin remedio`).toMatch(/^mnemosyne /);
     }
   });
 
@@ -291,14 +291,14 @@ describe('inventorySubledgerBox (MNE-001-1214, #1464)', () => {
     }, 'block');
     expect(c.is_complete).toBe(true);
     expect(c.details).toBe(
-      '1 re-costing draft(s) not reviewed: SODA 40.00 dated 2026-04-01 (mnemosine review); ' +
+      '1 re-costing draft(s) not reviewed: SODA 40.00 dated 2026-04-01 (mnemosyne review); ' +
       '1 sale(s) with no cost yet: INV-7 BARE x 5.0000; 1 item(s) whose totals are not those of their movements: OLD'
     );
   });
 
   it('its remedy is the command that names the entries', () => {
     expect(esCodigoDeCierre('inventory-subledger-delta')).toBe(true);
-    expect(REMEDIO_DE['inventory-subledger-delta']).toMatch(/^mnemosine inventory reconcile --as-of/);
+    expect(REMEDIO_DE['inventory-subledger-delta']).toMatch(/^mnemosyne inventory reconcile --as-of/);
   });
 });
 
@@ -334,10 +334,10 @@ describe('subledgerDeltaCheck (MNE-001-035, #98)', () => {
     expect(c.details).toContain('role cxp');
   });
 
-  it('both codes are in the registry, with a remedy that is a mnemosine command', () => {
+  it('both codes are in the registry, with a remedy that is a mnemosyne command', () => {
     for (const code of ['ar-subledger-delta', 'ap-subledger-delta'] as const) {
       expect(esCodigoDeCierre(code)).toBe(true);
-      expect(REMEDIO_DE[code]).toMatch(/^mnemosine a[rp] reconcile/);
+      expect(REMEDIO_DE[code]).toMatch(/^mnemosyne a[rp] reconcile/);
     }
   });
 });
@@ -384,7 +384,7 @@ describe('prepaidAmortizedCheck (MNE-001-129, #128)', () => {
 
   it('the code is in the registry and its remedy is the prepaid run', () => {
     expect(esCodigoDeCierre('prepaid-amortized')).toBe(true);
-    expect(REMEDIO_DE['prepaid-amortized']).toMatch(/^mnemosine prepaid run --period/);
+    expect(REMEDIO_DE['prepaid-amortized']).toMatch(/^mnemosyne prepaid run --period/);
   });
 });
 
@@ -451,7 +451,7 @@ describe('yearMonthsSealedBox (MNE-001-661, #602)', () => {
 
   it('the code is in the registry, with a remedy that names the hard close and the policy', () => {
     expect(esCodigoDeCierre('year-months-sealed')).toBe(true);
-    expect(REMEDIO_DE['year-months-sealed']).toMatch(/^mnemosine close --period <period> --hard/);
+    expect(REMEDIO_DE['year-months-sealed']).toMatch(/^mnemosyne close --period <period> --hard/);
     expect(REMEDIO_DE['year-months-sealed']).toContain('year_seal_with_unsealed_months');
   });
 });
@@ -505,7 +505,7 @@ describe('MNE-001-957 · the fx-revalued box', () => {
 
   it('the code is in the registry, with a remedy that names the run and the policy', () => {
     expect(esCodigoDeCierre('fx-revalued')).toBe(true);
-    expect(REMEDIO_DE['fx-revalued']).toMatch(/^mnemosine closing fx revalue <period>/);
+    expect(REMEDIO_DE['fx-revalued']).toMatch(/^mnemosyne closing fx revalue <period>/);
     expect(REMEDIO_DE['fx-revalued']).toContain('fx_revaluation_missing_at_close');
   });
 });
@@ -546,7 +546,7 @@ describe('MNE-001-957 · the benefits-accrued box', () => {
 
   it('the code is in the registry, with a remedy that names payroll accrue and the policy', () => {
     expect(esCodigoDeCierre('benefits-accrued')).toBe(true);
-    expect(REMEDIO_DE['benefits-accrued']).toMatch(/^mnemosine payroll accrue --period <YYYY-MM>/);
+    expect(REMEDIO_DE['benefits-accrued']).toMatch(/^mnemosyne payroll accrue --period <YYYY-MM>/);
     expect(REMEDIO_DE['benefits-accrued']).toContain('benefit_accrual_missing_at_close');
   });
 });

@@ -56,7 +56,7 @@ import { calendarDateOf, isRealCalendarDate } from '../utils/calendar-date.js';
 import { findingText } from '../i18n/payroll-finding-text.js';
 
 // ============================================================
-// mnemosine isn · mnemosine tax-deposit — LA PUERTA DEL IMPUESTO QUE NO
+// mnemosyne isn · mnemosyne tax-deposit — LA PUERTA DEL IMPUESTO QUE NO
 // EXISTÍA, Y LA DEL PASIVO QUE NADIE APUNTABA
 //
 // F08a puso el motor (services/payroll/mx/isn-calculator.ts) y el acumulador
@@ -606,7 +606,7 @@ export function traducirErrorDeCaptura(err: unknown, estado: string, desde: stri
   const mensaje = err instanceof Error ? err.message : String(err);
   if (codigo === '23505') {
     return conflict(
-      { key: 'payroll.isn_rate_set.duplicate', params: { state: estado, from: desde, command: `mnemosine isn rate list --state ${estado} -a` } },
+      { key: 'payroll.isn_rate_set.duplicate', params: { state: estado, from: desde, command: `mnemosyne isn rate list --state ${estado} -a` } },
       { estado, desde }
     );
   }
@@ -703,41 +703,41 @@ const EJEMPLOS = {
   rateSet: `
 Examples:
   # Capture Jalisco at 3%, effective from the day the reform took effect.
-  mnemosine isn rate set JAL 3% --effective-from 2026-01-01 --legal-basis "Ley de Hacienda de Jalisco art. 41, POE 2025-12-15"
+  mnemosyne isn rate set JAL 3% --effective-from 2026-01-01 --legal-basis "Ley de Hacienda de Jalisco art. 41, POE 2025-12-15"
   # Close a rate the state replaced, then capture the new one.
-  mnemosine isn rate set JAL 0.03 --effective-from 2025-01-01 --superseded-on 2026-01-01 --legal-basis "Jalisco art. 41 (2025)"
+  mnemosyne isn rate set JAL 0.03 --effective-from 2025-01-01 --superseded-on 2026-01-01 --legal-basis "Jalisco art. 41 (2025)"
   # See exactly what would be written, and who it reaches, without writing.
-  mnemosine isn rate set NLE 3% --effective-from 2026-01-01 --legal-basis "..." --dry-run
+  mnemosyne isn rate set NLE 3% --effective-from 2026-01-01 --legal-basis "..." --dry-run
 `,
   rateList: `
 Examples:
   # What is in force today, state by state.
-  mnemosine isn rate list
+  mnemosyne isn rate list
   # Every vigencia ever captured for one state, history included.
-  mnemosine isn rate list --state JAL --all
+  mnemosyne isn rate list --state JAL --all
   # What was in force on the day a pay period closed.
-  mnemosine isn rate list --as-of 2026-03-31 --json
+  mnemosyne isn rate list --as-of 2026-03-31 --json
 `,
   calculate: `
 Examples:
   # The ISN of one pay run, state by state, with whatever is missing named.
-  mnemosine isn calculate --run 5f1c8e3a-0000-4000-8000-000000000001
+  mnemosyne isn calculate --run 5f1c8e3a-0000-4000-8000-000000000001
   # Only one state, for the paper that goes to that state.
-  mnemosine isn calculate --run 5f1c8e3a-0000-4000-8000-000000000001 --state JAL
+  mnemosyne isn calculate --run 5f1c8e3a-0000-4000-8000-000000000001 --state JAL
 `,
   depositList: `
 Examples:
   # What the employer still owes, soonest due first.
-  mnemosine tax-deposit list
+  mnemosyne tax-deposit list
   # One month, everything in it, including what is already deposited.
-  mnemosine tax-deposit list --period 2026-07 --all
+  mnemosyne tax-deposit list --period 2026-07 --all
   # Anything falling due before the 17th, as JSON for a reminder job.
-  mnemosine tax-deposit list --until 2026-08-17 --json
+  mnemosyne tax-deposit list --until 2026-08-17 --json
 `,
 };
 
 // ============================================================
-// mnemosine isn · isn
+// mnemosyne isn · isn
 // ============================================================
 
 export function registerIsnCommand(program: Command, deps: PayrollIsnCommandDeps): void {
@@ -1019,7 +1019,7 @@ export function registerIsnCommand(program: Command, deps: PayrollIsnCommandDeps
               ? t('payroll.isn_rate_list.none_captured')
               : t('payroll.isn_rate_list.none_in_force', { date: alDia, state: estado ?? 'none', count: filas.length });
           err.write(c.yellow(`  ${why}\n`));
-          const command = 'mnemosine isn rate set <STATE> <rate> --effective-from <date> --legal-basis "<law, article, gazette>"';
+          const command = 'mnemosyne isn rate set <STATE> <rate> --effective-from <date> --legal-basis "<law, article, gazette>"';
           err.write(c.dim(`  ${t('payroll.isn_rate_list.capture_hint', { command })}\n`));
         }
         return ExitCode.OK;
@@ -1112,7 +1112,7 @@ export function registerIsnCommand(program: Command, deps: PayrollIsnCommandDeps
         if (legible(opts)) err.write(cabecera);
         if (!criterioDefinido) {
           // The panel key travels inside the command, untranslated.
-          const stateCommand = `mnemosine pending define ${'isn_estado_que_causa'}`;
+          const stateCommand = `mnemosyne pending define ${'isn_estado_que_causa'}`;
           err.write(c.yellow(`  ${t('payroll.isn_calculate.defaults_unanswered', { stateCommand })}\n`));
         }
 
@@ -1162,7 +1162,7 @@ export function registerIsnCommand(program: Command, deps: PayrollIsnCommandDeps
 }
 
 // ============================================================
-// mnemosine tax-deposit · entero
+// mnemosyne tax-deposit · entero
 // ============================================================
 
 export function registerTaxDepositCommand(program: Command, deps: PayrollIsnCommandDeps): void {

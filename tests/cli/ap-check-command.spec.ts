@@ -81,7 +81,7 @@ async function run(...argv: string[]): Promise<{ out: string; code: number }> {
   registerApCommand(program, { palette: plain, shutdown: (c: number) => { code = c; }, reportError: () => undefined });
   const spy = vi.spyOn(process.stdout, 'write').mockImplementation((s) => { out += String(s); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', 'ap', 'check', ...argv]);
+    await program.parseAsync(['node', 'mnemosyne', 'ap', 'check', ...argv]);
   } finally {
     spy.mockRestore();
   }

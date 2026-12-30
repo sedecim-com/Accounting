@@ -116,7 +116,7 @@ const line = (r: CardRow) =>
   [r.kind, r.date, r.units_in ? `+${r.units_in}` : r.units_out ? `-${r.units_out}` : '0', r.value, '=', r.units_held, r.value_held].join(' ');
 
 async function cli(...argv: string[]) {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const seen = { out: '', err: '', exitCode: undefined as number | undefined, errors: [] as string[] };
   const same = (text: string) => text;
   registerInventoryCommand(program, {
@@ -128,7 +128,7 @@ async function cli(...argv: string[]) {
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => { seen.err += String(chunk); return true; });
   try {
     await withTenant(f.tenantId, () =>
-      program.parseAsync(['node', 'mnemosine', 'inventory', ...argv, '--entity', f.entityId, '--tenant', f.tenantId])
+      program.parseAsync(['node', 'mnemosyne', 'inventory', ...argv, '--entity', f.entityId, '--tenant', f.tenantId])
     );
   } finally {
     stdout.mockRestore();

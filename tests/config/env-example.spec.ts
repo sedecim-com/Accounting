@@ -98,7 +98,7 @@ function archivosTs(dir: string): string[] {
  *
  * Las dos indirectas no son adorno. Sin la de la tabla, añadir un proveedor de
  * IA metería una llave nueva sin que nada lo notara. Sin la del alias, el censo
- * tenía un agujero comprobado: MNEMOSINE_NO_BANNER se lee SÓLO así y llevaba
+ * tenía un agujero comprobado: MNEMOSYNE_NO_BANNER se lee SÓLO así y llevaba
  * indocumentada desde que existe, con la prueba en verde. Un censo con un punto
  * ciego es peor que no tenerlo, porque además tranquiliza.
  */
@@ -175,7 +175,7 @@ describe('variablesLeidas', () => {
     const leidas = variablesLeidas(FUENTES);
     expect(leidas.has('DATABASE_URL')).toBe(true); // process.env.X
     expect(leidas.has('ANTHROPIC_API_KEY')).toBe(true); // api_key_env
-    expect(leidas.has('MNEMOSINE_NO_BANNER')).toBe(true); // sólo por alias
+    expect(leidas.has('MNEMOSYNE_NO_BANNER')).toBe(true); // sólo por alias
   });
 });
 
@@ -188,8 +188,8 @@ describe('variablesDeTexto — el censo ve a través del alias', () => {
   });
 
   it('la lectura por alias, cuando el archivo se guarda el entorno', () => {
-    const texto = 'const env = deps.env ?? process.env;\nif (env.MNEMOSINE_NO_BANNER === "1") {}';
-    expect(variablesDeTexto(texto).has('MNEMOSINE_NO_BANNER')).toBe(true);
+    const texto = 'const env = deps.env ?? process.env;\nif (env.MNEMOSYNE_NO_BANNER === "1") {}';
+    expect(variablesDeTexto(texto).has('MNEMOSYNE_NO_BANNER')).toBe(true);
   });
 
   it('también cuando el entorno se copia con spread', () => {
@@ -249,9 +249,9 @@ describe('.env.example es el censo, no una lista escrita a mano', () => {
     ).toEqual([]);
   });
 
-  it('MNEMOSINE_PROVIDER va vacío: un .env copiado no tapa el default_provider que guarda init', () => {
-    const m = /^MNEMOSINE_PROVIDER=(.*)$/m.exec(ejemplo);
-    expect(m, 'MNEMOSINE_PROVIDER debe estar declarado en .env.example').not.toBeNull();
+  it('MNEMOSYNE_PROVIDER va vacío: un .env copiado no tapa el default_provider que guarda init', () => {
+    const m = /^MNEMOSYNE_PROVIDER=(.*)$/m.exec(ejemplo);
+    expect(m, 'MNEMOSYNE_PROVIDER debe estar declarado en .env.example').not.toBeNull();
     expect(m?.[1].trim()).toBe('');
   });
 

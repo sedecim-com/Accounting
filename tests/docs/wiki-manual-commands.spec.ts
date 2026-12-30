@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Command } from 'commander';
 import { describe, expect, it } from 'vitest';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import { CLOSE_CHECK_ITEMS } from '../../src/services/accounting/period-close.js';
 import { fencedLines, problemWith } from '../helpers/cli-invocations.js';
 
@@ -16,7 +16,7 @@ import { fencedLines, problemWith } from '../helpers/cli-invocations.js';
 // `account map check --level 3` stayed in three manuals after the flag was
 // retired. This spec holds the part a machine can hold, against the shipped
 // commander tree:
-//   1. every `mnemosine ...` line inside a fenced block lands on a real node,
+//   1. every `mnemosyne ...` line inside a fenced block lands on a real node,
 //      and every flag it passes is declared on that node or an ancestor and
 //      is not marked retired;
 //   2. no manual says "no hay / no existe `<command>`" about a command path
@@ -32,10 +32,10 @@ const MANUALS = fs
   .filter((f) => /^Manual-.*\.md$/.test(f) || f === 'Puesta-en-marcha.md')
   .sort();
 
-/** Every `mnemosine` invocation inside a fenced block, continuation lines joined. */
+/** Every `mnemosyne` invocation inside a fenced block, continuation lines joined. */
 function fencedInvocations(file: string): { where: string; line: string }[] {
   return fencedLines(fs.readFileSync(path.join(WIKI, file), 'utf8'))
-    .filter(({ line }) => /(^|\s)mnemosine(\s|$)/.test(line))
+    .filter(({ line }) => /(^|\s)mnemosyne(\s|$)/.test(line))
     .map(({ at, line }) => ({ where: `${file}:${at}`, line: line.trim() }));
 }
 
@@ -54,19 +54,19 @@ function commandPaths(node: Command, prefix: string[] = []): string[] {
  * no existe").
  */
 const FAMILY_NAMES: readonly (readonly [string, RegExp])[] = [
-  ['batch', /`(?:mnemosine )?batch\b|familia que (?:valida|aplica)|aplicar? (?:ese |el |un )?lote/i],
+  ['batch', /`(?:mnemosyne )?batch\b|familia que (?:valida|aplica)|aplicar? (?:ese |el |un )?lote/i],
   ['period reopen', /period reopen|reabr(?:ir|e)\b/i],
-  ['cashflow', /`(?:mnemosine )?cashflow\b|flujos? de efectivo|NIF B-2\b/i],
-  ['e-accounting', /`(?:mnemosine )?e-accounting\b|contabilidad electr[oó]nica|p[oó]lizas y (?:los )?auxiliares/i],
-  ['diot', /`(?:mnemosine )?diot\b|\bDIOT\b/],
-  ['bank', /`(?:mnemosine )?bank\b|conciliar el banco|conciliaci[oó]n bancaria|familia de bancos/i],
+  ['cashflow', /`(?:mnemosyne )?cashflow\b|flujos? de efectivo|NIF B-2\b/i],
+  ['e-accounting', /`(?:mnemosyne )?e-accounting\b|contabilidad electr[oó]nica|p[oó]lizas y (?:los )?auxiliares/i],
+  ['diot', /`(?:mnemosyne )?diot\b|\bDIOT\b/],
+  ['bank', /`(?:mnemosyne )?bank\b|conciliar el banco|conciliaci[oó]n bancaria|familia de bancos/i],
   // Written up as missing in the manuals after it shipped (#441).
-  ['sat download', /`(?:mnemosine )?sat download\b|descarga masiva|descargar? (?:los )?CFDI|bajar los CFDI/i],
+  ['sat download', /`(?:mnemosyne )?sat download\b|descarga masiva|descargar? (?:los )?CFDI|bajar los CFDI/i],
 ];
 
 /** How the old manuals said "this is not here". */
 const DENIAL =
-  /no existe|todavía no|no hay (?:comando|familia|descarga)|no est[aá] construid[ao]|fuera de mnemosine|no se generan?\b|no genere\b|\|\s*(?:—\s*\|\s*)?\*\*No\*\*\s*\||❌/i;
+  /no existe|todavía no|no hay (?:comando|familia|descarga)|no est[aá] construid[ao]|fuera de mnemosyne|no se generan?\b|no genere\b|\|\s*(?:—\s*\|\s*)?\*\*No\*\*\s*\||❌/i;
 
 /** The families a manual line denies: a family name and a denial on the same line. */
 function familiesDenied(text: string): string[] {
@@ -118,7 +118,7 @@ describe('the wiki manuals and the shipped command tree', () => {
     expect(MANUALS).toContain('Puesta-en-marcha.md');
   });
 
-  it('every fenced mnemosine invocation parses against the tree', () => {
+  it('every fenced mnemosyne invocation parses against the tree', () => {
     const invocations = MANUALS.flatMap(fencedInvocations);
     expect(invocations.length).toBeGreaterThan(100);
     const broken = invocations
@@ -131,7 +131,7 @@ describe('the wiki manuals and the shipped command tree', () => {
   it('no manual says a command the tree has does not exist', () => {
     const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const denials = commandPaths(program).map(
-      (p) => [p, new RegExp(`no (?:hay|existen?)(?: ni)?\\s+\`(?:mnemosine )?${escape(p)}\``, 'i')] as const
+      (p) => [p, new RegExp(`no (?:hay|existen?)(?: ni)?\\s+\`(?:mnemosyne )?${escape(p)}\``, 'i')] as const
     );
     const found = MANUALS.flatMap((file) =>
       fs
@@ -159,25 +159,25 @@ describe('the wiki manuals and the shipped command tree', () => {
       ['cashflow', '| Estado de flujos de efectivo (NIF B-2) | ❌ No existe | Fuera del sistema |'],
       ['cashflow', '| Estado de flujos de efectivo (NIF B-2) | — | **No** |'],
       ['e-accounting', '| XML de contabilidad electrónica (Anexo 24) | ❌ No existe el generador | Exportar la balanza a CSV y armarlo fuera |'],
-      ['e-accounting', 'hay que hacerlo aunque hoy mnemosine todavía no genere el XML de contabilidad electrónica'],
+      ['e-accounting', 'hay que hacerlo aunque hoy mnemosyne todavía no genere el XML de contabilidad electrónica'],
       // As they stood before 1.0, with both generators already shipped.
       ['e-accounting', '| Pólizas y auxiliares del Anexo 24 en XML | — | **No** |'],
       ['e-accounting', '- **Anexo 24.** `e-accounting` arma el catálogo y la balanza. Las pólizas y los auxiliares en XML no se generan.'],
       ['diot', '| DIOT | ❌ No existe | `vendor list --no-tax-id` para desbloquear los RFC faltantes; el armado, fuera |'],
       ['diot', '| DIOT | — | **No** |'],
       ['bank', 'No existe `bank`, ni `banco`, ni `conciliacion` en el árbol de comandos.'],
-      ['bank', 'Y lo que sigue haciéndose fuera de mnemosine, sin excepción: bajar los CFDI del portal del SAT, timbrar, cancelar, emitir los REP, conciliar el banco y generar la contabilidad electrónica y la DIOT.'],
+      ['bank', 'Y lo que sigue haciéndose fuera de mnemosyne, sin excepción: bajar los CFDI del portal del SAT, timbrar, cancelar, emitir los REP, conciliar el banco y generar la contabilidad electrónica y la DIOT.'],
       // As they stood before the bulk download was written up.
-      ['sat download', '**No existe la descarga masiva de CFDI desde mnemosine.** La familia `sat` sólo tiene `cred`; su ayuda promete «and CFDI download» y esa parte no está construida. El paso es manual:'],
+      ['sat download', '**No existe la descarga masiva de CFDI desde mnemosyne.** La familia `sat` sólo tiene `cred`; su ayuda promete «and CFDI download» y esa parte no está construida. El paso es manual:'],
       ['sat download', '- bajar los CFDI del portal del SAT: la descarga masiva no está construida;'],
       ['sat download', '- **No hay descarga masiva de CFDI del SAT.** La familia `sat` administra credenciales y nada más.'],
-      ['sat download', '| Descargar los CFDI del portal del SAT | ❌ No existe. `mnemosine sat` sólo tiene `cred` | Bajar el ZIP del portal a mano y descomprimirlo antes de `ingest` |'],
+      ['sat download', '| Descargar los CFDI del portal del SAT | ❌ No existe. `mnemosyne sat` sólo tiene `cred` | Bajar el ZIP del portal a mano y descomprimirlo antes de `ingest` |'],
     ];
     for (const [family, sentence] of old) expect(familiesDenied(sentence), sentence).toContain(family);
     // Still true, and must stay sayable: filing is the accountant's act.
     expect(familiesDenied('- sellar con la e.firma y presentar ante el SAT los XML del Anexo 24 y la DIOT.')).toEqual([]);
     // Nobody has run the bulk download against the real SAT, and the manuals say so.
-    expect(familiesDenied('- **Una descarga masiva probada contra el SAT real.** `mnemosine sat download` existe y sólo se ha probado contra un simulador.')).toEqual([]);
+    expect(familiesDenied('- **Una descarga masiva probada contra el SAT real.** `mnemosyne sat download` existe y sólo se ha probado contra un simulador.')).toEqual([]);
   });
 
   it('no manual repeats a claim the code has since made false', () => {
@@ -202,7 +202,7 @@ describe('the wiki manuals and the shipped command tree', () => {
     const close = section('Manual-Bancos-y-conciliacion.md', '## Qué ve el cierre de mes');
     expect(close).toContain(CLOSE_CHECK_ITEMS['bank-reconciled']);
     expect(close).toContain(CLOSE_CHECK_ITEMS['bank-variance-frozen']);
-    expect(section('Manual-Bancos-y-conciliacion.md', '## 5. Explicar la diferencia')).toContain('mnemosine review');
+    expect(section('Manual-Bancos-y-conciliacion.md', '## 5. Explicar la diferencia')).toContain('mnemosyne review');
   });
 
   it('the reopen of a hard-closed period teaches the second close the CLI prints', () => {
@@ -211,11 +211,11 @@ describe('the wiki manuals and the shipped command tree', () => {
   });
 
   it('catches the two defects #325 found, so the guard is not vacuous', () => {
-    expect(problemWith('mnemosine account map check --scheme sat-agrupador --level 3 --strict')).toMatch(/retired option --level/);
-    expect(problemWith('mnemosine banca')).toMatch(/not a subcommand/);
-    expect(problemWith('npm run mnemosine -- period reopen 2026-07 --dry-run')).toBeNull();
+    expect(problemWith('mnemosyne account map check --scheme sat-agrupador --level 3 --strict')).toMatch(/retired option --level/);
+    expect(problemWith('mnemosyne banca')).toMatch(/not a subcommand/);
+    expect(problemWith('npm run mnemosyne -- period reopen 2026-07 --dry-run')).toBeNull();
     // A placeholder is a positional, not the end of the line: the flags after it are checked.
-    expect(problemWith('mnemosine batch show <batch_id> --errors-only')).toBeNull();
-    expect(problemWith('mnemosine batch show <batch_id> --error-only')).toMatch(/unknown option --error-only/);
+    expect(problemWith('mnemosyne batch show <batch_id> --errors-only')).toBeNull();
+    expect(problemWith('mnemosyne batch show <batch_id> --error-only')).toMatch(/unknown option --error-only/);
   });
 });

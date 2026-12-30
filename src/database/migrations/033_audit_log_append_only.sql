@@ -9,13 +9,13 @@
 --
 -- El cierre es de DOS capas, y hacen falta las dos:
 --
---   1. PRIVILEGIOS. Se revoca UPDATE, DELETE y TRUNCATE a mnemosine_app
+--   1. PRIVILEGIOS. Se revoca UPDATE, DELETE y TRUNCATE a mnemosyne_app
 --      y a PUBLIC. Es la barrera barata: Postgres la aplica antes de
 --      ejecutar nada.
 --   2. DISPARADOR. El dueño del esquema y el superusuario ignoran los
 --      privilegios de tabla, así que la primera capa no los detiene. El
 --      disparador sí: se dispara para todos por igual, incluido
---      mnemosine_owner corriendo migraciones.
+--      mnemosyne_owner corriendo migraciones.
 --
 -- Deliberadamente NO hay puerta de escape. Un renglón escrito por error
 -- se corrige con otro renglón que lo diga —igual que un asiento
@@ -64,9 +64,9 @@ REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_log FROM PUBLIC;
 
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_app') THEN
-    REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_log FROM mnemosine_app;
-    GRANT INSERT, SELECT ON public.audit_log TO mnemosine_app;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosyne_app') THEN
+    REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_log FROM mnemosyne_app;
+    GRANT INSERT, SELECT ON public.audit_log TO mnemosyne_app;
   END IF;
 END $$;
 

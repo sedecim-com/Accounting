@@ -9,13 +9,13 @@ vi.mock('../../src/database/connection.js', () => ({
 import { vendorCreateCommand } from '../../src/services/xml-ingestion/pre-registration-service.js';
 
 /**
- * Runs the printed command in a real bash where `mnemosine` is a harmless
+ * Runs the printed command in a real bash where `mnemosyne` is a harmless
  * stub that prints each argument it received, one per line and NUL-free. A
  * second stub catches any word the shell would run as a separate command.
  */
 function interpret(command: string): { argv: string[]; strays: string[] } {
   const script = [
-    'mnemosine() { for a in "$@"; do printf "ARG:%s\\n" "$a"; done; }',
+    'mnemosyne() { for a in "$@"; do printf "ARG:%s\\n" "$a"; done; }',
     'command_not_found_handle() { printf "STRAY:%s\\n" "$1"; }',
     command,
     'wait',
@@ -44,6 +44,6 @@ describe('the refusal command for an unknown CFDI issuer (#318, Witness WIT-01 o
 
   it('prints the quoted form the refusal message shows', () => {
     expect(vendorCreateCommand("O'Nuevo", 'A&B010101AAA'))
-      .toBe("mnemosine vendor create 'O'\\''Nuevo' --tax-id 'A&B010101AAA'");
+      .toBe("mnemosyne vendor create 'O'\\''Nuevo' --tax-id 'A&B010101AAA'");
   });
 });

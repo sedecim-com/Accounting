@@ -99,7 +99,7 @@ describe('a US worker with no work state is refused, not paid without state tax 
     const err = run.refusal as ValidationError;
     expect(err.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.us_work_state_missing');
     expect(err.details).toEqual({ employees: ['US-1117-A'] });
-    expect(err.message).toContain('mnemosine employee edit US-1117-A --work-state <key>');
+    expect(err.message).toContain('mnemosyne employee edit US-1117-A --work-state <key>');
     expect(err.message).toContain('No paycheck was written');
     expect(run.paychecks).toEqual([]); // develop: [{ number: 'US-1117-A', states: [] }]
     expect(run.status).toBe('draft');
@@ -114,8 +114,8 @@ describe('a US worker with no work state is refused, not paid without state tax 
     const err = run.refusal as ValidationError;
     expect(err.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.us_work_state_missing');
     expect(err.details).toEqual({ employees: ['US-1117-C', 'US-1117-D'] });
-    expect(err.message).toContain('mnemosine employee edit US-1117-C --work-state <key>');
-    expect(err.message).toContain('mnemosine employee edit US-1117-D --work-state <key>');
+    expect(err.message).toContain('mnemosyne employee edit US-1117-C --work-state <key>');
+    expect(err.message).toContain('mnemosyne employee edit US-1117-D --work-state <key>');
     expect(err.message).not.toContain('US-1117-B');
     expect(run.paychecks).toEqual([]);
   });

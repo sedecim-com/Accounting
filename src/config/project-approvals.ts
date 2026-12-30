@@ -7,13 +7,13 @@ import { z } from 'zod';
 // ============================================================
 // WHAT A PERSON APPROVED OF A SHARED PROJECT FILE (MNE-001-452, #645)
 //
-// A project's mnemosine.config.json is versioned and shared with whoever
-// clones it. What it asks this person's mnemosine to run, or where it asks to
+// A project's mnemosyne.config.json is versioned and shared with whoever
+// clones it. What it asks this person's mnemosyne to run, or where it asks to
 // send their key, is approved once by that person with
-// `mnemosine providers approve <profile>`, as `direnv allow` approves an
+// `mnemosyne providers approve <profile>`, as `direnv allow` approves an
 // .envrc, and recorded here, under THEIR home directory: never in the
 // project, never in the database. The folder's ./.env is approved the same way
-// with `mnemosine config approve` (src/config/env-file.ts), which is why this
+// with `mnemosyne config approve` (src/config/env-file.ts), which is why this
 // store lives in src/config and imports nothing of it.
 //
 // SECURITY: the store holds a key DERIVED from what was approved, never the
@@ -42,7 +42,7 @@ const fileSchema = z
 type ApprovalFile = z.infer<typeof fileSchema>;
 
 export function projectApprovalsPath(home = os.homedir()): string {
-  return path.join(home, '.mnemosine', 'project-approvals.json');
+  return path.join(home, '.mnemosyne', 'project-approvals.json');
 }
 
 /** The project file as approved: its real path, so a symlink is the same file. */

@@ -213,8 +213,8 @@ describe('MNE-001-1226 · the English comes from the catalogue', () => {
 
 describe('MNE-001-1226 · what a surface needs beside the text', () => {
   it.each([
-    ['previous-period-closed', 'mnemosine close  (sin --period cierra siempre el más viejo)'],
-    ['entries-posted', 'mnemosine entry post <entry_number>  (o mnemosine review para los pendientes de aprobación)'],
+    ['previous-period-closed', 'mnemosyne close  (sin --period cierra siempre el más viejo)'],
+    ['entries-posted', 'mnemosyne entry post <entry_number>  (o mnemosyne review para los pendientes de aprobación)'],
   ] as const)('the remedy of %s travels with its key', async (code, spanish) => {
     database(ONE_OFFENDER);
     const explained = await explainCloseCheck(ENTITY, 'p-1', code);

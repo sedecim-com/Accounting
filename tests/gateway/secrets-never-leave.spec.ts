@@ -69,8 +69,8 @@ describe('secrets never leave the gateway', () => {
     h.api.respond = (_req, res) => res.end('{}');
     await keep(h.read('/v1/portfolio', sessionPair));
     await keep(h.request('GET', `/auth/callback?code=${code}&state=wrong`, { cookie: sessionPair }));
-    await keep(h.request('POST', '/v1/portfolio', { cookie: sessionPair, 'x-mnemosine-request': '1', origin: PUBLIC_ORIGIN }));
-    await keep(h.request('POST', '/auth/logout', { cookie: sessionPair, 'x-mnemosine-request': '1', origin: PUBLIC_ORIGIN }));
+    await keep(h.request('POST', '/v1/portfolio', { cookie: sessionPair, 'x-mnemosyne-request': '1', origin: PUBLIC_ORIGIN }));
+    await keep(h.request('POST', '/auth/logout', { cookie: sessionPair, 'x-mnemosyne-request': '1', origin: PUBLIC_ORIGIN }));
     await keep(h.read('/v1/portfolio', sessionPair));
 
     const verifier = h.idp.tokenCalls[0].params.get('code_verifier') ?? '';

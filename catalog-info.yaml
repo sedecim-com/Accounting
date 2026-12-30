@@ -11,9 +11,9 @@
 # comandos) NO viven aquí: se preguntan al árbol (AGENTS.md, «Antes de
 # escribir una línea»).
 
-name: accounting                 # nombre del repo en GitHub (sedecim-com/Accounting); el producto se llama mnemosine
+name: accounting                 # nombre del repo en GitHub (sedecim-com/Accounting); el producto se llama mnemosyne
 id_prefix: MNE                   # prefijo de las tareas MNE-<PRD>-<nnn> (§12.5). No ACC: choca con la familia acceso-*
-type: service                    # CLI `mnemosine` + API REST /v1 sobre el mismo motor; el producto es el CLI
+type: service                    # CLI `mnemosyne` + API REST /v1 sobre el mismo motor; el producto es el CLI
 lifecycle: experimental          # sin despliegue de producción declarado; la ruta al MVP es #329
 domain: contabilidad             # contabilidad de despachos y cumplimiento fiscal MX
 owners: ["@vic2099"]             # .github/CODEOWNERS
@@ -23,7 +23,7 @@ language: typescript
 runtime: node-22                 # package.json engines ">=22.12"; CI y docker/Dockerfile en Node 22
 
 provides:
-  - api: mnemosine-rest-v1       # contrato v0 = docs/openapi.json, generado del código y vigilado en CI (--check)
+  - api: mnemosyne-rest-v1       # contrato v0 = docs/openapi.json, generado del código y vigilado en CI (--check)
     # CONTRACT: a path or method no route serves answers 404 {errors:[{code:'ROUTE_NOT_FOUND',
     # message}], meta:{request_id, timestamp, version, language}} with Content-Language and
     # Vary: Accept-Language, instead of Express's text/html "Cannot GET …" page (MNE-001-150,
@@ -419,15 +419,26 @@ provides:
     # each result adds group_id and reason; `unmatched` counts the lines of the call. Both
     # write the group, the seal of the book line and the audit row they used to leave out.
     # Rollback: revert the commit; nothing is migrated and stored matches do not change.
-  - cli: mnemosine               # superficie medida por `npm run catalogo:estado`
-    # CONTRACT: mnemosine.config.json accepts an optional `models` map, profile name to
+    # CONTRACT (MNE-001-1459, breaking, authorized by the owner on 2026-12-30): the product has
+    # one name, Mnemosyne, and nothing recognizes the earlier spelling. In this API the header
+    # the web gateway asks for is `X-Mnemosyne-Request`. In the terminal, the command and its
+    # npm script are `mnemosyne`, the variables are `MNEMOSYNE_*`, the folder is `~/.mnemosyne`
+    # and the project file `mnemosyne.config.json`. In the database, the five roles are
+    # `mnemosyne_app`, `_owner`, `_auditor`, `_refresher` and `_verifier`, and the setup user is
+    # `system@mnemosyne.local`. The sealed files, the vault, the backups and the closing packs
+    # carry the name in their marks. Paths, bodies, codes and amounts do not change. There is no
+    # alias and no reader of the earlier marks: only test installations existed. A database, a
+    # key or a backup made before is opened by the version that made it. Rollback: revert the
+    # commit, and use the database and the keys from before.
+  - cli: mnemosyne               # superficie medida por `npm run catalogo:estado`
+    # CONTRACT: mnemosyne.config.json accepts an optional `models` map, profile name to
     # model id (MNE-001-441, #644); a name that is no built-in and no profile of the same
     # file is refused with the names. `init --section ai` now writes `default_provider`
-    # and `models.<p>` to the config file that wins, creates ~/.mnemosine/config.json
+    # and `models.<p>` to the config file that wins, creates ~/.mnemosyne/config.json
     # instead of a project file, asks before writing a project file (default No), and
-    # writes a typed key to ~/.mnemosine/.env instead of ./.env. Rollback: remove
+    # writes a typed key to ~/.mnemosyne/.env instead of ./.env. Rollback: remove
     # `models` from any config file, which the previous build refuses.
-    # CONTRACT: a profile in mnemosine.config.json accepts optional `reasoning_effort`
+    # CONTRACT: a profile in mnemosyne.config.json accepts optional `reasoning_effort`
     # (the openai SDK's enum: none, minimal, low, medium, high, xhigh, max) and
     # `stream_usage` is typed on the profile (MNE-001-442, #644); a value outside the
     # enum is refused. Rollback: remove `reasoning_effort` from any profile, which the
@@ -442,26 +453,26 @@ provides:
     # CONTRACT: an api_key_cmd that fails or prints nothing raises CredentialHelperError
     # with a fixed message (the profile and its exit code or its 10 s limit), never its
     # command or stderr; it is not a missing credential, so `ingest` fails at start. On
-    # an openai-compatible profile from ~/.mnemosine/config.json the helper is the openai
+    # an openai-compatible profile from ~/.mnemosyne/config.json the helper is the openai
     # SDK's async apiKey, re-run after five minutes and after a 401; from a project file
     # it runs once per session (src/ai/providers/credential-helper.ts, MNE-001-446, #644).
     # CONTRACT (MNE-001-452, #645, breaking for a shared project file; experimental
-    # surface, the owner's «D3 con salida»): an api_key_cmd read from ./mnemosine.config.json
-    # runs only after the person running mnemosine approves that exact command, for that
-    # file and host, with `mnemosine providers approve <profile>`, recorded as a hash in
-    # ~/.mnemosine/project-approvals.json (0600); a changed command or host asks again, and
+    # surface, the owner's «D3 con salida»): an api_key_cmd read from ./mnemosyne.config.json
+    # runs only after the person running mnemosyne approves that exact command, for that
+    # file and host, with `mnemosyne providers approve <profile>`, recorded as a hash in
+    # ~/.mnemosyne/project-approvals.json (0600); a changed command or host asks again, and
     # an unapproved one raises ProjectFileRefusalError naming the field and the command to
     # type, never the helper's text. An approved one renews like the person's own.
-    # `"project_helpers": "approved" | "never"`, read from ~/.mnemosine/config.json only,
+    # `"project_helpers": "approved" | "never"`, read from ~/.mnemosyne/config.json only,
     # picks that approval (the default) or never running a project file's helper. A
     # project file with a credential written by hand (an auth-named header or a key-shaped
     # header value, a key-shaped api_key_cmd, model, models.<p> or api_key_env, a base_url
     # with a password or a key) is refused at load, naming the field and never its value,
     # with no `.rejected-` copy and no key that changes it. Readiness says «not approved»
     # and doctor fails with the approve command. Rollback: revert; delete
-    # ~/.mnemosine/project-approvals.json; the previous build refuses `project_helpers`.
+    # ~/.mnemosyne/project-approvals.json; the previous build refuses `project_helpers`.
     # CONTRACT (MNE-001-452 part B, #645): listProfiles layers built-ins, then the
-    # providers and models of ~/.mnemosine/config.json, then the project file's, and
+    # providers and models of ~/.mnemosyne/config.json, then the project file's, and
     # returns each profile's origin; every other key keeps the first file that exists. A
     # user file that does not parse now stops a folder with a project file too. A
     # project profile whose api_key_env is set is refused (ProjectFileRefusalError,
@@ -479,8 +490,8 @@ provides:
     # (exit 5). Loader variables of that file are not taken, with one line on stderr.
     # That ./.env is loaded only in the folder of the running installation (by real path)
     # or once `config approve` recorded that file with that content in
-    # ~/.mnemosine/project-approvals.json; otherwise one line on stderr names it and the
-    # command, and only the shell and ~/.mnemosine/.env count. `init` neither reads nor
+    # ~/.mnemosyne/project-approvals.json; otherwise one line on stderr names it and the
+    # command, and only the shell and ~/.mnemosyne/.env count. `init` neither reads nor
     # writes one that is not taken.
     # Both approvals bind the destination as origins (scheme and host) resolved as the
     # SDKs do: base_url, else OPENAI_BASE_URL, for openai-compatible; ANTHROPIC_BASE_URL
@@ -500,16 +511,16 @@ provides:
     # DYLD_*, PYTHONSTARTUP and PYTHONPATH. A script that sources other project files is
     # bound only by its own content. Store keys are scrypt (N 2^14, r 8, p 1) with a 16-byte salt
     # kept in the store; a store without a salt approves nothing.
-    # CONTRACT: mnemosine.config.json accepts an optional `jobs` object whose one key,
+    # CONTRACT: mnemosyne.config.json accepts an optional `jobs` object whose one key,
     # `run_due`, is "adopted" or "all" (MNE-001-453, #646); another value or key is
-    # refused. Only ~/.mnemosine/config.json is read for it. `jobs run-due` unset runs
+    # refused. Only ~/.mnemosyne/config.json is read for it. `jobs run-due` unset runs
     # every due job as before and adds a notice on stderr naming the jobs it ran that
     # its operator has not adopted; "all" adds a first line on stdout; "adopted" runs
-    # only the jobs in ~/.mnemosine/adopted-jobs.json and lists the rest. New leaves
+    # only the jobs in ~/.mnemosyne/adopted-jobs.json and lists the rest. New leaves
     # `jobs adopt [id] [--list]` and `jobs unadopt <id>`; `jobs create` adopts the new
     # job for its creator. Rollback: remove `jobs` from the config file, which the
-    # previous build refuses, and delete ~/.mnemosine/adopted-jobs.json.
-    # CONTRACT: mnemosine.config.json is refused with the same zod 3 prose, pinned by
+    # previous build refuses, and delete ~/.mnemosyne/adopted-jobs.json.
+    # CONTRACT: mnemosyne.config.json is refused with the same zod 3 prose, pinned by
     # tests/ai/providers/config-contract.spec.ts (#367), and the same two tightenings
     # apply: 1e999 as budget.daily_usd, budget.monthly_usd or ingest.auto_post_max_amount
     # (T1), and an integer beyond 2^53 - 1 as compaction.threshold_tokens,
@@ -630,12 +641,12 @@ provides:
     # `language` and `language_source` (configured | jurisdiction), and `entity list`
     # `language`, after the columns they had. Rollback: revert the commit; the nullable
     # column `legal_entities.language` stays and nothing reads it.
-    # CONTRACT: with no --locale, MNEMOSINE_LOCALE or config locale, the CLI and the agent use
+    # CONTRACT: with no --locale, MNEMOSYNE_LOCALE or config locale, the CLI and the agent use
     # the language of the entity in context: for help, the pinned or only entity; for a
-    # command's own lines, the entity it resolves; for the agent, its session's; mnemosine
+    # command's own lines, the entity it resolves; for the agent, its session's; mnemosyne
     # idioma <tag> sets one for you (MNE-001-468, #655). A US entity's user who chose nothing
     # reads English. No key of json or csv changes. Rollback: revert the commit; the key
-    # `entityLanguage` left in ~/.mnemosine/state.json is ignored.
+    # `entityLanguage` left in ~/.mnemosyne/state.json is ignored.
   - file: sat-anexo24            # XML de catálogo, balanza, pólizas y auxiliares (a requerimiento, MNE-001-054); DIOT, SUA, CFDI de nómina (los presenta el contribuyente, en el portal).
     # CONTRACT: under efirma_sellado_contabilidad_electronica = sellar_con_custodia,
     # `e-accounting catalog seal` and `balance seal` hand over the archived CtaCatalogo and
@@ -732,7 +743,7 @@ external:
   - contalink                    # sistema contable externo: lectura (onboarding, diff de balanza) y escritura por la cola revisada ai_external_ops
     # CONTRACT: src/services/integrations/accounting/registry.ts builds the Contalink adapter
     # only with the acting entity's own key (external_system_credentials + vault, migration
-    # 171, #357). The key's RFC is ATTESTED by whoever registers it (mnemosine init --section
+    # 171, #357). The key's RFC is ATTESTED by whoever registers it (mnemosyne init --section
     # import), must equal the entity's RFC at registration and is re-checked against the
     # entity's current RFC at every use. Nothing reads back from Contalink which company the
     # key opens. There is no process-wide CONTALINK_API_KEY.
@@ -860,7 +871,7 @@ external:
     # over its synthetic golden set; ingest, jobs run-due and init's import refuse it, and
     # a failover walk never moves into it (src/ai/providers/trial-endpoint.ts,
     # MNE-001-448, #644).
-    # CONTRACT: `mnemosine status` probes an `anthropic` profile through the SDK client
+    # CONTRACT: `mnemosyne status` probes an `anthropic` profile through the SDK client
     # the session builds (src/ai/providers/anthropic-client.ts): the profile's key or the
     # SDK's own sources, its headers and its host, never the profile's base_url or
     # headers, one 1-token request with no retry (MNE-001-447, #644).
@@ -869,7 +880,7 @@ external:
 
 depends_on_libs: []
 datastores:
-  - "postgres:mnemosine"         # dueño único; RLS por inquilino
+  - "postgres:mnemosyne"         # dueño único; RLS por inquilino
   - "redis:rate-limit"           # sólo el limitador de la API REST
 
 related_repos:                   # extensión propuesta; ver docs/platform/inventory.md

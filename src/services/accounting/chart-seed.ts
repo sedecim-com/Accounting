@@ -6,7 +6,7 @@ import { fiscalStratumOf, type EntityWithJurisdiction } from '../jurisdiction/ju
  * Catálogo de cuentas base para una entidad mexicana.
  *
  * Vivía embebido en src/database/seed.ts, donde solo lo alcanzaba `npm run
- * seed`. Se extrajo aquí porque `mnemosine init` NUNCA creaba catálogo: una
+ * seed`. Se extrajo aquí porque `mnemosyne init` NUNCA creaba catálogo: una
  * entidad recién creada no tenía ninguna de las cuentas que ROLE_MAP espera,
  * así que sembrar los roles a secas dejaba trece sin mapear —incluidos cxc,
  * cxp, banco, ingreso, gasto e IVA—, que son justo los que necesitan

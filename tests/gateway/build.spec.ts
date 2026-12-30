@@ -34,7 +34,7 @@ function filesUnder(dir: string, base = dir): string[] {
 }
 
 beforeAll(() => {
-  workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-web-build-'));
+  workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-web-build-'));
   modulesDir = path.join(workDir, 'modules');
   const configPath = path.join(ROOT, 'tsconfig.web.json');
   const config = ts.readConfigFile(configPath, (file) => ts.sys.readFile(file));
@@ -136,7 +136,7 @@ describe('the shell', () => {
   });
 
   it('carries no translatable prose: the page sets its title and skip link from the catalog', () => {
-    const visible = textOutsideTags(shell).replace('mnemosine', '').trim();
+    const visible = textOutsideTags(shell).replace('mnemosyne', '').trim();
     expect(visible).toBe('');
     expect(shell).toMatch(/<a id="skip-link" class="skip-link" href="#app"><\/a>/);
     expect(shell).toMatch(/<main id="app" tabindex="-1"><\/main>/);

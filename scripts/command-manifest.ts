@@ -22,7 +22,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { buildCommandManifest, CommandManifestError, renderCommandManifest } from '../src/cli/command-manifest.js';
-import { program } from '../src/cli/mnemosine.js';
+import { program } from '../src/cli/mnemosyne.js';
 import { exitWhenDrained } from './lib/exit-when-drained.js';
 
 const ROOT = path.resolve(__dirname, '..');

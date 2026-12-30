@@ -164,15 +164,15 @@ describe('rep_unknown_document says what the code does (#667)', () => {
   });
 
   it('what I do names the review and the person run of rep reconcile, not a link that resolves itself', () => {
-    expect(text('en', 'what')).toMatch(/mnemosine rep reconcile/);
-    expect(text('es', 'what')).toMatch(/mnemosine rep reconcile/);
+    expect(text('en', 'what')).toMatch(/mnemosyne rep reconcile/);
+    expect(text('es', 'what')).toMatch(/mnemosyne rep reconcile/);
     expect(text('en', 'what')).not.toMatch(/resolves itself/);
     expect(text('es', 'what')).not.toMatch(/se resuelve solo/);
   });
 
   it('the impact names waiting for rep reconcile, and neither asks about the tax nor promises a warning', () => {
-    expect(text('en', 'impact')).toMatch(/mnemosine rep reconcile/);
-    expect(text('es', 'impact')).toMatch(/mnemosine rep reconcile/);
+    expect(text('en', 'impact')).toMatch(/mnemosyne rep reconcile/);
+    expect(text('es', 'impact')).toMatch(/mnemosyne rep reconcile/);
     expect(text('en', 'impact')).not.toMatch(/asked about|warning/);
     expect(text('es', 'impact')).not.toMatch(/se pregunta|aviso/);
   });

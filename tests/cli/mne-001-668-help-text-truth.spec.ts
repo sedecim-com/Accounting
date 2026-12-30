@@ -40,7 +40,7 @@ function renderedHelp(path: string, language: Language): string {
 
 /**
  * The invocations a help text quotes between backquotes that start with one of
- * these words (`mnemosine`, or a top-level family such as `bank`), each
+ * these words (`mnemosyne`, or a top-level family such as `bank`), each
  * resolved against the shipped tree: every word before the first flag or
  * placeholder is a subcommand, every `--flag` an option of the leaf. Returns
  * what does not resolve, so a test can expect it empty.
@@ -50,7 +50,7 @@ function unresolved(help: string, starts: readonly string[]): string[] {
   for (const [, quoted] of help.matchAll(/`([^`\n]+)`/g)) {
     const words = quoted.trim().split(/\s+/);
     if (!starts.includes(words[0])) continue;
-    if (words[0] === 'mnemosine') words.shift();
+    if (words[0] === 'mnemosyne') words.shift();
     const path: string[] = [];
     while (words.length > 0 && !/^[-<[]/.test(words[0])) path.push(words.shift()!);
     let leaf: Command;
@@ -92,8 +92,8 @@ describe('diot check --help names the command that computes the month IVA (#618)
 
   it.each<Language>(['en', 'es'])('in %s every command it quotes exists, with its flags', (language) => {
     const help = renderedHelp('diot check', language);
-    expect(help).toContain('`mnemosine filing workpaper generate');
-    expect(unresolved(help, ['mnemosine'])).toEqual([]);
+    expect(help).toContain('`mnemosyne filing workpaper generate');
+    expect(unresolved(help, ['mnemosyne'])).toEqual([]);
   });
 });
 
@@ -115,6 +115,6 @@ describe('the example of bank reconciliation post does not claim to be the only 
   it('every bank command its help quotes exists', () => {
     const help = renderedHelp('bank reconciliation post', 'en');
     expect(help).toContain('`bank fee post`');
-    expect(unresolved(help, ['mnemosine', 'bank'])).toEqual([]);
+    expect(unresolved(help, ['mnemosyne', 'bank'])).toEqual([]);
   });
 });

@@ -456,8 +456,8 @@ describe('matchApproval — modes and races', () => {
 describe("MNE-001-1018 · an engine's draft is approved only by a person", () => {
   // The two the acceptance names: the year-end income tax (MNE-001-300) and
   // the payroll benefit correction (MNE-001-878).
-  const CLOSE = 'mnemosine/income-tax-provision';
-  const CORRECTION = 'mnemosine/benefit-correction';
+  const CLOSE = 'mnemosyne/income-tax-provision';
+  const CORRECTION = 'mnemosyne/benefit-correction';
   // A policy granted well above either draft's amount.
   const generous = () => [policyRow({ id: 'pol-wide', mode: 'once', pattern: { kind: 'journal_entry', max_amount: '1000000' } })];
 

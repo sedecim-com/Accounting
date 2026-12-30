@@ -43,7 +43,7 @@ export interface EntidadSinRoles {
  * El criterio es «cero roles», no «faltan algunos»: una entidad con roles
  * parciales ya pasó por el sembrador, que es idempotente y habría mapeado
  * lo que pudiera. Lo que queda ahí son roles sin cuenta en el catálogo, y
- * eso lo reporta `mnemosine doctor`, no un relleno masivo.
+ * eso lo reporta `mnemosyne doctor`, no un relleno masivo.
  */
 export async function censarEntidadesSinRoles(
   tenantId?: string | null

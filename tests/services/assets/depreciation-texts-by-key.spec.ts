@@ -106,11 +106,11 @@ describe('the approved plan of depreciation post --file', () => {
     const e = refusal(() => leerPlanAprobado('{"hola": 1}', 'plan.json'));
     expect(e.message).toBe(
       'plan.json does not have the shape of a plan: expected the envelope `{ "rows": [...] }` that ' +
-        '`mnemosine depreciation run --format json` writes, or an array of rows.'
+        '`mnemosyne depreciation run --format json` writes, or an array of rows.'
     );
     expect(e.localized('es')).toBe(
       'plan.json no tiene forma de plan: se esperaba el sobre `{ "rows": [...] }` que escribe ' +
-        '`mnemosine depreciation run --format json`, o un arreglo de renglones.'
+        '`mnemosyne depreciation run --format json`, o un arreglo de renglones.'
     );
   });
 

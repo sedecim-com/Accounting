@@ -39,7 +39,7 @@ import {
 //     either: each is said in a finding, for the person who reviews it;
 //   · count EQUAL to the books: nothing is proposed.
 //
-// The result is ONE DRAFT for `mnemosine review`, never an entry. Approved,
+// The result is ONE DRAFT for `mnemosyne review`, never an entry. Approved,
 // it posts into period 13 (year-end-count-link.ts). Never twice: while a
 // draft waits, the same count over the same books finds it and anything else
 // is refused naming it; once posted, the books are at the count.

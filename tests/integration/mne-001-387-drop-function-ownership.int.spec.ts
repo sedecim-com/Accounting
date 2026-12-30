@@ -12,14 +12,14 @@ import { applyMigrations } from '../../src/database/migrate';
  *
  * PostgreSQL lets only the owner of a function drop it or replace it. A
  * database migrated by the administrator and provisioned afterwards has its
- * tables with mnemosine_owner and, until this task, its functions still with
+ * tables with mnemosyne_owner and, until this task, its functions still with
  * the administrator, because scripts/provision-roles.sql moved relations only.
- * The next upgrade, which runs as mnemosine_owner, stopped halfway. The rest of
+ * The next upgrade, which runs as mnemosyne_owner, stopped halfway. The rest of
  * the suite migrates as one superuser and cannot see it.
  *
  * What was measured, and is pinned below: 042 and 084 fail with 42501, and so
  * does 069, because CREATE OR REPLACE asks for the owner too. No applied
- * migration is edited. The script gives the functions to mnemosine_owner, and
+ * migration is edited. The script gives the functions to mnemosyne_owner, and
  * running it again repairs a database already split.
  *
  * Roles belong to the cluster and the script sets their passwords, so it runs
@@ -45,7 +45,7 @@ const sqlOf = (file: string): string => fs.readFileSync(path.join(MIGRATIONS, fi
 
 /**
  * Every migration that drops a function, and which one. Each is tried below as
- * mnemosine_owner with the function in other hands, and applied after the
+ * mnemosyne_owner with the function in other hands, and applied after the
  * script. A new one belongs here once its function exists before 042, or in LATER.
  */
 const COVERED: Record<string, string> = {
@@ -80,8 +80,8 @@ const provision = (): Promise<unknown> =>
     fs.readFileSync(path.join(ROOT, 'scripts', 'provision-roles.sql'), 'utf-8')
       .replace(/^\\set .*$/m, '')
       .replace(/:'(app|owner)_pw'/g, `'${PASSWORD}'`)
-      .replace(/\bmnemosine_owner\b/g, OWNER)
-      .replace(/\bmnemosine_app\b/g, APP)
+      .replace(/\bmnemosyne_owner\b/g, OWNER)
+      .replace(/\bmnemosyne_app\b/g, APP)
   );
 
 /** Function → owner, for the functions of `public` that no extension brought. */
@@ -150,13 +150,13 @@ describe('the census of migrations that drop a function', () => {
     const drops = files.filter((f) => /\bDROP\s+(FUNCTION|PROCEDURE|ROUTINE)\b/i.test(sqlOf(f).replace(/--.*$/gm, '')));
     expect(
       drops,
-      'a migration that drops a function is not in COVERED: run as mnemosine_owner it fails wherever the function has another owner'
+      'a migration that drops a function is not in COVERED: run as mnemosyne_owner it fails wherever the function has another owner'
     ).toEqual([...Object.keys(COVERED), ...Object.keys(LATER)].sort());
   });
 });
 
 describe('a database the administrator migrated and provision-roles.sql provisioned', () => {
-  it('the script leaves every function with mnemosine_owner, and the ones of an extension as they were', async () => {
+  it('the script leaves every function with mnemosyne_owner, and the ones of an extension as they were', async () => {
     const owners = await functionOwners();
     expect(Object.keys(owners)).toEqual(expect.arrayContaining(Object.values({ ...COVERED, ...REPLACES })));
     expect(new Set(Object.values(owners))).toEqual(new Set([OWNER]));

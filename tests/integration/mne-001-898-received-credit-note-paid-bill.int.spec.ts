@@ -262,7 +262,7 @@ describe('a bill paid in part, and what a note cannot give back', () => {
   it('a cheque the bank has not cashed credited no VAT yet: the note waits naming the payment', async () => {
     const b = await bill();
     const uncleared = await pay(b, '1160.00', 'check', { checkNumber: '1001' });
-    expect(await heldFor(await note(b))).toContain(`mnemosine bank check reconcile ${uncleared.paymentNumber}`);
+    expect(await heldFor(await note(b))).toContain(`mnemosyne bank check reconcile ${uncleared.paymentNumber}`);
     expect(await balanceOf(b)).toEqual({ status: 'paid', due: '0.00' });
   }, 120_000);
 });

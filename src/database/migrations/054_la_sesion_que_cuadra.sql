@@ -138,7 +138,7 @@ CREATE TABLE reconciliation_adjustments (
     importe DECIMAL(19,4) NOT NULL,
     -- El borrador que lo materializa. Es la pieza que hace verdadera la
     -- promesa de «nunca contabiliza por su cuenta»: lo que existe es un
-    -- borrador esperando a `mnemosine review`, no un asiento.
+    -- borrador esperando a `mnemosyne review`, no un asiento.
     draft_id UUID,
     -- Se rellena en F05d, al contabilizar. NULL mientras sea sólo borrador.
     journal_entry_id UUID REFERENCES journal_entries(id),

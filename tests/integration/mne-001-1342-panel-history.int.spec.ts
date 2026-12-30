@@ -27,7 +27,7 @@ let sister: Fixture;
 let admin: string;
 const plain = { dim: (s: string) => s, bold: (s: string) => s, cyan: (s: string) => s };
 
-/** Runs `mnemosine pending …` and returns what it printed, its errors and its exit code. */
+/** Runs `mnemosyne pending …` and returns what it printed, its errors and its exit code. */
 async function pending(...argv: string[]): Promise<{ out: string; err: string; exitCode?: number }> {
   let exitCode: number | undefined;
   const [out, errs]: [string[], unknown[]] = [[], []];
@@ -35,7 +35,7 @@ async function pending(...argv: string[]): Promise<{ out: string; err: string; e
   console.log = (...a: unknown[]) => { out.push(a.map(String).join(' ')); };
   process.stdout.write = ((s: string | Uint8Array) => { out.push(String(s)); return true; }) as typeof process.stdout.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     p.exitOverride();
     registerPendingCommands(p, {
       color: plain, colorErr: { dim: (s) => s, red: (s) => s },
@@ -44,7 +44,7 @@ async function pending(...argv: string[]): Promise<{ out: string; err: string; e
       ask: async () => null,
     });
     declararPendientes(p); // as the whole program does: it gives `reopen` its --reason
-    await p.parseAsync(['node', 'mnemosine', 'pending', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', 'pending', ...argv]);
   } finally {
     console.log = log;
     process.stdout.write = write;
@@ -129,7 +129,7 @@ describe('the history of an answer', () => {
     ]) await expect(query(sql)).rejects.toThrow(/policy_decision_history is append-only/);
     const { rows } = await query<{ granted: string[] }>(
       `SELECT array_agg(privilege_type::text ORDER BY privilege_type::text) AS granted
-         FROM information_schema.role_table_grants WHERE grantee = 'mnemosine_app' AND table_name = 'policy_decision_history'`
+         FROM information_schema.role_table_grants WHERE grantee = 'mnemosyne_app' AND table_name = 'policy_decision_history'`
     );
     expect(rows[0].granted).toEqual(['INSERT', 'SELECT']);
     const rls = await query(

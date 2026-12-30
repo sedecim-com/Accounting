@@ -49,7 +49,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine draft (#1456)
+// mnemosyne draft (#1456)
 //
 // The drafts the agent and the engines leave for a person, by id: `list` is
 // the queue, `show` one of them whole, with the hash of what an approval

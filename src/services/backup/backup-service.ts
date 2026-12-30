@@ -116,7 +116,7 @@ export interface Manifiesto {
 const NO_INCLUYE = [
   'ESTE VOLCADO NO ESTÁ ACOTADO A NINGÚN INQUILINO: lleva los datos SIN REDACTAR de todos los ' +
     'que haya en la instalación (ver `alcance.inquilinos`). Para el archivo de UN despacho, ' +
-    '`mnemosine backup export --tenant <id>`.',
+    '`mnemosyne backup export --tenant <id>`.',
   'La bóveda: su carpeta cifrada (VAULT_DIR) y su archivo de llave (VAULT_KEY_FILE), o el gestor ' +
     'de secretos. Sin ella, las credenciales guardadas no se pueden usar tras restaurar; `vault` nombra ' +
     'el backend y la llave que hacen falta. Copia la carpeta con cada respaldo y guarda la llave aparte.',
@@ -134,7 +134,7 @@ export const SUFIJO_MANIFIESTO = '.manifiesto.json';
 /**
  * QUIÉN PUEDE RESPALDAR, y por qué no es una pregunta de permisos ordinaria.
  *
- * Descubierto CONSTRUYENDO esto: `pg_dump` como `mnemosine_owner` FALLA a
+ * Descubierto CONSTRUYENDO esto: `pg_dump` como `mnemosyne_owner` FALLA a
  * mitad del volcado —
  *
  *   ERROR: query would be affected by row-level security policy for table
@@ -483,7 +483,7 @@ const TEXT_OPTION =
  */
 async function textOptionsOf(archive: PgArchive): Promise<string> {
   // A file pg_restore cannot read is reported by the restore itself, below.
-  const listed = await archive.restore(['--create', '--schema=mnemosine_none', '--file=-'], process.env);
+  const listed = await archive.restore(['--create', '--schema=mnemosyne_none', '--file=-'], process.env);
   const script = listed.code === 0 ? listed.stdout : '';
   const statement = /^CREATE DATABASE .* WITH TEMPLATE = template0 (.*);$/m.exec(script)?.[1] ?? '';
   return (statement.match(TEXT_OPTION) ?? []).join(' ');
@@ -619,7 +619,7 @@ async function verifyArchive(archive: PgArchive): Promise<ResultadoVerificacion>
     integro = m.sha256 === (await sha256De(archive.file));
   }
 
-  const efimera = `mnemosine_verif_${crypto.randomBytes(4).toString('hex')}`;
+  const efimera = `mnemosyne_verif_${crypto.randomBytes(4).toString('hex')}`;
   const raiz = new pg.Client({ connectionString: urlConBase(url, 'postgres') });
   await raiz.connect();
   /** Why it did not restore; null when it did. */
@@ -752,12 +752,12 @@ export interface RestoreStep {
 
 /**
  * What a restore cannot do by itself (MNE-001-1218). The backup role is neither
- * a superuser nor a member of mnemosine_owner, on purpose, so it cannot give
+ * a superuser nor a member of mnemosyne_owner, on purpose, so it cannot give
  * away what it creates: the PostgreSQL administrator does it, with these
  * commands.
  *
  * - `roles` goes first because on a new server it is what creates
- *   mnemosine_owner. The passwords reach psql through a pipe, never in argv, and
+ *   mnemosyne_owner. The passwords reach psql through a pipe, never in argv, and
  *   `:?` stops the command when one is missing: the script SETS both, so an
  *   empty one would cut off the installation that is running.
  * - `owner` is REASSIGN and not only that script, which does not move types. It
@@ -780,13 +780,13 @@ export function restoreNextSteps(database: string, role: string, bootstrap: bool
     {
       step: 'owner',
       run:
-        `psql -X -d ${database} -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY ${owner} TO mnemosine_owner' ` +
+        `psql -X -d ${database} -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY ${owner} TO mnemosyne_owner' ` +
         `-c 'ALTER DATABASE ${database} OWNER TO CURRENT_USER' ` +
         `-c 'REVOKE ALL ON FUNCTION refresh_reporting_views(TEXT[], BOOLEAN) FROM PUBLIC'`,
     },
     { step: 'env', run: null, variables: ['DATABASE_URL', 'MIGRATION_DATABASE_URL'] },
     { step: 'isolation', run: 'npm run migrate' },
-    { step: 'doctor', run: 'mnemosine doctor' },
+    { step: 'doctor', run: 'mnemosyne doctor' },
   ];
 }
 

@@ -18,7 +18,7 @@ import { DEFAULT_LOCALE } from '../../src/i18n/locale.js';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const TSX = path.join(ROOT, 'node_modules', '.bin', 'tsx');
-const CLI = path.join(ROOT, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(ROOT, 'src', 'cli', 'mnemosyne.ts');
 
 const MX = 'MXL010101AB1';
 const US = '987650468';
@@ -40,24 +40,24 @@ afterAll(async () => {
 });
 
 function cli(...args: string[]): { out: string; err: string } {
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, NO_COLOR: '1', MNEMOSINE_TENANT: f.tenantId };
-  delete env.MNEMOSINE_LOCALE;
-  delete env.MNEMOSINE_LANG;
-  delete env.MNEMOSINE_ENTITY;
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, NO_COLOR: '1', MNEMOSYNE_TENANT: f.tenantId };
+  delete env.MNEMOSYNE_LOCALE;
+  delete env.MNEMOSYNE_LANG;
+  delete env.MNEMOSYNE_ENTITY;
   const r = spawnSync(TSX, [CLI, ...args], { cwd: home, encoding: 'utf-8', timeout: 120_000, env });
   expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
   return { out: r.stdout, err: r.stderr };
 }
 const usage = (): string => cli('--help').out.trimStart().split(/\s+/)[0];
 const state = (): { entityId?: string; entityLanguage?: { tag: string } } =>
-  JSON.parse(fs.readFileSync(path.join(home, '.mnemosine', 'state.json'), 'utf-8')) as never;
+  JSON.parse(fs.readFileSync(path.join(home, '.mnemosyne', 'state.json'), 'utf-8')) as never;
 
 describe('the binary follows the entity, from `entity use` to `entity archive`', () => {
   it('entity use caches the language, and says when the next commands will change it', () => {
     const other = DEFAULT_LOCALE === 'es-MX' ? US : MX;
     const same = other === US ? MX : US;
-    expect(cli('entity', 'use', same).err).not.toContain('mnemosine lang');
-    expect(cli('entity', 'use', other).err).toContain(`mnemosine lang ${DEFAULT_LOCALE}`);
+    expect(cli('entity', 'use', same).err).not.toContain('mnemosyne lang');
+    expect(cli('entity', 'use', other).err).toContain(`mnemosyne lang ${DEFAULT_LOCALE}`);
 
     cli('entity', 'use', US);
     expect(state().entityLanguage?.tag).toBe('en-US');

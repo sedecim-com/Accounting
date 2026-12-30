@@ -38,7 +38,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine e-accounting voucher generate · subledger generate — MNE-001-054 (#328)
+// mnemosyne e-accounting voucher generate · subledger generate — MNE-001-054 (#328)
 //
 // The two Anexo 24 files the SAT asks for ON REQUEST (an audit, a compulsory
 // check, a refund or an offset), never every month: the period's vouchers
@@ -267,20 +267,20 @@ const EXAMPLES = {
   voucher: `
 Examples:
   # See the verdict first: which vouchers lack a payment trace, nothing archived.
-  mnemosine e-accounting voucher generate --period 2026-07 --request-type AF --order-number ABC1234567/26 --dry-run
+  mnemosyne e-accounting voucher generate --period 2026-07 --request-type AF --order-number ABC1234567/26 --dry-run
   # A refund request: DE and CO carry the procedure number, not an order number.
-  mnemosine e-accounting voucher generate --period 2026-07 --request-type DE --procedure-number DE202600000009 -o polizas-2026-07.xml --yes
+  mnemosyne e-accounting voucher generate --period 2026-07 --request-type DE --procedure-number DE202600000009 -o polizas-2026-07.xml --yes
   # December also carries the vouchers of the year-end period: these files have no month 13.
-  mnemosine e-accounting voucher generate --period 2026-12 --request-type AF --order-number ABC1234567/26 --dry-run
+  mnemosyne e-accounting voucher generate --period 2026-12 --request-type AF --order-number ABC1234567/26 --dry-run
 `,
   subledger: `
 Examples:
   # The voucher-folio auxiliary for an audit order, shown before it is archived.
-  mnemosine e-accounting subledger generate --period 2026-07 --kind folios --request-type AF --order-number ABC1234567/26 --dry-run
+  mnemosyne e-accounting subledger generate --period 2026-07 --kind folios --request-type AF --order-number ABC1234567/26 --dry-run
   # The account and sub-account auxiliary for an offset request, written to disk.
-  mnemosine e-accounting subledger generate --period 2026-07 --kind accounts --request-type CO --procedure-number CO202600000011 -o auxiliar-2026-07.xml --yes
+  mnemosyne e-accounting subledger generate --period 2026-07 --kind accounts --request-type CO --procedure-number CO202600000011 -o auxiliar-2026-07.xml --yes
   # December also carries the vouchers of the year-end period: these files have no month 13.
-  mnemosine e-accounting subledger generate --period 2026-12 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
+  mnemosyne e-accounting subledger generate --period 2026-12 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
 `,
 };
 

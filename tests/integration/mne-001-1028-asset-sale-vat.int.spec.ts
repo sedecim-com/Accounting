@@ -100,7 +100,7 @@ const postByHand = (uuid: string) => svc.postIssuedCfdiByHand({ entityId: f.enti
 /** The lines of a pending disposal draft, as `code debit/credit`, by code; and the CFDI it is linked to. */
 async function draftOf(draftId: string): Promise<{ lines: string[]; preRegistration: string | null }> {
   const row = (await query<{ payload: DraftPayload; pre_registration_id: string | null }>(
-    `SELECT payload, pre_registration_id FROM ai_drafts WHERE id = $1 AND entity_id = $2 AND ai_model = 'mnemosine/asset-disposal'`,
+    `SELECT payload, pre_registration_id FROM ai_drafts WHERE id = $1 AND entity_id = $2 AND ai_model = 'mnemosyne/asset-disposal'`,
     [draftId, f.entityId]
   )).rows[0];
   return {
@@ -170,7 +170,7 @@ describe('asset dispose --cfdi-uuid: the sale, its VAT and its CFDI, once', () =
 
   it('approved: 4100 stays at 0.00, 2120 holds the 28,800.00, the CFDI closes as the sale, and cfdi post refuses it', async () => {
     const pending = (await query<{ id: string }>(
-      `SELECT id FROM ai_drafts WHERE entity_id = $1 AND status = 'pending_review' AND ai_model = 'mnemosine/asset-disposal'`, [f.entityId]
+      `SELECT id FROM ai_drafts WHERE entity_id = $1 AND status = 'pending_review' AND ai_model = 'mnemosyne/asset-disposal'`, [f.entityId]
     )).rows[0].id;
     await approveDraft(ctx, pending, reviewer);
     expect(await ledger()).toEqual({ 1111: '208800.00', 2120: '-28800.00', 4100: '0.00', 4330: '-30000.00' });

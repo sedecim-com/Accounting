@@ -27,7 +27,7 @@ function urlConBase(url: string, base: string): string {
 
 export async function setup(): Promise<void> {
   // TEST_ADMIN_DATABASE_URL es un rol con permiso de CREATE DATABASE, que
-  // deliberadamente NO tiene mnemosine_owner: crear bases no es una atribución
+  // deliberadamente NO tiene mnemosyne_owner: crear bases no es una atribución
   // del dueño del esquema. En CI el servicio de Postgres da ese rol de fábrica.
   const BASE_URL =
     process.env.TEST_ADMIN_DATABASE_URL ||
@@ -39,7 +39,7 @@ export async function setup(): Promise<void> {
         'o, en su defecto, MIGRATION_DATABASE_URL / DATABASE_URL.'
     );
   }
-  const nombre = `mnemosine_it_${crypto.randomBytes(4).toString('hex')}`;
+  const nombre = `mnemosyne_it_${crypto.randomBytes(4).toString('hex')}`;
   const admin = new pg.Client({ connectionString: urlConBase(BASE_URL, 'postgres') });
   await admin.connect();
   // MNE-001-753: born sorting text as CI's database does, not as this cluster
@@ -47,24 +47,24 @@ export async function setup(): Promise<void> {
   const born = await createDatabaseSortingAsCi(admin, nombre, `CREATE DATABASE ${nombre}`);
   const notice = collationNotice(born);
   if (notice) console.warn(`integration: ${notice}`);
-  // R2: mnemosine_verifier es objeto de CLÚSTER (lo crea provision-roles.sql
+  // R2: mnemosyne_verifier es objeto de CLÚSTER (lo crea provision-roles.sql
   // en producción); el clúster de CI nace sin aprovisionar, y sin el rol el
   // bloque del verifier de rls-policies.sql se salta y el camino sancionado
   // de /public/v1 quedaría sin probar. Crearlo aquí es idempotente.
   await admin.query(`
     DO $$ BEGIN
-      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosine_verifier') THEN
-        CREATE ROLE mnemosine_verifier NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
+      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosyne_verifier') THEN
+        CREATE ROLE mnemosyne_verifier NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
       END IF;
       -- R3: el dueño de las vistas materializadas. El REFRESH corre la
       -- consulta definitoria como el dueño de la vista; sin BYPASSRLS la
       -- reconstruye filtrada por el inquilino casual de la sesión (o vacía).
       -- NOLOGIN: nadie se conecta con él; solo existe para poseer las 'm'.
-      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosine_refresher') THEN
-        CREATE ROLE mnemosine_refresher NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB BYPASSRLS;
+      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosyne_refresher') THEN
+        CREATE ROLE mnemosyne_refresher NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB BYPASSRLS;
       END IF;
-      IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosine_owner') THEN
-        GRANT mnemosine_refresher TO mnemosine_owner;
+      IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosyne_owner') THEN
+        GRANT mnemosyne_refresher TO mnemosyne_owner;
       END IF;
     END $$`);
   await admin.end();

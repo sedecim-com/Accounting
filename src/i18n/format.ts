@@ -6,7 +6,7 @@
 // Tres decisiones que este archivo mantiene separadas a propósito, porque
 // colapsarlas es el error caro del tramo:
 //
-//   · EL IDIOMA lo elige el usuario (`--locale`, MNEMOSINE_LOCALE, su
+//   · EL IDIOMA lo elige el usuario (`--locale`, MNEMOSYNE_LOCALE, su
 //     configuración). Decide en qué idioma se le HABLA. Ese dato NO entra
 //     aquí: este módulo no importa el resolutor de locale, no lee `process.env`
 //     y no tiene forma de enterarse de qué idioma pidió nadie. Que no lo lea es

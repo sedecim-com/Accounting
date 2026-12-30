@@ -91,7 +91,7 @@ describe('ask_user (interactive)', () => {
     const parsed = JSON.parse((await tool.run(INPUT)) as string);
     expect(parsed.answered).toBe(false);
     expect(parsed.question_id).toBe('q-1');
-    expect(parsed.note).toMatch(/mnemosine question answer/);
+    expect(parsed.note).toMatch(/mnemosyne question answer/);
     expect(mockRecord).not.toHaveBeenCalled();
   });
 });
@@ -245,10 +245,10 @@ describe('search_precedents fences stored text as untrusted (T17a, #303)', () =>
   });
 
   it('the corpus manifest watches the sources the manual cites about precedents', () => {
-    // mnemosine.md told the agent «the most recent precedent wins» long after
+    // mnemosyne.md told the agent «the most recent precedent wins» long after
     // memory-service stopped meaning it, and nothing noticed: the drift
     // detector only compares the hashes of DECLARED sources.
-    expect(leerManifiesto().manuales['mnemosine.md']).toEqual(
+    expect(leerManifiesto().manuales['mnemosyne.md']).toEqual(
       expect.arrayContaining(['src/ai/tools/question-tools.ts', 'src/ai/memory-service.ts'])
     );
   });

@@ -50,14 +50,14 @@ function statementOf(balanceSheetEquity: string) {
 
 function build(): Command {
   resetDeclarations();
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   registerStatementCommand(program, { palette: noColor, shutdown: () => {}, reportError: () => {} });
   return program;
 }
 
 async function runCli(argv: string[]): Promise<{ code: number | undefined; out: string; err: string }> {
   resetDeclarations();
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   let code: number | undefined;
   registerStatementCommand(program, {
     palette: noColor,
@@ -69,7 +69,7 @@ async function runCli(argv: string[]): Promise<{ code: number | undefined; out: 
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { out += String(chunk); return true; });
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => { err += String(chunk); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv], { from: 'node' });
+    await program.parseAsync(['node', 'mnemosyne', ...argv], { from: 'node' });
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();

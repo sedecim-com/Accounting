@@ -28,11 +28,11 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine pay-run post · corrida contabilizar — MNE-001-069 (#306, part 3/4)
+// mnemosyne pay-run post · corrida contabilizar — MNE-001-069 (#306, part 3/4)
 //
 // The entry of an approved run. As the catalog row fixes it
 // (docs/cli-command-catalog.md, «pay-run post»), it is built and LEFT AS A
-// DRAFT for the `mnemosine review` that already exists; `--post` is the
+// DRAFT for the `mnemosyne review` that already exists; `--post` is the
 // explicit escape that posts it directly, like `onboard --post`. Both roads
 // and the dry run call gl-posting-service.ts, the same service as the REST
 // route: none of them adds a peso.
@@ -89,11 +89,11 @@ export function entryRows(entry: Pick<PayRunEntry, 'lines'>): Row[] {
 const EXAMPLES = `
 Examples:
   # ALWAYS this one first: the entry the run would book, and whether it balances.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit --dry-run
-  # The entry as a draft; a person approves it in \`mnemosine review\`.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit
+  mnemosyne pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit --dry-run
+  # The entry as a draft; a person approves it in \`mnemosyne review\`.
+  mnemosyne pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit
   # The escape: post it directly, with a key so a retry does not post twice.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method check --post --yes --idempotency-key poliza-2026-07-1
+  mnemosyne pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method check --post --yes --idempotency-key poliza-2026-07-1
 `;
 
 export function registerPayRunPostCommand(payRun: Command, h: PayRunPostHelpers): void {

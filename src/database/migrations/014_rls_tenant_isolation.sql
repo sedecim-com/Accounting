@@ -11,7 +11,7 @@
 --   · so does the table owner, which is why FORCE ROW LEVEL
 --     SECURITY is declared here, taking that privilege away.
 -- The policies start filtering once the app connects as
--- mnemosine_app (see scripts/provision-roles.sql) and the tenant
+-- mnemosyne_app (see scripts/provision-roles.sql) and the tenant
 -- context is set (withTenant in src/database/connection.ts).
 --
 -- The POLICIES themselves live in src/database/rls-policies.sql, which

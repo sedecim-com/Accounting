@@ -32,7 +32,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine ledger
+// mnemosyne ledger
 //
 // El mayor como sustantivo de primera clase: verificar su integridad
 // (checks nombrados y enumerables, modelo hledger), listar lo que lo
@@ -85,32 +85,32 @@ const EJEMPLOS = {
   check: `
 Examples:
   # The blocking checks; exit 4 if anything is found.
-  mnemosine ledger check
+  mnemosyne ledger check
   # One named check, scoped to a single account and period.
-  mnemosine ledger check --check balance --account 1120 --period 2026-07
+  mnemosyne ledger check --check balance --account 1120 --period 2026-07
   # Every check, with warnings blocking too.
-  mnemosine ledger check --check balance,audit-trail,continuity,year-sweep --strict
+  mnemosyne ledger check --check balance,audit-trail,continuity,year-sweep --strict
 `,
   staleDraftList: `
 Examples:
   # Drafts sitting unposted for more than 30 days.
-  mnemosine ledger stale-draft list
+  mnemosyne ledger stale-draft list
   # Older than a week and dated into one period, as CSV.
-  mnemosine ledger stale-draft list --days 7 --period 2026-07 --format csv
+  mnemosyne ledger stale-draft list --days 7 --period 2026-07 --format csv
 `,
   auxiliaryShow: `
 Examples:
   # One account, one period: beginning balance, every movement, ending balance.
-  mnemosine ledger auxiliary show --account 1120 --period 2026-07
+  mnemosyne ledger auxiliary show --account 1120 --period 2026-07
   # The payables account in the same shape, as CSV for the auditor.
-  mnemosine ledger auxiliary show --account 2110 --period 2026-07 --format csv
+  mnemosyne ledger auxiliary show --account 2110 --period 2026-07 --format csv
 `,
   balanceShow: `
 Examples:
   # One account decomposed by period, with each period's status.
-  mnemosine ledger balance show --account 1111
+  mnemosyne ledger balance show --account 1111
   # Only the period that contains a date.
-  mnemosine ledger balance show --account 1111 --as-of 2026-07-31
+  mnemosyne ledger balance show --account 1111 --as-of 2026-07-31
 `,
 } as const;
 

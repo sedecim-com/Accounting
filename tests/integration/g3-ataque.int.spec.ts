@@ -467,7 +467,7 @@ describe('ataque 5 · la fila de auditoría del reapunte no se puede reescribir'
 // ============================================================
 // 6 · EL ROL QUE SÓLO MIRA
 // ============================================================
-describe('ataque 6 · mnemosine_auditor', () => {
+describe('ataque 6 · mnemosyne_auditor', () => {
   const url = process.env.DATABASE_URL!;
   let cliente: pg.Client | null = null;
   let aplicable = false;
@@ -477,9 +477,9 @@ describe('ataque 6 · mnemosine_auditor', () => {
     await c.connect();
     const { rows } = await c.query<{ super: boolean; owner: boolean }>(
       `SELECT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS super,
-              EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_owner') AS owner`
+              EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosyne_owner') AS owner`
     );
-    // El bloque pide superusuario Y que `mnemosine_owner` exista, y ese rol
+    // El bloque pide superusuario Y que `mnemosyne_owner` exista, y ese rol
     // sólo lo crea `scripts/provision-roles.sql`, que el job «Integración
     // contra Postgres» NO ejecuta: en CI los siete casos de abajo no corren.
     // Antes salían del paso con `expect(aplicable).toBe(false)`, es decir, en
@@ -506,10 +506,10 @@ describe('ataque 6 · mnemosine_auditor', () => {
     // quien comparta este Postgres.
     await cliente.query('RESET ROLE').catch(() => undefined);
     for (const sql of [
-      `ALTER DEFAULT PRIVILEGES FOR ROLE mnemosine_owner IN SCHEMA public REVOKE SELECT ON TABLES FROM mnemosine_auditor`,
-      `ALTER DEFAULT PRIVILEGES FOR ROLE mnemosine_owner IN SCHEMA public REVOKE SELECT ON SEQUENCES FROM mnemosine_auditor`,
-      `DROP OWNED BY mnemosine_auditor`,
-      `DROP ROLE IF EXISTS mnemosine_auditor`,
+      `ALTER DEFAULT PRIVILEGES FOR ROLE mnemosyne_owner IN SCHEMA public REVOKE SELECT ON TABLES FROM mnemosyne_auditor`,
+      `ALTER DEFAULT PRIVILEGES FOR ROLE mnemosyne_owner IN SCHEMA public REVOKE SELECT ON SEQUENCES FROM mnemosyne_auditor`,
+      `DROP OWNED BY mnemosyne_auditor`,
+      `DROP ROLE IF EXISTS mnemosyne_auditor`,
     ]) await cliente.query(sql).catch(() => undefined);
     await cliente.end();
   });
@@ -517,7 +517,7 @@ describe('ataque 6 · mnemosine_auditor', () => {
   it('no puede escribir: ni un INSERT en el mayor ni un UPDATE de un saldo', async (ctx) => {
     if (!aplicable) return ctx.skip();
     const c = cliente!;
-    await c.query('SET ROLE mnemosine_auditor');
+    await c.query('SET ROLE mnemosyne_auditor');
     try {
       await expect(
         c.query(`INSERT INTO audit_log (user_id, tenant_id, action, entity_type, entity_id)
@@ -537,7 +537,7 @@ describe('ataque 6 · mnemosine_auditor', () => {
   it('no lee las credenciales de nadie: users, sessions y tenants le están negadas', async (ctx) => {
     if (!aplicable) return ctx.skip();
     const c = cliente!;
-    await c.query('SET ROLE mnemosine_auditor');
+    await c.query('SET ROLE mnemosyne_auditor');
     try {
       for (const tabla of ['users', 'sessions', 'tenants']) {
         await expect(c.query(`SELECT 1 FROM ${tabla} LIMIT 1`))
@@ -551,7 +551,7 @@ describe('ataque 6 · mnemosine_auditor', () => {
   it('sin contexto de inquilino no ve NINGUNA fila del mayor', async (ctx) => {
     if (!aplicable) return ctx.skip();
     const c = cliente!;
-    await c.query('SET ROLE mnemosine_auditor');
+    await c.query('SET ROLE mnemosyne_auditor');
     try {
       const r = await c.query<{ n: string }>('SELECT count(*)::text AS n FROM journal_entries');
       expect(r.rows[0].n).toBe('0');
@@ -574,7 +574,7 @@ describe('ataque 6 · mnemosine_auditor', () => {
       f.userId, { autoPost: true }
     );
 
-    await c.query('SET ROLE mnemosine_auditor');
+    await c.query('SET ROLE mnemosyne_auditor');
     try {
       // La sesión del auditor FIJA su propio inquilino: nada ata el rol a
       // uno. Si esto devuelve filas, «ve las filas de SU inquilino, ni una
@@ -614,7 +614,7 @@ describe('ataque 6 · mnemosine_auditor', () => {
     );
     enterTenant(f.tenantId);
 
-    await c.query('SET ROLE mnemosine_auditor');
+    await c.query('SET ROLE mnemosyne_auditor');
     try {
       // Sin fijar inquilino ninguno: no hace falta, porque no hay política.
       // Con el bloque 4 corregido, la tabla ni siquiera se deja contar.
@@ -628,7 +628,7 @@ describe('ataque 6 · mnemosine_auditor', () => {
   it('las vistas materializadas las construye un BYPASSRLS: el auditor no las lee', async (ctx) => {
     if (!aplicable) return ctx.skip();
     const c = cliente!;
-    // R3 dejó a `mnemosine_refresher` con BYPASSRLS para poder reconstruir las
+    // R3 dejó a `mnemosyne_refresher` con BYPASSRLS para poder reconstruir las
     // vistas: su contenido es de TODOS los inquilinos a la vez. Si el GRANT
     // masivo del guion las alcanzara, el auditor leería la instalación entera
     // sin fijar inquilino y sin tocar una sola tabla protegida.
@@ -638,7 +638,7 @@ describe('ataque 6 · mnemosine_auditor', () => {
       // ya contesta la pregunta y no se rompe cuando un GRANT legítimo cambia
       // la forma del ACL.
       `SELECT c.relname,
-              has_table_privilege('mnemosine_auditor', c.oid, 'SELECT') AS legible,
+              has_table_privilege('mnemosyne_auditor', c.oid, 'SELECT') AS legible,
               has_table_privilege('public', c.oid, 'SELECT')            AS publica,
               pg_get_userbyid(c.relowner)                               AS duenio
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -657,8 +657,8 @@ describe('ataque 6 · mnemosine_auditor', () => {
     expect(
       r.rows.map((x) => `${x.relname} legible=${x.legible} publica=${x.publica} dueño=${x.duenio}`)
     ).toEqual([
-      'mv_account_balance_summary legible=false publica=false dueño=mnemosine_refresher',
-      'mv_trial_balance legible=false publica=false dueño=mnemosine_refresher',
+      'mv_account_balance_summary legible=false publica=false dueño=mnemosyne_refresher',
+      'mv_trial_balance legible=false publica=false dueño=mnemosyne_refresher',
     ]);
     // El segundo despacho se crea AQUÍ y no se hereda del caso de `identities`:
     // el orden en que corren los `it` no es un contrato, y una premisa que
@@ -686,7 +686,7 @@ describe('ataque 6 · mnemosine_auditor', () => {
     const inquilinos = mezcla.rows.map((x) => x.tenant_id);
     expect(inquilinos).toEqual(expect.arrayContaining([f.tenantId, vecino.tenantId]));
 
-    await c.query('SET ROLE mnemosine_auditor');
+    await c.query('SET ROLE mnemosyne_auditor');
     let leidas: string;
     try {
       const r2 = await c.query<{ n: string }>('SELECT count(*)::text AS n FROM mv_trial_balance');
@@ -711,7 +711,7 @@ describe('ataque 6 · mnemosine_auditor', () => {
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind IN ('r','p','m') AND NOT c.relispartition
           AND NOT c.relrowsecurity
-          AND has_table_privilege('mnemosine_auditor', c.oid, 'SELECT')
+          AND has_table_privilege('mnemosyne_auditor', c.oid, 'SELECT')
         ORDER BY 1`
     );
     const nombres = r.rows.map((x) => x.relname);

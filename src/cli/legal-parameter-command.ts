@@ -24,7 +24,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine legal-parameter list, import (the Spanish aliases are in the registration)
+// mnemosyne legal-parameter list, import (the Spanish aliases are in the registration)
 // MNE-001-328 (#123, J0.4c; docs/jurisdicciones.md §3.4)
 //
 // The law's figures with their date of entry and their official source. `list`

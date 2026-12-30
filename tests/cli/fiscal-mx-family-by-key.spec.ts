@@ -111,7 +111,7 @@ const receipts = {
 
 function program(): { cli: Command; state: { exitCode?: number; errs: unknown[] } } {
   const state: { exitCode?: number; errs: unknown[] } = { errs: [] };
-  const cli = new Command('mnemosine').exitOverride();
+  const cli = new Command('mnemosyne').exitOverride();
   const shutdown = (c: number) => { state.exitCode = c; };
   const reportError = (e: unknown) => { state.errs.push(e); };
   registerCfdiCommand(cli, { palette, shutdown, reportError });
@@ -120,7 +120,7 @@ function program(): { cli: Command; state: { exitCode?: number; errs: unknown[] 
 }
 async function run(...argv: string[]) {
   const { cli, state } = program();
-  await cli.parseAsync(['node', 'mnemosine', ...argv, '--entity', 'E1']);
+  await cli.parseAsync(['node', 'mnemosyne', ...argv, '--entity', 'E1']);
   return state;
 }
 const leafOf = (cli: Command, ...names: string[]): Command =>

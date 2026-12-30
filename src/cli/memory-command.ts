@@ -12,7 +12,7 @@ import { argumentByKey, describeCommand, exitCodeFor, optionByKey } from './kern
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine memory
+// mnemosyne memory
 //   (no subcommand) lists the active precedents
 //   teach    — seeds a criterion without waiting for the question
 //   corrige  — changes the answer, preserving the previous one
@@ -44,7 +44,7 @@ export function renderMemory(
   if (entries.length === 0) {
     out.push(`  ${t('platform.memory.empty')}`);
     out.push(c.dim(`  ${t('platform.memory.empty_hint')}`));
-    out.push(c.dim('    mnemosine memory teach "rule" "criterion"'));
+    out.push(c.dim('    mnemosyne memory teach "rule" "criterion"'));
     out.push('');
     return out;
   }
@@ -185,7 +185,7 @@ export function registerMemoryCommand(program: Command, deps: MemoryCliDeps): vo
           for (const l of renderDigestCoverage(coverage, deps.palette)) console.log(l);
           if (conflicts.conflicts.length > 0) {
             console.log(deps.palette.dim(`  ⚠ ${t('platform.memory.conflicts.warning', { decisions: conflicts.conflicts.length })}`));
-            console.log(deps.palette.dim('    mnemosine memory --conflicts'));
+            console.log(deps.palette.dim('    mnemosyne memory --conflicts'));
             console.log('');
           }
           if (stats.topics.length > 0 && !opts.search) {

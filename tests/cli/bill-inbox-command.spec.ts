@@ -99,9 +99,9 @@ async function run(argv: string[], resp: typeof responder, impl?: (...a: unknown
   // andamio. El reseteo vive en `beforeEach`, que corre cuando debe.
   if (impl) processSpy.mockImplementation(impl);
   responder = resp;
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerBillCommand(program, deps as never);
-  await program.parseAsync(['node', 'mnemosine', ...argv]);
+  await program.parseAsync(['node', 'mnemosyne', ...argv]);
   return { exitCode, errs, sql: [...sql] };
 }
 
@@ -127,7 +127,7 @@ const defaultResp = (rows: unknown[]) => (text: string) => {
 };
 
 beforeEach(() => {
-  process.env.MNEMOSINE_ENTITY = 'E1';
+  process.env.MNEMOSYNE_ENTITY = 'E1';
   processSpy.mockReset();
   codeSpy.mockReset();
 });
@@ -184,9 +184,9 @@ describe('bill inbox', () => {
     const d = { ...deps, confirm: (q: string) => { confirms.push(q); return Promise.resolve(true); } };
     sql.length = 0; exitCode = undefined; errs = [];
     responder = defaultResp([fila({ requires_approval: true, approval_status: 'pending' })]);
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     registerBillCommand(program, d as never);
-    await program.parseAsync(['node', 'mnemosine', 'bill', 'inbox', 'run', ID, '--action', 'approve']);
+    await program.parseAsync(['node', 'mnemosyne', 'bill', 'inbox', 'run', ID, '--action', 'approve']);
 
     expect(confirms, 'aprobar una fila no postea, así que no pasa por la compuerta').toEqual([]);
     const upd = sql.filter((s) => /UPDATE pre_registrations/.test(s.text));
@@ -312,7 +312,7 @@ describe('bill inbox', () => {
     // Igual que la prueba de `--json` de arriba: se lee la SALIDA, no el
     // código de salida. Comprobar que salió 0 no distingue «trae el id
     // entero» de «trae los ocho caracteres de `ref`», y de esa diferencia
-    // depende que `bill inbox list -q | xargs -n1 mnemosine bill inbox run`
+    // depende que `bill inbox list -q | xargs -n1 mnemosyne bill inbox run`
     // funcione — que es la razón por la que `--quiet` existe.
     const escrito: string[] = [];
     const original = process.stdout.write.bind(process.stdout);

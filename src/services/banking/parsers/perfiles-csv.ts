@@ -156,7 +156,7 @@ const SANTANDER_MX: PerfilCsv = {
 };
 
 /**
- * El perfil de la casa: el CSV que mnemosine define, no el que un banco
+ * El perfil de la casa: el CSV que mnemosyne define, no el que un banco
  * exporta.
  *
  * Es el destino de `bank format create` cuando nadie ha escrito todavía el
@@ -174,7 +174,7 @@ const GENERICO: PerfilCsv = {
   version: '1.0.0',
   confianza: 'verificado',
   pais: 'MX',
-  notas: 'A format of mnemosine\'s own. It describes the export of no bank.',
+  notas: 'A format of mnemosyne\'s own. It describes the export of no bank.',
   delimitador: ',',
   codificacion: 'auto',
   filaEncabezado: 1,

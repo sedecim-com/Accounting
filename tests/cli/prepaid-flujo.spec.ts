@@ -174,7 +174,7 @@ async function correr(argv: string[], confirm?: (q: string) => Promise<boolean>)
   });
   let code = -1;
   let error: unknown = null;
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerPrepaidCommand(program, {
     palette: plano,
     shutdown: (c: number) => {
@@ -186,7 +186,7 @@ async function correr(argv: string[], confirm?: (q: string) => Promise<boolean>)
     ...(confirm ? { confirm } : {}),
   });
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv]);
   } finally {
     salidaOut.mockRestore();
     salidaErr.mockRestore();

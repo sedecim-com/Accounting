@@ -50,7 +50,7 @@ import { zoneFor } from '../services/policy/today.js';
 // Two dials one letter apart, and this file touches both. The one imported here
 // pins the language the CLI PRINTS in: it lives in memory and dies with the
 // process. The other one — the person's saved language, which the CLI and the
-// agent both read — is persisted to disk, and `mnemosine lang` writes it
+// agent both read — is persisted to disk, and `mnemosyne lang` writes it
 // through `setUserLocale`. Renaming this one at the import keeps any call site
 // from reading as the other.
 import { LANGUAGES, setLanguage as pinPrintedLanguage, t } from '../i18n/index.js';
@@ -246,10 +246,10 @@ import type { AskUserFn } from '../ai/tools/index.js';
 import type { SessionCallbacks } from '../ai/providers/types.js';
 
 // ============================================================
-// MNEMOSINE CLI
-//   mnemosine entities             — lists legal entities
-//   mnemosine ask "question"       — single question (one-shot)
-//   mnemosine chat                 — conversational REPL (default)
+// MNEMOSYNE CLI
+//   mnemosyne entities             — lists legal entities
+//   mnemosyne ask "question"       — single question (one-shot)
+//   mnemosyne chat                 — conversational REPL (default)
 // Flags: -e/--entity <id|name>, -m/--model <model>
 // ============================================================
 
@@ -469,7 +469,7 @@ export function reportError(err: unknown, exitCode: number = exitCodeFor(err)): 
 /**
  * reportError, except that a missing credential reads as the readiness answer
  * every surface gives: the profile, its variable, where to get it, the
- * alternative and `mnemosine init --section ai` (MNE-001-444). `providerName`
+ * alternative and `mnemosyne init --section ai` (MNE-001-444). `providerName`
  * is the profile the session runs on; undefined means the configured default.
  */
 function reportSessionError(err: unknown, providerName: string | undefined): void {
@@ -495,7 +495,7 @@ function makeCallbacks(askUser?: AskUserFn, onDraftCreated?: SessionCallbacks['o
 /**
  * What a failover prints, and whether it leaves an ai_agent_events row
  * (MNE-001-447). A link with no credential here (`unconfigured`) is skipped
- * in one dim line, by key, and records nothing: `mnemosine ai stats` counts
+ * in one dim line, by key, and records nothing: `mnemosyne ai stats` counts
  * provider failures, not configuration gaps, so no event kind or migration
  * is needed. Any other category prints in the caller's `tone` and records,
  * as before. Each caller keeps its own registrarEventoEnSegundoPlano call.
@@ -646,7 +646,7 @@ export function makeAskUser(rl: () => readline.Interface | undefined): AskUserFn
 
 // ============================================================
 // ENTRY EXPERIENCE — state-aware bare invocation
-// Bare `mnemosine` lands on chat (isDefault). Instead of dying on a
+// Bare `mnemosyne` lands on chat (isDefault). Instead of dying on a
 // virgin or misconfigured machine, chat diagnoses via detectSetupState:
 //   fresh  → inline rescue: offer to run the init wizard right here
 //   broken → repair mode: name the problem + the exact command, change nothing
@@ -692,23 +692,23 @@ const REMEDIOS: ReadonlyArray<{ patron: RegExp; readonly comando: string; enRepo
     enReporteDeError: true,
   },
   // The stems after `entit` and `provider` read the reasons of detectSetupState in the other language (MNE-001-799).
-  { patron: /entit|entidad|identity|rfc|tenant/, comando: 'mnemosine init --section identity', enReporteDeError: false },
+  { patron: /entit|entidad|identity|rfc|tenant/, comando: 'mnemosyne init --section identity', enReporteDeError: false },
   {
     patron: /provider|proveedor|api.?key|model|credential|anthropic|ollama|hermes/,
-    comando: 'mnemosine init --section ai',
+    comando: 'mnemosyne init --section ai',
     enReporteDeError: false,
   },
 ];
 
 export function repairCommandFor(reason: string): string {
   const r = reason.toLowerCase();
-  return REMEDIOS.find(({ patron }) => patron.test(r))?.comando ?? 'mnemosine doctor';
+  return REMEDIOS.find(({ patron }) => patron.test(r))?.comando ?? 'mnemosyne doctor';
 }
 
 /**
  * El remedio que reportError puede añadir bajo un mensaje cualquiera, o null
  * cuando no hay categoría segura. A diferencia de repairCommandFor no tiene
- * respaldo genérico: rematar cada error desconocido con «mnemosine doctor»
+ * respaldo genérico: rematar cada error desconocido con «mnemosyne doctor»
  * sería ruido, no ayuda.
  */
 export function remedioParaMensaje(mensaje: string): string | null {
@@ -718,7 +718,7 @@ export function remedioParaMensaje(mensaje: string): string | null {
 }
 
 /** Banner gating: rich chrome only on a real terminal, and it can always
- *  be turned off (--no-banner, MNEMOSINE_NO_BANNER=1). */
+ *  be turned off (--no-banner, MNEMOSYNE_NO_BANNER=1). */
 export function shouldShowBanner(
   opts: { banner?: boolean },
   env: Record<string, string | undefined>,
@@ -726,7 +726,7 @@ export function shouldShowBanner(
 ): boolean {
   if (!isTTY) return false;
   if (opts.banner === false) return false;
-  if (env.MNEMOSINE_NO_BANNER === '1') return false;
+  if (env.MNEMOSYNE_NO_BANNER === '1') return false;
   return true;
 }
 
@@ -788,7 +788,7 @@ export function setupPrompt(): string {
 }
 
 /**
- * The warning `ingest` gives when a flag or mnemosine.config.json asked for an
+ * The warning `ingest` gives when a flag or mnemosyne.config.json asked for an
  * auto-post the firm's panel does not authorize (A7), in the user language
  * (MNE-001-219). Exported so it is tested without a database.
  */
@@ -809,7 +809,7 @@ export function thresholdsNotCountedWarning(
   const lines = thresholds.notCounted.map(({ setting, source, asked, governs }) => {
     const flag = setting === 'maxAmount' ? '--max-amount' : '--min-confidence';
     return t(setting === 'maxAmount' ? 'root.ingest.cap_not_counted' : 'root.ingest.confidence_not_counted', {
-      source: source === 'bandera' ? flag : 'mnemosine.config.json', asked, governs,
+      source: source === 'bandera' ? flag : 'mnemosyne.config.json', asked, governs,
     });
   });
   return lines.map((line) => p.yellow(line)).join('\n') + p.dim(`\n  ${t('root.ingest.tightening_is_local')}`);
@@ -880,7 +880,7 @@ const program = new Command();
 
 /** Los `err.code` de commander que NO son un error: la ayuda y la versión. */
 const SALIDAS_DE_COMMANDER_QUE_SON_EXITO = new Set([
-  'commander.help', // `mnemosine help`, `mnemosine help report`
+  'commander.help', // `mnemosyne help`, `mnemosyne help report`
   'commander.helpDisplayed', // -h / --help en cualquier nivel
   'commander.version', // -V / --version
 ]);
@@ -953,124 +953,124 @@ const EJEMPLOS = {
   entities: `
 Examples:
   # The active legal entities of this tenant (\`entity list\` supersedes this).
-  mnemosine entities
+  mnemosyne entities
 `,
   providers: `
 Examples:
   # Which model providers are configured, and whether their API key is present.
-  mnemosine providers
+  mnemosyne providers
 `,
   ask: `
 Examples:
   # One question, one answer, no interactive session.
-  mnemosine ask "How much creditable VAT did I accrue in July"
+  mnemosyne ask "How much creditable VAT did I accrue in July"
   # Ask about one client, on a named provider.
-  mnemosine ask "Balance of account 1111 at the July close" --entity "Molinos del Bajio" --provider anthropic
+  mnemosyne ask "Balance of account 1111 at the July close" --entity "Molinos del Bajio" --provider anthropic
 `,
   chat: `
 Examples:
   # Open a session against the entity you last worked on.
-  mnemosine chat
+  mnemosyne chat
   # Pick up the transcript of this terminal's last session.
-  mnemosine chat --continue
-  # Resume one session by id (list them with \`mnemosine sessions\`).
-  mnemosine chat --resume 6f1b0c2e-6d3a-4a8e-9a4c-2a3b4c5d6e7f
+  mnemosyne chat --continue
+  # Resume one session by id (list them with \`mnemosyne sessions\`).
+  mnemosyne chat --resume 6f1b0c2e-6d3a-4a8e-9a4c-2a3b4c5d6e7f
 `,
   sessions: `
 Examples:
   # The most recent chat sessions of the active entity.
-  mnemosine sessions
+  mnemosyne sessions
   # The last five, for one client.
-  mnemosine sessions --entity "Molinos del Bajio" --limit 5
+  mnemosyne sessions --entity "Molinos del Bajio" --limit 5
 `,
   drafts: `
 Examples:
   # Every draft the AI created that nobody has looked at yet.
-  mnemosine drafts --status pending_review
+  mnemosyne drafts --status pending_review
   # The rejected ones, for a named entity.
-  mnemosine drafts --status rejected --entity "Molinos del Bajio SA de CV"
+  mnemosyne drafts --status rejected --entity "Molinos del Bajio SA de CV"
 `,
   review: `
 Examples:
   # Walk the pending drafts one by one; approving POSTS to the ledger.
-  mnemosine review
+  mnemosyne review
   # See what would be posted without moving a balance.
-  mnemosine review --dry-run
+  mnemosyne review --dry-run
   # Attribute the review to a named reviewer and skip the prompt.
-  mnemosine review --user contador@despacho.mx --yes
+  mnemosyne review --user contador@despacho.mx --yes
 `,
   ingest: `
 Examples:
   # Read a month of received CFDIs; everything lands as a draft to review.
-  mnemosine ingest ./cfdi/julio/*.xml
+  mnemosyne ingest ./cfdi/julio/*.xml
   # See what it would classify, writing nothing and posting nothing.
-  mnemosine ingest ./cfdi/julio/PCE180412TF4_A4471.xml --dry-run
+  mnemosyne ingest ./cfdi/julio/PCE180412TF4_A4471.xml --dry-run
   # Turn auto-posting OFF for this run, even if the firm's panel allows it.
-  mnemosine ingest ./cfdi/julio/*.xml --no-auto-post --user contador@despacho.mx
+  mnemosyne ingest ./cfdi/julio/*.xml --no-auto-post --user contador@despacho.mx
   # Confirm the auto-posting the panel already authorized, with your own ceiling.
-  mnemosine ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.97 --max-amount 8000
+  mnemosyne ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.97 --max-amount 8000
   # Reprocess the CFDI whose processing failed (model down, no key) instead of «duplicate».
-  mnemosine ingest ./cfdi/julio/*.xml --retry
+  mnemosyne ingest ./cfdi/julio/*.xml --retry
   # Load the SAT census of the month from the portal's metadata file.
-  mnemosine ingest ./sat/julio-recibidos.txt --kind metadata
+  mnemosyne ingest ./sat/julio-recibidos.txt --kind metadata
   # Load the census from a SAT package of XML, and ingest each CFDI in it.
-  mnemosine ingest ./sat/julio-emitidos.zip --kind zip
+  mnemosyne ingest ./sat/julio-emitidos.zip --kind zip
 `,
   onboard: `
 Examples:
   # Plan the import from the client's current system, writing nothing.
-  mnemosine onboard --provider contalink --cutoff 2026-06-30 --dry-run
+  mnemosyne onboard --provider contalink --cutoff 2026-06-30 --dry-run
   # Bring in the chart and the opening balances; they wait as a draft.
-  mnemosine onboard --provider contalink --cutoff 2026-06-30 --entity "Molinos del Bajio"
+  mnemosyne onboard --provider contalink --cutoff 2026-06-30 --entity "Molinos del Bajio"
   # Post the opening entry now, balancing the remainder to prior-year results.
-  mnemosine onboard --provider contalink --cutoff 2026-06-30 --balance-account 3200 --post --yes
+  mnemosyne onboard --provider contalink --cutoff 2026-06-30 --balance-account 3200 --post --yes
 `,
   outboxList: `
 Examples:
   # The operations queued for the client's external system.
-  mnemosine outbox list
+  mnemosyne outbox list
   # Everything that failed, as JSON to attach to a ticket.
-  mnemosine outbox list --status failed --json
+  mnemosyne outbox list --status failed --json
 `,
   outboxRun: `
 Examples:
   # Work the queue interactively; nothing reaches the client's system yet.
-  mnemosine outbox run --dry-run
+  mnemosyne outbox run --dry-run
   # Execute two operations FOR REAL against the client's system.
-  mnemosine outbox run 3f2a9c14-8b0e-4d55-9c31-77a0d2f4b8e6 8a1c5d90-2b47-4e6f-b0d3-91e2a7c4f5b6 --live --yes
+  mnemosyne outbox run 3f2a9c14-8b0e-4d55-9c31-77a0d2f4b8e6 8a1c5d90-2b47-4e6f-b0d3-91e2a7c4f5b6 --live --yes
 `,
   questionList: `
 Examples:
   # The questions the agent is waiting on.
-  mnemosine question list
+  mnemosyne question list
   # The ones already answered, as CSV for the file.
-  mnemosine question list --status answered --format csv
+  mnemosyne question list --status answered --format csv
 `,
   questionAnswer: `
 Examples:
   # Work the pending queue one question at a time.
-  mnemosine question answer
+  mnemosyne question answer
   # Answer one by id; the answer is stored as a precedent.
-  mnemosine question answer 5d2e7a10-93cf-4b62-8a71-0c4e6f8b2d19 "Va a gastos: mantenimiento menor, no capitaliza"
+  mnemosyne question answer 5d2e7a10-93cf-4b62-8a71-0c4e6f8b2d19 "Va a gastos: mantenimiento menor, no capitaliza"
   # Pick option 2 of the ones the question offers.
-  mnemosine question answer 5d2e7a10-93cf-4b62-8a71-0c4e6f8b2d19 2
+  mnemosyne question answer 5d2e7a10-93cf-4b62-8a71-0c4e6f8b2d19 2
 `,
   login: `
 Examples:
   # Sign in with a browser.
-  mnemosine login
+  mnemosyne login
   # On a server reached over SSH, with no browser to open.
-  mnemosine login --device
+  mnemosyne login --device
 `,
   logout: `
 Examples:
   # Delete the credential stored on this machine.
-  mnemosine logout
+  mnemosyne logout
 `,
   whoami: `
 Examples:
   # Which credential is active, and how long it is good for.
-  mnemosine whoami
+  mnemosyne whoami
 `,
 };
 
@@ -1098,7 +1098,7 @@ Examples:
 //
 // THE ENTITY'S RUNG COMES FROM A FILE HERE (#655). There is no connection yet
 // to ask which entity is active, so this reads the language cached next to the
-// pin in ~/.mnemosine/state.json (`cachedEntityLocale`): help follows the
+// pin in ~/.mnemosyne/state.json (`cachedEntityLocale`): help follows the
 // pinned or the only entity. A command that resolves its entity decides once
 // more, with that entity (`followEntityLanguage`, in the entry block below).
 //
@@ -1117,7 +1117,7 @@ Examples:
 pinPrintedLanguage(languageOfLocale(resolveLocale({ entityLocale: cachedEntityLocale() })));
 installHelpChrome(program);
 
-program.name('mnemosine').version(CLI_VERSION);
+program.name('mnemosyne').version(CLI_VERSION);
 // La descripción de la raíz, POR CLAVE. En el objeto de Commander queda su
 // inglés —lo leen `scripts/ux-status.ts` y el generador de `cli-reference.md`—
 // y lo que se traduce es el renderizado. Ver `src/cli/kernel/help.ts`.
@@ -1241,7 +1241,7 @@ export function inquilinoPedido(actionCommand: Command): string | undefined {
 }
 
 /**
- * El tercer escalón de la precedencia: mnemosine.config.json (proyecto > usuario).
+ * El tercer escalón de la precedencia: mnemosyne.config.json (proyecto > usuario).
  *
  * SE RESUELVE POR CLAVE, NO POR FICHERO. `loadConfigFile` devuelve el PRIMER
  * ARCHIVO QUE EXISTE, así que un config de proyecto que sólo fije `language`
@@ -1289,7 +1289,7 @@ export function fijarInquilinoDeLaOrden(actionCommand: Command): InquilinoDeLaSe
       inquilino.origen === 'bandera'
         ? '--tenant'
         : inquilino.origen === 'entorno'
-          ? 'MNEMOSINE_TENANT'
+          ? 'MNEMOSYNE_TENANT'
           : { key: 'root.tenant.from_config' };
     throw usageError({
       key: 'root.tenant.not_uuid',
@@ -1341,7 +1341,7 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   // SE COMPRUEBA VENGA DE DONDE VENGA, y no sólo de la bandera. El caso
   // realista no es la errata al teclear: es un `.env` que sobrevive a un
   // re-seed o a una restauración y sigue apuntando a un id que ya no existe —y
-  // `MNEMOSINE_TENANT` es justo el escalón que el README y `mnemosine init`
+  // `MNEMOSYNE_TENANT` es justo el escalón que el README y `mnemosyne init`
   // mandan usar—. Dejar mudo ese escalón es dejar mudo el camino que el
   // producto empuja. Cuesta una lectura por clave primaria sobre una tabla sin
   // RLS, y sólo en los comandos que ya iban a abrir base.
@@ -1353,7 +1353,7 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
     // más la usa, y seguir adelante publicaría un informe vacío por un dedazo.
     // Ahí se falla.
     //
-    // `MNEMOSINE_TENANT` y la config son otra cosa: un .env que sobrevive a un
+    // `MNEMOSYNE_TENANT` y la config son otra cosa: un .env que sobrevive a un
     // re-seed o a una restauración es una CONDICIÓN del despliegue, no un
     // desliz de esta invocación, y convertirla en muerte súbita deja al
     // operador sin poder correr nada —incluidas las lecturas con las que
@@ -1365,7 +1365,7 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
       if (duro) {
         throw notFound({ ...missing, lines: [{ prefix: '  → ', key: 'root.tenant.missing_remedy' }] });
       }
-      const source = inquilino.origen === 'entorno' ? 'MNEMOSINE_TENANT' : 'mnemosine.config.json';
+      const source = inquilino.origen === 'entorno' ? 'MNEMOSYNE_TENANT' : 'mnemosyne.config.json';
       console.error(ce.yellow(`${t(missing.key, missing.params)} (${t('root.tenant.inherited_from', { source })})`));
     } else if (estado === 'inactivo') {
       const inactive = { key: 'root.tenant.inactive', params: { tenant: inquilino.tenantId } } as const;
@@ -1426,7 +1426,7 @@ argumentByKey(providersApprove, '<profile>', 'help.providers.approve.argument.pr
 declareRisk(providersApprove, {
   risk: 'escritura',
   agent: false,
-  writes: "~/.mnemosine/project-approvals.json, the person's own (never the project file)",
+  writes: "~/.mnemosyne/project-approvals.json, the person's own (never the project file)",
 });
 providersApprove.addHelpText('after', () => `\n${t('help.providers.approve.footer')}\n`).action(async (name: string) => {
   try {
@@ -1594,7 +1594,7 @@ chatCommand
         };
         for (const line of renderBanner(info, stdout.columns || 80, c)) console.log(line);
       } else {
-        console.log(c.bold('\nmnemosine') + c.dim(` · ${ctx.entityName} (${ctx.taxId}) · ${ctx.currency} · ${session.label}${hostNote(opts.provider)}`));
+        console.log(c.bold('\nmnemosyne') + c.dim(` · ${ctx.entityName} (${ctx.taxId}) · ${ctx.currency} · ${session.label}${hostNote(opts.provider)}`));
       }
       console.log(c.dim(`${t('root.chat.commands')}\n`));
 
@@ -1757,7 +1757,7 @@ chatCommand
           line === '/pending' || line.startsWith('/pending ') ||
           line === '/pendientes' || line.startsWith('/pendientes ')
         ) {
-          // Same view as `mnemosine pending`, without leaving the chat.
+          // Same view as `mnemosyne pending`, without leaving the chat.
           try {
             const verbose = line.includes('-v') || line.includes('--verbose');
             console.log('');
@@ -2068,7 +2068,7 @@ async function editDraftPayload(
  *
  * Lo que esto NO hace es sembrar solo. Enseña el precedente que se sembraría,
  * pregunta, y sólo un sí explícito llama a teachMemory —la MISMA vía humana
- * que usa `mnemosine memory teach`, reutilizada, no duplicada— atribuido al
+ * que usa `mnemosyne memory teach`, reutilizada, no duplicada— atribuido al
  * revisor que lo dijo. El default del [y/N] es no, y un EOF también lo es.
  */
 async function offerToSeedPrecedent(
@@ -2146,7 +2146,7 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
 
       console.log(
-        c.bold('\nmnemosine review') +
+        c.bold('\nmnemosyne review') +
           c.dim(` · ${t('root.review.header', { entity: ctx.entityName, count: pending.length, email: reviewer.email })}`)
       );
 
@@ -2366,7 +2366,7 @@ ingest.action(async (files: string[], opts: {
         const icon: Record<string, string> = {
           would_process: '·', duplicate: '↩', invalid: '✘', error: '✘',
         };
-        console.log(c.bold('\nmnemosine ingest --dry-run') + c.dim(` · ${ctx.entityName} · ${t('root.ingest.files', { count: files.length })}`));
+        console.log(c.bold('\nmnemosyne ingest --dry-run') + c.dim(` · ${ctx.entityName} · ${t('root.ingest.files', { count: files.length })}`));
         for (const r of preview) {
           console.log(
             `${icon[r.verdict] ?? '·'} ${r.file}  ${c.dim(
@@ -2384,7 +2384,7 @@ ingest.action(async (files: string[], opts: {
       }
       const reviewer = censusReviewer ?? await resolveReviewer(ctx.tenantId, opts.user);
 
-      // No interactive channel: the AI's questions land in `mnemosine question answer`.
+      // No interactive channel: the AI's questions land in `mnemosyne question answer`.
       const capture: DraftCapture = { drafts: [] };
       // `capture.drafts` se VACÍA en cada archivo (ingest-service lo reinicia
       // antes de cada turno), así que no sirve para saber cuántos borradores
@@ -2450,7 +2450,7 @@ ingest.action(async (files: string[], opts: {
       });
 
       console.log(
-        c.bold('\nmnemosine ingest') +
+        c.bold('\nmnemosyne ingest') +
           c.dim(
             ` · ${ctx.entityName} · ${t('root.ingest.files', { count: files.length })} · ${session ? `${session.label}${hostNote(opts.provider)}` : t('root.ingest.no_provider')} · ` +
               (thresholds.autoPost
@@ -2605,7 +2605,7 @@ optionByKey(
       } else if (!language) {
         console.log(inEffect());
         // El nombre de la variable sale de la constante y no de una cadena
-        // literal: I6 exige que `MNEMOSINE_LANG` se escriba en UN solo archivo
+        // literal: I6 exige que `MNEMOSYNE_LANG` se escriba en UN solo archivo
         // de `src/`, y una mención en un console.log cuenta para el grep tanto
         // como una lectura. Este comando es `lang`, y el alias es el nombre que
         // le corresponde.
@@ -2623,12 +2623,12 @@ optionByKey(
         //
         // This branch used to be `language === 'en' || language === 'es'`, an
         // inline list that accepted two of the four spellings the resolver
-        // understands: `mnemosine lang es-MX` was refused by the very command
+        // understands: `mnemosyne lang es-MX` was refused by the very command
         // whose job is to set the locale, while `--locale es-MX` worked.
         // `normalizeLocale` is the only validator of a locale in the tree and
         // the same one every other step of the precedence runs on; a second
         // list here would be a second answer to «is es-MX acceptable?», and two
-        // answers to one question is how the two readers of MNEMOSINE_LANG
+        // answers to one question is how the two readers of MNEMOSYNE_LANG
         // drifted before I6.
         const locale = normalizeLocale(language);
         if (locale === null) {
@@ -2637,7 +2637,7 @@ optionByKey(
         // WRITTEN WHERE IT IS READ. `setUserLocale` puts `locale` in the user's
         // own file, which is the step of the precedence that beats the project
         // file; the old `setLanguage` wrote `language` into whichever config
-        // was active, so a repository's `mnemosine.config.json` — or the user's
+        // was active, so a repository's `mnemosyne.config.json` — or the user's
         // own `locale`, which outranks the legacy key everywhere — could leave
         // this command printing success over a change nobody would ever see.
         const { file, quarantined } = setUserLocale(locale);
@@ -2658,7 +2658,7 @@ optionByKey(
         // The environment variable used to be read by hand here — the second
         // reader of the dial — and reading it by hand made it lie twice: it
         // announced precedence for a value `resolveLanguage` was DISCARDING as
-        // unusable, and it said nothing when the winner was `MNEMOSINE_LOCALE`,
+        // unusable, and it said nothing when the winner was `MNEMOSYNE_LOCALE`,
         // the canonical name of the same dial.
         //
         // It resolves again AFTER writing, which is the only question worth
@@ -2719,7 +2719,7 @@ onboard.action(async (opts: {
       const { dryRun } = gateMutation(onboard, opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
 
-      console.log(c.bold('\nmnemosine onboard') + c.dim(` · ${t('root.onboard.header', { entity: ctx.entityName, provider: opts.provider, cutoff: opts.cutoff })}`));
+      console.log(c.bold('\nmnemosyne onboard') + c.dim(` · ${t('root.onboard.header', { entity: ctx.entityName, provider: opts.provider, cutoff: opts.cutoff })}`));
       stderr.write(ce.dim(`${t('root.onboard.reading')}\n`));
       const plan = await planOnboarding(ctx, opts.provider, startDate, opts.cutoff);
 
@@ -2982,7 +2982,7 @@ async function correrOutboxImpl(
 
     const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
     console.log(
-      c.bold('\nmnemosine outbox run') +
+      c.bold('\nmnemosyne outbox run') +
         c.dim(` · ${t('root.outbox.header', { entity: ctx.entityName, count: pending.length, email: reviewer.email })}`)
     );
     console.log(ce.dim(t('root.outbox.warning')));
@@ -3115,7 +3115,7 @@ outboxRun.action((ids: string[], _opts: unknown, cmdArg: Command) =>
 // reenvía a las hojas nuevas. Sin --live en el padre, la cola interactiva no
 // puede ejecutar nada — el acto grave vive sólo detrás de `outbox run --live`.
 outbox.action(async (opts: { entity?: string; user?: string; list?: boolean }) => {
-  stderr.write(ce.dim(splitNotice('mnemosine outbox', 'outbox list', 'outbox run')));
+  stderr.write(ce.dim(splitNotice('mnemosyne outbox', 'outbox list', 'outbox run')));
   if (opts.list) {
     try {
       await listarOutboxImpl(opts);
@@ -3339,7 +3339,7 @@ async function colaDeQuestionsImpl(opts: { entity?: string; user?: string }): Pr
 
     const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
     console.log(
-      c.bold('\nmnemosine question answer') +
+      c.bold('\nmnemosyne question answer') +
         c.dim(` · ${t('root.question.header', { entity: ctx.entityName, count: pending.length, email: reviewer.email })}`)
     );
 
@@ -3482,10 +3482,10 @@ questionAnswer.action(async (id: string | undefined, answerParts: string[], _opt
   }
 });
 
-// Shim de deprecación: `mnemosine questions [-l]` sigue funcionando, avisa y
+// Shim de deprecación: `mnemosyne questions [-l]` sigue funcionando, avisa y
 // reenvía a las hojas nuevas.
 question.action(async (opts: { entity?: string; user?: string; list?: boolean }) => {
-  stderr.write(ce.dim(splitNotice('mnemosine questions', 'question list', 'question answer')));
+  stderr.write(ce.dim(splitNotice('mnemosyne questions', 'question list', 'question answer')));
   if (opts.list) {
     try {
       await listarQuestionsImpl(opts);
@@ -3764,7 +3764,7 @@ declararPendientes(program);
 // ============================================================
 // LA RAÍZ NO SE TRAGA EL TECLEO
 // chat es isDefault, así que commander le entrega CUALQUIER token
-// desconocido de la raíz: `mnemosine balanza` moría con «too many
+// desconocido de la raíz: `mnemosyne balanza` moría con «too many
 // arguments for chat» aunque balanza sea un alias real un nivel
 // abajo, y el sugeridor de commander (que sí corre en los
 // subniveles: `entity lst` → Did you mean list?) nunca veía la

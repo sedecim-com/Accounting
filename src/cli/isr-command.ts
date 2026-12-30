@@ -18,7 +18,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine isr annual-adjustment calculate — MNE-001-934 (#1402), part 1
+// mnemosyne isr annual-adjustment calculate — MNE-001-934 (#1402), part 1
 //
 // The annual ISR of each worker (LISR art. 97) from the paychecks of the year:
 // src/services/payroll/mx/annual-isr.ts. It reads and writes nothing. The one

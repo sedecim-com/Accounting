@@ -30,7 +30,7 @@ import { makeZip } from '../sat-census/make-zip.js';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const CERT_DIR = path.join(ROOT, 'tests', 'fixtures', 'certs');
-const CLI = path.join(ROOT, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(ROOT, 'src', 'cli', 'mnemosyne.ts');
 const RFC = 'AAA010101AAA';
 const HEADER =
   'Uuid~RfcEmisor~NombreEmisor~RfcReceptor~NombreReceptor~RfcPac~FechaEmision~FechaCertificacionSat~Monto~EfectoComprobante~Estatus~FechaCancelacion';
@@ -230,7 +230,7 @@ describe('EFIRMA-2 2/2 · the mirror answers without the SAT', () => {
 describe('EFIRMA-2 2/2 · the commands, as typed', () => {
   function sat(args: string[]): { status: number | null; out: string } {
     const env: NodeJS.ProcessEnv = {
-      ...process.env, NO_COLOR: '1', MNEMOSINE_LOCALE: 'en-US', MNEMOSINE_TENANT: f.tenantId,
+      ...process.env, NO_COLOR: '1', MNEMOSYNE_LOCALE: 'en-US', MNEMOSYNE_TENANT: f.tenantId,
       // Anything that tried the SAT would fail here: these commands must not.
       SAT_DESCARGA_AUTH_URL: 'http://127.0.0.1:9/', SAT_DESCARGA_SOLICITA_URL: 'http://127.0.0.1:9/',
       SAT_DESCARGA_VERIFICA_URL: 'http://127.0.0.1:9/', SAT_DESCARGA_DESCARGA_URL: 'http://127.0.0.1:9/',

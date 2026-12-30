@@ -50,7 +50,7 @@ Los demás repos (seguros, cotizadores, información pública, pro99, DeFi, etc.
 |---|---|---|
 | Must | El OIDC acepta los access tokens de Cognito: `client_id`, `token_use` y `cognito:groups` en vez de `aud` | #369 · MNE-001-104 |
 | Must | El adaptador S3 stub deja de responder «sano» y de guardar llaves de AWS del cliente | #370 · MNE-001-105 |
-| Decisión | Identidad de plataforma: issuer Cognito, no confiar en `x-jwt-payload`, tenant y entidad por RFC, prefijo `/mnemosine/` | #371 · MNE-001-106 · [ADR-0007](../adr/0007-platform-identity.md) |
+| Decisión | Identidad de plataforma: issuer Cognito, no confiar en `x-jwt-payload`, tenant y entidad por RFC, prefijo `/mnemosyne/` | #371 · MNE-001-106 · [ADR-0007](../adr/0007-platform-identity.md) |
 | Should | Imagen y workflows desplegables como los demás: `deployments`, entrypoint con `/env/.env`, puerto, blob de secretos propio, ramas `dev`/`uat` | #372 · MNE-001-107 |
 | Should | `migrate` con advisory lock | #373 · MNE-001-108 |
 | Could | Constancia NOM-151 vía `hash-stamper` | #374 (post-MVP; no entra a PRD-001) |
@@ -84,7 +84,7 @@ No se tocó ningún repo. Lo que sigue se propone a sus dueños.
 - `github-actions-secrets-propagator` copia la credencial AWS de despliegue y `REPO_TOKEN` a todos los repos, incluso los que no despliegan → sedecim-com/github-actions-secrets-propagator#8.
 - `PIIS`: AES-CBC sin MAC, KDF MD5 y secreto por inquilino derivado de un prefijo global → sedecim-com/PIIS#158.
 
-**Infraestructura para desplegar Accounting:** RDS Postgres con PITR, IAM propio y namespaces `mnemosine-*` → sedecim-com/infrastructure#110 (depende de #371 y #372).
+**Infraestructura para desplegar Accounting:** RDS Postgres con PITR, IAM propio y namespaces `mnemosyne-*` → sedecim-com/infrastructure#110 (depende de #371 y #372).
 
 **Coherencia:**
 

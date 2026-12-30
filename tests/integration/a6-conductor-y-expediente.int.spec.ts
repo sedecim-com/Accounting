@@ -1409,7 +1409,7 @@ describe('A6 · el expediente, y la prueba de aceptación', () => {
     const text = (x: unknown) => JSON.stringify(x);
     expect(() => parseClosingPack('{ no es json')).toThrow(/not valid JSON/);
     expect(() => parseClosingPack(text({ hello: 1 }))).toThrow(/version marker/);
-    expect(() => parseClosingPack(text({ ...pack, mnemosine_closing_pack: 99 }))).toThrow(/understands up to/);
+    expect(() => parseClosingPack(text({ ...pack, mnemosyne_closing_pack: 99 }))).toThrow(/understands up to/);
     expect(() => parseClosingPack(text({ ...pack, seal: 'abc' }))).toThrow(/not a SHA-256/);
     expect(() =>
       parseClosingPack(text({ ...pack, sealed: { ...pack.sealed, period: { ...pack.sealed.period, id: [pack.sealed.period.id] } } }))

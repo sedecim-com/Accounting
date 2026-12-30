@@ -11,7 +11,7 @@ import { diffTrialBalance, queueExternalOp, listExternalOps } from '../external-
 // EXTERNAL ACCOUNTING TOOLS
 // Reads from external accounting systems = direct.
 // Writes = ALWAYS to the outbox (ai_external_ops); a human
-// executes them with `mnemosine outbox`.
+// executes them with `mnemosyne outbox`.
 // ============================================================
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -114,7 +114,7 @@ export function buildExternalTools(ctx: AgentContext, deps: ToolDeps) {
     description:
       'QUEUES a write to the external accounting system (create/edit a journal entry there, upload XML, ' +
       'bank transaction, reconcile invoice). It is NOT executed: it stays pending in the outbox and a ' +
-      'human executes it with `mnemosine outbox`. Structure the payload EXACTLY as the ' +
+      'human executes it with `mnemosyne outbox`. Structure the payload EXACTLY as the ' +
       '"external-integrations" doc requires for the provider. Never say it was already applied in the external system.',
     inputSchema: z.object({
       provider: z.string().min(1),
@@ -136,7 +136,7 @@ export function buildExternalTools(ctx: AgentContext, deps: ToolDeps) {
         queued: true,
         op_id: id,
         status: 'pending',
-        note: 'Operation QUEUED, not executed. The human reviews and executes it with `mnemosine outbox`.',
+        note: 'Operation QUEUED, not executed. The human reviews and executes it with `mnemosyne outbox`.',
       });
     },
   });

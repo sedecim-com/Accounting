@@ -12,7 +12,7 @@ import { ERROR_SCHEMA_NAME, ERROR_SCHEMA_VERSION } from './output.js';
 // the invocation asked for JSON, `reportError` writes ONE line of JSON on
 // stderr instead of the prose:
 //
-//   {"schema":"mnemosine.error/1","exit_code":7,"key":"…","params":{…},
+//   {"schema":"mnemosyne.error/1","exit_code":7,"key":"…","params":{…},
 //    "message":"…","remedy":null}
 //
 //   · exit_code  the code the process exits with (the same as without --json).
@@ -68,7 +68,7 @@ let machine = false;
 
 /**
  * Records whether THIS invocation asked for JSON. Called first thing by the
- * root `preAction` hook (src/cli/mnemosine.ts), so a failure of the hook itself
+ * root `preAction` hook (src/cli/mnemosyne.ts), so a failure of the hook itself
  * is covered too. Process-wide on purpose: one process runs one leaf.
  */
 export function setErrorOutput(opts: { readonly json?: unknown; readonly format?: unknown }): void {

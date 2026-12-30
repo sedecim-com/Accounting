@@ -3,7 +3,7 @@ import { t } from '../i18n/index.js';
 
 // ============================================================
 // BANNER
-// Mnemosine's visual identity: a half-block wordmark with a
+// Mnemosyne's visual identity: a half-block wordmark with a
 // Greek-meander motif (Mnemosyne, titaness of memory) on the
 // left, and a Hermes-style informative column on the right —
 // entity, provider, response language, pending work.
@@ -102,13 +102,13 @@ function renderWide(info: BannerInfo, columns: number, c: Palette): string[] {
 }
 
 function renderCompact(info: BannerInfo, columns: number, c: Palette): string[] {
-  const head = `mnemosine ${displayVersion(info.version)}`;
+  const head = `mnemosyne ${displayVersion(info.version)}`;
   const tagline = t('banner.tagline');
   const withTagline = `${head} — ${tagline}`;
   const first =
     withTagline.length <= columns
-      ? `${c.bold('mnemosine')} ${displayVersion(info.version)} — ${c.dim(tagline)}`
-      : `${c.bold('mnemosine')} ${clip(displayVersion(info.version), columns - 10)}`;
+      ? `${c.bold('mnemosyne')} ${displayVersion(info.version)} — ${c.dim(tagline)}`
+      : `${c.bold('mnemosyne')} ${clip(displayVersion(info.version), columns - 10)}`;
 
   const lines = [first];
   const detail = [entityText(info), info.providerLabel]

@@ -84,7 +84,7 @@ async function accountCommand(value: string): Promise<{ out: string; err: string
   const e = vi.spyOn(process.stderr, 'write').mockImplementation((s) => { err += String(s); return true; });
   try {
     await program.parseAsync([
-      'node', 'mnemosine', 'account', 'map', 'set', '1120', '--scheme', 'sat-agrupador',
+      'node', 'mnemosyne', 'account', 'map', 'set', '1120', '--scheme', 'sat-agrupador',
       '--value', value, '--dry-run', '--entity', f.entityId, '--tenant', f.tenantId, '--user', email,
     ]);
   } finally {

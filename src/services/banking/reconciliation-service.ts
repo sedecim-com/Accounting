@@ -3074,7 +3074,7 @@ export interface AsientoDeAjuste {
   entryNumber: string | null;
   /**
    * `false` SÓLO cuando este acto posteó el asiento. Es `true` cuando ya
-   * existía —alguien aprobó el borrador por `mnemosine review`, o la sesión ya
+   * existía —alguien aprobó el borrador por `mnemosyne review`, o la sesión ya
    * estaba contabilizada— y aquí sólo se reconoció. La distinción no es
    * cosmética: es la diferencia entre haber posteado y haber reconocido lo
    * posteado, y sin ella un conteo de asientos mentiría.
@@ -3181,7 +3181,7 @@ async function ajustesParaContabilizar(
  *     ya hay, con `yaContabilizada`. Volver a intentarlo tras un fallo de red
  *     no puede duplicar un asiento.
  *   · EL AJUSTE. El que ya tiene `journal_entry_id` se salta.
- *   · EL BORRADOR. Si alguien aprobó el borrador por `mnemosine review` antes
+ *   · EL BORRADOR. Si alguien aprobó el borrador por `mnemosyne review` antes
  *     de llegar aquí, su asiento YA EXISTE (`ai_drafts.journal_entry_id`): se
  *     ADOPTA en la fila del ajuste en vez de postear un segundo asiento por el
  *     mismo hecho. Sin esta rama, el camino más natural del despacho —revisar
@@ -3189,7 +3189,7 @@ async function ajustesParaContabilizar(
  *
  * Y CIERRA EL BORRADOR AL POSTEARLO, que es la otra mitad de lo mismo. Dejarlo
  * en `pending_review` con su asiento ya en el libro sería dejar servida la
- * duplicación en `mnemosine review`. No se llama a `approveDraft` porque abre
+ * duplicación en `mnemosyne review`. No se llama a `approveDraft` porque abre
  * su PROPIA transacción —y aquí sólo puede haber una—, así que se hace lo mismo
  * que hace ella: crear y postear por el motor, y marcar el borrador con el
  * hash del contenido que se posteó.
@@ -3293,7 +3293,7 @@ export async function contabilizarSesion(
         continue;
       }
 
-      // (b) El borrador ya se aprobó por `mnemosine review`: se adopta su
+      // (b) El borrador ya se aprobó por `mnemosyne review`: se adopta su
       //     asiento. Postear otro sería registrar dos veces la misma comisión.
       if (fila.draft_journal_entry_id !== null) {
         await exigirUnaFila(
@@ -3411,7 +3411,7 @@ export async function contabilizarSesion(
       );
 
       // Y SE CIERRA EL BORRADOR. Si se quedara `pending_review` con su asiento
-      // ya posteado, `mnemosine review approve` lo postearía una segunda vez y
+      // ya posteado, `mnemosyne review approve` lo postearía una segunda vez y
       // la comisión quedaría contabilizada dos veces.
       await exigirUnaFila(
         client.query(

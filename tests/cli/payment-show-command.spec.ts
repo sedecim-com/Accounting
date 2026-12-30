@@ -54,12 +54,12 @@ afterEach(() => {
 
 async function run(argv: string[]) {
   resetDeclarations();
-  const state: { code?: number; error?: unknown; cli: Command } = { cli: new Command('mnemosine').exitOverride() };
+  const state: { code?: number; error?: unknown; cli: Command } = { cli: new Command('mnemosyne').exitOverride() };
   registerPaymentCommands(state.cli, {
-    palette, home: '/tmp/mnemosine-tests-no-home',
+    palette, home: '/tmp/mnemosyne-tests-no-home',
     shutdown: (c: number) => { state.code = c; }, reportError: (e: unknown) => { state.error = e; },
   });
-  await state.cli.parseAsync(['node', 'mnemosine', ...argv, '-e', 'e1']);
+  await state.cli.parseAsync(['node', 'mnemosyne', ...argv, '-e', 'e1']);
   return state;
 }
 const leaf = (cli: Command) =>

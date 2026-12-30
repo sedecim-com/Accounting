@@ -60,7 +60,7 @@ function toContext(row: EntityRow): AgentContext {
   } else if (abierto !== row.tenant_id) {
     throw new Error(
       `La entidad ${row.name} pertenece al inquilino ${row.tenant_id} y el contexto activo es ` +
-        `${abierto}. Si lo fijaste con --tenant o MNEMOSINE_TENANT, corrígelo o quítalo; ` +
+        `${abierto}. Si lo fijaste con --tenant o MNEMOSYNE_TENANT, corrígelo o quítalo; ` +
         `en el servidor, el inquilino lo fija el token y no la cabecera x-entity-id.`
     );
   }
@@ -80,7 +80,7 @@ function toContext(row: EntityRow): AgentContext {
 // EL INQUILINO DE LA INVOCACIÓN
 //
 // UNA sola resolución por proceso, con la precedencia que publica
-// docs/cli-command-catalog.md §3.1: bandera > MNEMOSINE_TENANT > config.
+// docs/cli-command-catalog.md §3.1: bandera > MNEMOSYNE_TENANT > config.
 //
 // POR QUÉ HAY ESTADO Y NO SÓLO UNA FUNCIÓN PURA. `bootstrapTenant` tiene 81
 // llamadores en las hojas y casi todos le pasan `opts.tenant`, que en
@@ -91,14 +91,14 @@ function toContext(row: EntityRow): AgentContext {
 // hoja ve undefined; sólo la forma corta `-t` llega a la hoja, porque el
 // corto de la raíz es `-T` y no coincide).
 //
-// Con la versión anterior —`tenantFlag || process.env.MNEMOSINE_TENANT`— ese
+// Con la versión anterior —`tenantFlag || process.env.MNEMOSYNE_TENANT`— ese
 // `undefined` no era «no me han dicho nada» sino una ORDEN de usar el
-// entorno: la hoja PISABA con MNEMOSINE_TENANT el inquilino que el gancho de
+// entorno: la hoja PISABA con MNEMOSYNE_TENANT el inquilino que el gancho de
 // la raíz acababa de fijar desde la bandera. Medido sobre el binario, con
 // tres entidades en el inquilino del .env:
-//     mnemosine -T <ceros> entities .......... «No active entities» (bien:
+//     mnemosyne -T <ceros> entities .......... «No active entities» (bien:
 //                                              `entities` no vuelve a llamar)
-//     mnemosine -T <ceros> entity list ....... 3 filas (mal: la hoja pisó)
+//     mnemosyne -T <ceros> entity list ....... 3 filas (mal: la hoja pisó)
 // Es decir: se publicaba la balanza del despacho A rotulada como la que se
 // pidió para B, y el `||` es todo el defecto.
 //
@@ -113,7 +113,7 @@ export type OrigenDeInquilino = 'bandera' | 'entorno' | 'config' | 'ninguno';
 export interface InquilinoDeLaSesion {
   tenantId?: string;
   origen: OrigenDeInquilino;
-  /** El valor de MNEMOSINE_TENANT cuando la bandera lo deja de lado. */
+  /** El valor de MNEMOSYNE_TENANT cuando la bandera lo deja de lado. */
   entornoIgnorado?: string;
 }
 
@@ -133,7 +133,7 @@ export function fijarInquilinoDeLaSesion(
   bandera?: string,
   deConfig?: string
 ): InquilinoDeLaSesion {
-  const entorno = limpio(process.env.MNEMOSINE_TENANT);
+  const entorno = limpio(process.env.MNEMOSYNE_TENANT);
   const flag = limpio(bandera);
   const cfg = limpio(deConfig);
   const resuelto: InquilinoDeLaSesion = flag
@@ -170,7 +170,7 @@ export function olvidarInquilinoDeLaSesion(): void {
 function alcanceHint(): string {
   return currentTenant()
     ? ''
-    : ' If the database enforces tenant isolation, specify one: --tenant <uuid> or MNEMOSINE_TENANT.';
+    : ' If the database enforces tenant isolation, specify one: --tenant <uuid> or MNEMOSYNE_TENANT.';
 }
 
 /**
@@ -188,7 +188,7 @@ export function bootstrapTenant(tenantFlag?: string): void {
   const pedido = limpio(tenantFlag);
   if (pedido) {
     if (!sesion || sesion.tenantId !== pedido) {
-      const entorno = limpio(process.env.MNEMOSINE_TENANT);
+      const entorno = limpio(process.env.MNEMOSYNE_TENANT);
       sesion = {
         tenantId: pedido,
         origen: 'bandera',
@@ -338,7 +338,7 @@ export async function resolveEntity(idOrName?: string): Promise<AgentContext> {
     if (!currentTenant()) {
       throw new Error(
         'No entities are visible. If the database enforces tenant isolation, specify one: ' +
-          '--tenant <uuid> or MNEMOSINE_TENANT.'
+          '--tenant <uuid> or MNEMOSYNE_TENANT.'
       );
     }
     throw new Error('There are no active legal entities in this tenant. Create one first (POST /v1/entities or seed).');

@@ -41,7 +41,7 @@ describe('MNE-001-869 · the year-attestations-signed box', () => {
   });
 
   it('closing explain names the command that signs', () => {
-    expect(REMEDIO_DE['year-attestations-signed']).toMatch(/^mnemosine closing attestation record <kind> <year> --text/);
+    expect(REMEDIO_DE['year-attestations-signed']).toMatch(/^mnemosyne closing attestation record <kind> <year> --text/);
   });
 });
 

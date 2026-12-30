@@ -48,13 +48,13 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string;
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerIsrCommand(p, {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
     });
-    await p.parseAsync(['node', 'mnemosine', 'isr', 'annual-adjustment', 'calculate', ...argv, '-e', f.entityId, '-t', f.tenantId]);
+    await p.parseAsync(['node', 'mnemosyne', 'isr', 'annual-adjustment', 'calculate', ...argv, '-e', f.entityId, '-t', f.tenantId]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;
@@ -292,7 +292,7 @@ describe('what was paid before the system counts', () => {
   });
 });
 
-describe('mnemosine isr annual-adjustment calculate', () => {
+describe('mnemosyne isr annual-adjustment calculate', () => {
   it('prints one row per worker as JSON, narrowed by --employee', async () => {
     const r = await cli('--year', '2026', '--employee', 'LATE', '--json');
     expect(r.exitCode).toBe(0);

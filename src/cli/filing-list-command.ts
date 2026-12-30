@@ -22,7 +22,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine filing list (MNE-001-1265, #1331)
+// mnemosyne filing list (MNE-001-1265, #1331)
 //
 // The returns recorded for the periods of a year, one row for each, whatever its
 // period covers (a month, two, a quarter or the year) and with the state of a

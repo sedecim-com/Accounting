@@ -126,8 +126,8 @@ describe('MNE-001-1322 · the contract and the regime are asked for', () => {
     const err = await refusal(over);
     expect(err.details).toEqual({ missing: items });
     expect(err.message).toContain('E-1322');
-    if (items.includes(CONTRACT)) expect(err.message).toContain('mnemosine employee edit E-1322 --sat-contract <key>');
-    if (items.includes(REGIME)) expect(err.message).toContain('mnemosine employee edit E-1322 --sat-regime <key>');
+    if (items.includes(CONTRACT)) expect(err.message).toContain('mnemosyne employee edit E-1322 --sat-contract <key>');
+    if (items.includes(REGIME)) expect(err.message).toContain('mnemosyne employee edit E-1322 --sat-regime <key>');
   });
 
   it('a key outside the catalogue is shown as recorded', async () => {

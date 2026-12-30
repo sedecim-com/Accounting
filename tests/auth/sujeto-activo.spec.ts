@@ -115,7 +115,7 @@ describe('decidirSujeto · la bandera restringe, nunca sustituye', () => {
       capturado = err;
     }
     expect(capturado).toBeInstanceOf(SesionNoVerificableError);
-    expect((capturado as Error).message).toMatch(/mnemosine login/);
+    expect((capturado as Error).message).toMatch(/mnemosyne login/);
   });
 
   it('sin proveedor, la bandera sigue mandando pero deja de ser autenticada', () => {
@@ -146,7 +146,7 @@ describe('sujetoAutenticado · la máquina', () => {
     mockLoad.mockReset();
     mockVerify.mockReset();
     configFalso.auth.issuer = 'https://idp.example.com';
-    configFalso.auth.audience = 'https://api.mnemosine.mx';
+    configFalso.auth.audience = 'https://api.mnemosyne.mx';
   });
 
   it('sin proveedor configurado no mira siquiera el llavero', async () => {
@@ -195,7 +195,7 @@ describe('sujetoAutenticado · la máquina', () => {
     await expect(sujetoAutenticado()).rejects.toThrow(/signature verification failed/);
     expect(mockVerify).toHaveBeenCalledWith('token-fabricado', {
       issuer: 'https://idp.example.com',
-      audience: 'https://api.mnemosine.mx',
+      audience: 'https://api.mnemosyne.mx',
     });
   });
 

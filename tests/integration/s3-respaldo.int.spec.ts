@@ -30,7 +30,7 @@ let mine: BackupKeyForTests;
 beforeAll(async () => {
   mine = useThrowawayBackupKey();
   f = await crearInquilino('S3 respaldo');
-  directorio = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-respaldo-'));
+  directorio = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-respaldo-'));
   // Un dato reconocible: si la restauración lo trae, el ciclo cerró de verdad.
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)
@@ -77,7 +77,7 @@ describe('el ciclo completo: crear, listar, verificar restaurando', () => {
     expect(r.manifiesto.vault).toEqual({ backend: process.env.VAULT_BACKEND || 'local-dev', keyId: null });
     // MNE-001-653: version 2 says which key opens the file, and with what.
     expect(r.manifiesto.formato).toBe(2);
-    expect(r.manifiesto.encryption).toEqual({ algorithm: 'AES-256-GCM (mnemosine-sealed-file:v1)', keyId: mine.keyId });
+    expect(r.manifiesto.encryption).toEqual({ algorithm: 'AES-256-GCM (mnemosyne-sealed-file:v1)', keyId: mine.keyId });
     expect(r.manifiesto.noIncluye.join(' ')).toMatch(/BACKUP_KEY_FILE/);
   }, 180_000);
 

@@ -103,7 +103,7 @@ export async function readBenefitPayment(
     throw new AccountingError(
       'BENEFIT_PAYMENT_UNKNOWN',
       `The policy ${BENEFIT_PAYMENT_POLICY} is "${policy.value}" and this reader only knows ` +
-        `${KNOWN_TREATMENTS.join(', ')}. Correct it in mnemosine pending.`
+        `${KNOWN_TREATMENTS.join(', ')}. Correct it in mnemosyne pending.`
     );
   }
   return treatment;

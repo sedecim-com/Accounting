@@ -37,13 +37,13 @@ async function cli(argv: string[], fx: Fixture): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPtuCommand(p, {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
     });
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', fx.entityId, '-t', fx.tenantId]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', fx.entityId, '-t', fx.tenantId]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;
@@ -176,7 +176,7 @@ describe('ptu allocate, the PTU of 2026 per worker', () => {
     const sister = await crearEntidadHermana(f, 'MNE-001-943 · no close');
     const none = await cli(['ptu', 'allocate', '--year', '2026'], sister);
     expect(none.exitCode).not.toBe(0);
-    expect(none.err).toContain('The PTU of 2026 has no live entry: run `mnemosine ptu close --year 2026` first');
+    expect(none.err).toContain('The PTU of 2026 has no live entry: run `mnemosyne ptu close --year 2026` first');
   });
 
   it('ties to the provision once it holds the distributed 90,007.06, and says nothing of it then', async () => {

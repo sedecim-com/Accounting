@@ -127,6 +127,6 @@ export async function censusRiskPremiumOfNextPeriod(
 /** The command that gives an entity what it lacks: its registration first, then the premium. */
 export function riskPremiumCommand(m: Pick<MissingRiskPremium, 'taxId' | 'registration'>): string {
   return m.registration === null
-    ? `mnemosine entity edit ${m.taxId} --imss-registration <number>`
-    : `mnemosine entity risk-premium add ${m.taxId}`;
+    ? `mnemosyne entity edit ${m.taxId} --imss-registration <number>`
+    : `mnemosyne entity risk-premium add ${m.taxId}`;
 }

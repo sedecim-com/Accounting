@@ -197,7 +197,7 @@ describe('outbox', () => {
   });
 
   it("guard miss on the 'executed' transition (rowCount 0): logs, throws, never overwrites", async () => {
-    // The adapter call succeeded, but `mnemosine outbox` concurrently
+    // The adapter call succeeded, but `mnemosyne outbox` concurrently
     // recovered the row out of 'executing' — the recovered status must
     // survive and the operator must hear about it (log-and-throw, never silent).
     const createManualPolicy = vi.fn(async () => ({ status: 1 }));

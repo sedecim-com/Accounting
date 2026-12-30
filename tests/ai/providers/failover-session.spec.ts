@@ -25,7 +25,7 @@ function cwdWithFailoverChain(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-failover-'));
   dirs.push(dir);
   fs.writeFileSync(
-    path.join(dir, 'mnemosine.config.json'),
+    path.join(dir, 'mnemosyne.config.json'),
     JSON.stringify({
       providers: {
         primary: {
@@ -97,7 +97,7 @@ describe('a failover walk never enters NVIDIA\'s hosted trial', () => {
     // The project file below hides the user file, so no home is read.
     process.env.NVIDIA_API_KEY = 'clave-falsa-de-prueba';
     const link = (model: string) => ({ type: 'openai-compatible', model, base_url: 'https://example.test/v1' });
-    fs.writeFileSync(path.join(dir, 'mnemosine.config.json'), JSON.stringify({
+    fs.writeFileSync(path.join(dir, 'mnemosyne.config.json'), JSON.stringify({
       providers: { primary: { ...link('Head'), failover }, backup: link('Backup') },
     }));
     return dir;
@@ -151,9 +151,9 @@ describe('a failover walk skips a link with no credential', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-failover-home-'));
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-failover-cwd-'));
     dirs.push(home, cwd);
-    fs.mkdirSync(path.join(home, '.mnemosine'));
+    fs.mkdirSync(path.join(home, '.mnemosyne'));
     fs.writeFileSync(
-      path.join(home, '.mnemosine', 'config.json'),
+      path.join(home, '.mnemosyne', 'config.json'),
       JSON.stringify({
         providers: {
           anthropic: { type: 'anthropic', model: 'claude-opus-5', failover: ['openai', 'grok', 'gemini'] },
@@ -161,7 +161,7 @@ describe('a failover walk skips a link with no credential', () => {
       })
     );
     vi.stubEnv('HOME', home);
-    vi.stubEnv('MNEMOSINE_PROVIDER', '');
+    vi.stubEnv('MNEMOSYNE_PROVIDER', '');
     for (const variable of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'XAI_API_KEY', 'GEMINI_API_KEY']) vi.stubEnv(variable, '');
     return cwd;
   }

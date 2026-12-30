@@ -54,7 +54,7 @@ async function main(): Promise<void> {
   }
   console.log(
     '\nCensus only: nothing was written. The right regime is the one on the tax status certificate, and the ' +
-      'registration the one on the IMSS card; capture them with `mnemosine entity edit`. The check digit is ' +
+      'registration the one on the IMSS card; capture them with `mnemosyne entity edit`. The check digit is ' +
       'checked to be a digit, not computed: no official text reached says how.'
   );
 }

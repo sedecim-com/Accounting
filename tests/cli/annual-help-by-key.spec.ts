@@ -3,12 +3,12 @@ import { riskOf } from '../../src/cli/kernel/risk.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
-// MNE-001-457 (#622) · `mnemosine annual figure record`: the family is born
+// MNE-001-457 (#622) · `mnemosyne annual figure record`: the family is born
 // with keys (AGENTS.md), and its one leaf is a write the agent cannot call.
 
 afterEach(() => resetLanguage());
 
-describe('mnemosine annual, help by key', () => {
+describe('mnemosyne annual, help by key', () => {
   it('the lane finds no description without key in the family', () => {
     expect(unkeyedInFamilies(['annual'])).toEqual([]);
   });

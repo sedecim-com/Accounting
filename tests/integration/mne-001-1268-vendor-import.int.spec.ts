@@ -138,7 +138,7 @@ describe('MNE-001-1268 · vendor import', () => {
       process.stderr.write = ((c: string) => { err.push(c); return true; }) as typeof process.stderr.write;
       try {
         const plain = (s: string) => s;
-        const program = new Command('mnemosine');
+        const program = new Command('mnemosyne');
         registerVendorCommand(program, {
           palette: { dim: plain, bold: plain, cyan: plain, red: plain, green: plain, yellow: plain },
           shutdown: (c) => { code = c; },

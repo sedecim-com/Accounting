@@ -1501,7 +1501,7 @@ describe('decision review #1504 · the lines of the asset disposals of a range',
     };
     mockQuery.mockResolvedValueOnce({ rows: [ROW] });
     const r = await queryAssetDisposalMovements(ENTITY, {
-      startDate: '2026-09-01', endDate: '2026-09-30', excludeAccountIds: ['id-1111'], producer: 'mnemosine/asset-disposal',
+      startDate: '2026-09-01', endDate: '2026-09-30', excludeAccountIds: ['id-1111'], producer: 'mnemosyne/asset-disposal',
     });
     expect(r).toEqual([ROW]);
     expect(mockQuery).toHaveBeenCalledTimes(1);
@@ -1516,7 +1516,7 @@ describe('decision review #1504 · the lines of the asset disposals of a range',
       "EXISTS (SELECT 1 FROM journal_entries o JOIN ai_drafts d ON d.id = o.source_id AND d.entity_id = $1 AND d.ai_model = $5 AND d.journal_entry_id = o.id JOIN fixed_assets fa ON fa.entity_id = $1 AND d.payload ->> 'reference' = 'asset-dispose:' || fa.id::text WHERE o.id = COALESCE(je.reverses_entry_id, je.id) AND o.entity_id = $1 AND o.source_type = 'ai_draft')"
     );
     expect(s).toMatch(/ORDER BY je\.entry_date, je\.entry_number COLLATE "C", a\.code COLLATE "C"$/);
-    expect(params(0)).toEqual([ENTITY, '2026-09-01', '2026-09-30', ['id-1111'], 'mnemosine/asset-disposal']);
+    expect(params(0)).toEqual([ENTITY, '2026-09-01', '2026-09-30', ['id-1111'], 'mnemosyne/asset-disposal']);
   });
 });
 

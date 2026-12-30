@@ -205,7 +205,7 @@ describe('B · exempt payments: health insurance before tax and an employer 401(
     form = await generateForm940(b.f.tenantId, b.f.entityId, 2026);
 
     // The leaf itself, through Commander, as JSON.
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     const id = (text: string) => text;
     registerFilingPrepareCommand(program, {
       palette: { dim: id, bold: id, cyan: id, red: id, green: id, yellow: id } as never,
@@ -216,7 +216,7 @@ describe('B · exempt payments: health insurance before tax and an employer 401(
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       await program.parseAsync([
-        'node', 'mnemosine', 'declaracion', 'preparar', '--form', '940', '--year', '2026',
+        'node', 'mnemosyne', 'declaracion', 'preparar', '--form', '940', '--year', '2026',
         '--json', '--entity', b.f.entityId, '--tenant', b.f.tenantId,
       ]);
     } finally {

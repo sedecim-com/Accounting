@@ -109,7 +109,7 @@ async function run(register: Register, argv: string[]): Promise<{ out: string; c
   const spy = vi.spyOn(process.stdout, 'write').mockImplementation((s) => { out += String(s); return true; });
   const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv]);
   } finally {
     spy.mockRestore();
     err.mockRestore();

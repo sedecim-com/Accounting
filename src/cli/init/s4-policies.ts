@@ -38,7 +38,7 @@ import { ambiguityQuestion, interpretPolicyAnswer, resolveAmbiguity } from '../p
 //
 // Nothing is mandatory: every policy has a declared default, so
 // skipping leaves the system working and the decision visible in
-// `mnemosine pending`.
+// `mnemosyne pending`.
 // ============================================================
 
 /**
@@ -121,7 +121,7 @@ export class PoliciesSection implements SetupSection {
     ctx.print(`  ${t('init.policies.intro_count', { count: pending.length })}`);
     ctx.print(`  ${t('init.policies.intro_firm')}`);
     ctx.print('');
-    ctx.print(`  ${wrap(t('init.policies.intro_skip', { command: 'mnemosine pending' }), 68, '  ')}`);
+    ctx.print(`  ${wrap(t('init.policies.intro_skip', { command: 'mnemosyne pending' }), 68, '  ')}`);
 
     // --yes mode: it must not ask. Report what is left on defaults and move on.
     if (!ctx.rl || ctx.flags.yes) {
@@ -162,7 +162,7 @@ export class PoliciesSection implements SetupSection {
     const left = (await listPending(scope)).length;
     ctx.print('');
     const rest =
-      left > 0 ? t('init.policies.still_open', { left, command: 'mnemosine pending' }) : t('init.policies.nothing_open');
+      left > 0 ? t('init.policies.still_open', { left, command: 'mnemosyne pending' }) : t('init.policies.nothing_open');
     ctx.print(`  ${t('init.policies.defined', { answered, total: prepared.length })} ${rest}`);
   }
 
@@ -270,7 +270,7 @@ export class PoliciesSection implements SetupSection {
         level: all.length === 0 ? 'warn' : 'ok',
         detail:
           all.length === 0
-            ? t('init.policies.check.not_seeded', { init: 'mnemosine init', pending: 'mnemosine pending' })
+            ? t('init.policies.check.not_seeded', { init: 'mnemosyne init', pending: 'mnemosyne pending' })
             : t('init.policies.check.summary', { count: all.length, pending: pending.length }),
       });
 

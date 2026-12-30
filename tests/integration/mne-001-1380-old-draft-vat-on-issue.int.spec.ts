@@ -83,7 +83,7 @@ describe('issuing a draft captured before each line said its VAT', () => {
         const text = textIn(err.messageKey!, lang);
         expect(text).toContain(draft.invoice_number);
         expect(text).toContain('2, 3');
-        expect(text).toContain(`mnemosine invoice edit ${draft.invoice_number} --line`);
+        expect(text).toContain(`mnemosyne invoice edit ${draft.invoice_number} --line`);
         expect(text).toContain('vat=exento');
       }
     }
@@ -153,7 +153,7 @@ describe('the cash collected above an old sale that never said its regime', () =
     for (const lang of ['en', 'es'] as const) {
       const text = textIn(err.messageKey!, lang);
       expect(text).toContain(`${inv.invoice_number} (1)`);
-      expect(text).toContain('mnemosine invoice line set');
+      expect(text).toContain('mnemosyne invoice line set');
       expect(text).toContain('--tax-rate');
     }
     expect((await query('SELECT 1 FROM payment_allocations WHERE invoice_id = $1', [inv.id])).rowCount).toBe(0);

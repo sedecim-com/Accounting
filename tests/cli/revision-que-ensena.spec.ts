@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 // ============================================================
 // A5·1 — EL RECHAZO QUE NO ENSEÑABA, Y EL «CORREGIR-Y-APROBAR» QUE NO EXISTÍA.
 //
-// Tres defectos del MISMO bucle, `mnemosine review`, que vive inline en la
+// Tres defectos del MISMO bucle, `mnemosyne review`, que vive inline en la
 // hoja y por eso se conduce entera con `program.parseAsync`:
 //
 //  (a) `rejectDraft` escribía el motivo en ai_drafts.review_notes y ahí moría.
@@ -35,7 +35,7 @@ const guion = vi.hoisted(() => ({
 }));
 
 /**
- * readline doblado. `ask()` (mnemosine.ts) registra `once('close')` ANTES de
+ * readline doblado. `ask()` (mnemosyne.ts) registra `once('close')` ANTES de
  * llamar a `question`, así que agotar el guion se simula emitiendo 'close':
  * es exactamente lo que hace una stdin que se acaba, y el bucle debe leerlo
  * como EOF, nunca como una respuesta.
@@ -117,7 +117,7 @@ vi.mock('../../src/ai/memory-service.js', async (importOriginal) => {
   return { ...real, teachMemory: vi.fn() };
 });
 
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import {
   listDrafts,
   resolveReviewer,
@@ -208,7 +208,7 @@ class SalidaSimulada extends Error {
 }
 
 /**
- * Ejecuta la HOJA REAL de `mnemosine review` con un guion de respuestas.
+ * Ejecuta la HOJA REAL de `mnemosyne review` con un guion de respuestas.
  * `shutdown()` acaba en `process.exit`, que en un worker de vitest mataría la
  * corrida entera: se dobla por una excepción que este arnés se traga.
  */
@@ -237,7 +237,7 @@ async function correrRevision(
     }) as never),
   ];
   try {
-    await program.parseAsync(['node', 'mnemosine', 'review']);
+    await program.parseAsync(['node', 'mnemosyne', 'review']);
   } catch (err) {
     if (!(err instanceof SalidaSimulada)) throw err;
   } finally {
@@ -270,7 +270,7 @@ afterEach(() => {
 // EL IDIOMA SE FIJA EN ESPAÑOL, y no es comodidad: este archivo prueba la
 // GRAMÁTICA del «sí» —que `y` y `s` valen, que «salir» no— y la repregunta que
 // nombra lo que no entendió. Desde I7 esos mensajes salen del catálogo, y la
-// suite corre con MNEMOSINE_LOCALE=en-US para que los instrumentos midan la
+// suite corre con MNEMOSYNE_LOCALE=en-US para que los instrumentos midan la
 // fuente inglesa: sin fijarlo aquí, estas aserciones medirían la traducción
 // inglesa de una prueba sobre gramática española.
 beforeAll(() => setLanguage('es'));
@@ -882,7 +882,7 @@ describe('rejectionPrecedent redacta, no siembra', () => {
 describe('review offers to register an unknown vendor only when it can ask a person', () => {
   const RFC = 'NUE010101AAA';
   const refusal = (registerOnApproval: boolean) =>
-    Object.assign(new Error(`CFDI U1 is issued by "Proveedor Nuevo SC" (RFC ${RFC}): mnemosine vendor create`), {
+    Object.assign(new Error(`CFDI U1 is issued by "Proveedor Nuevo SC" (RFC ${RFC}): mnemosyne vendor create`), {
       code: 'PROVEEDOR_NUEVO_SIN_AUTORIZAR',
       details: {
         suggested_vendor: { company_name: 'Proveedor Nuevo SC', tax_id: RFC },
@@ -925,7 +925,7 @@ describe('review offers to register an unknown vendor only when it can ask a per
     expect(vendorPrompt(prompts)).toHaveLength(1);
     expect(mockApprove).toHaveBeenCalledTimes(1);
     expect(output).toContain('No se dio de alta al proveedor');
-    expect(output).toContain('mnemosine vendor create');
+    expect(output).toContain('mnemosyne vendor create');
   });
 
   it('without a terminal nobody is asked, and the refusal stands', async () => {
@@ -936,7 +936,7 @@ describe('review offers to register an unknown vendor only when it can ask a per
 
     expect(vendorPrompt(prompts)).toHaveLength(0);
     expect(mockApprove).toHaveBeenCalledTimes(1);
-    expect(output).toContain('mnemosine vendor create');
+    expect(output).toContain('mnemosyne vendor create');
   });
 
   it('under rechazar a terminal is not asked either', async () => {

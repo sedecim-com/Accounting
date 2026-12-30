@@ -150,7 +150,7 @@ describe('prepaid-amortized follows amortizacion_faltante_al_cierre', () => {
     const e = await explainCloseCheck(f.entityId, f.periodos[1], 'prepaid-amortized');
     expect(e.total).toBe(1);
     expect(e.renglones[0]).toMatchObject({ description: 'Synthetic fleet insurance', remaining_amount: '12000.0000' });
-    expect(e.remedio).toMatch(/^mnemosine prepaid run --period/);
+    expect(e.remedio).toMatch(/^mnemosyne prepaid run --period/);
   });
 
   it('a cancelled schedule is not pending: the box turns green', async () => {

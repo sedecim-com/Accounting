@@ -24,7 +24,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine entry support (MNE-001-875, #1068)
+// mnemosyne entry support (MNE-001-875, #1068)
 //
 // `add` links a CFDI this entity holds to an entry, posted or not, and the
 // Anexo 24 journal file declares it as the entry's CompNal; `list` shows the

@@ -17,7 +17,7 @@ import { describeCommand, exitCodeFor, ExitCode, optionByKey } from './kernel/in
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine compact (OFFLINE — zero API calls)
+// mnemosyne compact (OFFLINE — zero API calls)
 // Dry-run compaction report over a PERSISTED session transcript:
 // what a live /compact would drop and keep, with the same
 // cut-point rules (tool pairs never split, intact recent tail).

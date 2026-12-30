@@ -45,7 +45,7 @@ function buildVault(): SecretVault {
       if (!region) {
         throw new SecretVaultError('VAULT_BACKEND=aws-secrets-manager requires AWS_REGION');
       }
-      const prefix = process.env.VAULT_PREFIX || `mnemosine/${process.env.NODE_ENV || 'development'}`;
+      const prefix = process.env.VAULT_PREFIX || `mnemosyne/${process.env.NODE_ENV || 'development'}`;
       return new AwsSecretsManagerVault({
         region,
         prefix,

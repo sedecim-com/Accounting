@@ -106,7 +106,7 @@ beforeAll(async () => {
   await db.connect();
   judge = new pg.Client({ connectionString: urlWithDatabase(ADMIN, DATABASE) });
   await judge.connect();
-  // 071 ends with RESET ROLE: in production that returns to mnemosine_owner, here to the superuser.
+  // 071 ends with RESET ROLE: in production that returns to mnemosyne_owner, here to the superuser.
   for (const f of FILES.filter((x) => x < FILE)) await apply(sqlOf(f));
   await db.query(`SET ROLE ${MIGRATOR}`);
   await db.query(fs.readFileSync(path.join(DIR, '..', 'rls-policies.sql'), 'utf-8'));

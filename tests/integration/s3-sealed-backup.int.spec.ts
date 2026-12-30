@@ -71,7 +71,7 @@ beforeAll(async () => {
      VALUES (gen_random_uuid(), $1, 'C-653', $2, 'MXN', $3)`,
     [f.entityId, WITNESS, f.userId]
   );
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-653-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-653-'));
   backups = path.join(root, 'backups');
   backup = await crearRespaldo({ destino: backups, nombre: 'sealed' });
 }, 180_000);

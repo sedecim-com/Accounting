@@ -1394,7 +1394,7 @@ describe('apertura_modo_de_carga · posting stays the default, draft is the opt-
     expect(auditRow.newValues.load_mode).toBe('borrador');
     const text = renderOpeningBalanceReport(r);
     expect(text).toContain('BORRADOR: asiento JE-2026-0001');
-    expect(text).toContain('mnemosine entry post JE-2026-0001');
+    expect(text).toContain('mnemosyne entry post JE-2026-0001');
     expect(text).not.toContain('POSTEADO');
   });
 

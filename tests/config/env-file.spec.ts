@@ -13,7 +13,7 @@ describe('env-file', () => {
   const cwd = path.join(tmp, 'cwd');
   const home = path.join(tmp, 'home');
   fs.mkdirSync(cwd);
-  fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+  fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
 
   it('orders ./.env before the per-user file', () => {
     expect(envFileCandidates(cwd, home)).toEqual([path.join(cwd, '.env'), userEnvPath(home)]);
@@ -31,7 +31,7 @@ describe('env-file', () => {
   });
 
   it('defaults the home to os.homedir()', () => {
-    expect(userEnvPath()).toBe(path.join(os.homedir(), '.mnemosine', '.env'));
+    expect(userEnvPath()).toBe(path.join(os.homedir(), '.mnemosyne', '.env'));
   });
 });
 
@@ -40,7 +40,7 @@ describe('loadEnvFiles', () => {
   const cwd = path.join(tmp, 'cwd');
   const home = path.join(tmp, 'home');
   fs.mkdirSync(cwd);
-  fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+  fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
   afterAll(() => {
     loadEnvFiles({ cwd: path.join(tmp, 'none'), home, env: {} });
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -93,7 +93,7 @@ describe('which ./.env is taken', () => {
     home = path.join(tmp, 'home');
     folder = path.join(tmp, 'folder');
     file = path.join(folder, '.env');
-    fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
     fs.mkdirSync(folder);
   });
   afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -165,8 +165,8 @@ describe('which ./.env is taken', () => {
   });
 
   it('shares the store with the approvals of before, which stay as they were', () => {
-    const helper = approvalMaterial('helper', '/shared/mnemosine.config.json', 'sh key.sh', 'https://a.example.test');
-    recordApprovals([{ material: helper, kind: 'helper', file: '/shared/mnemosine.config.json' }], home);
+    const helper = approvalMaterial('helper', '/shared/mnemosyne.config.json', 'sh key.sh', 'https://a.example.test');
+    recordApprovals([{ material: helper, kind: 'helper', file: '/shared/mnemosyne.config.json' }], home);
     fs.writeFileSync(file, 'A=1\n');
     approveEnvFile(file, Buffer.from('A=0\n'), home);
     approveEnvFile(file, Buffer.from('A=1\n'), home);

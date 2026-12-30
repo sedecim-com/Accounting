@@ -33,12 +33,12 @@ async function cli(name: 'record' | 'correct', flags: Record<string, string | un
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerFilingRecordCommand(p, {
       palette: plain, shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
     });
-    await p.parseAsync(['node', 'mnemosine', 'filing', name,
+    await p.parseAsync(['node', 'mnemosyne', 'filing', name,
       ...Object.entries(flags).flatMap(([k, v]) => (v === undefined ? [] : [`--${k}=${v}`])),
       ...extra, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
   } finally {

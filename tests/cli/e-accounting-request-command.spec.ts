@@ -165,7 +165,7 @@ async function run(argv: string[]) {
     return true;
   }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     registerEAccountingCommand(p, {
       palette: plain,
       shutdown: (c: number) => {
@@ -177,7 +177,7 @@ async function run(argv: string[]) {
       confirm: () => Promise.resolve(false),
       requestFileEngine: engine,
     });
-    await p.parseAsync(['node', 'mnemosine', 'e-accounting', ...argv, '-e', 'E1']);
+    await p.parseAsync(['node', 'mnemosyne', 'e-accounting', ...argv, '-e', 'E1']);
   } finally {
     process.stdout.write = stdoutOriginal;
     process.stderr.write = stderrOriginal;
@@ -271,7 +271,7 @@ describe('requestFromFlags: TipoSolicitud and its number, never a default', () =
 // ---- the tree ----------------------------------------------------------
 
 describe('the two leaves exist where the catalog puts them', () => {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   registerEAccountingCommand(program, {
     palette: plain,
     shutdown: () => undefined,
@@ -534,13 +534,13 @@ describe('payment create names a command the binary answers', () => {
     expect(err).toBe('');
   });
 
-  it('its untraced-payment warning cites `mnemosine e-accounting voucher generate` and repeats the voucher finding word for word', async () => {
+  it('its untraced-payment warning cites `mnemosyne e-accounting voucher generate` and repeats the voucher finding word for word', async () => {
     finding.mockResolvedValueOnce({ voucher: 'JE-2026-0042', paymentNumber: 'VPMT-2026-00001', detail: DETAIL });
     const err = await captured(() => warnUntracedPayment('vendor', 'E1', 'vp-1', { palette: plain as never }));
     expect(finding).toHaveBeenLastCalledWith('E1', 'vendor', 'vp-1');
     // The citation is the command alone: a bare `--period` form would exit 2
     // for want of --request-type, so it is not offered as runnable.
-    expect(err).toContain('`mnemosine e-accounting voucher generate`');
+    expect(err).toContain('`mnemosyne e-accounting voucher generate`');
     expect(err).toContain(t('payment.capture.untraced_voucher', { number: 'VPMT-2026-00001', entry: 'JE-2026-0042' }));
     expect(err).toContain(DETAIL);
   });
@@ -588,14 +588,14 @@ describe('payment create names a command the binary answers', () => {
   });
 
   it('every e-accounting citation in the capture warning\'s text resolves in the tree', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerEAccountingCommand(program, { palette: plain, shutdown: () => undefined, reportError: () => undefined });
     // MNE-001-571 · the warning's words live by key, so the English catalogue holds the citation.
     const file = path.resolve(__dirname, '../../src/i18n/en.ts');
     const found = commandCitations(file, fs.readFileSync(file, 'utf8'), program);
     // Only the e-accounting family is in this tree: citations of other
     // families are the criterion's job over the whole binary.
-    expect(found.dead.filter((d) => d.startsWith('mnemosine e-accounting'))).toEqual([]);
+    expect(found.dead.filter((d) => d.startsWith('mnemosyne e-accounting'))).toEqual([]);
     expect(found.live).toBeGreaterThan(0);
   });
 });

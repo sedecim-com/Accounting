@@ -19,7 +19,7 @@ import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/ten
 // `annual inventory close` against a migrated Postgres, with the case of the
 // acceptance: 500,000.00 bought in the year and 120,000.00 counted at the
 // end. Under `perpetuos` the purchases sit in 1140 and cost is 0.00; under
-// `directo` they are all cost. In both, one draft for `mnemosine review`
+// `directo` they are all cost. In both, one draft for `mnemosyne review`
 // leaves 1140 at 120,000.00 and the cost of sales at 380,000.00, in period
 // 13. Entities and figures are invented.
 // ============================================================
@@ -41,14 +41,14 @@ async function close(fx: Fixture, counted = '120000', extra: string[] = []): Pro
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerAnnualInventoryCommand(p, {
       palette: plain as never,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
     });
     await p.parseAsync([
-      'node', 'mnemosine', 'annual', 'inventory', 'close', '--year', '2026', '--counted', counted,
+      'node', 'mnemosyne', 'annual', 'inventory', 'close', '--year', '2026', '--counted', counted,
       '--source', 'Count sheet of 31 December 2026', '--json', ...extra,
       '-e', fx.entityId, '-t', fx.tenantId, '-u', await emailOf(fx),
     ]);

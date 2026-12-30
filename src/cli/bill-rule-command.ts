@@ -28,7 +28,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine bill rule — ING-2 · #319 (MNE-001-032)
+// mnemosyne bill rule — ING-2 · #319 (MNE-001-032)
 //
 // The firm's processing rules, until now only reachable through REST. A rule
 // is the firm's criterion: it can code a CFDI and even send it straight to the
@@ -63,15 +63,15 @@ const EXAMPLES = {
   create: `
 Examples:
   # Every CFDI from this vendor goes to 6100 and posts on ingest, with no model.
-  mnemosine bill rule create --name "Consultoria SIN" --when "emisor_rfc equals SIN060101AB1" --then set_account=6100 --then set_processing_mode=auto
+  mnemosyne bill rule create --name "Consultoria SIN" --when "emisor_rfc equals SIN060101AB1" --then set_account=6100 --then set_processing_mode=auto
   # Code it, but hold it for an approval above 50 000.
-  mnemosine bill rule create --name "Consultoria alta" --when "emisor_rfc equals SIN060101AB1" --when "total_amount greater_than 50000" --then set_account=6100 --then require_approval=true
+  mnemosyne bill rule create --name "Consultoria alta" --when "emisor_rfc equals SIN060101AB1" --when "total_amount greater_than 50000" --then set_account=6100 --then require_approval=true
 `,
   list: `
 Examples:
   # The rules in the order the engine evaluates them, and how often each fired.
-  mnemosine bill rule list
-  mnemosine bill rule list --type account_mapping --json
+  mnemosyne bill rule list
+  mnemosyne bill rule list --type account_mapping --json
 `,
 } as const;
 

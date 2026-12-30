@@ -21,7 +21,7 @@ y `balance seal` validan contra el XSD antes de descifrar la e.firma y otra vez
 después de sellar, y sin `xmllint` se niegan. Desde #608 también lo es para
 GENERAR: `catalog generate`, `balance generate`, `voucher generate` y
 `subledger generate` pasan su archivo por el XSD, y sin `xmllint` no dan nada
-por entregable. `mnemosine doctor` dice si está. La
+por entregable. `mnemosyne doctor` dice si está. La
 imagen de `docker/Dockerfile` lo instala (`libxml2-utils` en Alpine); cualquier
 otro despliegue debe hacerlo.
 
@@ -78,7 +78,7 @@ Si tu cambio baja la cobertura de un archivo cubierto, la CI lo dirá.
 ### Integración (necesita Postgres)
 
 ```bash
-export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosine_test
+export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosyne_test
 export MIGRATION_DATABASE_URL="$DATABASE_URL"
 # Un rol con permiso de CREATE DATABASE: el global-setup crea y destruye una
 # base efímera por corrida. Sin esta variable la suite se niega a arrancar.
@@ -95,7 +95,7 @@ compartida.
 
 La CI tiene un job aparte porque **corriendo como superusuario la RLS no filtra
 nada**: una política ausente jamás se detectaría. La aplicación conecta como el
-rol `mnemosine_app`. Si tocas RLS, alcances o migraciones, reproduce ese job
+rol `mnemosyne_app`. Si tocas RLS, alcances o migraciones, reproduce ese job
 localmente:
 
 ```bash

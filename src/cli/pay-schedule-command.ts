@@ -32,8 +32,8 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine pay-schedule · calendario-nomina — MNE-001-403 (#587)
-// mnemosine pay-period · periodo-nomina — MNE-001-404 (#613)
+// mnemosyne pay-schedule · calendario-nomina — MNE-001-403 (#587)
+// mnemosyne pay-period · periodo-nomina — MNE-001-404 (#613)
 //
 // The calendar a pay run runs over, from the terminal: before this a schedule
 // and its periods were created only over REST, so `pay-run create --period`
@@ -81,19 +81,19 @@ const MAX_COUNT = 208;
 const EXAMPLES = {
   scheduleCreate: `
 Examples:
-  mnemosine pay-schedule create --name Quincenal --frequency quincenal --country MX --first-start 2026-07-01 --dry-run
+  mnemosyne pay-schedule create --name Quincenal --frequency quincenal --country MX --first-start 2026-07-01 --dry-run
 `,
   scheduleList: `
 Examples:
-  mnemosine pay-schedule list --all --json
+  mnemosyne pay-schedule list --all --json
 `,
   periodCreate: `
 Examples:
-  mnemosine pay-period create --schedule 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17 --count 2 --dry-run
+  mnemosyne pay-period create --schedule 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17 --count 2 --dry-run
 `,
   periodList: `
 Examples:
-  mnemosine pay-period list --year 2026 --status draft --json
+  mnemosyne pay-period list --year 2026 --status draft --json
 `,
 };
 

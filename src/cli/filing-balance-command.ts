@@ -23,7 +23,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine filing balance record
+// mnemosyne filing balance record
 // MNE-001-630 (#1405)
 //
 // What a person already did with the balance in favour of a recorded return,

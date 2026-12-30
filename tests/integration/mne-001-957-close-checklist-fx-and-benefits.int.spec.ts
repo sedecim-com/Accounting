@@ -138,7 +138,7 @@ describe('MNE-001-957 · fx-revalued: USD 10,000.00 in the bank and no revaluati
     expect(e.renglones[0]).toMatchObject({
       currency: 'USD', foreign_balance: '10000.0000', book_balance: '175000.0000', closing_rate: '18.2000000000',
     });
-    expect(e.remedio).toMatch(/^mnemosine closing fx revalue <period>/);
+    expect(e.remedio).toMatch(/^mnemosyne closing fx revalue <period>/);
   });
 
   it('with the key at warn, close soft-closes October and the box only warns', async () => {

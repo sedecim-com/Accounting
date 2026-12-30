@@ -34,7 +34,7 @@ const rows = async <T extends Row = Row>(sql: string, params: unknown[]) => (awa
 
 /** The real `bill` command, answering yes to its question. */
 async function cli(...argv: string[]): Promise<{ out: string; err: string; errors: string[] }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   program.configureOutput({ writeErr: () => undefined });
   const seen = { out: '', err: '', errors: [] as string[] };
   const id = (text: string) => text;
@@ -47,7 +47,7 @@ async function cli(...argv: string[]): Promise<{ out: string; err: string; error
   const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => { seen.err += String(chunk); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', 'bill', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
+    await program.parseAsync(['node', 'mnemosyne', 'bill', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
   } catch (e) {
     seen.errors.push(String((e as Error).message)); // commander's own refusal: an option or a command it does not know
   } finally {
@@ -145,7 +145,7 @@ describe('from the terminal', () => {
     const before = await count();
     const seen = await create(UNPUBLISHED);
     expect(seen.errors).toHaveLength(1);
-    expect(seen.errors[0]).toContain('mnemosine fx rate download');
+    expect(seen.errors[0]).toContain('mnemosyne fx rate download');
     expect(await count()).toBe(before);
   });
 
@@ -179,7 +179,7 @@ describe('from the terminal', () => {
   it('a draft that kept the 1.0 of the column takes its rate when it is edited, or when it is approved', async () => {
     const edited = await legacyDraft(UNPUBLISHED);
     // No rate for that day: approving it says what to load, and the draft stays a draft.
-    expect((await cli('approve', edited.number)).errors.join()).toContain('mnemosine fx rate download');
+    expect((await cli('approve', edited.number)).errors.join()).toContain('mnemosyne fx rate download');
     expect((await cli('edit', edited.number, '--exchange-rate', '18.60')).errors).toEqual([]);
     expect((await cli('approve', edited.number)).errors).toEqual([]);
     expect(await liability(edited.id)).toEqual({ mxn: '18600.00', usd: '1000.00', rate: '18.6' });
@@ -236,7 +236,7 @@ describe('over the API', () => {
     const before = await count();
     const missing = await post(billBody(UNPUBLISHED));
     expect(missing.status).toBe(422);
-    expect(JSON.stringify(missing.body)).toContain('mnemosine fx rate download');
+    expect(JSON.stringify(missing.body)).toContain('mnemosyne fx rate download');
     const ownCurrency = await post(billBody(PUBLISHED, { currency_code: 'MXN', exchange_rate: 18.6 }));
     expect(ownCurrency.status).toBe(422);
     expect(JSON.stringify(ownCurrency.body)).toMatch(/takes no exchange rate|no lleva tipo de cambio/);

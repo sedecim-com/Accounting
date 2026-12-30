@@ -120,7 +120,7 @@ describe('MNE-001-1270 · the file of a load is kept', () => {
       process.stderr.write = (() => true) as typeof process.stderr.write;
       try {
         const plain = (s: string) => s;
-        const program = new Command('mnemosine');
+        const program = new Command('mnemosyne');
         registerCustomerCommand(program, {
           palette: { dim: plain, bold: plain, cyan: plain, red: plain, green: plain, yellow: plain },
           shutdown: (c) => { code = c; },

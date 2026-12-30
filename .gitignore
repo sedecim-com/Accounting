@@ -15,7 +15,7 @@ dist/
 # siguiente respaldo puede llevar credenciales reales.
 .env.backup-*
 .env.*.local
-mnemosine.config.json
+mnemosyne.config.json
 
 # Material criptográfico real. Los certificados de tests/fixtures/certs son
 # sintéticos (autofirmados, RFC AAA010101AAA) y los necesitan las pruebas:
@@ -41,7 +41,7 @@ mnemosine.config.json
 !tests/fixtures/certs/*.cer
 
 # Bóveda local de desarrollo (material cifrado de e.firma/CSD)
-.mnemosine/
+.mnemosyne/
 vault-local/
 
 # Salidas de herramientas
@@ -74,7 +74,7 @@ artefacto-catalogo.html
 
 # Bóveda local de credenciales fiscales. Hoy sólo la salva el glob *.key;
 # un vault.json o un .bak dentro quedaría rastreable con un `git add -A`.
-.mnemosine-vault/
+.mnemosyne-vault/
 
 # Logs de scripts/verify.sh (modo silencioso para agentes)
 .agent-logs/

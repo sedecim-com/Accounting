@@ -165,7 +165,7 @@ const written = async () => (await query<Record<string, string>>(
   [f.entityId])).rows[0];
 
 async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string; err: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   const same = (s: string) => s;
   const err: string[] = [];
@@ -180,7 +180,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string;
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
   } finally {
     process.stdout.write = stdout;
     process.stderr.write = stderr;
@@ -244,7 +244,7 @@ describe('received: three invoices of 1,160.00 of one vendor in a chain A ← B 
     expect(since(start, await nets(PURCHASE_CODES))).toEqual(purchases(1));
     expect(held.exitCode).toBe(11);
     expect(held.out + held.err).toContain(`through CFDI ${b.uuid}`);
-    expect(held.out + held.err).toContain(`mnemosine bill void ${billA} --reason`);
+    expect(held.out + held.err).toContain(`mnemosyne bill void ${billA} --reason`);
     expect(await written()).toEqual(before);
     await expect(service.processToAccounting(await rowOf(c.id), f.userId)).rejects.toMatchObject({
       code: 'CFDI_REQUIERE_DECISION',
@@ -332,7 +332,7 @@ describe('issued: three sales of 1,160.00 of the entity in a chain A ← B ← C
       code: 'CFDI_REQUIERE_DECISION',
       messageKey: { key: ISSUED_SUBSTITUTED, params: { uuid: a.uuid, substitute: b.uuid, through: 'none', id: a.id } },
     });
-    expect((refusal as Error).message).toContain(`mnemosine bill inbox run ${a.id} --action reject --reason`);
+    expect((refusal as Error).message).toContain(`mnemosyne bill inbox run ${a.id} --action reject --reason`);
     const draft = await draftOf(a.id, true);
     await expect(draft.approve()).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION', messageKey: { key: ISSUED_SUBSTITUTED } });
     expect((await getDraft(ctx, draft.id))!.status).toBe('pending_review');

@@ -140,7 +140,7 @@ export function createGatewayApp(deps: GatewayDeps): GatewayApp {
 }
 
 // HOW A FAILED START EXITS. Two entries start the gateway, and they must exit
-// alike: `node dist/gateway/main.js` and `mnemosine web start`. The CLI maps an
+// alike: `node dist/gateway/main.js` and `mnemosyne web start`. The CLI maps an
 // error's statusCode through exitCodeFor (src/cli/kernel/index.ts), which the
 // gateway may not import, so each startup error carries the status that maps
 // to its code in that contract, and startupExitCode spells the same table for

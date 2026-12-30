@@ -26,7 +26,7 @@ export const API_OPERATIONS = {
 export type ApiOperation = keyof typeof API_OPERATIONS;
 
 /** The header the gateway's CSRF guard demands on every /v1 request. */
-export const REQUEST_MARKER_HEADER = 'X-Mnemosine-Request';
+export const REQUEST_MARKER_HEADER = 'X-Mnemosyne-Request';
 
 /** The gateway's own session routes, which are not part of the API contract. */
 export const SIGN_IN_PATH = '/auth/login';

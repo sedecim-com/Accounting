@@ -6,7 +6,7 @@ import { YEAR_END_PERIOD_NUMBER } from '../accounting/fiscal-calendar-service.js
 // THE YEAR-END INCOME TAX DRAFT, AND THE PERIOD ITS ENTRY BELONGS TO
 // (MNE-001-300, #111)
 //
-// The year's income tax is proposed as a draft for `mnemosine review`
+// The year's income tax is proposed as a draft for `mnemosyne review`
 // (income-tax-provision.ts). December 31 belongs to December and to the
 // year-end adjustment period (13), and the date alone picks December, so the
 // approval names period 13 for this draft and types the entry as adjusting.
@@ -15,7 +15,7 @@ import { YEAR_END_PERIOD_NUMBER } from '../accounting/fiscal-calendar-service.js
 // ============================================================
 
 /** What `ai_drafts.ai_model` says produced the draft. The agent cannot set it. */
-export const INCOME_TAX_DRAFT_PRODUCER = 'mnemosine/income-tax-provision';
+export const INCOME_TAX_DRAFT_PRODUCER = 'mnemosyne/income-tax-provision';
 
 /** The reference that ties the draft, and its entry, to the year. Persisted: never rename it. */
 export const incomeTaxProvisionReference = (year: number): string => `income-tax-provision:${year}`;

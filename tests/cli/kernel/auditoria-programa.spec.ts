@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Command } from 'commander';
-import { program } from '../../../src/cli/mnemosine.js';
+import { program } from '../../../src/cli/mnemosyne.js';
 import {
   auditProgram,
   auditarContraLineaBase,

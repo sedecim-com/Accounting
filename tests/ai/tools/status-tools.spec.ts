@@ -47,8 +47,8 @@ describe('getEntityStatus — lifecycle stages (first unmet requirement wins)', 
     mockCounts();
     const s = await getEntityStatus(CTX);
     expect(s.stage).toBe('no_catalog');
-    expect(s.next_step).toMatch(/mnemosine onboard/);
-    expect(s.next_step).toMatch(/mnemosine init/);
+    expect(s.next_step).toMatch(/mnemosyne onboard/);
+    expect(s.next_step).toMatch(/mnemosyne init/);
   });
 
   it('no_fiscal_year: accounts exist but no open/future periods', async () => {
@@ -92,7 +92,7 @@ describe('getEntityStatus — lifecycle stages (first unmet requirement wins)', 
     mockCounts({ accounts: '38', periods: '12', posted: '0', drafts: '1' });
     const s = await getEntityStatus(CTX);
     expect(s.stage).toBe('no_opening_balance');
-    expect(s.next_step).toMatch(/mnemosine review/);
+    expect(s.next_step).toMatch(/mnemosyne review/);
     expect(s.next_step).toMatch(/Do NOT run onboard/);
   });
 

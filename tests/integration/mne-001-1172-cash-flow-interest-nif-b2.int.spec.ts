@@ -170,7 +170,7 @@ describe('MNE-001-1172 · an entity on another framework keeps interest in opera
 describe('MNE-001-1172 · through the binary: cashflow generate and cashflow reconcile', () => {
   async function run(argv: string[]): Promise<{ code: number; out: string; err: string }> {
     enterTenant(nif.tenantId);
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     let code = -1;
     const out: string[] = [];
     const err: string[] = [];
@@ -192,7 +192,7 @@ describe('MNE-001-1172 · through the binary: cashflow generate and cashflow rec
         },
       });
       await program.parseAsync(
-        ['node', 'mnemosine', 'cashflow', ...argv, '--tenant', nif.tenantId, '--entity', nif.entityId, '--period', '2026-08', '--json'],
+        ['node', 'mnemosyne', 'cashflow', ...argv, '--tenant', nif.tenantId, '--entity', nif.entityId, '--period', '2026-08', '--json'],
         { from: 'node' }
       );
     } finally {

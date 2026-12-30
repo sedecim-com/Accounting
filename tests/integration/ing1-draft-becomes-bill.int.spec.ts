@@ -269,7 +269,7 @@ describe('ING-1 · approving the draft of a received PPD CFDI', () => {
 
     // `bill inbox run` over the same pre-registration skips it: no second entry.
     const before = await entryCount();
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     let exitCode: number | undefined;
     const reported: string[] = [];
     const id = (s: string) => s;
@@ -282,7 +282,7 @@ describe('ING-1 · approving the draft of a received PPD CFDI', () => {
     // The entity is named, as any writing command requires: the shared test
     // database holds other suites' entities, and the CLI refuses to guess.
     await program.parseAsync([
-      'node', 'mnemosine', 'bill', 'inbox', 'run', pre.id, '--yes',
+      'node', 'mnemosyne', 'bill', 'inbox', 'run', pre.id, '--yes',
       '--entity', f.entityId, '--tenant', f.tenantId,
     ]);
     expect(exitCode, reported.join('\n')).toBe(0);
@@ -425,7 +425,7 @@ describe('ING-1 · PR2: the REP of an approved PPD bill', () => {
       `SELECT status, validation_status FROM pre_registrations WHERE id = $1`, [early.preRegId]
     )).rows[0]).toEqual({ status: 'draft', validation_status: 'needs_review' });
 
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     let exitCode: number | undefined;
     const reported: string[] = [];
     const id = (s: string) => s;
@@ -435,7 +435,7 @@ describe('ING-1 · PR2: the REP of an approved PPD bill', () => {
       reportError: (e: unknown) => { reported.push(String((e as Error)?.stack ?? e)); },
     });
     await program.parseAsync([
-      'node', 'mnemosine', 'rep', 'reconcile', '--entity', f.entityId, '--tenant', f.tenantId,
+      'node', 'mnemosyne', 'rep', 'reconcile', '--entity', f.entityId, '--tenant', f.tenantId,
     ]);
     expect(exitCode, reported.join('\n')).toBe(0);
 
@@ -629,7 +629,7 @@ describe('ING-1 · PR1b · proveedor_desconocido_al_aprobar', () => {
     const err = await approve(draft.draftId).then(() => new Error('approved'), (e: unknown) => e as Error);
     expect(err.message).toContain('RFC NUE020202BBB');
     expect(err.message).toContain(NEW_NAME);
-    expect(err.message).toContain("mnemosine vendor create 'Proveedor O'\\''Nuevo SC' --tax-id 'NUE020202BBB'");
+    expect(err.message).toContain("mnemosyne vendor create 'Proveedor O'\\''Nuevo SC' --tax-id 'NUE020202BBB'");
     // Under 'rechazar' there is nothing to offer, and a consent changes nothing.
     expect(vendorToRegister(err)).toBeNull();
     await expect(approveDraft(ctx, draft.draftId, reviewer, undefined, draft.hash, undefined, { taxId: draft.rfc }))
@@ -642,7 +642,7 @@ describe('ING-1 · PR1b · proveedor_desconocido_al_aprobar', () => {
       const draft = await unknownIssuerDraft('NUE040404DDD');
       const before = await entryCount();
       const err = await approve(draft.draftId).then(() => new Error('approved'), (e: unknown) => e as Error);
-      expect(err.message).toMatch(/RFC NUE040404DDD.*vendor catalog.*mnemosine vendor create/);
+      expect(err.message).toMatch(/RFC NUE040404DDD.*vendor catalog.*mnemosyne vendor create/);
       expect(vendorToRegister(err)).toEqual({ name: 'Emisor NUE040404DDD', rfc: 'NUE040404DDD' });
       await nothingWritten(draft, before);
     });

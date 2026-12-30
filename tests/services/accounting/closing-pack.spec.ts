@@ -225,7 +225,7 @@ describe('verdictFindings', () => {
 
 describe('parseClosingPack', () => {
   const valid = {
-    mnemosine_closing_pack: CLOSING_PACK_SCHEMA_VERSION,
+    mnemosyne_closing_pack: CLOSING_PACK_SCHEMA_VERSION,
     sealed: BODY,
     seal: sealOf(BODY),
     envelope: {
@@ -249,7 +249,7 @@ describe('parseClosingPack', () => {
   });
 
   it('rechaza un expediente de una versión que este binario no entiende', () => {
-    const future = { ...valid, mnemosine_closing_pack: CLOSING_PACK_SCHEMA_VERSION + 1 };
+    const future = { ...valid, mnemosyne_closing_pack: CLOSING_PACK_SCHEMA_VERSION + 1 };
     expect(() => parseClosingPack(JSON.stringify(future))).toThrow(/understands up to/);
   });
 

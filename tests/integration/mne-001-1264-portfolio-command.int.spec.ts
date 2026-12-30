@@ -17,7 +17,7 @@ import { registerPortfolioCommand } from '../../src/cli/portfolio-command.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
 
 // ============================================================
-// MNE-001-1264 (#1348) · `mnemosine portfolio`: ONE ROW PER CLIENT
+// MNE-001-1264 (#1348) · `mnemosyne portfolio`: ONE ROW PER CLIENT
 //
 // The firm of the test. A person is granted three entities of their tenant:
 //   · A: 2 drafts and 1 question wait, and its 2026 months that ended are open;
@@ -56,13 +56,13 @@ async function cli(argv: string[], who = email, tenant = a.tenantId): Promise<Cl
   process.stdout.write = ((x: string | Uint8Array) => { r.out += String(x); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((x: string | Uint8Array) => { r.err += String(x); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPortfolioCommand(p, {
       palette: plain,
       shutdown: (code: number) => { r.exitCode = code; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
     });
-    await p.parseAsync(['node', 'mnemosine', 'portfolio', ...argv, '-t', tenant, '-u', who]);
+    await p.parseAsync(['node', 'mnemosyne', 'portfolio', ...argv, '-t', tenant, '-u', who]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;
@@ -145,7 +145,7 @@ afterAll(async () => {
 
 beforeEach(() => { vi.mocked(connection.query).mockClear(); });
 
-describe('mnemosine portfolio', () => {
+describe('mnemosyne portfolio', () => {
   it('prints one row per granted entity, with the figures GET /v1/portfolio gives the same person', async () => {
     const r = await cli(['--json']);
     expect(r.exitCode, r.err).toBe(0);

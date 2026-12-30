@@ -237,7 +237,7 @@ describe('under es-MX, the sweep speaks Spanish', () => {
   it('the refusals keep exit 1, the sandbox, the ignored key, the verdict and the two warnings', async () => {
     expect(await es('--limit', '0')).toContain('--limit "0" no válido: usa un número positivo.');
     mockTenant.mockReturnValue(undefined);
-    expect(await es()).toContain('El barrido necesita un alcance: pasa --tenant <uuid> (o define MNEMOSINE_TENANT) para barrer un despacho, o --all-tenants');
+    expect(await es()).toContain('El barrido necesita un alcance: pasa --tenant <uuid> (o define MNEMOSYNE_TENANT) para barrer un despacho, o --all-tenants');
     expect(codigos).toEqual([1, 1]);
     mockTenant.mockReturnValue('tenant-a');
     mockBarrido.mockResolvedValue({ ...resultadoVacio, vencidas: 3, reintentables: 1, muertas: 1, congeladas: 1 });
@@ -338,7 +338,7 @@ describe('the sweep prints by key through stdout', () => {
     expect(limit.exitCode).toBe(ExitCode.FAILURE);
     expect(scope).toBeInstanceOf(CliError);
     expect(scope.message).toBe(
-      'The sweep needs a scope: pass --tenant <uuid> (or set MNEMOSINE_TENANT) to sweep one tenant, or --all-tenants ' +
+      'The sweep needs a scope: pass --tenant <uuid> (or set MNEMOSYNE_TENANT) to sweep one tenant, or --all-tenants ' +
         'to sweep every active tenant. It does not default to everything: crossing every tenant is a decision, not a fallback.'
     );
     expect(scope.exitCode).toBe(ExitCode.FAILURE);

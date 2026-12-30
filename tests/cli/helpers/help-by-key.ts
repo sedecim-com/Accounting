@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import type { Command } from 'commander';
-import { program } from '../../../src/cli/mnemosine.js';
+import { program } from '../../../src/cli/mnemosyne.js';
 import { helpKeyOf } from '../../../src/cli/kernel/help.js';
 import { setLanguage, t } from '../../../src/i18n/index.js';
 import type { MessageParams, TranslationKey } from '../../../src/i18n/index.js';
@@ -9,7 +9,7 @@ import { unkeyedDescriptions, type UnkeyedDescription } from '../../../scripts/l
 // ============================================================
 // HELP BY KEY: WHAT EVERY FAMILY SPEC OF #314 CHECKS (MNE-001-092)
 //
-// With es-MX, `mnemosine <family> <leaf> --help` shows each description
+// With es-MX, `mnemosyne <family> <leaf> --help` shows each description
 // (command, option, argument) in Spanish, rendered from the catalog by a key in
 // the format decided on #152. A family spec checks that the lane
 // `help-descriptions-without-key` finds nothing in it (`unkeyedInFamilies`;

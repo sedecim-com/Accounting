@@ -393,7 +393,7 @@ describe('el REP llega SIN pago capturado', () => {
 describe('las decisiones son del usuario, no del código', () => {
   // Se usa el servicio real, no un INSERT a mano: lo que se prueba es que la
   // decisión del usuario llegue al motor por el camino que el usuario usa
-  // —`mnemosine pending define` corre exactamente estas dos funciones—.
+  // —`mnemosyne pending define` corre exactamente estas dos funciones—.
   async function fijarPolitica(key: string, value: string): Promise<void> {
     await seedPolicies({ tenantId: f.tenantId });
     await resolvePolicy({ tenantId: f.tenantId }, key, value, f.userId, 'prueba');

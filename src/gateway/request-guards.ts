@@ -38,7 +38,7 @@ import { sessionTag, type RefreshOutcome, type SessionRecord, type SessionStore 
 //     access token (below).
 // ============================================================
 
-export const CSRF_HEADER = 'x-mnemosine-request';
+export const CSRF_HEADER = 'x-mnemosyne-request';
 export const REFRESH_MARGIN_MS = 60_000;
 
 export interface SessionLocals {

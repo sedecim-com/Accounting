@@ -59,13 +59,13 @@ async function es(argv: string[], confirm?: boolean): Promise<string> {
   for (const stream of [process.stdout, process.stderr]) vi.spyOn(stream, 'write').mockImplementation((c: unknown) => { out += String(c); return true; });
   vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => { out += `${a.join(' ')}\n`; });
   const STOP = new Error('stop');
-  const deps = { palette, home: '/tmp/mnemosine-tests-no-home', shutdown: () => { if (argv[0] === 'close') throw STOP; },
+  const deps = { palette, home: '/tmp/mnemosyne-tests-no-home', shutdown: () => { if (argv[0] === 'close') throw STOP; },
     reportError: (e: unknown) => { if (e !== STOP) out += (e as { localized: () => string }).localized(); },
     ...(confirm !== undefined ? { confirm: async (q: string) => { out += q; return confirm; } } : {}) };
-  const cli = new Command('mnemosine').exitOverride();
+  const cli = new Command('mnemosyne').exitOverride();
   registerClosingCommand(cli, deps);
   registerCloseCommand(cli, deps as never);
-  await cli.parseAsync(['node', 'mnemosine', ...argv, '-e', 'e1']).catch((e: unknown) => { if (e !== STOP) throw e; });
+  await cli.parseAsync(['node', 'mnemosyne', ...argv, '-e', 'e1']).catch((e: unknown) => { if (e !== STOP) throw e; });
   return out.replace(/\s+/g, ' ').trim();
 }
 
@@ -74,11 +74,11 @@ describe('under es-MX, the pure renders of the close speak Spanish', () => {
     setLanguage('es');
     expect(renderCasillas([], palette)).toEqual(['  (no se seleccionó ninguna verificación)']);
     expect(renderSteps(OUT('completed', null), palette)[0]).toContain('d  (también lo registró un intento anterior de esta corrida)');
-    expect(runClosingLine(OUT('completed', null))).toBe('El cierre quedó conducido. Sella el expediente con `mnemosine closing pack generate "2026-08"`.');
-    expect(runClosingLine(OUT('stopped', 'hard-close'))).toBe('Detenido antes del sello, como se pidió: el periodo tiene cierre suave. Séllalo con `mnemosine close --period "2026-08" --hard`.');
+    expect(runClosingLine(OUT('completed', null))).toBe('El cierre quedó conducido. Sella el expediente con `mnemosyne closing pack generate "2026-08"`.');
+    expect(runClosingLine(OUT('stopped', 'hard-close'))).toBe('Detenido antes del sello, como se pidió: el periodo tiene cierre suave. Séllalo con `mnemosyne close --period "2026-08" --hard`.');
     expect(runClosingLine(OUT('stopped', 'soft-close'))).toBe('Detenido antes de soft-close, como se pidió. El periodo sigue abierto; continúa con --resume.');
     expect(runClosingLine(OUT('blocked', 'verify-checklist'))).toBe('Bloqueado en verify-checklist. Resuelve los bloqueos y luego continúa con --resume.');
-    expect(runClosingLine(OUT('failed', 'hard-close'))).toBe('Falló en el sello: el periodo tiene cierre suave. Corrige la causa y luego séllalo con `mnemosine close --period "2026-08" --hard`.');
+    expect(runClosingLine(OUT('failed', 'hard-close'))).toBe('Falló en el sello: el periodo tiene cierre suave. Corrige la causa y luego séllalo con `mnemosyne close --period "2026-08" --hard`.');
     expect(runClosingLine(OUT('failed', 'soft-close'))).toBe('Falló en soft-close. Corrige la causa y luego continúa con --resume.');
     expect(runClosingLine(OUT('previewed', 'soft-close'), 'soft-close')).toBe('No se escribió nada. Una corrida de verdad se detendría antes de soft-close; para conducir, córrelo sin --dry-run.');
     expect(runClosingLine(OUT('previewed', 'verify-checklist'), undefined, true)).toBe('No se escribió nada. La lista de verificación bloquearía en verify-checklist: resuélvela y luego córrelo con --resume.');
@@ -89,9 +89,9 @@ describe('under es-MX, the pure renders of the close speak Spanish', () => {
     expect(verdictRows(VERDICT(false))).toContainEqual({ kind: 'registry', path: 'closing_packs', expected: 'issued by these books', actual: 'not issued' });
     W.pack = PACK;
     W.verdict = VERDICT(true);
-    fs.writeFileSync('/tmp/mnemosine-805-spec.json', '{}');
-    expect(await es(['closing', 'pack', 'verify', '/tmp/mnemosine-805-spec.json', '--format', 'md'])).toContain('| envelope | envelope | como se registró | difiere |');
-    expect(await es(['closing', 'pack', 'verify', '/tmp/mnemosine-805-spec.json', '--format', 'csv'])).toContain('envelope,envelope,as registered,differs');
+    fs.writeFileSync('/tmp/mnemosyne-805-spec.json', '{}');
+    expect(await es(['closing', 'pack', 'verify', '/tmp/mnemosyne-805-spec.json', '--format', 'md'])).toContain('| envelope | envelope | como se registró | difiere |');
+    expect(await es(['closing', 'pack', 'verify', '/tmp/mnemosyne-805-spec.json', '--format', 'csv'])).toContain('envelope,envelope,as registered,differs');
   });
   it('close: the readiness, the carry-forward and the double gate', async () => {
     setLanguage('es');
@@ -117,7 +117,7 @@ describe('under es-MX, the leaves of the close speak Spanish', () => {
     const refusal = (ref: string, list = periods, opts = {}) => resolveClosablePeriod(CTX as never, ref, list as never, opts).then(() => { throw new Error('resolved'); }, (e: unknown) => e as CliError);
     const missing = await refusal('2027-01', []);
     expect([missing.localized(), missing.message]).toEqual(['Ningún periodo coincide con "2027-01". Cerrables: ninguno.', 'No period matches "2027-01". Closable: none.']);
-    expect((await refusal('2026-09', periods, { openOnly: true })).localized()).toBe('2026-09 ya está en soft_close: no queda nada que conducir. Séllalo con `mnemosine closing pack generate "2026-09"`.');
+    expect((await refusal('2026-09', periods, { openOnly: true })).localized()).toBe('2026-09 ya está en soft_close: no queda nada que conducir. Séllalo con `mnemosyne closing pack generate "2026-09"`.');
     expect((await refusal('2026-09', [periods[0]])).localized()).toBe('2026-09 está en soft_close: sólo se cierran periodos abiertos o con cierre suave. Cerrables: 2026-08.');
   });
   it('closing preview, check and run', async () => {
@@ -125,7 +125,7 @@ describe('under es-MX, the leaves of the close speak Spanish', () => {
     W.readiness = READY(false);
     expect(await es(['closing', 'preview'])).toContain('· open · vencido (no se seleccionó ninguna verificación) Bloqueos: · b1 Avisos: · w1 El periodo todavía no puede entrar a cierre: resuelve los bloqueos de arriba.');
     expect(await es(['closing', 'check', '--check', 'nope'])).toContain('Código de verificación desconocido: nope. Disponibles: previous-period-closed,');
-    expect(await es(['closing', 'check'])).toContain('· 2 borradores de IA fechados dentro del periodo bloquean este cierre (mnemosine review) · 1 pregunta de IA sin responder (mnemosine question answer) · 1 escritura externa en cola (mnemosine outbox)');
+    expect(await es(['closing', 'check'])).toContain('· 2 borradores de IA fechados dentro del periodo bloquean este cierre (mnemosyne review) · 1 pregunta de IA sin responder (mnemosyne question answer) · 1 escritura externa en cola (mnemosyne outbox)');
     expect(await es(['closing', 'run', '--stop-at', 'nope'])).toContain('Paso "nope" desconocido. Los pasos son: accrue-benefits,');
     W.open = { id: 'r0', status: 'stopped', halted_at_step: null, started_at: '2026-09-01' };
     expect(await es(['closing', 'run'])).toContain('Este periodo ya tiene una corrida de cierre abierta (stopped, started 2026-09-01). Continúala con --resume, o mírala antes con --dry-run.');
@@ -142,14 +142,14 @@ describe('under es-MX, the leaves of the close speak Spanish', () => {
     expect(await es(['closing', 'pack', 'verify', '/nonexistent/dossier.json'])).toBe('No se puede leer /nonexistent/dossier.json.');
     W.pack = PACK;
     W.verdict = VERDICT(false);
-    expect(await es(['closing', 'pack', 'verify', '/tmp/mnemosine-805-spec.json'])).toContain('2026-08 Entidad Sintetica SA · al 2026-09-01 ✘ el archivo concuerda con su sello ✘ estos libros emitieron un expediente con este sello '
+    expect(await es(['closing', 'pack', 'verify', '/tmp/mnemosyne-805-spec.json'])).toContain('2026-08 Entidad Sintetica SA · al 2026-09-01 ✘ el archivo concuerda con su sello ✘ estos libros emitieron un expediente con este sello '
       + '✘ las cifras se reproducen contra los libros aviso: un nombre cambió desde el sellado');
     expect(await es(['close'])).toBe('No hay periodos abiertos: nada que cerrar.');
     W.periods = [P('2026-08')];
     W.readiness = READY(true);
     expect(await es(['close', '--hard', '--dry-run'])).toContain('Listo para cerrar. Haría el cierre duro de 2026-08. (ensayo: no se escribió nada)');
     expect(await es(['close'])).toContain('¿Proceder con el cierre suave (reversible)? — no hay terminal donde preguntar.');
-    expect(await es(['close', '--yes'])).toContain('✔ 2026-08 queda en soft_close (por contador@example.test) El cierre suave es reversible. Para sellarlo: mnemosine close --hard');
+    expect(await es(['close', '--yes'])).toContain('✔ 2026-08 queda en soft_close (por contador@example.test) El cierre suave es reversible. Para sellarlo: mnemosyne close --hard');
   });
 });
 
@@ -169,7 +169,7 @@ describe('the English keeps its words, and the lane finds no English literal', (
   it('an English plural defect stays', () => {
     setLanguage('en');
     expect(t('closing.check.unknown_codes', { count: 1, codes: 'x', available: 'y' })).toBe('Unknown check code(s): x. Available: y.');
-    expect(t('closing.check.ai_drafts', { count: 1, command: 'mnemosine review' })).toBe('1 AI draft(s) dated inside the period block this close (mnemosine review)');
+    expect(t('closing.check.ai_drafts', { count: 1, command: 'mnemosyne review' })).toBe('1 AI draft(s) dated inside the period block this close (mnemosyne review)');
   });
   it.each(['src/cli/closing-command.ts', 'src/cli/close-command.ts', 'src/cli/closing-fx-command.ts', 'src/cli/kernel/closable-period.ts'])('%s', (file) => {
     const code = fs.readFileSync(path.join(__dirname, '../..', file), 'utf8');

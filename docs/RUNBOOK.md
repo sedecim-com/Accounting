@@ -1,6 +1,6 @@
-# RUNBOOK — Accounting (mnemosine)
+# RUNBOOK — Accounting (mnemosyne)
 
-> **Estado honesto:** no hay un despliegue de producción declarado (`catalog-info.yaml`: `lifecycle: experimental`). Hoy mnemosine se instala en el equipo del despacho y se opera con el CLI. Este runbook cubre esa operación. Lo que un despliegue compartido añadiría —alertas, on-call, canary, ventana de congelamiento— queda marcado **pendiente** y se llena con #333.
+> **Estado honesto:** no hay un despliegue de producción declarado (`catalog-info.yaml`: `lifecycle: experimental`). Hoy mnemosyne se instala en el equipo del despacho y se opera con el CLI. Este runbook cubre esa operación. Lo que un despliegue compartido añadiría —alertas, on-call, canary, ventana de congelamiento— queda marcado **pendiente** y se llena con #333.
 
 ## Contactos
 
@@ -14,14 +14,14 @@
 
 | Síntoma | Primer paso | Dónde seguir |
 |---|---|---|
-| Algo no arranca o no conecta | `mnemosine doctor` | `docs/wiki/Solucion-de-problemas.md` |
+| Algo no arranca o no conecta | `mnemosyne doctor` | `docs/wiki/Solucion-de-problemas.md` |
 | La API no responde | `GET /health` y `GET /ready` | `docs/wiki/Puesta-en-marcha.md` |
 | Un inquilino ve datos de otro | **Incidente de seguridad**: detener la instalación y avisar al owner. No se depura en caliente | `docs/wiki/Aislamiento-multi-inquilino.md` |
 | El agente propone algo raro | Nada se postea sin aprobación: rechazar el borrador y reportar con el id del draft | `docs/wiki/El-agente-y-sus-limites.md` |
 
 ## Respaldo y restauración
 
-- `mnemosine backup create`, `mnemosine backup verify --restore` y `mnemosine backup restore`.
+- `mnemosyne backup create`, `mnemosyne backup verify --restore` y `mnemosyne backup restore`.
 - **Quien pierde la llave de los respaldos pierde sus respaldos.** Cada archivo de `backup create` y de `backup export` va cifrado, sólo lo abre la llave de `BACKUP_KEY_FILE`, y no hay otra entrada. Sin esa llave no se hace ningún respaldo, tampoco el que corre solo.
 - El volcado no lleva la bóveda: su carpeta se copia aparte, y su llave también (ver «Secretos»).
 - CI ensaya la restauración en cada corrida (job «Ensayo de restauración»). Un respaldo que nunca se restauró no cuenta como respaldo.
@@ -39,20 +39,22 @@ Es un archivo propio, distinto del de la bóveda (`VAULT_KEY_FILE`): perder o fi
 
 - **Crearla, una sola vez**, con el usuario que hace los respaldos:
   1. Una carpeta sólo de ese usuario (`mkdir -m 700 …`). No puede ser la de los respaldos, contenerla ni estar dentro de ella.
-  2. `mnemosine vault key create --output <archivo>`, y su ruta absoluta en `BACKUP_KEY_FILE`. El trabajo de cada noche lee el mismo `.env`.
+  2. `mnemosyne vault key create --output <archivo>`, y su ruta absoluta en `BACKUP_KEY_FILE`. El trabajo de cada noche lee el mismo `.env`.
   3. Dos copias fuera de este equipo y aparte de los respaldos.
-  4. `mnemosine backup create` y `mnemosine backup verify <archivo> --restore`.
+  4. `mnemosyne backup create` y `mnemosyne backup verify <archivo> --restore`.
 - **Restaurar en otro equipo:** pon ahí una copia de la llave, en una carpeta propia y con `chmod 600`, y su ruta en `BACKUP_KEY_FILE`. El manifiesto dice en `encryption.keyId` qué llave es, y el error también si pusiste otra.
-- **Cambiarla**, si pudo quedar expuesta: crea otra y apunta `BACKUP_KEY_FILE` a ella. Los respaldos anteriores se siguen abriendo sólo con la anterior: consérvala mientras los conserves, y para abrir uno ponla en esa corrida (`BACKUP_KEY_FILE=<anterior> mnemosine backup restore …`).
-- **Una exportación** (`backup export`) no se restaura. Se abre con `mnemosine backup decrypt <archivo> --output <ruta>`, que deja una copia sin cifrar con permisos 600: bórrala al terminar. Para entregarla a otra persona, entrega esa copia por un medio seguro, nunca la llave.
+- **Cambiarla**, si pudo quedar expuesta: crea otra y apunta `BACKUP_KEY_FILE` a ella. Los respaldos anteriores se siguen abriendo sólo con la anterior: consérvala mientras los conserves, y para abrir uno ponla en esa corrida (`BACKUP_KEY_FILE=<anterior> mnemosyne backup restore …`).
+- **Una exportación** (`backup export`) no se restaura. Se abre con `mnemosyne backup decrypt <archivo> --output <ruta>`, que deja una copia sin cifrar con permisos 600: bórrala al terminar. Para entregarla a otra persona, entrega esa copia por un medio seguro, nunca la llave.
 
 ## Actualizar a una versión nueva
 
 [`Production-upgrade.es.md`](wiki/Production-upgrade.es.md) ([inglés](wiki/Production-upgrade.md)) dice el orden: respaldo restaurado de prueba, todo detenido, tag, build, `npm run migrate` y `doctor` en verde. Dice también qué queda en la base si una migración falla a medias, y cómo volver a la versión anterior con el respaldo.
 
+**Una instalación de prueba anterior al nombre Mnemosyne no se actualiza: se crea de nuevo** (MNE-001-1459, 30 dic 2026). Cambiaron los roles de la base, el usuario de sistema, la carpeta `~/.mnemosyne`, las variables `MNEMOSYNE_*`, el archivo `mnemosyne.config.json` y las marcas de los archivos sellados, los respaldos, los paquetes de cierre y la bóveda, y el programa no reconoce la grafía anterior. Crea una base nueva, corre `scripts/provision-roles.sql` y `npm run migrate`, y empieza con `mnemosyne init`. Lo anterior no se borra: se abre con la versión que lo hizo.
+
 ## Liberar una versión
 
-**Una sola regla para el número:** la versión es la SemVer de `package.json`, `mnemosine --version` imprime ese número, y la etiqueta es el mismo número con una `v` delante (MNE-001-966).
+**Una sola regla para el número:** la versión es la SemVer de `package.json`, `mnemosyne --version` imprime ese número, y la etiqueta es el mismo número con una `v` delante (MNE-001-966).
 
 | Cuándo | Versión | Etiqueta |
 |---|---|---|
@@ -134,7 +136,7 @@ La cuenta es 0 y el `diff` no imprime nada. Desde aquí `develop` vuelve a recib
 VERSION=1.0.0
 git fetch origin
 git switch --detach origin/main
-git tag -a "v$VERSION" -m "mnemosine $VERSION"
+git tag -a "v$VERSION" -m "mnemosyne $VERSION"
 npx vitest run tests/supply/package-version.spec.ts
 git push origin "v$VERSION"
 ```
@@ -145,7 +147,7 @@ Si la prueba falla, la etiqueta no se empuja: `git tag -d "v$VERSION"`, y se cor
 
 ```bash
 { cat "docs/releases/$VERSION.md"; echo; cat "../evidencia-$VERSION.md"; } > "../release-$VERSION.md"
-gh release create "v$VERSION" --verify-tag --title "mnemosine $VERSION" --notes-file "../release-$VERSION.md"
+gh release create "v$VERSION" --verify-tag --title "mnemosyne $VERSION" --notes-file "../release-$VERSION.md"
 ```
 
 **9. Comprobación final (coordinador).**
@@ -179,79 +181,79 @@ La lista trae `v1.0.0`; las dos líneas de `rev-parse` son el mismo commit; la c
 El agente nunca escribe el mayor ni sistemas externos, así que apagarlo no pierde datos. Todo lo pendiente queda en las colas `ai_drafts` y `ai_external_ops`.
 
 - **En una instalación:** quitar cada credencial del proveedor de modelo que el agente puede usar. El trabajo sigue por el camino manual (#319): sin credencial, `ingest` corre sólo la capa determinista y deja el resto en la bandeja. Las fuentes, una por una, y cómo apagar cada una:
-  - **La variable del perfil** (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, … la que nombra su `api_key_env`): borrarla o vaciarla donde viva, sea tu shell, el `./.env` de la carpeta o `~/.mnemosine/.env`. Recuerda que `./.env` gana sobre `~/.mnemosine/.env`, y que una llave en `./.env` le sirve a todo el que corre mnemosine en esa carpeta.
-  - **`api_key_cmd`** del perfil, en `~/.mnemosine/config.json` o en el `mnemosine.config.json` de la carpeta: quitar la clave, o el perfil. El de un archivo de proyecto sólo corre si lo aprobaste (MNE-001-452): borrar `~/.mnemosine/project-approvals.json` retira todas tus aprobaciones, y `"project_helpers": "never"` en tu `~/.mnemosine/config.json` no corre ninguno. Un helper aprobado corre en la carpeta del proyecto, con el `./.env` de esa carpeta en su entorno; un script del proyecto que nombre queda aprobado por su contenido, y un comando que se encuentra por PATH o npx, sólo por su nombre. Un `api_key_cmd` de proyecto se acepta sólo en tres formas, con `env NOMBRE=valor` opcional delante: un script del proyecto corrido directo (`./tools/key.sh`), `sh`, `bash`, `node`, `python`, `python3`, `ruby` o `perl` seguido de inmediato por un script del proyecto (`sh tools/key.sh`), o un comando de fuera del proyecto que no carga nada de él (`gcloud auth print-access-token`). Cualquier otra forma (comillas, `$`, `;`, `npm run`, `make`, `npx`, `python3 -m` o `python3.12 -m`, un argumento o un valor de `env` que apunta al proyecto, `env PATH=…`) se rechaza y no se puede aprobar. Un script que carga otros archivos del proyecto queda aprobado sólo por su propio contenido.
+  - **La variable del perfil** (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, … la que nombra su `api_key_env`): borrarla o vaciarla donde viva, sea tu shell, el `./.env` de la carpeta o `~/.mnemosyne/.env`. Recuerda que `./.env` gana sobre `~/.mnemosyne/.env`, y que una llave en `./.env` le sirve a todo el que corre mnemosyne en esa carpeta.
+  - **`api_key_cmd`** del perfil, en `~/.mnemosyne/config.json` o en el `mnemosyne.config.json` de la carpeta: quitar la clave, o el perfil. El de un archivo de proyecto sólo corre si lo aprobaste (MNE-001-452): borrar `~/.mnemosyne/project-approvals.json` retira todas tus aprobaciones, y `"project_helpers": "never"` en tu `~/.mnemosyne/config.json` no corre ninguno. Un helper aprobado corre en la carpeta del proyecto, con el `./.env` de esa carpeta en su entorno; un script del proyecto que nombre queda aprobado por su contenido, y un comando que se encuentra por PATH o npx, sólo por su nombre. Un `api_key_cmd` de proyecto se acepta sólo en tres formas, con `env NOMBRE=valor` opcional delante: un script del proyecto corrido directo (`./tools/key.sh`), `sh`, `bash`, `node`, `python`, `python3`, `ruby` o `perl` seguido de inmediato por un script del proyecto (`sh tools/key.sh`), o un comando de fuera del proyecto que no carga nada de él (`gcloud auth print-access-token`). Cualquier otra forma (comillas, `$`, `;`, `npm run`, `make`, `npx`, `python3 -m` o `python3.12 -m`, un argumento o un valor de `env` que apunta al proyecto, `env PATH=…`) se rechaza y no se puede aprobar. Un script que carga otros archivos del proyecto queda aprobado sólo por su propio contenido.
   - Para un perfil `anthropic`, además, lo que el SDK de Anthropic lee por su cuenta (el espejo es de `@anthropic-ai/sdk` 1.23.0):
     - `ANTHROPIC_API_KEY`, aunque el perfil nombre otra variable;
     - `ANTHROPIC_AUTH_TOKEN`: borrarla;
     - una línea `x-api-key` o `Authorization` en `ANTHROPIC_CUSTOM_HEADERS`: quitar esa línea, o la variable;
     - la sesión de `ant auth login`: el perfil activo (el de `ANTHROPIC_PROFILE`, si no el de `active_config`, si no `default`) es `configs/<perfil>.json` bajo `ANTHROPIC_CONFIG_DIR`, si no `$XDG_CONFIG_HOME/anthropic`, si no `~/.config/anthropic` (en Windows, `%APPDATA%\Anthropic`). Para cerrarla, borrar ese archivo y `credentials/<perfil>.json`. El SDK rechaza `active_config` y `configs/<perfil>.json` si otro usuario los puede escribir o si son de otro usuario que no es root, y entonces `doctor` y `providers` dicen que falta la credencial aunque los archivos sigan ahí: para volver a usar la sesión, `chmod go-w` sobre el archivo (o `chown`, si es de otro); para cerrarla, borrarlos igual. En Windows no se revisa ni el dueño ni el permiso;
     - la federación de identidad de cargas de trabajo: borrar `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_IDENTITY_TOKEN` y `ANTHROPIC_IDENTITY_TOKEN_FILE`; con una sola de las tres entradas fuera ya no cuenta.
-  - **Un perfil por omisión que no pide llave** (`ollama`, un `base_url` de loopback, un NIM propio): cambiar `default_provider` (o `MNEMOSINE_PROVIDER`) a uno sin credencial, o detener el servidor local.
-  - Después, `mnemosine doctor` y `mnemosine providers` nombran cualquier fuente que quede: la respuesta es la misma en los dos, y ninguno corre un helper ni imprime una llave.
+  - **Un perfil por omisión que no pide llave** (`ollama`, un `base_url` de loopback, un NIM propio): cambiar `default_provider` (o `MNEMOSYNE_PROVIDER`) a uno sin credencial, o detener el servidor local.
+  - Después, `mnemosyne doctor` y `mnemosyne providers` nombran cualquier fuente que quede: la respuesta es la misma en los dos, y ninguno corre un helper ni imprime una llave.
 - **Kill switch de los agentes que desarrollan el repo:** **pendiente** (#332).
 
 ## Secretos
 
 - Nunca en el repo ni en el chat (invariante 7). Si uno aparece en el historial se considera comprometido: **primero se rota, después se limpia**.
-- Las credenciales fiscales viven en la bóveda (`src/services/vault/`), cifradas. `VAULT_BACKEND` elige cuál: en producción, `local-file` (este equipo) o `aws-secrets-manager`. Sin ninguna no se guarda ni se usa una e.firma, y `mnemosine doctor` lo marca como falla (`vault-backend-usable`).
-- La llave de Contalink es de cada entidad (#357, ADR-0004): vive en la bóveda y `external_system_credentials` guarda sólo la referencia, el RFC y el estado. Se registra con `mnemosine init --section import` (opción 1), que la pide con eco oculto. El RFC lo **declara quien registra la llave**: debe ser el de la entidad y se vuelve a comparar con el RFC vigente de la entidad en cada uso, pero nada consulta a Contalink qué compañía abre esa llave. `CONTALINK_API_KEY` se retiró y ya no se lee (`mnemosine doctor` avisa si sigue en `.env`): un despliegue que la tenía deja de leer y escribir en Contalink hasta registrar la llave de cada entidad. Sin llave, o con la de otro RFC, la operación aprobada vuelve a `pending` con el motivo, no sale ninguna llamada y el CLI termina con el código de bloqueo.
+- Las credenciales fiscales viven en la bóveda (`src/services/vault/`), cifradas. `VAULT_BACKEND` elige cuál: en producción, `local-file` (este equipo) o `aws-secrets-manager`. Sin ninguna no se guarda ni se usa una e.firma, y `mnemosyne doctor` lo marca como falla (`vault-backend-usable`).
+- La llave de Contalink es de cada entidad (#357, ADR-0004): vive en la bóveda y `external_system_credentials` guarda sólo la referencia, el RFC y el estado. Se registra con `mnemosyne init --section import` (opción 1), que la pide con eco oculto. El RFC lo **declara quien registra la llave**: debe ser el de la entidad y se vuelve a comparar con el RFC vigente de la entidad en cada uso, pero nada consulta a Contalink qué compañía abre esa llave. `CONTALINK_API_KEY` se retiró y ya no se lee (`mnemosyne doctor` avisa si sigue en `.env`): un despliegue que la tenía deja de leer y escribir en Contalink hasta registrar la llave de cada entidad. Sin llave, o con la de otro RFC, la operación aprobada vuelve a `pending` con el motivo, no sale ninguna llamada y el CLI termina con el código de bloqueo.
 
 ### La bóveda local (`local-file`)
 
-Cada secreto es un archivo cifrado (AES-256-GCM, modo 600) en `VAULT_DIR`, y la llave es otro archivo, `VAULT_KEY_FILE`, fuera de esa carpeta. Protege contra quien copie la carpeta, la base o un respaldo, y contra otro usuario del equipo. No protege contra root ni contra quien ya corre programas como el usuario de Mnemosine, ni contra el robo de un equipo con el disco sin cifrar. En Windows se niega: ahí no se pueden comprobar los permisos.
+Cada secreto es un archivo cifrado (AES-256-GCM, modo 600) en `VAULT_DIR`, y la llave es otro archivo, `VAULT_KEY_FILE`, fuera de esa carpeta. Protege contra quien copie la carpeta, la base o un respaldo, y contra otro usuario del equipo. No protege contra root ni contra quien ya corre programas como el usuario de Mnemosyne, ni contra el robo de un equipo con el disco sin cifrar. En Windows se niega: ahí no se pueden comprobar los permisos.
 
-- **Ponerla en marcha**, con el usuario que corre Mnemosine:
+- **Ponerla en marcha**, con el usuario que corre Mnemosyne:
   1. Crea una carpeta para la llave, sólo de ese usuario (`mkdir -m 700 …`). No puede ser `VAULT_DIR`, contenerla ni estar dentro de ella.
-  2. `mnemosine vault key create --output <archivo>` crea la llave e imprime su id, nunca la llave. Guarda dos copias fuera de línea, nunca junto a los respaldos: la llave y la carpeta juntas abren todo.
-  3. Pon `VAULT_BACKEND=local-file`, `VAULT_DIR` y `VAULT_KEY_FILE`, las dos en ruta absoluta, y corre `mnemosine doctor`: dice el backend y el id de la llave.
-- **Respaldar:** `mnemosine backup create` no lleva nada de la bóveda. Su manifiesto dice en `vault` el backend y el id de la llave (`keyId`) del entorno en que corrió: córrelo con las mismas variables que la API. Si no pudo leer la llave, respalda igual, `keyId` queda en `null` y `keyRefused` dice por qué. Con cada respaldo, copia tú la carpeta `VAULT_DIR`; está cifrada.
-- **Restaurar:** pon la copia de `VAULT_DIR` de la misma fecha que el volcado, y en `VAULT_KEY_FILE` la llave cuyo id dice el manifiesto. Después, `mnemosine doctor` cuenta las credenciales activas cuyo archivo falta, es de otra versión o está con otra llave, y nombra las tres primeras de cada caso: ésas se vuelven a cargar.
+  2. `mnemosyne vault key create --output <archivo>` crea la llave e imprime su id, nunca la llave. Guarda dos copias fuera de línea, nunca junto a los respaldos: la llave y la carpeta juntas abren todo.
+  3. Pon `VAULT_BACKEND=local-file`, `VAULT_DIR` y `VAULT_KEY_FILE`, las dos en ruta absoluta, y corre `mnemosyne doctor`: dice el backend y el id de la llave.
+- **Respaldar:** `mnemosyne backup create` no lleva nada de la bóveda. Su manifiesto dice en `vault` el backend y el id de la llave (`keyId`) del entorno en que corrió: córrelo con las mismas variables que la API. Si no pudo leer la llave, respalda igual, `keyId` queda en `null` y `keyRefused` dice por qué. Con cada respaldo, copia tú la carpeta `VAULT_DIR`; está cifrada.
+- **Restaurar:** pon la copia de `VAULT_DIR` de la misma fecha que el volcado, y en `VAULT_KEY_FILE` la llave cuyo id dice el manifiesto. Después, `mnemosyne doctor` cuenta las credenciales activas cuyo archivo falta, es de otra versión o está con otra llave, y nombra las tres primeras de cada caso: ésas se vuelven a cargar.
 - **Rotar**, cuando la llave pudo quedar expuesta o se va quien la tenía, no por calendario:
   1. Detén la API y los trabajos. Crea la llave nueva con `vault key create`.
-  2. `mnemosine vault key rotate --new-key-file <archivo>`. Si se interrumpe, repite el mismo comando, con `VAULT_KEY_FILE` todavía en la anterior: termina lo que falta.
+  2. `mnemosyne vault key rotate --new-key-file <archivo>`. Si se interrumpe, repite el mismo comando, con `VAULT_KEY_FILE` todavía en la anterior: termina lo que falta.
   3. Pon `VAULT_KEY_FILE` en la nueva, arranca, corre `doctor` y haz un respaldo nuevo con su copia de la carpeta.
   4. La rotación no toca las copias viejas de la carpeta: siguen abriendo con la llave anterior. Para que dejen de abrir, destruye esa llave y sus copias. Si conservas una copia vieja para restaurarla, conserva también su llave.
-- **Revocar** (`mnemosine sat cred revoke`) borra el archivo del secreto. Una copia de la carpeta hecha antes sigue abriendo con la llave de entonces: si la copia pudo salir de tus manos, rota la llave y destruye la anterior.
-- **Si se pierde la llave no hay recuperación.** Los libros quedan intactos. Crea otra llave, apunta `VAULT_KEY_FILE` a ella y vuelve a cargar cada credencial: la e.firma con `mnemosine sat cred add`, la llave de Contalink con `mnemosine init --section import`.
+- **Revocar** (`mnemosyne sat cred revoke`) borra el archivo del secreto. Una copia de la carpeta hecha antes sigue abriendo con la llave de entonces: si la copia pudo salir de tus manos, rota la llave y destruye la anterior.
+- **Si se pierde la llave no hay recuperación.** Los libros quedan intactos. Crea otra llave, apunta `VAULT_KEY_FILE` a ella y vuelve a cargar cada credencial: la e.firma con `mnemosyne sat cred add`, la llave de Contalink con `mnemosyne init --section import`.
 - **Cambiar de `VAULT_BACKEND` no mueve los secretos.** `doctor` cuenta las credenciales que siguen guardadas en otro backend y nombra las tres primeras. Al volver a cargar una, queda en el nuevo.
 
 ## Dónde vive el `.env`
 
-El CLI, la API y los guiones cargan `./.env` y, después, `~/.mnemosine/.env` (`src/config/env-file.ts`); **`./.env` gana** si ambos definen la variable. El `./.env` se toma en dos casos (MNE-001-975):
+El CLI, la API y los guiones cargan `./.env` y, después, `~/.mnemosyne/.env` (`src/config/env-file.ts`); **`./.env` gana** si ambos definen la variable. El `./.env` se toma en dos casos (MNE-001-975):
 
-- **La carpeta es la de la instalación**: el checkout o el paquete donde vive el programa que corre, por su ruta real. No hay nada que hacer. Es el caso de `~/mnemosine` con su `.env`, de la CI, de un worktree y de la imagen de Docker.
-- **Aprobaste ese archivo**, con `mnemosine config approve` corrido en la carpeta, como `direnv allow` con un `.envrc`. Muestra la ruta y los nombres de las variables, nunca un valor, y pregunta. La aprobación es sólo tuya y para ese contenido: si el archivo cambia, vuelve a pedirla.
+- **La carpeta es la de la instalación**: el checkout o el paquete donde vive el programa que corre, por su ruta real. No hay nada que hacer. Es el caso de `~/mnemosyne` con su `.env`, de la CI, de un worktree y de la imagen de Docker.
+- **Aprobaste ese archivo**, con `mnemosyne config approve` corrido en la carpeta, como `direnv allow` con un `.envrc`. Muestra la ruta y los nombres de las variables, nunca un valor, y pregunta. La aprobación es sólo tuya y para ese contenido: si el archivo cambia, vuelve a pedirla.
 
-En cualquier otra carpeta el `./.env` no da nada: un renglón en stderr nombra el archivo y el comando, y el programa sigue con tu shell y tu `~/.mnemosine/.env`. Para un servicio o un trabajo programado que corre en otra carpeta, lee el archivo y corre ahí una vez `mnemosine config approve --yes`, con la cuenta que lo corre; o pasa los ajustes al `~/.mnemosine/.env` de esa cuenta. Las aprobaciones se guardan como un hash en `~/.mnemosine/project-approvals.json`, junto con las de `mnemosine providers approve`: borrar ese archivo las retira todas.
+En cualquier otra carpeta el `./.env` no da nada: un renglón en stderr nombra el archivo y el comando, y el programa sigue con tu shell y tu `~/.mnemosyne/.env`. Para un servicio o un trabajo programado que corre en otra carpeta, lee el archivo y corre ahí una vez `mnemosyne config approve --yes`, con la cuenta que lo corre; o pasa los ajustes al `~/.mnemosyne/.env` de esa cuenta. Las aprobaciones se guardan como un hash en `~/.mnemosyne/project-approvals.json`, junto con las de `mnemosyne providers approve`: borrar ese archivo las retira todas.
 
-`mnemosine init` (cualquier sección que escriba: infraestructura, identidad o IA) usa el que ya se tome; si no hay ninguno, pregunta (por omisión `./.env` en el checkout de la instalación, `~/.mnemosine/.env` en cualquier otra carpeta), y sin terminal aplica esa misma regla y dice cuál eligió. El `./.env` que init crea queda aprobado, y uno aprobado lo sigue estando después de que init lo edita. Uno sin aprobar no lo lee ni lo escribe: usa `~/.mnemosine/.env`. El archivo queda en modo 600 y `~/.mnemosine/` en 700, aunque ya existieran más abiertos.
+`mnemosyne init` (cualquier sección que escriba: infraestructura, identidad o IA) usa el que ya se tome; si no hay ninguno, pregunta (por omisión `./.env` en el checkout de la instalación, `~/.mnemosyne/.env` en cualquier otra carpeta), y sin terminal aplica esa misma regla y dice cuál eligió. El `./.env` que init crea queda aprobado, y uno aprobado lo sigue estando después de que init lo edita. Uno sin aprobar no lo lee ni lo escribe: usa `~/.mnemosyne/.env`. El archivo queda en modo 600 y `~/.mnemosyne/` en 700, aunque ya existieran más abiertos.
 
-La llave de un proveedor que tecleas en `mnemosine init --section ai` es tuya y va siempre a `~/.mnemosine/.env`, aunque exista `./.env`: una llave en `./.env` le sirve a todo el que corre mnemosine en esa carpeta. Si un `./.env` que se toma define esa variable vacía (como la trae `.env.example`), init borra esa línea, porque taparía tu llave; si la define con valor, la deja y te avisa que en esa carpeta gana.
+La llave de un proveedor que tecleas en `mnemosyne init --section ai` es tuya y va siempre a `~/.mnemosyne/.env`, aunque exista `./.env`: una llave en `./.env` le sirve a todo el que corre mnemosyne en esa carpeta. Si un `./.env` que se toma define esa variable vacía (como la trae `.env.example`), init borra esa línea, porque taparía tu llave; si la define con valor, la deja y te avisa que en esa carpeta gana.
 
 ## El orden del texto de la base
 
 La base de un despliegue ordena el texto con **`en_US.utf8`** de glibc, el orden de la CI, o con su sustituto ICU **`en-US-u-ka-shifted-kv-symbol`** donde el sistema no trae ese locale. El sustituto da el mismo orden, salvo entre dos textos con las mismas letras y cifras que difieren en sus signos (MNE-001-786; la medición está en `src/database/ci-collation.ts`).
 
-El orden queda fijo al crear la base. `docs/wiki/Production-install.md` la crea con `en_US.UTF-8`, y `docker/docker-compose.yml`, con el sustituto, sólo cuando el volumen está vacío. `mnemosine backup restore` conserva el de la base respaldada; si el servidor no lo tiene, lo dice al terminar. Corre `doctor` después de restaurar.
+El orden queda fijo al crear la base. `docs/wiki/Production-install.md` la crea con `en_US.UTF-8`, y `docker/docker-compose.yml`, con el sustituto, sólo cuando el volumen está vacío. `mnemosyne backup restore` conserva el de la base respaldada; si el servidor no lo tiene, lo dice al terminar. Corre `doctor` después de restaurar.
 
-`mnemosine doctor` avisa en «Orden del texto» cuando la base ordena de otro modo. Es un aviso, no una falla, y no cambia nada: lo que puede variar es el orden de las listas por nombre, código o folio. Para igualarla, con la aplicación y sus trabajos programados detenidos, y como administrador de Postgres:
+`mnemosyne doctor` avisa en «Orden del texto» cuando la base ordena de otro modo. Es un aviso, no una falla, y no cambia nada: lo que puede variar es el orden de las listas por nombre, código o folio. Para igualarla, con la aplicación y sus trabajos programados detenidos, y como administrador de Postgres:
 
 ```bash
-pg_dump --format=custom --file=mnemosine.dump mnemosine
-psql -d postgres -c "CREATE DATABASE mnemosine_nueva TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER icu ICU_LOCALE 'en-US-u-ka-shifted-kv-symbol'"
-pg_restore --exit-on-error --dbname=mnemosine_nueva mnemosine.dump
+pg_dump --format=custom --file=mnemosyne.dump mnemosyne
+psql -d postgres -c "CREATE DATABASE mnemosyne_nueva TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER icu ICU_LOCALE 'en-US-u-ka-shifted-kv-symbol'"
+pg_restore --exit-on-error --dbname=mnemosyne_nueva mnemosyne.dump
 ```
 
-Después apunta a `mnemosine_nueva` cada URL de base del `.env` y corre `mnemosine doctor`. La base anterior queda intacta: bórrala cuando la nueva esté comprobada, y con ella el volcado, que trae los datos de todos los inquilinos.
+Después apunta a `mnemosyne_nueva` cada URL de base del `.env` y corre `mnemosyne doctor`. La base anterior queda intacta: bórrala cuando la nueva esté comprobada, y con ella el volcado, que trae los datos de todos los inquilinos.
 
 ## Corregir una cifra de ley
 
 Las cifras de ley son de toda la instalación: `legal_parameters`, `inpc_serie` y `mx_isn_tasas_estatales`, que un despacho agrega con `legal-parameter import`, `inpc import` e `isn rate set`, y las tarifas y parámetros de nómina, `tax_tables` y `tax_parameters`, que sólo cargan las migraciones. El programa agrega cifras con su fecha y no cambia ni borra ninguna (MNE-001-655). Una cifra mal capturada la corrige a mano **quien administra la instalación**, así:
 
 1. **Comprueba la cifra en su fuente oficial** (DOF, INEGI, el periódico oficial del estado) y guarda la liga. Sin fuente no se corrige.
-2. **Respalda:** `mnemosine backup create`.
-3. **Entra como `mnemosine_owner`:** `psql "$MIGRATION_DATABASE_URL"`. El rol del programa, `mnemosine_app`, no tiene ese permiso.
+2. **Respalda:** `mnemosyne backup create`.
+3. **Entra como `mnemosyne_owner`:** `psql "$MIGRATION_DATABASE_URL"`. El rol del programa, `mnemosyne_app`, no tiene ese permiso.
 4. **Cambia una sola fila, en una transacción**, nombrando su llave completa y la cifra equivocada. Si `UPDATE` no contesta `UPDATE 1`, escribe `ROLLBACK;` y revisa la llave. Por ejemplo, un INPC:
 
    ```sql
@@ -273,7 +275,7 @@ Las cifras de ley son de toda la instalación: `legal_parameters`, `inpc_serie` 
 - **Una tasa del ISN que se capturó sin fecha de término** se cierra con el mismo procedimiento antes de capturar la siguiente: `UPDATE mx_isn_tasas_estatales SET vigencia_hasta = '2027-01-01' WHERE estado = 'JAL' AND vigencia_desde = '2026-01-01' AND vigencia_hasta IS NULL;`. La fecha es el primer día de la tasa nueva.
 - **`tax_tables` y `tax_parameters`** no se corrigen a mano: la corrección es una migración de una versión nueva. Abre una issue con la fuente.
 - **Si `npm run migrate` se detiene en la 417** porque `tax_tables` tiene un tramo más de una vez, el mensaje dice cuáles. Lee esas filas, comprueba cuál es la de la ley, borra las demás por su `id` (`DELETE FROM tax_tables WHERE id = '…';`, una por una, en una transacción) y vuelve a correr `npm run migrate`.
-- **Cada enero, las cifras estatales de la nómina de EE. UU.** Una corrida pagada en un año sin las filas de ese año se niega con `US_STATE_FIGURES_NOT_LOADED`, que nombra el estado, el año, cada clave y desde cuándo rige su última fila. Lee la publicación de la agencia del estado y carga cada clave con `effective_from` del 1 de enero, también la que no cambió, con `mnemosine legal-parameter import <archivo.json> --source <url>`. Las tarifas de retención de California y Nueva York llegan sólo con una versión del sistema.
+- **Cada enero, las cifras estatales de la nómina de EE. UU.** Una corrida pagada en un año sin las filas de ese año se niega con `US_STATE_FIGURES_NOT_LOADED`, que nombra el estado, el año, cada clave y desde cuándo rige su última fila. Lee la publicación de la agencia del estado y carga cada clave con `effective_from` del 1 de enero, también la que no cambió, con `mnemosyne legal-parameter import <archivo.json> --source <url>`. Las tarifas de retención de California y Nueva York llegan sólo con una versión del sistema.
 - **Si `npm run migrate` se detiene en la 439** porque la base ya tiene una cifra estatal de nómina de EE. UU. distinta de la publicada, el mensaje nombra cada fila con lo que guarda y lo que publica la agencia. Compara cada una con su fuente (la migración trae la liga), corrige la de `legal_parameters` como arriba o borra por su `id` el tramo `sit_withholding` de `tax_tables` que no es el publicado, y vuelve a correr `npm run migrate`.
 
 ## Un CFDI guardado dos veces
@@ -281,14 +283,14 @@ Las cifras de ley son de toda la instalación: `legal_parameters`, `inpc_serie` 
 El UUID de un CFDI nombra el mismo documento en mayúsculas y en minúsculas, y cada entidad guarda uno solo. Antes de la 1.0 se comparaba letra por letra, así que una base puede tener el mismo CFDI dos veces, una con cada escritura. En ese caso `npm run migrate` se detiene en la 420, nombra cada uno y no cambia nada. **Quien administra la instalación** los ve así, antes o después de que se detenga; sólo lee:
 
 ```bash
-sudo -u postgres psql -X -d mnemosine < scripts/cfdi-case-pairs.sql
+sudo -u postgres psql -X -d mnemosyne < scripts/cfdi-case-pairs.sql
 ```
 
 Sale un renglón por cada fila, y los del mismo CFDI van juntos. `produced` dice qué salió de cada una: una factura de proveedor, una póliza, un pago o un cobro.
 
-1. **Respalda:** `mnemosine backup create`.
-2. **Decide cuál se queda.** Si sólo una produjo algo, ésa. Si las dos produjeron, el gasto o el pago está dos veces en los libros: la contadora decide cuál vale y deshace la otra **con el programa**, para que quede su reversa: `mnemosine bill void`, `mnemosine payment reverse` o `mnemosine receipt reverse`. Mientras `npm run migrate` no termine, no subas ningún CFDI.
-3. **Quita la fila que sobra** con `sudo -u postgres psql -X -d mnemosine`, una por una. En lugar de los ids de ejemplo van los de la lista. Si algo no sale como dice el comentario, escribe `ROLLBACK;` y revisa.
+1. **Respalda:** `mnemosyne backup create`.
+2. **Decide cuál se queda.** Si sólo una produjo algo, ésa. Si las dos produjeron, el gasto o el pago está dos veces en los libros: la contadora decide cuál vale y deshace la otra **con el programa**, para que quede su reversa: `mnemosyne bill void`, `mnemosyne payment reverse` o `mnemosyne receipt reverse`. Mientras `npm run migrate` no termine, no subas ningún CFDI.
+3. **Quita la fila que sobra** con `sudo -u postgres psql -X -d mnemosyne`, una por una. En lugar de los ids de ejemplo van los de la lista. Si algo no sale como dice el comentario, escribe `ROLLBACK;` y revisa.
 
    Un CFDI repetido en `xml_documents`. Se va también lo que el clasificador anotó de la fila que sobra:
 
@@ -338,13 +340,13 @@ COMMIT;
 
 ## Trabajos programados
 
-`mnemosine jobs run-due`, el tic que corre cron o launchd, gasta la credencial de modelo de **quien lo corre** (#646). Qué trabajos vencidos de la entidad corre lo elige cada operador en su propio `~/.mnemosine/config.json`, con `"jobs": { "run_due": "adopted" }` o `"all"`:
+`mnemosyne jobs run-due`, el tic que corre cron o launchd, gasta la credencial de modelo de **quien lo corre** (#646). Qué trabajos vencidos de la entidad corre lo elige cada operador en su propio `~/.mnemosyne/config.json`, con `"jobs": { "run_due": "adopted" }` o `"all"`:
 
-- **`adopted`**: sólo los que ese operador adoptó. Cada vencido que salta sale con su id y `mnemosine jobs adopt <id>`; queda vencido para quien sí lo adoptó.
+- **`adopted`**: sólo los que ese operador adoptó. Cada vencido que salta sale con su id y `mnemosyne jobs adopt <id>`; queda vencido para quien sí lo adoptó.
 - **`all`**: todos, como antes; la primera línea dice que corre con su credencial trabajos que crearon otras personas.
 - **Sin definir**: igual que `all`, sin cambiar ningún horario, y stderr nombra los trabajos que corrió sin que su operador los adoptara. Elegir cualquiera de los dos valores calla el aviso.
 
-La adopción vive en `~/.mnemosine/adopted-jobs.json` (0600), por usuario del sistema: dos personas que comparten una cuenta del sistema comparten la lista, como ya comparten la credencial. `jobs create` adopta el trabajo para quien lo crea; `jobs adopt --list` muestra las adoptadas y `jobs unadopt <id>` quita una. Nada de esto va a la base ni a un archivo de proyecto, y la clave en un `mnemosine.config.json` de proyecto no se lee (el tic lo avisa). Un `adopted-jobs.json` que no se lee detiene el tic con `adopted` y sólo avisa sin definir o con `all`.
+La adopción vive en `~/.mnemosyne/adopted-jobs.json` (0600), por usuario del sistema: dos personas que comparten una cuenta del sistema comparten la lista, como ya comparten la credencial. `jobs create` adopta el trabajo para quien lo crea; `jobs adopt --list` muestra las adoptadas y `jobs unadopt <id>` quita una. Nada de esto va a la base ni a un archivo de proyecto, y la clave en un `mnemosyne.config.json` de proyecto no se lee (el tic lo avisa). Un `adopted-jobs.json` que no se lee detiene el tic con `adopted` y sólo avisa sin definir o con `all`.
 
 ## Identidad con Cognito
 

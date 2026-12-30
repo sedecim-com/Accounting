@@ -320,8 +320,8 @@ describe('MNE-001-863 · the year-end close a fraction stopped (MNE-001-862 part
     expect((refusal as AccountingError).code).toBe('RESULTADO_SIN_BARRER');
     expect((refusal as AccountingError).messageKey?.key).toBe('error.RESULTADO_SIN_BARRER.subcent');
     for (const text of [(refusal as Error).message, (refusal as AccountingError).localized('es')]) {
-      expect(text).toContain('mnemosine ledger subcent list');
-      expect(text).toContain('mnemosine ledger subcent correct');
+      expect(text).toContain('mnemosyne ledger subcent list');
+      expect(text).toContain('mnemosyne ledger subcent correct');
     }
 
     expect((await censusSubcentBalances(h.entityId)).map((x) => [x.account_code, x.fraction])).toEqual([

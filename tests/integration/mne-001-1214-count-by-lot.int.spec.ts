@@ -150,7 +150,7 @@ describe('what a count of lots refuses, writing nothing', () => {
   it('no lot, a lot on an interchangeable item, and a lot it had not received by the date, or whose purchase was voided', async () => {
     const bare = await refused(() => count('LOT-B', '15'));
     expect(bare.key).toBe('inventory.count.lot_required');
-    expect(bare.en).toContain('mnemosine inventory item show LOT-B');
+    expect(bare.en).toContain('mnemosyne inventory item show LOT-B');
     expect((await refused(() => count('POOL-B', '5', '1'))).key).toBe('inventory.count.lot_not_by_lot');
     for (const [lot, asOf] of [['9', '2026-03-31'], ['3', '2026-03-31'], ['2', '2026-03-04'], ['4', '2026-03-31']] as const) {
       expect(await refused(() => count('LOT-B', '1', lot, asOf))).toMatchObject({ code: 'INVENTORY_LOT_NOT_RECEIVED', key: 'inventory.count.lot_unknown' });
@@ -212,7 +212,7 @@ describe('the leaf', () => {
   it('takes --lot and names it in what it prints', async () => {
     await twoLots('LOT-F');
     const cli = async (...argv: string[]) => {
-      const program = new Command('mnemosine').exitOverride();
+      const program = new Command('mnemosyne').exitOverride();
       const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[] };
       const same = (text: string) => text;
       registerInventoryCommand(program, {
@@ -223,7 +223,7 @@ describe('the leaf', () => {
       const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
       try {
-        await program.parseAsync(['node', 'mnemosine', 'inventory', 'count', 'record', ...argv, '--as-of', '2026-03-31', '--source', 'patio', '--entity', f.entityId, '--tenant', f.tenantId]);
+        await program.parseAsync(['node', 'mnemosyne', 'inventory', 'count', 'record', ...argv, '--as-of', '2026-03-31', '--source', 'patio', '--entity', f.entityId, '--tenant', f.tenantId]);
       } finally {
         stdout.mockRestore();
         stderr.mockRestore();

@@ -62,7 +62,7 @@ function withResultCap<T extends { run: (...args: any[]) => any }>(tool: T): T {
  * All tools available to the agent for this session. Reads go straight to
  * the ledger; the write surfaces are ai_drafts (draft_journal_entry) y
  * ai_questions (ask_user) — posting real entries requires human approval
- * via `mnemosine review`.
+ * via `mnemosyne review`.
  */
 export function buildTools(
   ctx: AgentContext,

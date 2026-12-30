@@ -77,8 +77,8 @@ describe('what the person reads', () => {
   });
 
   it('a draft of an engine is not said to come from a model, and a policy is not a person', () => {
-    const text = said(entry({ draft: draft({ proposed_by: 'engine', model: 'mnemosine/payroll', review: { by: 'policy', who: 'policy:p-1', at: null, notes: null } }) }));
-    expect(text).toContain('engine: mnemosine/payroll');
+    const text = said(entry({ draft: draft({ proposed_by: 'engine', model: 'mnemosyne/payroll', review: { by: 'policy', who: 'policy:p-1', at: null, notes: null } }) }));
+    expect(text).toContain('engine: mnemosyne/payroll');
     expect(text).toContain('without a person reading it');
     expect(text).not.toMatch(/model|reviewed by/);
   });

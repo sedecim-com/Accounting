@@ -43,13 +43,13 @@ async function run(argv: string[]) {
   const write = process.stdout.write.bind(process.stdout);
   process.stdout.write = ((c: string) => { out += c; return true; }) as typeof process.stdout.write;
   try {
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     registerBillCommand(program, {
       palette: { dim: id, bold: id, cyan: id, red: id, green: id, yellow: id },
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { errs.push(e); },
     } as never);
-    await program.parseAsync(['node', 'mnemosine', 'bill', 'rule', ...argv, '--entity', 'E1']);
+    await program.parseAsync(['node', 'mnemosyne', 'bill', 'rule', ...argv, '--entity', 'E1']);
   } finally {
     process.stdout.write = write;
   }
@@ -58,7 +58,7 @@ async function run(argv: string[]) {
 const WHEN = ['--when', 'emisor_rfc equals SIN060101AB1'];
 
 beforeEach(() => {
-  process.env.MNEMOSINE_ENTITY = 'E1';
+  process.env.MNEMOSYNE_ENTITY = 'E1';
   createSpy.mockReset().mockResolvedValue({ id: 'R1', rule_name: 'R', priority: 100 });
   listSpy.mockReset();
   accountRow = { id: 'A6100', code: '6100', is_header: false, is_active: true };

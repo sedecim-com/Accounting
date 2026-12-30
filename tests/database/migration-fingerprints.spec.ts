@@ -25,7 +25,7 @@ import {
  */
 const WRITTEN_OUT: Fingerprints = {
   '001_core_schema.sql': '9631cd4f93822776e87baa08131101d36b0018c2d084946e0a4b4fe89f32efb0',
-  '014_rls_tenant_isolation.sql': 'e7c8cf92c942ebb0992bbe5235f370814fce038870b7716f6c3dd0e36a9495a5',
+  '014_rls_tenant_isolation.sql': '4d667619e572efccfc908ff17b7ff80c3e7816a0e13f5e5450d0f65e3772517b',
   '041_el_mayor_inviolable.sql': '37d08f0a4fab91063442d10f87fa5e8e1437221cc2c6b980bf5be05c5fbc3775',
 };
 

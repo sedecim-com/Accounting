@@ -8,7 +8,7 @@ This page takes an installation made with [[Production-install]] from its tag to
 
 **What it does not promise:**
 
-- **An upgrade without a pause.** Nobody can use mnemosine from step 3 to the end of step 6, and how long that takes depends on your data.
+- **An upgrade without a pause.** Nobody can use mnemosyne from step 3 to the end of step 6, and how long that takes depends on your data.
 - **Skipping versions.** Go one tag at a time. If there are others between yours and the one you want, follow the whole page once for each.
 
 Nothing here changes a key you already have, and step 4 adds one to `.env` if you do not have it: the backup key. A new `ENCRYPTION_KEY` would leave the bank accounts stored with the old one unreadable.
@@ -20,7 +20,7 @@ There was no released version to try this on. It was followed command by command
 The versions there are, in order, and then the one you have:
 
 ```bash
-cd ~/mnemosine
+cd ~/mnemosyne
 git fetch --tags
 git tag --list 'v*' --sort=version:refname
 OLD_TAG=$(git describe --tags --exact-match 2>/dev/null || git rev-parse HEAD)
@@ -40,22 +40,22 @@ TAG=v1.1.0
 People can still work during this step.
 
 ```bash
-node dist/cli/mnemosine.js backup create --target ~/respaldos
+node dist/cli/mnemosyne.js backup create --target ~/respaldos
 BACKUP=$(ls -t ~/respaldos/*.dump | head -n 1)
-node dist/cli/mnemosine.js backup verify --restore "$BACKUP"
+node dist/cli/mnemosyne.js backup verify --restore "$BACKUP"
 ```
 
 The last command restores the file in a throwaway database and checks the ledger there. It must say that it restored, with 0 findings. **If it does not, stop here**: nothing has changed yet, and an upgrade without a backup that restores has no way back.
 
 ## 3. Stop everything, and back up again
 
-Ask everyone to finish and close mnemosine. If you run the REST API, stop it the way you started it. This saves your `cron` and turns off its mnemosine lines, the nightly backup included:
+Ask everyone to finish and close mnemosyne. If you run the REST API, stop it the way you started it. This saves your `cron` and turns off its mnemosyne lines, the nightly backup included:
 
 ```bash
 crontab -l > ~/crontab-before-upgrade
-sed 's/^\([^#].*mnemosine\.js\)/# \1/' ~/crontab-before-upgrade | crontab -
-pgrep -af 'dist/(index|cli/mnemosine)\.js'
-sudo -u postgres psql -c "SELECT usename, state, query_start FROM pg_stat_activity WHERE datname = 'mnemosine'"
+sed 's/^\([^#].*mnemosyne\.js\)/# \1/' ~/crontab-before-upgrade | crontab -
+pgrep -af 'dist/(index|cli/mnemosyne)\.js'
+sudo -u postgres psql -c "SELECT usename, state, query_start FROM pg_stat_activity WHERE datname = 'mnemosyne'"
 ```
 
 `pgrep` must print nothing and the query must end with `(0 rows)`. If not, something is still running: a job that has not finished, the API, or somebody's session. Wait for it or close it, and repeat the last two lines.
@@ -63,9 +63,9 @@ sudo -u postgres psql -c "SELECT usename, state, query_start FROM pg_stat_activi
 Now the backup you would go back to. Whatever was written after step 2 is only in this one.
 
 ```bash
-node dist/cli/mnemosine.js backup create --target ~/respaldos
+node dist/cli/mnemosyne.js backup create --target ~/respaldos
 BACKUP=$(ls -t ~/respaldos/*.dump | head -n 1)
-node dist/cli/mnemosine.js backup verify --restore "$BACKUP"
+node dist/cli/mnemosyne.js backup verify --restore "$BACKUP"
 echo "$BACKUP"
 ```
 
@@ -78,7 +78,7 @@ git switch --detach "$TAG"
 rm -rf dist
 npm ci --include=dev
 npm run build
-node dist/cli/mnemosine.js --version
+node dist/cli/mnemosyne.js --version
 git diff "$OLD_TAG" "$TAG" -- .env.example
 ```
 
@@ -97,12 +97,12 @@ grep '^BACKUP_KEY_FILE=' .env
 If not, create it once:
 
 ```bash
-install -d -m 700 ~/mnemosine-keys
-node dist/cli/mnemosine.js vault key create --output ~/mnemosine-keys/backup.key
-printf '\nBACKUP_KEY_FILE=%s\n' "$HOME/mnemosine-keys/backup.key" >> .env
+install -d -m 700 ~/mnemosyne-keys
+node dist/cli/mnemosyne.js vault key create --output ~/mnemosyne-keys/backup.key
+printf '\nBACKUP_KEY_FILE=%s\n' "$HOME/mnemosyne-keys/backup.key" >> .env
 ```
 
-**Make two copies of `~/mnemosine-keys/backup.key` now**, off this machine and apart from the backups. The key needs a folder of its own: one kept in the backup folder, or in a folder that holds it, such as your home, is refused.
+**Make two copies of `~/mnemosyne-keys/backup.key` now**, off this machine and apart from the backups. The key needs a folder of its own: one kept in the backup folder, or in a folder that holds it, such as your home, is refused.
 
 ## 5. The tables
 
@@ -117,7 +117,7 @@ It applies only the migrations your database does not have yet, and ends with `A
 ## 6. Check it, and start again
 
 ```bash
-node dist/cli/mnemosine.js doctor
+node dist/cli/mnemosyne.js doctor
 ```
 
 It must end with `Operational with warnings.` (in Spanish, `Opera con avisos.`) and no ✘. Any ✘ prints its remedy below it.
@@ -129,8 +129,8 @@ It must end with `Operational with warnings.` (in Spanish, `Opera con avisos.`) 
 Then a backup with the new version, which also proves that its key works:
 
 ```bash
-node dist/cli/mnemosine.js backup create --target ~/respaldos
-node dist/cli/mnemosine.js backup verify --restore "$(ls -t ~/respaldos/*.dump | head -n 1)"
+node dist/cli/mnemosyne.js backup create --target ~/respaldos
+node dist/cli/mnemosyne.js backup verify --restore "$(ls -t ~/respaldos/*.dump | head -n 1)"
 ```
 
 It must restore with 0 findings. If it says that there is no backup key, go back to [The backup key](#the-backup-key): the nightly backup would stop at the same place.
@@ -170,35 +170,35 @@ It runs the migrations again, from the file that failed.
 
 ### Go back
 
-In the same terminal. If you closed it, first run `cd ~/mnemosine` and set `OLD_TAG` and `BACKUP` again with what you wrote down. First, the program you had:
+In the same terminal. If you closed it, first run `cd ~/mnemosyne` and set `OLD_TAG` and `BACKUP` again with what you wrote down. First, the program you had:
 
 ```bash
 git switch --detach "$OLD_TAG"
 rm -rf dist
 npm ci --include=dev
 npm run build
-node dist/cli/mnemosine.js --version
+node dist/cli/mnemosyne.js --version
 ```
 
 Then the backup, in **another** database. The one that failed is not touched.
 
 ```bash
-APP_PW=$(sed -n 's#^DATABASE_URL=postgresql://mnemosine_app:\([^@]*\)@.*#\1#p' .env)
-OWNER_PW=$(sed -n 's#^MIGRATION_DATABASE_URL=postgresql://mnemosine_owner:\([^@]*\)@.*#\1#p' .env)
-node dist/cli/mnemosine.js backup restore "$BACKUP" --target mnemosine_restored --yes
-sudo -u postgres psql -X -d mnemosine_restored -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY mnemosine_backup TO mnemosine_owner' -c 'ALTER DATABASE mnemosine_restored OWNER TO postgres' -c 'REVOKE ALL ON FUNCTION refresh_reporting_views(TEXT[], BOOLEAN) FROM PUBLIC'
-{ printf '\\set app_pw %s\n\\set owner_pw %s\n' "$APP_PW" "$OWNER_PW"; cat scripts/provision-roles.sql; } | sudo -u postgres psql -X -d mnemosine_restored
+APP_PW=$(sed -n 's#^DATABASE_URL=postgresql://mnemosyne_app:\([^@]*\)@.*#\1#p' .env)
+OWNER_PW=$(sed -n 's#^MIGRATION_DATABASE_URL=postgresql://mnemosyne_owner:\([^@]*\)@.*#\1#p' .env)
+node dist/cli/mnemosyne.js backup restore "$BACKUP" --target mnemosyne_restored --yes
+sudo -u postgres psql -X -d mnemosyne_restored -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY mnemosyne_backup TO mnemosyne_owner' -c 'ALTER DATABASE mnemosyne_restored OWNER TO postgres' -c 'REVOKE ALL ON FUNCTION refresh_reporting_views(TEXT[], BOOLEAN) FROM PUBLIC'
+{ printf '\\set app_pw %s\n\\set owner_pw %s\n' "$APP_PW" "$OWNER_PW"; cat scripts/provision-roles.sql; } | sudo -u postgres psql -X -d mnemosyne_restored
 ```
 
 `backup restore` opens the backup with the key it was made with, if it has one, and creates the database with the text order of the one it came from. It leaves the tables without their owner and the roles without their permissions, and ends with the list of what is left. **Follow this page and not that list**: the last two lines do the first part of it, with the passwords you already have in `.env`, and the next block does the rest without changing `.env`.
 
-**If any line printed an error, stop.** Your data is still in the backup and in the database that failed; to try again, first run `sudo -u postgres dropdb mnemosine_restored`. If there was none, swap the two databases by name, so that `.env` stays valid:
+**If any line printed an error, stop.** Your data is still in the backup and in the database that failed; to try again, first run `sudo -u postgres dropdb mnemosyne_restored`. If there was none, swap the two databases by name, so that `.env` stays valid:
 
 ```bash
-FAILED=mnemosine_failed_$(date +%Y%m%d_%H%M)
-sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER DATABASE mnemosine RENAME TO $FAILED" -c 'ALTER DATABASE mnemosine_restored RENAME TO mnemosine'
+FAILED=mnemosyne_failed_$(date +%Y%m%d_%H%M)
+sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER DATABASE mnemosyne RENAME TO $FAILED" -c 'ALTER DATABASE mnemosyne_restored RENAME TO mnemosyne'
 npm run migrate
-node dist/cli/mnemosine.js doctor
+node dist/cli/mnemosyne.js doctor
 ```
 
 With the old program, `npm run migrate` has nothing to apply: every file must say `Skipping`. It is there for its last line, which puts the isolation policies back. `doctor` must end as in step 6. Then turn the `cron` on again, also as in step 6.

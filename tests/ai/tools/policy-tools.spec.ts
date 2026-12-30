@@ -125,8 +125,8 @@ const MANDATO =
   'are about to book — i.e. two admissible answers would produce DIFFERENT entries for THIS ' +
   'document — stop and ask with ask_user, citing the key; if every admissible answer yields the ' +
   'same entry, the policy does not block you and you may proceed without asking. You cannot ' +
-  'answer a policy yourself: a human does it with `mnemosine pending define <key> <value>` (see ' +
-  'them all with `mnemosine pending`). A policy carrying a non-null `answer_defect` is ' +
+  'answer a policy yourself: a human does it with `mnemosyne pending define <key> <value>` (see ' +
+  'them all with `mnemosyne pending`). A policy carrying a non-null `answer_defect` is ' +
   'unanswered too, and worse: its row claims to be resolved, so nobody will ever be asked again ' +
   'unless you raise it.';
 
@@ -325,7 +325,7 @@ describe('el panel vacío no se disfraza de «no aplica ningún criterio»', () 
     const salida = (await herramienta().run({})) as string;
     expect(salida).toMatch(/NOT "no criteria apply"/);
     expect(salida).toMatch(/ask_user/);
-    expect(salida).toMatch(/mnemosine pending/);
+    expect(salida).toMatch(/mnemosyne pending/);
   });
 
   it('con filas, el panel llega COMPLETO: devolverlo vacío es el mutante', async () => {
@@ -506,7 +506,7 @@ describe('una respuesta en blanco no es una decisión del despacho', () => {
    * La cadena vieja devolvía status 'answered', answered_value null y
    * value '20000' — el DEFECTO DEL SISTEMA bajo el sello «answered = your firm
    * decided this; follow it». Y es alcanzable: la ruta por argumento de
-   * `mnemosine pending define` no trimea ni valida, y resolvePolicy tampoco.
+   * `mnemosyne pending define` no trimea ni valida, y resolvePolicy tampoco.
    */
   it('resolved con valor en blanco sale UNANSWERED, no answered con el defecto', async () => {
     mockPanel([filaPanel({ status: 'resolved', resolved_value: '   \n  ' })]);
@@ -524,7 +524,7 @@ describe('una respuesta en blanco no es una decisión del despacho', () => {
       'This row is marked resolved but its stored answer is blank once sanitized'
     );
     expect(p.answer_defect).toContain(
-      '`mnemosine pending reopen <key>` and then `mnemosine pending define <key> <value>`'
+      '`mnemosyne pending reopen <key>` and then `mnemosyne pending define <key> <value>`'
     );
 
     // The compact list carries the defect too, as a short code the mandate names.
@@ -543,7 +543,7 @@ describe('una respuesta en blanco no es una decisión del despacho', () => {
     expect(p).toMatchObject({ status: 'unanswered', value: 'quiza', answered_value: 'quiza' });
     expect(p.options?.map((o) => o.value)).toEqual(['perpetuos', 'periodico', 'directo']);
     expect(p.answer_defect).toContain('"quiza" is not one of the options of "lleva_inventarios"');
-    expect(p.answer_defect).toContain('`mnemosine pending reopen lleva_inventarios`');
+    expect(p.answer_defect).toContain('`mnemosyne pending reopen lleva_inventarios`');
     mockPanel(rows);
     expect((await correr()).policies[0]).toMatchObject({ status: 'unanswered', value: 'quiza', answer_defect: 'not_an_option' });
   });
@@ -1047,10 +1047,10 @@ describe('el prompt de sistema nombra el panel', () => {
 });
 
 describe('el manual del agente y el manifiesto del corpus', () => {
-  const RUTA_MANUAL = path.resolve(__dirname, '../../../src/ai/docs/mnemosine.md');
+  const RUTA_MANUAL = path.resolve(__dirname, '../../../src/ai/docs/mnemosyne.md');
   const manual = fs.readFileSync(RUTA_MANUAL, 'utf-8');
 
-  it('mnemosine.md enumera la lectura nueva y su regla, no sólo su nombre', () => {
+  it('mnemosyne.md enumera la lectura nueva y su regla, no sólo su nombre', () => {
     // read_docs sirve este manual como VERDAD, y el pase de grounding manda
     // leerlo. Enumeraba las lecturas por nombre y la nueva no estaba.
     expect(manual).toContain('get_accounting_policies');
@@ -1066,7 +1066,7 @@ describe('el manual del agente y el manifiesto del corpus', () => {
     // El detector de deriva sólo compara hashes de fuentes YA declaradas, así
     // que un archivo nuevo no lo despierta por construcción. Declararlo es lo
     // único que le devuelve la vista sobre esta pieza.
-    const fuentes = leerManifiesto().manuales['mnemosine.md'];
+    const fuentes = leerManifiesto().manuales['mnemosyne.md'];
     expect(fuentes).toContain('src/ai/tools/policy-tools.ts');
     // …y la ruta declarada tiene que ser hasheable, o el detector la reporta
     // como «desapareció» en vez de vigilarla.

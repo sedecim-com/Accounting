@@ -91,7 +91,7 @@ describe('MNE-001-753 — the test database sorts text as CI does', () => {
   // machine this script already set up have them, and then it only creates.
   // Skipped without psql, which the script itself needs.
   it.skipIf(!hasPsql)('scripts/setup.sh creates its database with the collation the suite has', async () => {
-    const database = `mnemosine_it_setup_${crypto.randomBytes(4).toString('hex')}`;
+    const database = `mnemosyne_it_setup_${crypto.randomBytes(4).toString('hex')}`;
     try {
       const r = spawnSync('bash', ['scripts/setup.sh', '--only', 'database'], {
         encoding: 'utf8',

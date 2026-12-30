@@ -63,7 +63,7 @@ async function cli(family: 'vendor' | 'diot', argv: string[]) {
   process.stderr.write = ((c: string | Uint8Array) => err.push(String(c)) > 0) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     const deps = {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
@@ -72,7 +72,7 @@ async function cli(family: 'vendor' | 'diot', argv: string[]) {
     if (family === 'vendor') registerVendorCommand(program, deps);
     else registerDiotCommand(program, deps);
     try {
-      await program.parseAsync(['node', 'mnemosine', family, ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+      await program.parseAsync(['node', 'mnemosyne', family, ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
     } catch (e) {
       err.push(`${(e as Error).message}\n`);
       exitCode = exitCodeFor(e);

@@ -19,7 +19,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine portfolio (MNE-001-1264, #1348)
+// mnemosyne portfolio (MNE-001-1264, #1348)
 //
 // The first screen of an accountant with several clients: one row per client
 // they were granted, with its current period, the ended periods still open,

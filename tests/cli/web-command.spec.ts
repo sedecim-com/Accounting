@@ -4,13 +4,13 @@ import ts from 'typescript';
 import { Command } from 'commander';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CliError, ExitCode, riskOf } from '../../src/cli/kernel/index.js';
-import { program, reportError, skipsDatabase } from '../../src/cli/mnemosine.js';
+import { program, reportError, skipsDatabase } from '../../src/cli/mnemosyne.js';
 import { registerWebCommand, withStartFlags, type GatewayLauncher } from '../../src/cli/web-command.js';
 import type { GatewayConfig } from '../../src/gateway/config.js';
 import { GatewayDiscoveryFailed, GatewayListenFailed, GatewayStartupRefused } from '../../src/gateway/server.js';
 
 // ============================================================
-// W0 · `mnemosine web start`, the operator's door to the web gateway.
+// W0 · `mnemosyne web start`, the operator's door to the web gateway.
 //
 // What this spec holds, and why each part matters:
 //   · the CLI does not load src/gateway unless this leaf runs, so the leaf's
@@ -28,9 +28,9 @@ const SOURCE = path.join(__dirname, '..', '..', 'src', 'cli', 'web-command.ts');
 
 const CONFIG: GatewayConfig = {
   issuer: 'https://idp.example.test',
-  audience: 'mnemosine-api',
+  audience: 'mnemosyne-api',
   provider: '',
-  webClientId: 'mnemosine-web',
+  webClientId: 'mnemosyne-web',
   webClientSecret: 'never-printed-secret',
   publicOrigin: 'http://127.0.0.1:8080',
   apiUrl: 'http://127.0.0.1:3000',
@@ -66,7 +66,7 @@ function harness(overrides: Partial<GatewayLauncher> = {}, signal: NodeJS.Signal
   // The real shutdown never returns; resolving is enough for the action to end.
   const shutdown = vi.fn(async () => undefined as never);
   const reportError = vi.fn();
-  const root = new Command('mnemosine');
+  const root = new Command('mnemosyne');
   root.exitOverride();
   root.configureOutput({ writeOut: () => undefined, writeErr: () => undefined });
   registerWebCommand(root, {
@@ -166,7 +166,7 @@ describe('registering web start', () => {
     }
   });
 
-  it('teaches `mnemosine web start` first in its examples', () => {
+  it('teaches `mnemosyne web start` first in its examples', () => {
     const start = leaf(program, 'web', 'start');
     // addHelpText('after') is an afterHelp listener that writes to the context
     // it is given; emitting it reads the block without rendering the screen
@@ -178,8 +178,8 @@ describe('registering web start', () => {
     emitter.emit('afterHelp', { error: false, command: start, write: (s) => chunks.push(s) });
     const after = chunks.join('');
     expect(after).toContain('Examples:');
-    const invocations = after.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('mnemosine '));
-    expect(invocations[0]).toBe('mnemosine web start');
+    const invocations = after.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('mnemosyne '));
+    expect(invocations[0]).toBe('mnemosyne web start');
   });
 });
 
@@ -192,7 +192,7 @@ describe('the database is skipped by path, not by leaf name', () => {
   });
 
   it('does not skip it for another leaf called start, nor for the web group itself', () => {
-    const root = new Command('mnemosine');
+    const root = new Command('mnemosyne');
     const jobStart = root.command('job').command('start');
     expect(skipsDatabase(jobStart)).toBe(false);
     expect(skipsDatabase(leaf(program, 'web'))).toBe(false);
@@ -315,7 +315,7 @@ describe('running web start', () => {
     const printed = printedBy(h.reportError.mock.calls[0]?.[0]);
     expect(printed).toContain(failure.message);
     expect(printed).not.toContain('DATABASE_URL');
-    expect(printed).not.toContain('mnemosine doctor');
+    expect(printed).not.toContain('mnemosyne doctor');
   });
 
   it('exits 8, the retryable code, when the IdP cannot be read, as node dist/gateway/main.js does', async () => {

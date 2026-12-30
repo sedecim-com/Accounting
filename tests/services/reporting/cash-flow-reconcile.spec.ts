@@ -274,7 +274,7 @@ describe('sospechososDelResiduo — the residue suspects read the ledger through
       .mockResolvedValueOnce({ rows: [{ in_table: true }] });
     const s = await sospechososDelResiduo(ENTITY, { ...JANUARY, cuentas: CASH_IDS, limite: 10 });
     expect(disposalReader.mock.calls).toEqual([
-      [ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31', excludeAccountIds: CASH_IDS, producer: 'mnemosine/asset-disposal' }],
+      [ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31', excludeAccountIds: CASH_IDS, producer: 'mnemosyne/asset-disposal' }],
     ]);
     expect(s.map((x) => [x.counterpart_code, x.categoria_probable, x.motivo])).toEqual([
       ['1230', 'inversion', 'doble_conteo'],

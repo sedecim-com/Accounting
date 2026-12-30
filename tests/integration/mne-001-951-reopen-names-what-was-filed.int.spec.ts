@@ -37,7 +37,7 @@ async function cli(argv: string[], fx: Fixture): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPeriodCommand(p, {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
@@ -46,7 +46,7 @@ async function cli(argv: string[], fx: Fixture): Promise<CliResult> {
         r.err += `${x.localized ? x.localized() : x.message}\n`;
       },
     });
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;

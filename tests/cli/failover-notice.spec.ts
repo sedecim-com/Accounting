@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { failoverNotice } from '../../src/cli/mnemosine.js';
+import { failoverNotice } from '../../src/cli/mnemosyne.js';
 import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
 
 // ============================================================
@@ -8,7 +8,7 @@ import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
 // Both CLI callbacks (chat and ask, and the jobs tick) ask this one
 // function. A link with no credential here is a configuration gap,
 // not a provider failure: one dim line, by key, and no
-// ai_agent_events row, so `mnemosine ai stats` keeps counting
+// ai_agent_events row, so `mnemosyne ai stats` keeps counting
 // provider failures. Any other category prints and records as before.
 // ============================================================
 

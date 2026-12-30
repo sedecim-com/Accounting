@@ -11,7 +11,7 @@ import {
 // ============================================================
 // CONTRACT: what the config loader tells a person whose config is wrong (#367).
 //
-// mnemosine.config.json is validated by a strict Zod schema and a rejected
+// mnemosyne.config.json is validated by a strict Zod schema and a rejected
 // file is reported by its issues, verbatim. These rows were recorded on zod
 // 3.25.76; the Zod 4 migration must reproduce them unchanged, because the
 // message is the only thing that tells the person which key to fix. The only
@@ -30,9 +30,9 @@ afterEach(() => {
 
 /** A project whose config file holds `config`: JSON text as is (1e999, an own __proto__), anything else stringified. */
 function projectWith(config: unknown): { dir: string; file: string } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-config-contract-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-config-contract-'));
   dirs.push(dir);
-  const file = path.join(dir, 'mnemosine.config.json');
+  const file = path.join(dir, 'mnemosyne.config.json');
   fs.writeFileSync(file, typeof config === 'string' ? config : JSON.stringify(config));
   return { dir, file };
 }
@@ -238,7 +238,7 @@ describe('MNE-001-445 · what is refused as a credential, word for word', () => 
       new Error(
         'Refusing to write "providers.p.model" to the config file: the value looks like a credential. ' +
           'Config files are shareable and may end up in git — put the secret in your shell or ' +
-          '~/.mnemosine/.env instead and reference it by variable name via api_key_env (or use ' +
+          '~/.mnemosyne/.env instead and reference it by variable name via api_key_env (or use ' +
           'api_key_cmd for a vault/credential helper).'
       )
     );
@@ -249,8 +249,8 @@ describe('MNE-001-445 · what is refused as a credential, word for word', () => 
     expect(() => resolveProfile('p', undefined, dir)).toThrow(
       new NotAProviderCredentialError(
         'Provider "p" names JWT_SECRET in api_key_env, which is not a provider credential: it is one of ' +
-          "this installation's own secrets, and mnemosine never sends it to a model provider. Put the " +
-          "provider's own key in a variable of its own (in your shell or ~/.mnemosine/.env) and name that one."
+          "this installation's own secrets, and mnemosyne never sends it to a model provider. Put the " +
+          "provider's own key in a variable of its own (in your shell or ~/.mnemosyne/.env) and name that one."
       )
     );
   });

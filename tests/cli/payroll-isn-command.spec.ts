@@ -38,7 +38,7 @@ import type { TasaIsn } from '../../src/services/payroll/mx/isn-calculator.js';
 
 // ============================================================
 // F08a · LA SUPERFICIE DEL ISN Y DEL PASIVO PATRONAL, ANTES DE QUE EL
-// INTEGRADOR LA ENCHUFE EN mnemosine.ts.
+// INTEGRADOR LA ENCHUFE EN mnemosyne.ts.
 //
 // Construir el programa basta para probar el reglamento: `declareRisk` revienta
 // en tiempo de REGISTRO y `auditProgram` recorre este árbol igual que recorre
@@ -86,7 +86,7 @@ let violaciones: ReturnType<typeof auditProgram>;
 const riesgos = new Map<string, ReturnType<typeof riskOf>>();
 
 beforeAll(() => {
-  program = new Command('mnemosine');
+  program = new Command('mnemosyne');
   registerPayrollIsnCommands(program, deps);
   violaciones = auditProgram(program);
   for (const hoja of HOJAS) riesgos.set(hoja, riskOf(buscar(hoja)));
@@ -271,7 +271,7 @@ describe('`isn rate set` refuses a bad capture without touching the database', (
   async function correr(...argv: string[]): Promise<{ salida: number; dicho: string }> {
     let salida = -1;
     const dicho: string[] = [];
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPayrollIsnCommands(p, {
       ...deps,
       shutdown: (code: number) => {
@@ -281,7 +281,7 @@ describe('`isn rate set` refuses a bad capture without touching the database', (
         dicho.push(e instanceof Error ? e.message : String(e));
       },
     });
-    await p.parseAsync(['node', 'mnemosine', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv]);
     return { salida, dicho: dicho.join('\n') };
   }
 
@@ -345,7 +345,7 @@ describe('`isn rate set` refuses a bad capture without touching the database', (
 describe('`tax-deposit list` refuses a bad selector without touching the database', () => {
   async function correr(...argv: string[]): Promise<number> {
     let salida = -1;
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPayrollIsnCommands(p, {
       ...deps,
       shutdown: (code: number) => {
@@ -353,7 +353,7 @@ describe('`tax-deposit list` refuses a bad selector without touching the databas
       },
       reportError: () => undefined,
     });
-    await p.parseAsync(['node', 'mnemosine', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv]);
     return salida;
   }
 
@@ -373,7 +373,7 @@ describe('`tax-deposit list` refuses a bad selector without touching the databas
 describe('`isn calculate` refuses without a run instead of guessing one', () => {
   it('names the flag it needs and why the run is where the states live', async () => {
     let salida = -1;
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPayrollIsnCommands(p, {
       ...deps,
       shutdown: (code: number) => {
@@ -381,7 +381,7 @@ describe('`isn calculate` refuses without a run instead of guessing one', () => 
       },
       reportError: () => undefined,
     });
-    await p.parseAsync(['node', 'mnemosine', 'isn', 'calculate']);
+    await p.parseAsync(['node', 'mnemosyne', 'isn', 'calculate']);
     expect(salida).toBe(ExitCode.USAGE);
   });
 });
@@ -1080,7 +1080,7 @@ describe('`tax-deposit record` refuses what is typed wrong without touching the 
   async function runLeaf(...argv: string[]): Promise<{ exitCode: number; said: string }> {
     let exitCode = -1;
     const said: string[] = [];
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPayrollIsnCommands(p, {
       ...deps,
       shutdown: (code: number) => {
@@ -1090,7 +1090,7 @@ describe('`tax-deposit record` refuses what is typed wrong without touching the 
         said.push(e instanceof Error ? e.message : String(e));
       },
     });
-    await p.parseAsync(['node', 'mnemosine', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv]);
     return { exitCode, said: said.join('\n') };
   }
 

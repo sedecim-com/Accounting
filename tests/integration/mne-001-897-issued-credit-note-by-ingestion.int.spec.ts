@@ -144,7 +144,7 @@ async function noteOf(uuid: string) {
 
 /** `cfdi post` in process; `said` is everything it printed or reported. */
 async function cli(...argv: string[]): Promise<{ exitCode?: number; said: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   let said = '';
   const plain = (text: string) => text;
@@ -154,7 +154,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; said: string
     shutdown: (c: number) => { exitCode = c; }, reportError: say,
   });
   const streams = [vi.spyOn(process.stdout, 'write').mockImplementation(say), vi.spyOn(process.stderr, 'write').mockImplementation(say)];
-  await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId])
+  await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId])
     .finally(() => streams.forEach((stream) => stream.mockRestore()));
   return { exitCode, said };
 }
@@ -187,7 +187,7 @@ describe('an issued credit note is registered by cfdi post as the customer credi
   it('relation 01 on an uncollected PPD: 2125 gives back 16.00, the note carries its UUID, the census matches it, a second run names it', async () => {
     const invoice = await sale('PPD');
     const note = await ingest({ ...NOTE, relation: { type: '01', uuids: [invoice.uuid.toLowerCase()] } });
-    expect(note.detail).toContain(`mnemosine cfdi post ${note.uuid}`);
+    expect(note.detail).toContain(`mnemosyne cfdi post ${note.uuid}`);
 
     const scope = entityScope(f.tenantId, f.entityId);
     await loadCensus(scope, { source: 'metadata', fileName: 'mne-897.txt', sha256: 'b'.repeat(64), loadedBy: null }, {

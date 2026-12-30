@@ -89,14 +89,14 @@ async function carryForward(f: Fixture, year: number, flags: string[] = []): Pro
   process.stderr.write = (() => true) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerYearCommand(program, {
       palette: plain,
       shutdown: (code: number) => { exit = code; },
       reportError: (e: unknown) => { errors.push(e); },
     });
     await program.parseAsync([
-      'node', 'mnemosine', 'year', 'carry-forward', 'run', String(year),
+      'node', 'mnemosyne', 'year', 'carry-forward', 'run', String(year),
       '-e', f.entityId, '-t', f.tenantId, '--json', ...flags,
     ]);
   } finally {

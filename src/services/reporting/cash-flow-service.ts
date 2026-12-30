@@ -165,7 +165,7 @@ async function inquilinoDe(entityId: string): Promise<string | undefined> {
  * acaba con dos estados de flujos del mismo periodo.
  *
  * Lo que este catch NO hace es tapar la ausencia: la fila sigue faltando en
- * el panel y `mnemosine pending` no puede preguntarla. Lo que hace es que la
+ * el panel y `mnemosyne pending` no puede preguntarla. Lo que hace es que la
  * falta de una decisión no borre el informe.
  */
 /**

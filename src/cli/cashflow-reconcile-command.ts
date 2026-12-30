@@ -27,7 +27,7 @@ import { getLanguage, t, type TranslationKey } from '../i18n/index.js';
 import { textIn } from '../utils/errors.js';
 
 // ============================================================
-// mnemosine cashflow reconcile · flujo conciliar
+// mnemosyne cashflow reconcile · flujo conciliar
 //
 // El amarre del estado de flujos contra el efectivo real, y la única fila de
 // esta familia cuyo trabajo es DESCONFIAR de las otras.
@@ -192,10 +192,10 @@ export function registerCashFlowReconcile(
 Examples:
   # Tie the derived statement against the real movement of cash: the residue is
   # PRINTED, never absorbed, because a statement that always ties proves nothing.
-  mnemosine cashflow reconcile --period 2026-07
+  mnemosyne cashflow reconcile --period 2026-07
   # When there IS a residue: the journal lines that most likely explain it —
   # suspects, not a verdict — and --strict to make CI stop on it (exit 4).
-  mnemosine cashflow reconcile --period 2026-07 --show-candidates --strict
+  mnemosyne cashflow reconcile --period 2026-07 --show-candidates --strict
 `
   );
   reconcile.action((opts: ReconcileOpts) =>

@@ -24,7 +24,7 @@ import { todayFor } from '../../services/policy/today.js';
 // REPORT TOOLS (read-only)
 //
 // The SQL now lives in src/services/reporting/report-service.ts and is
-// shared with /v1/reports/* and with `mnemosine report …`: one trial
+// shared with /v1/reports/* and with `mnemosyne report …`: one trial
 // balance, one set of sign conventions, one place where the
 // parenthesized (jel JOIN je) pair keeps draft and void entries out.
 //

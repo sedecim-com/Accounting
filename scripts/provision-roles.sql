@@ -2,8 +2,8 @@
 -- PROVISIÓN DE ROLES DE BASE  (idempotente)
 --
 -- Tres principales, dos roles de Postgres:
---   · mnemosine_app    → la API. Solo DML, no posee nada, sujeta a RLS.
---   · mnemosine_owner  → el operador. Posee el esquema, corre migraciones,
+--   · mnemosyne_app    → la API. Solo DML, no posee nada, sujeta a RLS.
+--   · mnemosyne_owner  → el operador. Posee el esquema, corre migraciones,
 --                       entra por túnel. Es también el break-glass.
 --   · el cron de ingesta NO necesita rol: entra por la API.
 --
@@ -12,8 +12,8 @@
 --
 -- Ejecutar una vez:
 --   psql "$SUPERUSER_URL" \
---     -v app_pw="$MNEMOSINE_APP_PASSWORD" \
---     -v owner_pw="$MNEMOSINE_OWNER_PASSWORD" \
+--     -v app_pw="$MNEMOSYNE_APP_PASSWORD" \
+--     -v owner_pw="$MNEMOSYNE_OWNER_PASSWORD" \
 --     -f scripts/provision-roles.sql
 -- ============================================================
 
@@ -22,23 +22,23 @@
 -- ── 1. Los roles ──
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_owner') THEN
-    CREATE ROLE mnemosine_owner LOGIN;
-    RAISE NOTICE 'creado rol mnemosine_owner';
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosyne_owner') THEN
+    CREATE ROLE mnemosyne_owner LOGIN;
+    RAISE NOTICE 'creado rol mnemosyne_owner';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_app') THEN
-    CREATE ROLE mnemosine_app LOGIN;
-    RAISE NOTICE 'creado rol mnemosine_app';
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mnemosyne_app') THEN
+    CREATE ROLE mnemosyne_app LOGIN;
+    RAISE NOTICE 'creado rol mnemosyne_app';
   END IF;
   -- R2: el rol de la verificación pública. SIN LOGIN: solo se asume con
   -- SET LOCAL ROLE dentro de la transacción de una consulta pública
   -- (src/database/consulta-publica.ts). Sus privilegios y políticas los
   -- reconcilia rls-policies.sql tras cada migración.
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosine_verifier') THEN
-    CREATE ROLE mnemosine_verifier NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
-    RAISE NOTICE 'creado rol mnemosine_verifier';
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosyne_verifier') THEN
+    CREATE ROLE mnemosyne_verifier NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
+    RAISE NOTICE 'creado rol mnemosyne_verifier';
   END IF;
-  GRANT mnemosine_verifier TO mnemosine_app;
+  GRANT mnemosyne_verifier TO mnemosyne_app;
   -- R3: el dueño de las vistas MATERIALIZADAS. Un REFRESH corre la consulta
   -- definitoria como el dueño de la vista; si ese dueño está sujeto a la RLS
   -- por inquilino, el refresco reconstruye la vista GLOBAL con los lentes del
@@ -46,34 +46,34 @@ BEGIN
   -- BYPASSRLS aquí no abre ninguna lectura: el rol es NOLOGIN, nadie se
   -- conecta con él, y una vista materializada no re-corre su consulta al
   -- leerse (es una tabla-instantánea; su lectura se gobierna por GRANTs).
-  -- La membresía a mnemosine_owner es para que refresh_reporting_views()
+  -- La membresía a mnemosyne_owner es para que refresh_reporting_views()
   -- (SECURITY DEFINER del operador) pase el chequeo de propiedad del REFRESH.
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosine_refresher') THEN
-    CREATE ROLE mnemosine_refresher NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB BYPASSRLS;
-    RAISE NOTICE 'creado rol mnemosine_refresher';
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosyne_refresher') THEN
+    CREATE ROLE mnemosyne_refresher NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB BYPASSRLS;
+    RAISE NOTICE 'creado rol mnemosyne_refresher';
   END IF;
-  GRANT mnemosine_refresher TO mnemosine_owner;
+  GRANT mnemosyne_refresher TO mnemosyne_owner;
 END $$;
 
 -- NOBYPASSRLS es la línea que hace que las políticas signifiquen algo.
-ALTER ROLE mnemosine_owner
+ALTER ROLE mnemosyne_owner
   PASSWORD :'owner_pw' NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
-ALTER ROLE mnemosine_app
+ALTER ROLE mnemosyne_app
   PASSWORD :'app_pw'   NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
 
 -- ── 2. Privilegios sobre el esquema ──
-GRANT USAGE  ON SCHEMA public TO mnemosine_owner, mnemosine_app;
-GRANT CREATE ON SCHEMA public TO mnemosine_owner;
+GRANT USAGE  ON SCHEMA public TO mnemosyne_owner, mnemosyne_app;
+GRANT CREATE ON SCHEMA public TO mnemosyne_owner;
 -- El refresher necesita USAGE para correr la consulta del REFRESH y CREATE
 -- porque ALTER ... OWNER exige que el dueño ENTRANTE pueda crear el objeto
 -- en el esquema. No abre nada: es NOLOGIN y nadie puede conectarse con él.
-GRANT USAGE, CREATE ON SCHEMA public TO mnemosine_refresher;
-REVOKE CREATE ON SCHEMA public FROM mnemosine_app;
+GRANT USAGE, CREATE ON SCHEMA public TO mnemosyne_refresher;
+REVOKE CREATE ON SCHEMA public FROM mnemosyne_app;
 
 -- La app hace DML y nada más: sin DDL, sin TRUNCATE, sin REFERENCES.
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES    IN SCHEMA public TO mnemosine_app;
-GRANT USAGE, SELECT                  ON ALL SEQUENCES IN SCHEMA public TO mnemosine_app;
-GRANT EXECUTE                        ON ALL FUNCTIONS IN SCHEMA public TO mnemosine_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES    IN SCHEMA public TO mnemosyne_app;
+GRANT USAGE, SELECT                  ON ALL SEQUENCES IN SCHEMA public TO mnemosyne_app;
+GRANT EXECUTE                        ON ALL FUNCTIONS IN SCHEMA public TO mnemosyne_app;
 
 -- Menos las bitácoras de sólo agregar. El GRANT de arriba dice ALL TABLES
 -- y lo dice en serio: reprovisionar sobre una base ya migrada le devolvía
@@ -95,7 +95,7 @@ DECLARE
 BEGIN
   FOREACH t IN ARRAY append_only LOOP
     IF to_regclass('public.' || t) IS NOT NULL THEN
-      EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON public.%I FROM mnemosine_app', t);
+      EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON public.%I FROM mnemosyne_app', t);
     END IF;
   END LOOP;
 END
@@ -115,9 +115,9 @@ DECLARE
 BEGIN
   FOREACH t IN ARRAY law_tables || law_tables_read_only LOOP
     IF to_regclass('public.' || t) IS NOT NULL THEN
-      EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON public.%I FROM mnemosine_app', t);
+      EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON public.%I FROM mnemosyne_app', t);
       IF t = ANY (law_tables_read_only) THEN
-        EXECUTE format('REVOKE INSERT ON public.%I FROM mnemosine_app', t);
+        EXECUTE format('REVOKE INSERT ON public.%I FROM mnemosyne_app', t);
       END IF;
     END IF;
   END LOOP;
@@ -127,12 +127,12 @@ $law_tables$;
 -- ── 3. Privilegios por defecto ──
 -- Sin esto, cada tabla que cree una migración futura sería invisible
 -- para la app hasta que alguien recordara concederla a mano.
-ALTER DEFAULT PRIVILEGES FOR ROLE mnemosine_owner IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO mnemosine_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE mnemosine_owner IN SCHEMA public
-  GRANT USAGE, SELECT ON SEQUENCES TO mnemosine_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE mnemosine_owner IN SCHEMA public
-  GRANT EXECUTE ON FUNCTIONS TO mnemosine_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE mnemosyne_owner IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO mnemosyne_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE mnemosyne_owner IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO mnemosyne_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE mnemosyne_owner IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO mnemosyne_app;
 
 -- ── 4. Traspaso de propiedad al operador ──
 -- Necesario para que FORCE ROW LEVEL SECURITY tenga a quién forzar: si las
@@ -143,14 +143,14 @@ DECLARE
   moved   int := 0;
   skipped int := 0;
 BEGIN
-  -- Las MATERIALIZADAS van a mnemosine_refresher, no al operador: el dueño
+  -- Las MATERIALIZADAS van a mnemosyne_refresher, no al operador: el dueño
   -- es quien corre la consulta definitoria en cada REFRESH, y bajo RLS
   -- forzada un dueño sin BYPASSRLS reconstruye la vista global filtrada por
   -- el inquilino de la sesión (o vacía). Todo lo demás sí al operador.
   FOR r IN
     SELECT c.relname, c.relkind,
-           CASE WHEN c.relkind = 'm' THEN 'mnemosine_refresher'
-                ELSE 'mnemosine_owner' END AS dueno
+           CASE WHEN c.relkind = 'm' THEN 'mnemosyne_refresher'
+                ELSE 'mnemosyne_owner' END AS dueno
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public'
@@ -158,8 +158,8 @@ BEGIN
       AND NOT c.relispartition
       AND c.relowner <> (SELECT oid FROM pg_roles
                           WHERE rolname = CASE WHEN c.relkind = 'm'
-                                               THEN 'mnemosine_refresher'
-                                               ELSE 'mnemosine_owner' END)
+                                               THEN 'mnemosyne_refresher'
+                                               ELSE 'mnemosyne_owner' END)
     ORDER BY CASE c.relkind WHEN 'r' THEN 0 WHEN 'p' THEN 0 ELSE 1 END
   LOOP
     BEGIN
@@ -177,7 +177,7 @@ BEGIN
       skipped := skipped + 1;
     END;
   END LOOP;
-  RAISE NOTICE 'objetos reasignados a mnemosine_owner: % (omitidos: %)', moved, skipped;
+  RAISE NOTICE 'objetos reasignados a mnemosyne_owner: % (omitidos: %)', moved, skipped;
 END $$;
 
 -- The functions go to the operator too (MNE-001-387). Only the owner of a
@@ -197,16 +197,16 @@ BEGIN
     SELECT p.oid::regprocedure AS signature
       FROM pg_proc p
      WHERE p.pronamespace = 'public'::regnamespace
-       AND p.proowner <> 'mnemosine_owner'::regrole
+       AND p.proowner <> 'mnemosyne_owner'::regrole
        AND NOT EXISTS (SELECT 1 FROM pg_depend d
                         WHERE d.classid = 'pg_proc'::regclass
                           AND d.objid = p.oid
                           AND d.deptype = 'e')
   LOOP
-    EXECUTE format('ALTER ROUTINE %s OWNER TO mnemosine_owner', f.signature);
+    EXECUTE format('ALTER ROUTINE %s OWNER TO mnemosyne_owner', f.signature);
     moved := moved + 1;
   END LOOP;
-  RAISE NOTICE 'functions given to mnemosine_owner: %', moved;
+  RAISE NOTICE 'functions given to mnemosyne_owner: %', moved;
 END $$;
 
 -- ── 5. Verificación ──
@@ -215,5 +215,5 @@ SELECT rolname,
        rolbypassrls AS ignora_rls,
        rolcanlogin AS puede_entrar
 FROM pg_roles
-WHERE rolname IN ('mnemosine_app', 'mnemosine_owner', 'mnemosine_refresher')
+WHERE rolname IN ('mnemosyne_app', 'mnemosyne_owner', 'mnemosyne_refresher')
 ORDER BY rolname;

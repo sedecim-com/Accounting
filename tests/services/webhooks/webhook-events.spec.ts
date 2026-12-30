@@ -7,7 +7,7 @@ vi.mock('../../../src/database/connection.js', () => ({ query }));
 
 import * as service from '../../../src/services/webhooks/webhook-service.js';
 import { AppError } from '../../../src/utils/errors.js';
-import { program } from '../../../src/cli/mnemosine.js';
+import { program } from '../../../src/cli/mnemosyne.js';
 import { t } from '../../../src/i18n/index.js';
 
 // ============================================================
@@ -88,7 +88,7 @@ describe('subscribing to an outgoing event (#1316)', () => {
   });
 });
 
-describe('the help of `mnemosine webhooks` (#1316)', () => {
+describe('the help of `mnemosyne webhooks` (#1316)', () => {
   const help = (language: 'en' | 'es'): string => t('help.webhooks.description', {}, language);
 
   it('says a delivery is recorded and nothing else happens, in both languages', () => {
@@ -106,7 +106,7 @@ describe('the help of `mnemosine webhooks` (#1316)', () => {
       path.join(__dirname, '..', '..', '..', 'src', 'ai', 'docs', 'cli-reference.md'),
       'utf8'
     );
-    const section = flat(reference.split('\n## `mnemosine webhooks`')[1]?.split('\n## ')[0] ?? '');
+    const section = flat(reference.split('\n## `mnemosyne webhooks`')[1]?.split('\n## ')[0] ?? '');
     expect(section).toContain(help('en'));
     expect(section).not.toContain('wake a restricted reader');
   });

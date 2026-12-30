@@ -55,7 +55,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; errors: stri
 }
 
 async function cliAs(who: Fixture, ...argv: string[]): Promise<{ exitCode?: number; errors: string[] }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   const errors: string[] = [];
   const id = (s: string) => s;
@@ -66,7 +66,7 @@ async function cliAs(who: Fixture, ...argv: string[]): Promise<{ exitCode?: numb
     confirm: () => Promise.resolve(true),
   });
   await program.parseAsync([
-    'node', 'mnemosine', 'bill', 'inbox', ...argv, '--entity', who.entityId, '--tenant', who.tenantId,
+    'node', 'mnemosyne', 'bill', 'inbox', ...argv, '--entity', who.entityId, '--tenant', who.tenantId,
   ]);
   return { exitCode, errors };
 }

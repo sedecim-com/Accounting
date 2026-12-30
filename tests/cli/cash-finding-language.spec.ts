@@ -6,7 +6,7 @@ import { Command } from 'commander';
 //
 // `bill approve` and `payment create` print a LISR art. 27 fr. III cash
 // finding at seven calls, each passing `getLanguage()`, the language the CLI
-// pins at start-up (src/cli/mnemosine.ts:961):
+// pins at start-up (src/cli/mnemosyne.ts:961):
 //   bill-command.ts    :817 stderr (preview)   :822 --json (dry run)
 //                      :852 --json (posted)     :865 stderr (posted)
 //   payment-command.ts :800 stderr (preview, not in the dry run)
@@ -107,9 +107,9 @@ interface Run { out: string; err: string; errs: unknown[] }
 async function cli(argv: string[]): Promise<Run> {
   const errs: unknown[] = [];
   resetDeclarations();
-  const p = new Command('mnemosine').exitOverride();
+  const p = new Command('mnemosyne').exitOverride();
   const deps = {
-    palette, home: '/tmp/mnemosine-tests-no-home',
+    palette, home: '/tmp/mnemosyne-tests-no-home',
     shutdown: () => undefined, reportError: (e: unknown) => { errs.push(e); },
   };
   registerBillCommand(p, deps);
@@ -119,7 +119,7 @@ async function cli(argv: string[]): Promise<Run> {
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { out += String(chunk); return true; });
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => { err += String(chunk); return true; });
   try {
-    await p.parseAsync(['node', 'mnemosine', ...argv, '--entity', 'ent-528']);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '--entity', 'ent-528']);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();

@@ -1,15 +1,15 @@
 -- ============================================================
--- ROL DE AUDITOR — `mnemosine_auditor`  (idempotente)
+-- ROL DE AUDITOR — `mnemosyne_auditor`  (idempotente)
 --
 -- El que sólo mira.
 --
 -- HOY, dar acceso a un auditor externo es darle credenciales de ESCRITURA
--- sobre los libros: los únicos principales que existen son `mnemosine_app`
--- —que hace todo el DML— y `mnemosine_owner`, que además posee el esquema y
+-- sobre los libros: los únicos principales que existen son `mnemosyne_app`
+-- —que hace todo el DML— y `mnemosyne_owner`, que además posee el esquema y
 -- es el break-glass. Un despacho que quiere revisar la contabilidad de su
 -- cliente entra hoy como uno de los dos, o no entra. Eso convierte cada
 -- revisión externa en una concesión de escritura, y borra la frase que
--- mnemosine vende: se puede probar quién hizo qué.
+-- mnemosyne vende: se puede probar quién hizo qué.
 --
 -- Este guion crea el tercer principal: SELECT sobre todo el esquema, INSERT/
 -- UPDATE/DELETE sobre nada, y —la línea que hace que todo lo demás
@@ -32,7 +32,7 @@
 -- Tampoco se hace tolerante —«si puedo lo creo, si no sigo»—: una garantía
 -- que unas veces está y otras no, sin que nadie lo sepa, es peor que no
 -- tenerla. Por eso el rol lo crea quien OPERA el clúster, con este archivo, y
--- `mnemosine doctor` comprueba si está puesto y con qué permisos, y lo DICE.
+-- `mnemosyne doctor` comprueba si está puesto y con qué permisos, y lo DICE.
 -- Es el patrón que la 058 estrenó con el sello de las garantías: el sistema
 -- no asume sus defensas, las mira.
 --
@@ -44,7 +44,7 @@
 --      psql "$SUPERUSER_URL" -f scripts/rol-auditor.sql
 --
 --    Corre después de `scripts/provision-roles.sql`, porque necesita que las
---    tablas ya sean de `mnemosine_owner` para poder fijar los privilegios por
+--    tablas ya sean de `mnemosyne_owner` para poder fijar los privilegios por
 --    defecto de lo que venga.
 --
 -- 2. Volver a correrlo después de cada tanda de migraciones que traiga
@@ -52,12 +52,12 @@
 --    puesto cuando se crearon —para eso está— pero es idempotente y correrlo
 --    de más no cuesta nada.
 --
--- 3. Dar acceso a UN auditor concreto. `mnemosine_auditor` es NOLOGIN a
+-- 3. Dar acceso a UN auditor concreto. `mnemosyne_auditor` es NOLOGIN a
 --    propósito: es un paquete de privilegios, no una cuenta. Nadie se conecta
 --    «como el auditor»; el operador emite una cuenta NOMINAL por persona y le
 --    concede el rol:
 --
---      CREATE ROLE auditoria_lopez LOGIN PASSWORD '…' IN ROLE mnemosine_auditor;
+--      CREATE ROLE auditoria_lopez LOGIN PASSWORD '…' IN ROLE mnemosyne_auditor;
 --
 --    Nominal y no compartida porque el rastro de auditoría se lee por autor:
 --    una credencial que usan cuatro personas del despacho responde «alguien
@@ -65,7 +65,7 @@
 --
 -- 4. RETIRARLO cuando la revisión termina. Es la mitad que se olvida:
 --
---      REVOKE mnemosine_auditor FROM auditoria_lopez;
+--      REVOKE mnemosyne_auditor FROM auditoria_lopez;
 --      DROP ROLE auditoria_lopez;
 --
 --
@@ -102,7 +102,7 @@
 -- ── LO QUE ESTE ROL **NO** GARANTIZA ────────────────────────────────────
 --
 -- Que el inquilino lo elige LA SESIÓN, no el rol. `SET app.current_tenant` es
--- un parámetro de sesión y nada ata `mnemosine_auditor` a un inquilino
+-- un parámetro de sesión y nada ata `mnemosyne_auditor` a un inquilino
 -- concreto: quien tenga la cuenta puede nombrar el UUID de otro despacho y
 -- leer sus libros. Medido en tests/integration/g3-ataque.int.spec.ts.
 --
@@ -121,9 +121,9 @@
 
 -- ── 0. Requisito previo, dicho a la cara ──
 --
--- El bloque 3 fija privilegios por defecto FOR ROLE mnemosine_owner, y
+-- El bloque 3 fija privilegios por defecto FOR ROLE mnemosyne_owner, y
 -- Postgres exige que ese rol exista. Sin esta guarda el guion muere con
--- «role "mnemosine_owner" does not exist» a mitad de camino: el rol de
+-- «role "mnemosyne_owner" does not exist» a mitad de camino: el rol de
 -- auditor queda creado y con GRANT sobre lo de hoy, pero SIN privilegios por
 -- defecto, de modo que la siguiente migración le esconde sus tablas nuevas y
 -- nadie se entera hasta que un auditor a media revisión choca con un
@@ -132,9 +132,9 @@
 -- Se para ANTES de crear nada, y se dice qué correr.
 DO $requisito$
 BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosine_owner') THEN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosyne_owner') THEN
     RAISE EXCEPTION
-      'mnemosine_owner no existe: corre antes scripts/provision-roles.sql. '
+      'mnemosyne_owner no existe: corre antes scripts/provision-roles.sql. '
       'Sin él no se pueden fijar los privilegios POR DEFECTO del auditor, y un '
       'auditor que ve las tablas de hoy pero no las de mañana es peor que ninguno.';
   END IF;
@@ -144,11 +144,11 @@ $requisito$;
 -- ── 1. El rol ──
 DO $auditor$
 BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosine_auditor') THEN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mnemosyne_auditor') THEN
     -- NOLOGIN: paquete de privilegios, no cuenta. NOBYPASSRLS: ver arriba.
     -- NOCREATEROLE y NOCREATEDB por la misma disciplina que los otros tres.
-    CREATE ROLE mnemosine_auditor NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
-    RAISE NOTICE 'creado rol mnemosine_auditor';
+    CREATE ROLE mnemosyne_auditor NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
+    RAISE NOTICE 'creado rol mnemosyne_auditor';
   END IF;
 END
 $auditor$;
@@ -157,19 +157,19 @@ $auditor$;
 -- versión anterior de este guion— tiene que converger a estos atributos.
 -- Sobre todo NOBYPASSRLS: si alguien se lo concedió «para depurar», este
 -- guion es el que lo quita, y `doctor` es el que lo delata mientras tanto.
-ALTER ROLE mnemosine_auditor
+ALTER ROLE mnemosyne_auditor
   NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
 
-COMMENT ON ROLE mnemosine_auditor IS
+COMMENT ON ROLE mnemosyne_auditor IS
   'Sólo lectura, sujeto a RLS. Se concede a cuentas NOMINALES por auditor; ver scripts/rol-auditor.sql.';
 
 -- ── 2. Privilegios sobre lo que ya existe ──
-GRANT USAGE ON SCHEMA public TO mnemosine_auditor;
+GRANT USAGE ON SCHEMA public TO mnemosyne_auditor;
 
 -- SE REVOCA TODO Y SE CONCEDE SÓLO LECTURA, en ese orden.
 --
 -- El REVOKE no es ceremonia: sin él, este guion no CONVERGE. Un `GRANT INSERT
--- ON journal_entries TO mnemosine_auditor` que alguien concedió a mano —«un
+-- ON journal_entries TO mnemosyne_auditor` que alguien concedió a mano —«un
 -- momento, para migrar unos datos»— sobrevive a cuantas veces se corra un
 -- guion que sólo añade GRANT de SELECT, y el rol se queda con escritura para
 -- siempre. Medido: `doctor` lo marcaba en 'fail' y una segunda corrida del
@@ -183,15 +183,15 @@ GRANT USAGE ON SCHEMA public TO mnemosine_auditor;
 -- el auditor necesita para que las políticas se evalúen es
 -- `app_current_tenant()`, que es STABLE, no SECURITY DEFINER, y ya es
 -- ejecutable por PUBLIC — un GRANT a PUBLIC no lo toca un REVOKE al rol.
-REVOKE ALL ON ALL TABLES    IN SCHEMA public FROM mnemosine_auditor;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM mnemosine_auditor;
-REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM mnemosine_auditor;
+REVOKE ALL ON ALL TABLES    IN SCHEMA public FROM mnemosyne_auditor;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM mnemosyne_auditor;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM mnemosyne_auditor;
 
 -- Y ahora la única concesión del archivo. No hay GRANT de INSERT/UPDATE/
 -- DELETE aquí, y no es un olvido que alguien deba «completar»: es el archivo
 -- entero.
-GRANT SELECT ON ALL TABLES     IN SCHEMA public TO mnemosine_auditor;
-GRANT SELECT ON ALL SEQUENCES  IN SCHEMA public TO mnemosine_auditor;
+GRANT SELECT ON ALL TABLES     IN SCHEMA public TO mnemosyne_auditor;
+GRANT SELECT ON ALL SEQUENCES  IN SCHEMA public TO mnemosyne_auditor;
 
 -- ── 3. Privilegios por defecto: lo que venga ──
 -- Sin esto, cada tabla que cree una migración futura sería invisible para el
@@ -199,13 +199,13 @@ GRANT SELECT ON ALL SEQUENCES  IN SCHEMA public TO mnemosine_auditor;
 -- eso se descubre es un auditor a media revisión con un «permission denied»
 -- sobre la única tabla que le importaba.
 --
--- FOR ROLE mnemosine_owner porque es quien crea las tablas (provision-roles
+-- FOR ROLE mnemosyne_owner porque es quien crea las tablas (provision-roles
 -- le traspasa la propiedad del esquema): los privilegios por defecto se
 -- aplican a lo que crea el rol NOMBRADO, no a lo que crea cualquiera.
-ALTER DEFAULT PRIVILEGES FOR ROLE mnemosine_owner IN SCHEMA public
-  GRANT SELECT ON TABLES TO mnemosine_auditor;
-ALTER DEFAULT PRIVILEGES FOR ROLE mnemosine_owner IN SCHEMA public
-  GRANT SELECT ON SEQUENCES TO mnemosine_auditor;
+ALTER DEFAULT PRIVILEGES FOR ROLE mnemosyne_owner IN SCHEMA public
+  GRANT SELECT ON TABLES TO mnemosyne_auditor;
+ALTER DEFAULT PRIVILEGES FOR ROLE mnemosyne_owner IN SCHEMA public
+  GRANT SELECT ON SEQUENCES TO mnemosyne_auditor;
 
 -- ── 4. Lo que se le quita al auditor ──
 --
@@ -235,9 +235,9 @@ ALTER DEFAULT PRIVILEGES FOR ROLE mnemosine_owner IN SCHEMA public
 --
 -- (b) LAS VISTAS MATERIALIZADAS. Son la vía cara. `ALL TABLES` las incluye —
 --     medido: el ACL de `mv_trial_balance` queda en
---     `mnemosine_auditor=r/mnemosine_refresher` sólo por correr este guion— y
+--     `mnemosyne_auditor=r/mnemosyne_refresher` sólo por correr este guion— y
 --     una vista materializada NO está sujeta a RLS al leerse: sus filas ya
---     están escritas. Peor: las refresca `mnemosine_refresher`, que tiene
+--     están escritas. Peor: las refresca `mnemosyne_refresher`, que tiene
 --     BYPASSRLS a propósito (R3), de modo que su contenido es el de TODOS los
 --     inquilinos a la vez. Un `SELECT * FROM mv_trial_balance` le da al
 --     auditor externo la balanza de comprobación de la instalación entera sin
@@ -286,21 +286,21 @@ BEGIN
            )
      ORDER BY c.relname
   LOOP
-    EXECUTE format('REVOKE ALL ON public.%I FROM mnemosine_auditor', r.relname);
+    EXECUTE format('REVOKE ALL ON public.%I FROM mnemosyne_auditor', r.relname);
     negadas := negadas + 1;
     RAISE NOTICE 'negada al auditor: %  (%)', r.relname,
       CASE r.relkind WHEN 'm' THEN 'vista materializada: no la filtra la RLS'
                      ELSE 'sin política de aislamiento' END;
   END LOOP;
-  RAISE NOTICE '% relación(es) sin aislamiento negadas a mnemosine_auditor', negadas;
+  RAISE NOTICE '% relación(es) sin aislamiento negadas a mnemosyne_auditor', negadas;
 END
 $revocar$;
 
 -- Y lo mismo para lo que venga: los privilegios por defecto del bloque 3 se
--- aplican a TODA tabla que cree `mnemosine_owner`, incluida una futura sin
+-- aplican a TODA tabla que cree `mnemosyne_owner`, incluida una futura sin
 -- `tenant_id`. No hay forma de condicionarlos, así que la garantía es que este
 -- guion se vuelve a correr tras cada tanda de migraciones (paso 2 de «cómo se
--- opera») y `mnemosine doctor` delata mientras tanto lo que el auditor lee de
+-- opera») y `mnemosyne doctor` delata mientras tanto lo que el auditor lee de
 -- más.
 
 -- ── 5. Verificación ──
@@ -311,7 +311,7 @@ SELECT rolname,
        rolcanlogin  AS puede_entrar,
        rolcreaterole AS puede_crear_roles
 FROM pg_roles
-WHERE rolname = 'mnemosine_auditor';
+WHERE rolname = 'mnemosyne_auditor';
 
 -- Cobertura, contada sobre lo que de verdad tiene que poder leer: las tablas
 -- CON política de aislamiento. Contarlas todas obligaba a restar a mano las
@@ -322,7 +322,7 @@ SELECT
   (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND NOT c.relispartition
       AND c.relrowsecurity
-      AND has_table_privilege('mnemosine_auditor', c.oid, 'SELECT'))  AS aisladas_legibles,
+      AND has_table_privilege('mnemosyne_auditor', c.oid, 'SELECT'))  AS aisladas_legibles,
   (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND NOT c.relispartition
       AND c.relrowsecurity)                                           AS aisladas_totales,
@@ -331,4 +331,4 @@ SELECT
      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind IN ('r','p','m') AND NOT c.relispartition
       AND NOT c.relrowsecurity
-      AND has_table_privilege('mnemosine_auditor', c.oid, 'SELECT')) AS sin_aislamiento_legibles;
+      AND has_table_privilege('mnemosyne_auditor', c.oid, 'SELECT')) AS sin_aislamiento_legibles;

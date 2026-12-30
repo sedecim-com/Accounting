@@ -11,7 +11,7 @@ vi.mock('../../src/ai/providers/config.js', async (original) => ({
 }));
 
 import { resolverUmbralesConPanel } from '../../src/ai/ingest-thresholds.js';
-import { thresholdsNotCountedWarning } from '../../src/cli/mnemosine.js';
+import { thresholdsNotCountedWarning } from '../../src/cli/mnemosyne.js';
 
 /**
  * MNE-001-1338 (#1517): tightening belongs to anyone and loosening to the
@@ -79,7 +79,7 @@ describe('what did not count is said', () => {
     fileValuesMock.mockReturnValue({ maxAmount: 45000 });
     const r = await resolverUmbralesConPanel({ minConfidence: 0.8 }, CTX);
     const said = thresholdsNotCountedWarning(plain, r);
-    expect(said).toMatch(/mnemosine\.config\.json/);
+    expect(said).toMatch(/mnemosyne\.config\.json/);
     expect(said).toMatch(/45,?000/);
     expect(said).toMatch(/10,?000/);
     expect(said).toMatch(/--min-confidence/);

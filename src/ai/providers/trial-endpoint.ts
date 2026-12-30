@@ -9,7 +9,7 @@ import { t, type TranslationKey } from '../../i18n/index.js';
 // API Trial Terms of Service let it record what it receives, and ask
 // not to send personal data. A client's books must never reach it, so
 // whichever way a profile on that host was chosen (--provider,
-// MNEMOSINE_PROVIDER, a default_provider in any file, a profile of any
+// MNEMOSYNE_PROVIDER, a default_provider in any file, a profile of any
 // file):
 //   - an unattended session (ingest, jobs run-due, init's import, all
 //     of them grounding-off) never opens on it;

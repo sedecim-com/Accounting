@@ -147,7 +147,7 @@ async function cli(argv: string[], opts: { entity?: string; user?: string; confi
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     registerPayRunCommand(p, {
       palette: plain as never,
       shutdown: (c: number) => { r.exitCode ??= c; },
@@ -158,7 +158,7 @@ async function cli(argv: string[], opts: { entity?: string; user?: string; confi
       confirm: async () => opts.confirm ?? true,
     });
     await p.parseAsync([
-      'node', 'mnemosine', 'pay-run', 'deposit', 'generate', ...argv,
+      'node', 'mnemosyne', 'pay-run', 'deposit', 'generate', ...argv,
       '-e', opts.entity ?? f.entityId, '-t', f.tenantId, '-u', opts.user ?? email,
     ]);
   } catch (e) {
@@ -485,7 +485,7 @@ describe('POST /v1/payroll/nacha', () => {
   });
 });
 
-describe('mnemosine pay-run deposit generate', () => {
+describe('mnemosyne pay-run deposit generate', () => {
   it('writes the file for its owner only, and the screen says who is out with no account number', async () => {
     const run = await twoOfThree();
     const path = target();

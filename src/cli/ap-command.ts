@@ -20,7 +20,7 @@ import {
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 
 // ============================================================
-// mnemosine ap · cxp
+// mnemosyne ap · cxp
 //
 // El control de la deuda con proveedores. Dos hojas: `ap reconcile`, que
 // responde la pregunta que un cierre de mes no puede saltarse —lo que el
@@ -99,21 +99,21 @@ function exigirFecha(flag: string, valor: string): string {
 const EJEMPLOS = `
 Examples:
   # The vendor subledger against the cxp control account, as of today.
-  mnemosine ap reconcile
+  mnemosyne ap reconcile
   # At the close date, spelling out every reconciling item in prose.
-  mnemosine ap reconcile --as-of 2026-07-31 --explain
+  mnemosyne ap reconcile --as-of 2026-07-31 --explain
   # Exit 4 on any delta, for CI.
-  mnemosine ap reconcile --as-of 2026-07-31 --strict
+  mnemosyne ap reconcile --as-of 2026-07-31 --strict
 `;
 
 const CHECK_EXAMPLES = `
 Examples:
   # Every named payables check, for the active entity.
-  mnemosine ap check
+  mnemosyne ap check
   # The names of the checks, without touching the database.
-  mnemosine ap check --check
+  mnemosyne ap check --check
   # One check, exit 4 on its warning too, for CI.
-  mnemosine ap check --check cancelled-cfdi-open --strict
+  mnemosyne ap check --check cancelled-cfdi-open --strict
 `;
 
 export function registerApCommand(program: Command, deps: ApCommandDeps): void {

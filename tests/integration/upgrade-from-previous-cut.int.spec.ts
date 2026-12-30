@@ -33,11 +33,16 @@ import { contractBreaches, readLiveSchema } from './helpers/schema-contract.js';
  * The runner is `applyMigrations`, the one `npm run migrate` runs, with today's
  * rls-policies.sql after each of the two passes (the runner applies it, and the
  * copy of 711ad88f differs only in its append-only list, which skips the tables
- * not born yet). It is mnemosine_owner who runs it, as #1293 asks and as
+ * not born yet). It is mnemosyne_owner who runs it, as #1293 asks and as
  * docs/migraciones.md says of an installation: a superuser ignores RLS, and a
  * migration that reads a firm's table without its tenant loop would pass here
  * and stop there. The first pass ends with the hardening, so the second meets
  * FORCE ROW LEVEL SECURITY already on, which a run from empty never does.
+ *
+ * The blob ids of 22 files of 711ad88f are not the ones git gave them then: the
+ * owner authorized one edit of the applied migrations, for the name of the
+ * product (MNE-001-1459), and those ids are the ones of the edited files. The
+ * rest of the file is as the command above printed it.
  *
  * OUT OF SCOPE: a jump of more than one cut, and restoring a backup made by
  * another version.
@@ -53,7 +58,7 @@ const RELEASE_POINTS = path.join(ROOT, 'tests', 'fixtures', 'release-points');
 const MIGRATIONS = path.join(ROOT, 'src', 'database', 'migrations');
 const HARDENING = path.join(ROOT, 'src', 'database', 'rls-policies.sql');
 /** NOBYPASSRLS: under RLS, 172 stopped this climb until it opened each tenant. */
-const OWNER = 'mnemosine_owner';
+const OWNER = 'mnemosyne_owner';
 const DATABASE = `mnem_upgrade_${randomBytes(4).toString('hex')}`;
 
 const TENANT = randomUUID();
@@ -131,7 +136,7 @@ function directoryWith(name: string, files: string[]): string {
   return dir;
 }
 
-/** One `npm run migrate` as mnemosine_owner, on a connection of its own. Its error, or null. */
+/** One `npm run migrate` as mnemosyne_owner, on a connection of its own. Its error, or null. */
 async function migrate(migrationsDir: string): Promise<string | null> {
   const runner = new pg.Client({ connectionString: urlOf(DATABASE) });
   await runner.connect();
@@ -148,7 +153,7 @@ async function migrate(migrationsDir: string): Promise<string | null> {
   });
   try {
     // SESSION AUTHORIZATION, not ROLE: 071 ends with a RESET ROLE, which has to
-    // return to mnemosine_owner as it does when it is he who connects.
+    // return to mnemosyne_owner as it does when it is he who connects.
     await runner.query(`SET SESSION AUTHORIZATION ${OWNER}`);
     const ok = await applyMigrations(runner, { migrationsDir, hardeningPath: HARDENING });
     return ok ? null : errors.join('\n') || 'the runner returned false and said nothing';

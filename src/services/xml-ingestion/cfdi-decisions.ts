@@ -73,14 +73,14 @@ const money = (n: number, moneda = 'MXN') =>
 
 /**
  * DEFAULT capitalization threshold. The effective value comes from the
- * 'umbral_capitalizacion_mxn' policy (see `mnemosine pending`): this
+ * 'umbral_capitalizacion_mxn' policy (see `mnemosyne pending`): this
  * constant only applies when evaluating without tenant context.
  */
 export const CAPITALIZATION_THRESHOLD_MXN = 20_000;
 
 /**
  * DEFAULT floor for deferring a multi-period expense. The effective value
- * comes from the 'umbral_anticipado_mxn' policy (see `mnemosine pending`);
+ * comes from the 'umbral_anticipado_mxn' policy (see `mnemosyne pending`);
  * this constant only applies when evaluating without tenant context.
  *
  * It exists because the deferral used to be offered on ANY amount whose
@@ -344,7 +344,7 @@ export const DECISIONS: DecisionPoint[] = [
         : `The amount exceeds the effective capitalization threshold ` +
           `or the product key suggests a fixed-asset good.\n`) +
       `Note: capitalizing books the amount to the fixed-asset account. To depreciate it, ` +
-      `register the asset card afterwards (mnemosine asset create --capitalized yes) ` +
+      `register the asset card afterwards (mnemosyne asset create --capitalized yes) ` +
       `and the monthly run will pick it up: the deduction does not appear without the card.`,
     options: [
       // HISTORIA DE ESTA ETIQUETA, porque cambió dos veces y las dos por
@@ -391,8 +391,8 @@ export const DECISIONS: DecisionPoint[] = [
       `${money(t.prepaidThreshold ?? PREPAID_THRESHOLD_MXN, f.subtotalInBooks?.currency ?? f.moneda)}.\n` +
       `Note: deferring books the amount to the prepaid-expenses account (1160) and nothing takes it ` +
       `out of there on its own. To accrue it, register the schedule afterwards ` +
-      `(mnemosine prepaid create --origin cfdi --source-entry <id> --start <date> --end <date>) and ` +
-      `the monthly run (mnemosine prepaid run) will do the rest: the expense does not reach the ` +
+      `(mnemosyne prepaid create --origin cfdi --source-entry <id> --start <date> --end <date>) and ` +
+      `the monthly run (mnemosyne prepaid run) will do the rest: the expense does not reach the ` +
       `income statement without the schedule.`,
     options: [
       { value: 'gasto', label: 'Full period expense', role: 'gasto' },
@@ -436,7 +436,7 @@ export const DECISIONS: DecisionPoint[] = [
       ),
     basis:
       'NIF A-1, chapter 20 (accrual postulate), and it is now an act and not only a norm: the schedule is ' +
-      'registered with `mnemosine prepaid create` and posted month by month by `mnemosine prepaid ' +
+      'registered with `mnemosyne prepaid create` and posted month by month by `mnemosyne prepaid ' +
       'run` (services/accruals, migration 059). Choosing this option only books the amount to ' +
       '1160; without the schedule nothing accrues it. The floor comes from the ' +
       '`umbral_anticipado_mxn` policy.',

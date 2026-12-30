@@ -3,13 +3,13 @@
 # tenant, comprueba las tres fronteras y limpia lo que creó.
 #
 #   SUPERUSER_URL=postgresql://usuario@localhost:5432/accounting_core \
-#   MNEMOSINE_APP_PASSWORD=... ./scripts/verify-isolation.sh
+#   MNEMOSYNE_APP_PASSWORD=... ./scripts/verify-isolation.sh
 set -euo pipefail
 
 : "${SUPERUSER_URL:?falta SUPERUSER_URL}"
-: "${MNEMOSINE_APP_PASSWORD:?falta MNEMOSINE_APP_PASSWORD}"
+: "${MNEMOSYNE_APP_PASSWORD:?falta MNEMOSYNE_APP_PASSWORD}"
 
-APP_URL="postgresql://mnemosine_app@$(echo "$SUPERUSER_URL" | sed -E 's#.*@##')"
+APP_URL="postgresql://mnemosyne_app@$(echo "$SUPERUSER_URL" | sed -E 's#.*@##')"
 T2='22222222-2222-2222-2222-222222222222'
 fallos=0
 
@@ -41,9 +41,9 @@ INSERT INTO legal_entities (id,organization_id,tenant_id,name,entity_type,tax_id
 SQL
 
 T1=$(psql "$SUPERUSER_URL" -tAc "SELECT tenant_id FROM legal_entities WHERE tenant_id <> '$T2' LIMIT 1")
-export PGPASSWORD="$MNEMOSINE_APP_PASSWORD"
+export PGPASSWORD="$MNEMOSYNE_APP_PASSWORD"
 
-echo "Aislamiento por tenant, como mnemosine_app:"
+echo "Aislamiento por tenant, como mnemosyne_app:"
 
 sin_ctx=$(psql "$APP_URL" -tAc "SELECT count(*) FROM legal_entities")
 check "sin contexto no ve ninguna entidad" "$sin_ctx" "0"
@@ -95,19 +95,19 @@ vistas_ajenas=$(psql "$SUPERUSER_URL" -tAc "
   SELECT coalesce(string_agg(c.relname, ', '), '')
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname='public' AND c.relkind = 'v'
-    AND pg_get_userbyid(c.relowner) <> 'mnemosine_owner'")
+    AND pg_get_userbyid(c.relowner) <> 'mnemosyne_owner'")
 check "ninguna vista plana pertenece a un rol que ignore RLS" "$vistas_ajenas" ""
 
 # Las MATERIALIZADAS son el caso contrario: leerlas no re-corre la consulta
 # (las aíslan GRANTs y WHERE, no políticas), pero el REFRESH corre como su
 # dueño — y un dueño sujeto a RLS reconstruye la vista global filtrada por
 # el inquilino casual de la sesión, o vacía. Su dueño de régimen es
-# mnemosine_refresher (NOLOGIN, BYPASSRLS).
+# mnemosyne_refresher (NOLOGIN, BYPASSRLS).
 mv_ajenas=$(psql "$SUPERUSER_URL" -tAc "
   SELECT coalesce(string_agg(c.relname, ', '), '')
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname='public' AND c.relkind = 'm'
-    AND pg_get_userbyid(c.relowner) <> 'mnemosine_refresher'")
+    AND pg_get_userbyid(c.relowner) <> 'mnemosyne_refresher'")
 check "toda materializada pertenece al refresher que ve el clúster entero" "$mv_ajenas" ""
 
 # Una tabla sin permisos para la app rompe el comando que la toque, semanas
@@ -117,7 +117,7 @@ sin_permisos=$(psql "$SUPERUSER_URL" -tAc "
   FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND NOT c.relispartition
-    AND NOT has_table_privilege('mnemosine_app', c.oid, 'SELECT')")
+    AND NOT has_table_privilege('mnemosyne_app', c.oid, 'SELECT')")
 check "la app tiene permisos sobre todas las tablas" "$sin_permisos" ""
 
 # The law tables are shared by every firm: the application adds law with its

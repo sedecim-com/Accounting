@@ -121,8 +121,8 @@ describe('the read: a stored answer nobody can read stops, whoever asks', () => 
       const text = (refusal as AppError).localized(language);
       expect(text).toContain(key);
       expect(text).toContain(`"${value}"`);
-      expect(text).toContain(`mnemosine pending reopen ${key}`);
-      expect(text).toContain(`mnemosine pending define ${key}`);
+      expect(text).toContain(`mnemosyne pending reopen ${key}`);
+      expect(text).toContain(`mnemosyne pending define ${key}`);
     }
     expect(mockQuery.mock.calls.every(([sql]) => !/UPDATE|INSERT|DELETE/.test(String(sql)))).toBe(true);
   });

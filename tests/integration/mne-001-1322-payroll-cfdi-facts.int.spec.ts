@@ -198,7 +198,7 @@ describe('MNE-001-1322 · the payroll CFDI asks for what is missing', () => {
     expect(detail).toMatch(/Facts 1322 D-6 \([^)]*savings_bank\)/);
     expect(detail).not.toContain('loan');
     expect(detail).toContain('Sister 1322 D-3');
-    expect(fix).toContain('mnemosine employee edit <employee> --sat-contract <key> --sat-regime <key>');
+    expect(fix).toContain('mnemosyne employee edit <employee> --sat-contract <key> --sat-regime <key>');
 
     // Another firm's doctor names none of them.
     const other = await crearInquilino('MNE-001-1322 · other firm');

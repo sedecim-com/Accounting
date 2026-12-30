@@ -42,8 +42,8 @@ describe('rutaDe — el comando son los verbos, no sus argumentos', () => {
 
 describe('filasDelCatalogo', () => {
   const md = [
-    '| `mnemosine account list [query]` · `cuenta listar` | Lista | `--json` | ✅ src/x.ts:1 | lectura | ✓ | 1 |',
-    '| `mnemosine entry post <id>` · `poliza aplicar` | Aplica | `--force` | ❌ no existe | escritura | ✗ | 1 |',
+    '| `mnemosyne account list [query]` · `cuenta listar` | Lista | `--json` | ✅ src/x.ts:1 | lectura | ✓ | 1 |',
+    '| `mnemosyne entry post <id>` · `poliza aplicar` | Aplica | `--force` | ❌ no existe | escritura | ✗ | 1 |',
     '| no es una fila de comando | x | y | z |',
   ].join('\n');
 
@@ -86,28 +86,28 @@ describe('medir — el número sale del árbol vivo', () => {
     // `doctor` existe desde antes de que hubiera catálogo; si algún día deja de
     // existir, esta prueba es la que avisa de que el número cambió por eso.
     expect(comandosVivos().has('doctor')).toBe(true);
-    const e = medir('| `mnemosine doctor` · `revisar` | x | y | ✅ z | lectura | ✓ | 1 |');
+    const e = medir('| `mnemosyne doctor` · `revisar` | x | y | ✅ z | lectura | ✓ | 1 |');
     expect(e.filas).toBe(1);
     expect(e.implementadas).toBe(1);
   });
 
   it('no cuenta una que el binario no responde', () => {
-    const e = medir('| `mnemosine bank reconcile auto <id>` · `x` | a | b | ❌ c | escritura | ✗ | 2 |');
+    const e = medir('| `mnemosyne bank reconcile auto <id>` · `x` | a | b | ❌ c | escritura | ✗ | 2 |');
     expect(e.implementadas).toBe(0);
   });
 
   it('delata una cita a un archivo que ya no existe', () => {
-    const e = medir('| `mnemosine x` | a | b | ✅ src/services/mexico/cfdi.ts:12 | lectura | ✓ | 1 |');
+    const e = medir('| `mnemosyne x` | a | b | ✅ src/services/mexico/cfdi.ts:12 | lectura | ✓ | 1 |');
     expect(e.citas.sinArchivo.map((c) => c.archivo)).toContain('src/services/mexico/cfdi.ts');
   });
 
   it('delata una línea más allá del final del archivo', () => {
-    const e = medir('| `mnemosine x` | a | b | ✅ package.json:1 · src/index.ts:999999 | lectura | ✓ | 1 |');
+    const e = medir('| `mnemosyne x` | a | b | ✅ package.json:1 · src/index.ts:999999 | lectura | ✓ | 1 |');
     expect(e.citas.fueraDeRango.map((c) => c.archivo)).toContain('src/index.ts');
   });
 
   it('no acusa una cita que sí resuelve', () => {
-    const e = medir('| `mnemosine x` | a | b | ✅ src/index.ts:1 | lectura | ✓ | 1 |');
+    const e = medir('| `mnemosyne x` | a | b | ✅ src/index.ts:1 | lectura | ✓ | 1 |');
     expect(e.citas.sinArchivo).toHaveLength(0);
     expect(e.citas.fueraDeRango).toHaveLength(0);
   });
@@ -118,9 +118,9 @@ describe('medir — el número sale del árbol vivo', () => {
     // filasRepetidas es la que delató a las filas-contrato, cuyo colapso a la
     // ruta vacía descuadraba la resta por dos.
     const doc = [
-      '| `mnemosine period list` · `a` | x | y | ✅ z | lectura | ✓ | 1 |',
-      '| `mnemosine period list --json` · `b` | x | y | ❌ z | lectura | ✓ | 2 |',
-      '| `mnemosine period show <p>` · `c` | x | y | ✅ z | lectura | ✓ | 1 |',
+      '| `mnemosyne period list` · `a` | x | y | ✅ z | lectura | ✓ | 1 |',
+      '| `mnemosyne period list --json` · `b` | x | y | ❌ z | lectura | ✓ | 2 |',
+      '| `mnemosyne period show <p>` · `c` | x | y | ✅ z | lectura | ✓ | 1 |',
     ].join('\n');
     const e = medir(doc);
     expect(e.solapamientos.rutas).toEqual([{ ruta: 'period list', veces: 2 }]);
@@ -133,8 +133,8 @@ describe('medir — el número sale del árbol vivo', () => {
     // invocables de fase 1 porque su ruta colapsa a la vacía — que es la de
     // la invocación desnuda, la única que legítimamente cuenta sin árbol.
     const doc = [
-      '| `mnemosine` (sin argumentos) | x | y | ✅ z | lectura | ✓ | 1 |',
-      '| `mnemosine <noun> <verb> --format <fmt>` (contrato) | x | y | 🟡 z | lectura | ✓ | 1 |',
+      '| `mnemosyne` (sin argumentos) | x | y | ✅ z | lectura | ✓ | 1 |',
+      '| `mnemosyne <noun> <verb> --format <fmt>` (contrato) | x | y | 🟡 z | lectura | ✓ | 1 |',
     ].join('\n');
     const e = medir(doc);
     expect(e.filas, 'el contrato no es una fila de comando').toBe(1);
@@ -144,7 +144,7 @@ describe('medir — el número sale del árbol vivo', () => {
 });
 
 describe('render', () => {
-  const bloque = render(medir('| `mnemosine doctor` · `revisar` | x | y | ✅ src/index.ts:1 | lectura | ✓ | 1 |'));
+  const bloque = render(medir('| `mnemosyne doctor` · `revisar` | x | y | ✅ src/index.ts:1 | lectura | ✓ | 1 |'));
 
   it('lleva los marcadores que permiten sustituirlo sin tocar el resto', () => {
     expect(bloque.startsWith('<!-- ESTADO-GENERADO:INICIO -->')).toBe(true);
@@ -172,25 +172,25 @@ describe('render', () => {
 // what a new leaf does not move.
 describe('the committed block does not move when a PR adds a leaf (MNE-001-1013)', () => {
   const base = [
-    '| `mnemosine doctor` · `revisar` | x | y | ✅ src/index.ts:1 | lectura | ✓ | 1 |',
-    '| `mnemosine period list` · `a` | x | y | ✅ src/index.ts:1 | lectura | ✓ | 1 |',
-    '| `mnemosine period list --json` · `b` | x | y | ❌ z | lectura | ✓ | 2 |',
+    '| `mnemosyne doctor` · `revisar` | x | y | ✅ src/index.ts:1 | lectura | ✓ | 1 |',
+    '| `mnemosyne period list` · `a` | x | y | ✅ src/index.ts:1 | lectura | ✓ | 1 |',
+    '| `mnemosyne period list --json` · `b` | x | y | ❌ z | lectura | ✓ | 2 |',
   ].join('\n');
   const withLeaf = (row: string): string => `${base}\n${row}`;
 
   it('a new row, with its own state, phase and citation, renders the same block', () => {
     const before = render(medir(base));
     for (const row of [
-      '| `mnemosine doctor probe` · `x` | a | b | ✅ src/index.ts:2 | lectura | ✓ | 1 |',
-      '| `mnemosine bank probe` · `x` | a | b | 🟡 package.json:1 | escritura | ✗ | 2 |',
-      '| `mnemosine zz-new-family run` · `x` | a | b | ❌ no existe | lectura | ✓ | 3 |',
+      '| `mnemosyne doctor probe` · `x` | a | b | ✅ src/index.ts:2 | lectura | ✓ | 1 |',
+      '| `mnemosyne bank probe` · `x` | a | b | 🟡 package.json:1 | escritura | ✗ | 2 |',
+      '| `mnemosyne zz-new-family run` · `x` | a | b | ❌ no existe | lectura | ✓ | 3 |',
     ]) {
       expect(render(medir(withLeaf(row))), row).toBe(before);
     }
   });
 
   it('the figures are still measured, and the report prints them', () => {
-    const e = medir(withLeaf('| `mnemosine doctor probe` · `x` | a | b | 🟡 src/index.ts:2 | lectura | ✓ | 1 |'));
+    const e = medir(withLeaf('| `mnemosyne doctor probe` · `x` | a | b | 🟡 src/index.ts:2 | lectura | ✓ | 1 |'));
     expect(e.filas).toBe(4);
     const text = report(e);
     expect(text).toContain('**4** filas');
@@ -201,8 +201,8 @@ describe('the committed block does not move when a PR adds a leaf (MNE-001-1013)
     // A citation that stops resolving, and a route catalogued twice more,
     // are the facts the block keeps; `--check` compares it byte for byte.
     const before = render(medir(base));
-    expect(render(medir(withLeaf('| `mnemosine x` | a | b | ✅ src/gone/never-here.ts:1 | lectura | ✓ | 2 |')))).not.toBe(before);
-    expect(render(medir(withLeaf('| `mnemosine doctor --json` · `x` | a | b | ✅ z | lectura | ✓ | 2 |')))).not.toBe(before);
+    expect(render(medir(withLeaf('| `mnemosyne x` | a | b | ✅ src/gone/never-here.ts:1 | lectura | ✓ | 2 |')))).not.toBe(before);
+    expect(render(medir(withLeaf('| `mnemosyne doctor --json` · `x` | a | b | ✅ z | lectura | ✓ | 2 |')))).not.toBe(before);
   });
 });
 
@@ -210,7 +210,7 @@ describe('celdasDe — partir por las tuberías REALES', () => {
   it('no parte por una tubería dentro de comillas invertidas', () => {
     // `--status <active|dormant>` es UNA celda. Partir a lo bruto rompía 133
     // de las 1623 filas, y una fila rota desaparece del recuento sin ruido.
-    const c = celdasDe('| `mnemosine account list` | Lista | `--status <active|dormant>` | ✅ x | lectura | ✓ | 1 |');
+    const c = celdasDe('| `mnemosyne account list` | Lista | `--status <active|dormant>` | ✅ x | lectura | ✓ | 1 |');
     // Las tuberías de los extremos producen una celda vacía a cada lado: las
     // SIETE columnas son lo de en medio, y de ahí el .slice(1) de filasCompletas.
     expect(c.slice(1, -1)).toHaveLength(7);
@@ -229,7 +229,7 @@ describe('celdasDe — partir por las tuberías REALES', () => {
 
 describe('filasCompletas — los datos que consume el artefacto navegable', () => {
   const fila =
-    '| `mnemosine entry post <id>` · `poliza aplicar` | Aplica el asiento | `--force` | ' +
+    '| `mnemosyne entry post <id>` · `poliza aplicar` | Aplica el asiento | `--force` | ' +
     '🟡 src/index.ts:1 falta algo | escritura | ✗ | 2 |';
 
   it('separa el alias en español del comando inglés', () => {
@@ -240,7 +240,7 @@ describe('filasCompletas — los datos que consume el artefacto navegable', () =
 
   it('saca el estado del PRIMER carácter de la celda Backend, no de un buscar-y-encontrar', () => {
     // Un ✅ mencionado en mitad de la prosa de la celda no debe cambiar el estado.
-    const [f] = filasCompletas('| `mnemosine x` | a | b | ❌ no existe, aunque ✅ el motor vecino sí | lectura | ✓ | 3 |');
+    const [f] = filasCompletas('| `mnemosyne x` | a | b | ❌ no existe, aunque ✅ el motor vecino sí | lectura | ✓ | 3 |');
     expect(f.estado).toBe('❌');
   });
 
@@ -254,7 +254,7 @@ describe('filasCompletas — los datos que consume el artefacto navegable', () =
   it('marca `viva` contra el árbol de comandos, no contra la columna Backend', () => {
     // Son dos preguntas distintas: «existe el motor» y «se puede teclear».
     // El artefacto anterior sólo sabía la primera.
-    const [vive] = filasCompletas('| `mnemosine doctor` · `revisar` | a | b | ❌ nada | lectura | ✓ | 1 |');
+    const [vive] = filasCompletas('| `mnemosyne doctor` · `revisar` | a | b | ❌ nada | lectura | ✓ | 1 |');
     expect(vive.estado).toBe('❌');
     expect(vive.viva).toBe(true);
   });
@@ -265,13 +265,13 @@ describe('filasCompletas — los datos que consume el artefacto navegable', () =
     // scripts existen para quitar. Lo que hay que afirmar es la PROPIEDAD —que
     // el parser no descarta filas en silencio— y ésa se comprueba contando el
     // archivo, no recordando un número. La única exclusión legítima son las
-    // filas-CONTRATO (`mnemosine <noun> <verb> …`, «no es un comando» dice su
+    // filas-CONTRATO (`mnemosyne <noun> <verb> …`, «no es un comando» dice su
     // propia celda): S0.7 las sacó del conteo porque entraban como comandos
     // invocables de fase 1. La exclusión se cuenta AQUÍ, explícita, para que
     // una fila descartada por accidente siga rompiendo.
     const md: string = readFileSync('docs/cli-command-catalog.md', 'utf-8');
-    const brutas = md.split('\n').filter((l: string) => /^\|\s*`mnemosine\b/.test(l));
-    const contratos = brutas.filter((l: string) => /`mnemosine <noun>/.test(l)).length;
+    const brutas = md.split('\n').filter((l: string) => /^\|\s*`mnemosyne\b/.test(l));
+    const contratos = brutas.filter((l: string) => /`mnemosyne <noun>/.test(l)).length;
     expect(brutas.length).toBeGreaterThan(1000);
     expect(contratos, 'los dos contratos transversales').toBe(2);
     expect(filasCompletas(md)).toHaveLength(brutas.length - contratos);

@@ -17,15 +17,15 @@ import type { Language } from './index.js'; // type only: index.ts imports this 
 //
 // POR QUÉ ESTE ARCHIVO EXISTE, Y NO ES UN REFACTOR DE ESTILO
 //
-// `MNEMOSINE_LANG` se leía en DOS sitios —`src/ai/providers/config.ts:1132`
-// dentro de `resolveLanguage`, y `src/cli/mnemosine.ts:2238` para el aviso de
-// `mnemosine lang`—, y los dos habían derivado sin que nadie lo notara: el
-// segundo avisaba «MNEMOSINE_LANG=xx is set and takes precedence» incluso
+// `MNEMOSYNE_LANG` se leía en DOS sitios —`src/ai/providers/config.ts:1132`
+// dentro de `resolveLanguage`, y `src/cli/mnemosyne.ts:2238` para el aviso de
+// `mnemosyne lang`—, y los dos habían derivado sin que nadie lo notara: el
+// segundo avisaba «MNEMOSYNE_LANG=xx is set and takes precedence» incluso
 // cuando el valor era inválido y el PRIMERO lo estaba descartando. Dos lectores
 // del mismo dial son dos respuestas a la misma pregunta. Aquí hay una.
 //
 // ESTE ES EL ÚNICO ARCHIVO DE `src/` QUE NOMBRA LAS VARIABLES DE ENTORNO DEL
-// LOCALE. Si aparece un segundo `process.env.MNEMOSINE_LANG` en el árbol, el
+// LOCALE. Si aparece un segundo `process.env.MNEMOSYNE_LANG` en el árbol, el
 // criterio ejecutable de I6 se pone rojo, y con razón.
 //
 // NO DATABASE, AND SYNCHRONOUS. The `EntityLocale` docstring is where the
@@ -44,15 +44,15 @@ export { LOCALES, normalizeLocale, type Locale };
 export const DEFAULT_LOCALE: Locale = 'es-MX';
 
 /** El nombre canónico de la variable de entorno. */
-export const LOCALE_ENV_VAR = 'MNEMOSINE_LOCALE';
+export const LOCALE_ENV_VAR = 'MNEMOSYNE_LOCALE';
 
 /**
  * ALIAS PERMANENTE, no una grafía en vías de retirada (decisión del dueño D10):
- * `MNEMOSINE_LANG` está escrito en perfiles de shell, en imágenes de Docker y en
+ * `MNEMOSYNE_LANG` está escrito en perfiles de shell, en imágenes de Docker y en
  * `docs/wiki/Manual-Trabajar-con-el-agente.md:21`. Deprecarlo rompería máquinas
  * que hoy funcionan a cambio de nada: cuesta una fila de esta lista mantenerlo.
  */
-export const LOCALE_ENV_VAR_ALIAS = 'MNEMOSINE_LANG';
+export const LOCALE_ENV_VAR_ALIAS = 'MNEMOSYNE_LANG';
 
 /** En orden de precedencia: el nombre canónico gana al alias si los dos están. */
 export const LOCALE_ENV_VARS = [LOCALE_ENV_VAR, LOCALE_ENV_VAR_ALIAS] as const;
@@ -75,7 +75,7 @@ export interface LocaleDecision {
   kind: LocaleSourceKind;
   /**
    * Cómo se nombra la fuente cuando hay que decírsela a un humano:
-   * `MNEMOSINE_LANG`, `--locale`, `locale in /Users/x/.mnemosine/config.json`.
+   * `MNEMOSYNE_LANG`, `--locale`, `locale in /Users/x/.mnemosyne/config.json`.
    * `null` sólo en el escalón por omisión, que no tiene fuente que nombrar.
    */
   label: string | null;
@@ -83,7 +83,7 @@ export interface LocaleDecision {
   raw: string | null;
   /**
    * The config file that answered, on the three file rungs only, so that
-   * `mnemosine lang` can name it without parsing the English `label`.
+   * `mnemosyne lang` can name it without parsing the English `label`.
    */
   file?: string;
 }
@@ -128,9 +128,9 @@ export interface ResolveLocaleOptions {
   argv?: readonly string[];
   /** Por omisión `process.env`. */
   env?: NodeJS.ProcessEnv;
-  /** Por omisión `process.cwd()`: dónde se busca `./mnemosine.config.json`. */
+  /** Por omisión `process.cwd()`: dónde se busca `./mnemosyne.config.json`. */
   cwd?: string;
-  /** Por omisión `os.homedir()`: dónde se busca `~/.mnemosine/config.json`. */
+  /** Por omisión `os.homedir()`: dónde se busca `~/.mnemosyne/config.json`. */
   home?: string;
   /** Rung 4, the entity's language, already read: see `EntityLocale`. */
   entityLocale?: EntityLocale | null;
@@ -149,7 +149,7 @@ function defaultWarning(message: string): void {
 /**
  * The catalog language of each locale, written once, so that nobody writes the
  * `es-MX → es` mapping by hand again: that was exactly the kind of duplicated
- * table that left two readers of `MNEMOSINE_LANG` answering differently. A
+ * table that left two readers of `MNEMOSYNE_LANG` answering differently. A
  * locale added to `LOCALES` without its row here does not compile.
  */
 const LANGUAGE_OF_LOCALE: Readonly<Record<Locale, Language>> = { 'es-MX': 'es', 'en-US': 'en' };
@@ -162,7 +162,7 @@ export function languageOfLocale(locale: Locale): Language {
 /**
  * `--locale <tag>` leída de `process.argv` a mano, sin commander.
  *
- * La raíz DECLARA la bandera (`src/cli/mnemosine.ts`) para que el binario la
+ * La raíz DECLARA la bandera (`src/cli/mnemosyne.ts`) para que el binario la
  * acepte y salga en `--help`, pero el resolutor no puede pedírsela a commander:
  * se le llama desde un formateador dentro de una tabla, que no tiene el objeto
  * `Command` a mano, y también antes de que commander haya despachado nada.
@@ -217,14 +217,14 @@ function readConfigString(
   try {
     parsed = JSON.parse(text);
   } catch {
-    warn(`[mnemosine] ${file} is not valid JSON; ignoring it while choosing the locale.`);
+    warn(`[mnemosyne] ${file} is not valid JSON; ignoring it while choosing the locale.`);
     return null;
   }
   if (typeof parsed !== 'object' || parsed === null) return null;
   const value = (parsed as Record<string, unknown>)[key];
   if (value === undefined || value === null) return null;
   if (typeof value !== 'string') {
-    warn(`[mnemosine] "${key}" in ${file} is not a string; ignoring it while choosing the locale.`);
+    warn(`[mnemosyne] "${key}" in ${file} is not a string; ignoring it while choosing the locale.`);
     return null;
   }
   return value;
@@ -240,9 +240,9 @@ function accept(
   const locale = normalizeLocale(raw);
   if (locale !== null) return { locale, kind, label, raw };
   // El valor inservible NO cae a la omisión: cae al SIGUIENTE escalón, que es lo
-  // que hacía `resolveLanguage` antes de I6 con un MNEMOSINE_LANG inválido.
+  // que hacía `resolveLanguage` antes de I6 con un MNEMOSYNE_LANG inválido.
   warn(
-    `[mnemosine] ${shown}="${raw}" is not supported ` +
+    `[mnemosyne] ${shown}="${raw}" is not supported ` +
       `(use ${LOCALES.join('|')}, or ${LOCALES.map(languageOfLocale).join('|')}); ignoring it.`
   );
   return null;
@@ -250,12 +250,12 @@ function accept(
 
 /**
  * The effective locale AND where it came from. `resolveLocale` is this without
- * the provenance; `mnemosine lang` needs it, because it has to tell the user
+ * the provenance; `mnemosyne lang` needs it, because it has to tell the user
  * WHAT is outranking what they just configured.
  *
  * The owner's five rungs, top first (#653): (1) this run, `--locale` then
- * MNEMOSINE_LOCALE (alias MNEMOSINE_LANG); (2) `locale` in
- * ~/.mnemosine/config.json; (3) `locale` in ./mnemosine.config.json, then the
+ * MNEMOSYNE_LOCALE (alias MNEMOSYNE_LANG); (2) `locale` in
+ * ~/.mnemosyne/config.json; (3) `locale` in ./mnemosyne.config.json, then the
  * legacy `language` key; (4) the entity's language, if the caller hands it in;
  * (5) `DEFAULT_LOCALE`.
  */
@@ -274,7 +274,7 @@ export function describeLocale(options: ResolveLocaleOptions = {}): LocaleDecisi
 
   for (const name of LOCALE_ENV_VARS) {
     const raw = env[name];
-    // Vacía = no puesta. `MNEMOSINE_LOCALE=` en un `docker run` es la forma
+    // Vacía = no puesta. `MNEMOSYNE_LOCALE=` en un `docker run` es la forma
     // habitual de DESACTIVARLA, no de pedir un locale llamado «».
     if (raw === undefined || raw.trim() === '') continue;
     const hit = accept(raw, 'env', name, warn);
@@ -286,11 +286,11 @@ export function describeLocale(options: ResolveLocaleOptions = {}): LocaleDecisi
   // publica docs/cli-command-catalog.md §3.1 para el inquilino). No es un
   // descuido: el inquilino y el proveedor son propiedades del REPOSITORIO, que
   // se versionan y se comparten; el idioma es del HUMANO que está mirando. Un
-  // `mnemosine.config.json` con `locale: es-MX` comiteado por el despacho no
+  // `mnemosyne.config.json` con `locale: es-MX` comiteado por el despacho no
   // puede obligar a leer en español al contador que se instaló el suyo en
   // inglés. Regla 5: el idioma lo elige el usuario.
-  const userFile = path.join(home, '.mnemosine', 'config.json');
-  const projectFile = path.join(cwd, 'mnemosine.config.json');
+  const userFile = path.join(home, '.mnemosyne', 'config.json');
+  const projectFile = path.join(cwd, 'mnemosyne.config.json');
   const localeFiles: ReadonlyArray<readonly [string, LocaleSourceKind]> = [
     [userFile, 'user-config'],
     [projectFile, 'project-config'],
@@ -304,7 +304,7 @@ export function describeLocale(options: ResolveLocaleOptions = {}): LocaleDecisi
 
   // LA CLAVE VIEJA, CON SU PRECEDENCIA VIEJA INTACTA.
   //
-  // `language` ya tiene lectores y la escribe `mnemosine lang`. Su orden era —y
+  // `language` ya tiene lectores y la escribe `mnemosyne lang`. Su orden era —y
   // sigue siendo— el de `loadConfigFile`: el PRIMER archivo que existe manda
   // ENTERO, aunque no traiga la clave (proyecto antes que usuario). Darle aquí
   // la precedencia nueva habría cambiado en silencio el idioma de quien tiene

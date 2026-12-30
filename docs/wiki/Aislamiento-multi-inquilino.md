@@ -51,18 +51,18 @@ significar algo.
 
 | Rol | Entra | Ignora RLS | Para qué |
 | --- | --- | --- | --- |
-| `mnemosine_app` | sí | **no** | la aplicación. Sólo DML: sin DDL, sin `TRUNCATE`, sin `REFERENCES`. No posee nada |
-| `mnemosine_owner` | sí | **no** | dueño del esquema. Corre las migraciones. Es el *break-glass* |
-| `mnemosine_verifier` | no | no | la verificación pública de `/public/v1`. Sólo se asume con `SET LOCAL ROLE` |
-| `mnemosine_refresher` | no | **sí** | dueño de las vistas materializadas, sólo para que el `REFRESH` vea el clúster entero |
+| `mnemosyne_app` | sí | **no** | la aplicación. Sólo DML: sin DDL, sin `TRUNCATE`, sin `REFERENCES`. No posee nada |
+| `mnemosyne_owner` | sí | **no** | dueño del esquema. Corre las migraciones. Es el *break-glass* |
+| `mnemosyne_verifier` | no | no | la verificación pública de `/public/v1`. Sólo se asume con `SET LOCAL ROLE` |
+| `mnemosyne_refresher` | no | **sí** | dueño de las vistas materializadas, sólo para que el `REFRESH` vea el clúster entero |
 
 Dos detalles que parecen contradicciones y no lo son:
 
-- **`NOBYPASSRLS` en `mnemosine_owner`.** El dueño de una tabla salta sus
+- **`NOBYPASSRLS` en `mnemosyne_owner`.** El dueño de una tabla salta sus
   políticas por omisión; por eso la migración 014 declara `FORCE ROW LEVEL
   SECURITY` y por eso el `ALTER ROLE` le quita el atributo. Sin esas dos líneas,
   el operador y las migraciones verían todo sin filtro y nadie lo notaría.
-- **`BYPASSRLS` en `mnemosine_refresher`.** No abre ninguna lectura: el rol es
+- **`BYPASSRLS` en `mnemosyne_refresher`.** No abre ninguna lectura: el rol es
   `NOLOGIN` y nadie se conecta con él. Existe porque `REFRESH MATERIALIZED VIEW`
   corre la consulta definitoria **como el dueño de la vista**, y un dueño sujeto
   a RLS reconstruye una vista global con los lentes del inquilino que
@@ -214,7 +214,7 @@ en el programa donde se puedan distinguir. De ahí sale un `NotFoundError`, que 
 **404**. Nunca 403.
 
 El porqué es que un 403 dice dos cosas: «existe» y «no es tuyo». La primera no
-debe salir del sistema, porque en mnemosine los identificadores **circulan**:
+debe salir del sistema, porque en mnemosyne los identificadores **circulan**:
 `/public/v1` devuelve identificadores de entidad sin autenticar, y las respuestas
 arrastran claves foráneas de recursos que nadie pidió. Frente a un id ya
 conocido, la pregunta de quien ataca no es «cuál» sino «sigue vivo», y un 403 se
@@ -255,12 +255,12 @@ que se está arreglando, que es que la ruta le pase el alcance correcto.
 ## El rol verificador, y la trampa de la membresía
 
 `/public/v1` sirve sin credenciales, así que corre sin contexto de inquilino.
-Bajo RLS forzada eso son cero filas con `mnemosine_app`, y la tentación
+Bajo RLS forzada eso son cero filas con `mnemosyne_app`, y la tentación
 inmediata es conectar el proceso con un rol que ignore RLS — exactamente el
 despliegue que el guardián de arranque impide.
 
 El camino sancionado es otro: la consulta pública se ejecuta dentro de una
-transacción que **asume** `mnemosine_verifier` con `SET LOCAL ROLE`
+transacción que **asume** `mnemosyne_verifier` con `SET LOCAL ROLE`
 ([`src/database/consulta-publica.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/database/consulta-publica.ts)).
 Es un paso **hacia abajo** en privilegios: `SELECT` sobre columnas **enumeradas**
 —un `SELECT *` nuevo truena en vez de exponer— y políticas propias con el
@@ -273,7 +273,7 @@ escribir políticas:
 > Una política `TO rol` aplica a **todo miembro** de ese rol, no sólo a quien lo
 > asumió.
 
-`mnemosine_app` **es** miembro de `mnemosine_verifier` —tiene que serlo para
+`mnemosyne_app` **es** miembro de `mnemosyne_verifier` —tiene que serlo para
 poder hacer `SET LOCAL ROLE`—, así que las políticas del verificador, siendo
 permisivas, se sumaban con `OR` a `tenant_isolation` y le abrían a la aplicación
 todas las filas activas de todos los inquilinos, sin contexto de inquilino
@@ -283,7 +283,7 @@ contexto no ve ninguna entidad — obtenido 2, esperado 0».
 La corrección es que cada predicado exige el rol **asumido**, no el heredado:
 
 ```sql
-USING (is_active = true AND current_user = 'mnemosine_verifier')
+USING (is_active = true AND current_user = 'mnemosyne_verifier')
 ```
 
 `SET LOCAL ROLE` cambia `current_user`, de modo que el router público sigue
@@ -318,7 +318,7 @@ normal ahí, y la suite de integración lo hace a propósito.
 
 ---
 
-## El trabajo de CI que conecta como `mnemosine_app`
+## El trabajo de CI que conecta como `mnemosyne_app`
 
 Este es el punto entero del asunto, y es el requisito que dos planes distintos
 levantaron por separado sin que ninguno lo cerrara: **corriendo como
@@ -330,9 +330,9 @@ tiene un trabajo llamado `aislamiento`, separado del de integración, con las UR
 repartidas entre tres roles:
 
 ```yaml
-DATABASE_URL: postgresql://mnemosine_app:ci_app_pw@localhost:5432/mnemosine_iso
-MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_iso
-SUPERUSER_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_iso
+DATABASE_URL: postgresql://mnemosyne_app:ci_app_pw@localhost:5432/mnemosyne_iso
+MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_iso
+SUPERUSER_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_iso
 ```
 
 La secuencia importa: **aprovisionar roles → migrar → sembrar → verificar**. Sin
@@ -344,10 +344,10 @@ compara contra una base vacía y no prueba nada.
 corre siete comprobaciones, tres de comportamiento y cuatro de cobertura:
 
 ```bash
-SUPERUSER_URL=... MNEMOSINE_APP_PASSWORD=... bash scripts/verify-isolation.sh
+SUPERUSER_URL=... MNEMOSYNE_APP_PASSWORD=... bash scripts/verify-isolation.sh
 ```
 
-1. Sin contexto, `mnemosine_app` no ve **ninguna** entidad (cero, no todas).
+1. Sin contexto, `mnemosyne_app` no ve **ninguna** entidad (cero, no todas).
 2. Con contexto, no ve entidades de otro inquilino.
 3. La escritura hacia otro inquilino se rechaza con el error de *row-level security*.
 4. Toda tabla con `tenant_id` o `entity_id` tiene RLS habilitada, **forzada** y
@@ -357,7 +357,7 @@ SUPERUSER_URL=... MNEMOSINE_APP_PASSWORD=... bash scripts/verify-isolation.sh
    re-corre su consulta con los permisos de su dueño en cada lectura: una vista
    de superusuario sobre una tabla protegida salta RLS para todo el que la lea.
    Ésta fue durante un tiempo la única comprobación en rojo del guion.
-6. Toda vista **materializada** pertenece a `mnemosine_refresher`. Es el caso
+6. Toda vista **materializada** pertenece a `mnemosyne_refresher`. Es el caso
    contrario: leerla no re-corre nada (es una tabla-instantánea; la aíslan los
    `GRANT` y el `WHERE`, y una materializada ni siquiera admite `CREATE POLICY`),
    pero el `REFRESH` sí corre como su dueño.
@@ -381,7 +381,7 @@ Postgres decide el *bypass* por el rol **actual**, así que la conexión de
 superusuario deja de serlo dentro de la transacción y las políticas empiezan a
 filtrar; al hacer `ROLLBACK` vuelve a ser quien era. Eso permite probar RLS sin
 dar de alta un rol con login ni tocar `pg_hba`. Lo que queda —propiedad de las
-vistas y permisos de `mnemosine_app`— habla del entorno aprovisionado, no del
+vistas y permisos de `mnemosyne_app`— habla del entorno aprovisionado, no del
 esquema, y sigue siendo trabajo de `verify-isolation.sh`.
 
 Más sobre cómo corren las dos suites y qué exige cada una en
@@ -393,11 +393,11 @@ Más sobre cómo corren las dos suites y qué exige cada una en
 
 | Síntoma | Causa más probable |
 | --- | --- |
-| Todo devuelve cero filas | no hay contexto de inquilino: `--tenant <uuid>` o `MNEMOSINE_TENANT` en la terminal; en el servidor, el token no trae inquilino |
+| Todo devuelve cero filas | no hay contexto de inquilino: `--tenant <uuid>` o `MNEMOSYNE_TENANT` en la terminal; en el servidor, el token no trae inquilino |
 | `permission denied for table legal_entities` al leer otra tabla | falta el `GRANT` de la columna `tenant_id` que necesita el predicado de la política, no la tabla que nombra el error |
-| El rol asume `mnemosine_verifier` y falla | el rol no existe: corre `scripts/provision-roles.sql` (el mensaje que culpa a la migración 042 está equivocado) |
-| Una vista materializada refresca vacía | su dueño no es `mnemosine_refresher` |
-| El proceso no arranca y habla de RLS | es `rls-guard.ts` haciendo su trabajo: conecta como `mnemosine_app` |
+| El rol asume `mnemosyne_verifier` y falla | el rol no existe: corre `scripts/provision-roles.sql` (el mensaje que culpa a la migración 042 está equivocado) |
+| Una vista materializada refresca vacía | su dueño no es `mnemosyne_refresher` |
+| El proceso no arranca y habla de RLS | es `rls-guard.ts` haciendo su trabajo: conecta como `mnemosyne_app` |
 
 Más casos en [[Solucion-de-problemas]].
 

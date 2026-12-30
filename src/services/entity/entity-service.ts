@@ -84,7 +84,7 @@ export const COUNTRY_PROFILES: Record<Country, CountryProfile> = {
 };
 
 /** The email the bootstrap system account uses, per tenant. */
-export const SYSTEM_USER_EMAIL = 'system@mnemosine.local';
+export const SYSTEM_USER_EMAIL = 'system@mnemosyne.local';
 
 export interface CreateEntityInput {
   name: string;
@@ -500,7 +500,7 @@ export async function ensureSystemUser(
   // exists to give attribution a real referent.
   const created = await client.query<{ id: string }>(
     `INSERT INTO public.users (tenant_id, email, password_hash, first_name, last_name, is_active, roles)
-     VALUES ($1, $2, $3, 'Mnemosine', 'Setup', false, '["system"]'::jsonb)
+     VALUES ($1, $2, $3, 'Mnemosyne', 'Setup', false, '["system"]'::jsonb)
      RETURNING id`,
     [tenantId, SYSTEM_USER_EMAIL, crypto.randomBytes(32).toString('hex')]
   );
@@ -547,13 +547,13 @@ export async function createEntity(
     const missing = [!taxRegime && 'tax regime', !taxPostalCode && 'fiscal postal code'].filter(Boolean);
     warnings.push(
       `Created without ${missing.join(' and ')}: withholdings, provisional ISR and the payroll CFDI ` +
-        `read them. Set them with: mnemosine entity edit ${taxId} --tax-regime <code> --tax-postal-code <cp>`
+        `read them. Set them with: mnemosyne entity edit ${taxId} --tax-regime <code> --tax-postal-code <cp>`
     );
   }
 
   const run = async (client: pg.PoolClient): Promise<CreateEntityResult> => {
     const { tenantId } = await resolveTenantForCreation(client, input.tenantId, name);
-    // SECURITY: everything below belongs to that tenant, so under mnemosine_app it
+    // SECURITY: everything below belongs to that tenant, so under mnemosyne_app it
     // is written in its context, local to this transaction, as createTenant does
     // (MNE-001-1223). Only when none is set: a caller already scoped to another
     // tenant keeps its scope, and the policies refuse it.

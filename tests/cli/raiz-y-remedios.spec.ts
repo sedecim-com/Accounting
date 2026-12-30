@@ -18,7 +18,7 @@ import * as path from 'node:path';
 //   3. reportError remite al remedio: la base caída imprime el
 //      comando que la arregla, no solo el mensaje crudo de pg.
 // Y una sola fuente de versión: package.json.
-// mnemosine.ts guarda parseAsync tras require.main, así que
+// mnemosyne.ts guarda parseAsync tras require.main, así que
 // importarlo aquí monta el árbol sin lanzar el CLI.
 // ============================================================
 
@@ -35,11 +35,11 @@ import {
   veredictoDeRaiz,
   comandosRegistrados,
   program,
-} from '../../src/cli/mnemosine.js';
+} from '../../src/cli/mnemosyne.js';
 
 const RAIZ_REPO = path.join(__dirname, '..', '..');
 const TSX = path.join(RAIZ_REPO, 'node_modules', '.bin', 'tsx');
-const CLI = path.join(RAIZ_REPO, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(RAIZ_REPO, 'src', 'cli', 'mnemosyne.ts');
 
 /**
  * Lanza el CLI real con HOME vacío y base inalcanzable: lo que ve un usuario
@@ -50,7 +50,7 @@ function corre(args: string[], opciones: { virgen?: boolean } = {}) {
   // `virgen` corre además desde un directorio TEMPORAL en vez de la raíz del
   // repo. Sin eso la simulación era incompleta y el instrumento cambiaba de
   // respuesta según la máquina: el binario carga el `.env` del cwd, así que en
-  // CI —que no tiene `.env`— decía «Not configured. Run: mnemosine init», y en
+  // CI —que no tiene `.env`— decía «Not configured. Run: mnemosyne init», y en
   // cualquier escritorio de desarrollo —que sí lo tiene— decía «database
   // unreachable → doctor». La prueba pasaba en CI y fallaba donde se escribió.
   // Una prueba que sólo dice la verdad en un entorno miente en el otro, y lo
@@ -60,8 +60,8 @@ function corre(args: string[], opciones: { virgen?: boolean } = {}) {
     : RAIZ_REPO;
   try {
     const env = { ...process.env };
-    delete env.MNEMOSINE_TENANT;
-    delete env.MNEMOSINE_ENTITY;
+    delete env.MNEMOSYNE_TENANT;
+    delete env.MNEMOSYNE_ENTITY;
     return spawnSync(TSX, [CLI, ...args], {
       encoding: 'utf-8',
       cwd,
@@ -71,7 +71,7 @@ function corre(args: string[], opciones: { virgen?: boolean } = {}) {
         ...env,
         HOME: home,
         DATABASE_URL: 'postgresql://127.0.0.1:1/inalcanzable',
-        MNEMOSINE_NO_BANNER: '1',
+        MNEMOSYNE_NO_BANNER: '1',
         NO_COLOR: '1',
       },
     });
@@ -157,7 +157,7 @@ describe('la raíz de verdad (proceso completo)', () => {
     expect(r.status).not.toBe(2);
     expect(String(r.stderr)).not.toContain('unknown command');
     // En una máquina virgen el default (chat) diagnostica y apunta a init.
-    expect(r.stderr).toContain('mnemosine init');
+    expect(r.stderr).toContain('mnemosyne init');
   }, 90_000);
 });
 
@@ -176,13 +176,13 @@ describe('reportError remite al remedio', () => {
   it('la base caída imprime el comando que la arregla, no solo el mensaje de pg', () => {
     const salida = stderrDe(new Error('connect ECONNREFUSED 127.0.0.1:5432'));
     expect(salida).toContain('connect ECONNREFUSED');
-    expect(salida).toContain('→ mnemosine doctor');
+    expect(salida).toContain('→ mnemosyne doctor');
     expect(salida).toContain('DATABASE_URL');
   });
 
   it('el «role postgres does not exist» del primer día también lleva remedio', () => {
     const salida = stderrDe(new Error('role "postgres" does not exist'));
-    expect(salida).toContain('→ mnemosine doctor');
+    expect(salida).toContain('→ mnemosyne doctor');
   });
 
   it('un error de dominio cualquiera NO se remata con un doctor genérico', () => {
@@ -295,7 +295,7 @@ describe('reportError renders a keyed AppError in the active language', () => {
     const output = stderrOf(
       new AccountingError('DB_DOWN', 'connect ECONNREFUSED 127.0.0.1:5432')
     );
-    expect(output).toContain('→ mnemosine doctor');
+    expect(output).toContain('→ mnemosyne doctor');
   });
 });
 
@@ -311,6 +311,6 @@ describe('una sola fuente de versión', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(RAIZ_REPO, 'package.json'), 'utf-8')) as {
       bin?: Record<string, string>;
     };
-    expect(pkg.bin?.mnemosine).toBe('dist/cli/mnemosine.js');
+    expect(pkg.bin?.mnemosyne).toBe('dist/cli/mnemosyne.js');
   });
 });

@@ -21,7 +21,7 @@
  *
  * La lección de la casa es la de `scripts/catalogo-estado.ts` y la de
  * `auditProgram`: el instrumento se deriva del ÁRBOL REAL. Aquí se recorre el
- * `program` que exporta src/cli/mnemosine.ts —el mismo objeto que responde en
+ * `program` que exporta src/cli/mnemosyne.ts —el mismo objeto que responde en
  * la terminal, no una réplica— y se cuentan seis cosas sobre las hojas y los
  * nodos que existen hoy.
  *
@@ -94,9 +94,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Command } from 'commander';
-// ═══ ESTE IMPORT VA ANTES QUE EL DE mnemosine.js, Y NO ES UN CAPRICHO DE ORDEN.
-// Su cuerpo fija MNEMOSINE_LOCALE=en-US, y el árbol de commander se construye
-// AL CARGAR mnemosine.js. Con una salvedad que hay que decir porque este
+// ═══ ESTE IMPORT VA ANTES QUE EL DE mnemosyne.js, Y NO ES UN CAPRICHO DE ORDEN.
+// Su cuerpo fija MNEMOSYNE_LOCALE=en-US, y el árbol de commander se construye
+// AL CARGAR mnemosyne.js. Con una salvedad que hay que decir porque este
 // comentario decía otra cosa: MEDIDO HOY, reordenarlos NO mueve ninguna de las
 // seis cifras. Construido el árbol en es-MX, `censar` devuelve exactamente lo
 // mismo —`nodos-fuera-del-idioma-canonico` sigue en 1— porque lee la
@@ -106,7 +106,7 @@ import type { Command } from 'commander';
 // entero está en `./english-locale.js`; el seguro contra el reordenado es
 // `assertEnglishHelp`, que se llama en `main`.
 import { assertEnglishHelp } from './english-locale.js';
-import { program } from '../src/cli/mnemosine.js';
+import { program } from '../src/cli/mnemosyne.js';
 import { riskOf } from '../src/cli/kernel/risk.js';
 import { FLAG_DICTIONARY } from '../src/cli/kernel/flags.js';
 import { VERBS } from '../src/cli/kernel/vocabulary.js';
@@ -376,7 +376,7 @@ export function fueraDeIdioma(prosa: string): string | null {
  * este censo pide— y el trinquete sería inalcanzable: se podría trabajar todo
  * un día en ejemplos sin que la medida bajara ni uno. La tercera es la
  * descripción del propio comando, que a veces remata con la invocación
- * concreta («resume one with: mnemosine chat --resume <id>»): eso enseña.
+ * concreta («resume one with: mnemosyne chat --resume <id>»): eso enseña.
  *
  * Se emiten sólo los eventos del propio nodo, no los `beforeAllHelp` /
  * `afterAllHelp` de sus ancestros: un pie de página puesto en la raíz sale en
@@ -389,9 +389,9 @@ export function fueraDeIdioma(prosa: string): string | null {
  * falsos positivos de los 117 que el censo daba por resueltos el 2026-09-02:
  *
  *   · `pending define` contaba por una referencia cruzada en la descripción de
- *     un argumento: «key  Decision key (see: mnemosine pending)».
+ *     un argumento: «key  Decision key (see: mnemosyne pending)».
  *   · `backup create` contaba por una ADVERTENCIA de lo que NO hay que teclear:
- *     «NOT here: a per-entity archive is `mnemosine backup export --entity
+ *     «NOT here: a per-entity archive is `mnemosyne backup export --entity
  *     <idOrName>`». Es una hoja de ESCRITURA sin una sola invocación utilizable
  *     en su ayuda, y el censo la marcaba como resuelta.
  *

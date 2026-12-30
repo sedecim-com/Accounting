@@ -176,15 +176,15 @@ async function run(c: Pick<Case, 'argv' | 'setup' | 'confirm'>, lang: 'en' | 'es
   err = '';
   resetDeclarations();
   const state: { code?: number; error?: Localized; asked: string[] } = { asked: [] };
-  const cli = new Command('mnemosine').exitOverride();
+  const cli = new Command('mnemosyne').exitOverride();
   registerBillCommand(cli, {
     palette,
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     shutdown: (code: number) => { state.code = code; },
     reportError: (e: unknown) => { state.error = e as Localized; },
     ...(c.confirm ? { confirm: async (q: string) => { state.asked.push(q); return true; } } : {}),
   });
-  await cli.parseAsync(['node', 'mnemosine', ...c.argv, '-e', 'e1']);
+  await cli.parseAsync(['node', 'mnemosyne', ...c.argv, '-e', 'e1']);
   return {
     code: state.code,
     error: state.error?.localized ? state.error.localized() : (state.error?.message ?? ''),
@@ -329,8 +329,8 @@ const CASES: Case[] = [
   // MNE-001-154: a refusal the ledger wrote by key renders in the sentence's language, not in its English message.
   { key: 'ap.bill.approve.missing_role', argv: ['bill', 'approve', 'BILL-9', '--dry-run'], where: 'error',
     setup: approving(new AccountingError('MISSING_ROLE_ACCOUNT', { key: 'error.MISSING_ROLE_ACCOUNT.unmapped', params: { role: 'cxp' } })),
-    en: 'BILL-2026-00007 cannot be posted: No account is mapped to the role "cxp" on this entity. Seed the books with: mnemosine init --section identity (or check what is missing with: mnemosine doctor)',
-    es: 'BILL-2026-00007 no se puede contabilizar: No hay cuenta mapeada al rol "cxp" en esta entidad. Siembra la contabilidad con: mnemosine init --section identity (o revisa qué falta con: mnemosine doctor)' },
+    en: 'BILL-2026-00007 cannot be posted: No account is mapped to the role "cxp" on this entity. Seed the books with: mnemosyne init --section identity (or check what is missing with: mnemosyne doctor)',
+    es: 'BILL-2026-00007 no se puede contabilizar: No hay cuenta mapeada al rol "cxp" en esta entidad. Siembra la contabilidad con: mnemosyne init --section identity (o revisa qué falta con: mnemosyne doctor)' },
   ...(['ap.bill.approve.entry_title', 'ap.bill.dry_run'] as const).map((key, i): Case => ({
     key, argv: ['bill', 'approve', 'BILL-9', '--dry-run'], where: 'err', setup: approving(ENTRY),
     en: ['\nEntry JE-2026-00042 · 2026-07-08\n', '\nDry run: nothing was written.\n'][i],
@@ -342,8 +342,8 @@ const CASES: Case[] = [
   // MNE-001-953: under duplicate_vendor_bill = warn the preview names the bills with the same folio, before the question.
   { key: 'ap.bill.duplicate_vendor_invoice.notice', argv: ['bill', 'approve', 'BILL-9', '--dry-run'], where: 'err',
     setup: approving({ ...ENTRY, duplicateInvoice: { invoiceNumber: 'F-881', vendor: 'Papeleria Sintetica', bills: ['BILL-2026-00001'] } }),
-    en: 'Notice: invoice F-881 of Papeleria Sintetica is also on BILL-2026-00001, and duplicate_vendor_bill = warn let it in. `mnemosine ap check --check duplicate-bill` lists every pair.\n',
-    es: 'Aviso: el folio F-881 de Papeleria Sintetica también está en BILL-2026-00001, y duplicate_vendor_bill = warn lo dejó entrar. `mnemosine ap check --check duplicate-bill` lista cada par.\n' },
+    en: 'Notice: invoice F-881 of Papeleria Sintetica is also on BILL-2026-00001, and duplicate_vendor_bill = warn let it in. `mnemosyne ap check --check duplicate-bill` lists every pair.\n',
+    es: 'Aviso: el folio F-881 de Papeleria Sintetica también está en BILL-2026-00001, y duplicate_vendor_bill = warn lo dejó entrar. `mnemosyne ap check --check duplicate-bill` lista cada par.\n' },
   { key: 'ap.bill.approve.no_terminal', argv: ['bill', 'approve', 'BILL-9'], where: 'error', setup: approving(ENTRY),
     en: 'This posts to the ledger and there is no terminal to confirm at. Re-run with --yes when you mean it, or with --dry-run to see the entry.',
     es: 'Esto contabiliza en el mayor y no hay terminal donde confirmar. Re-ejecuta con --yes cuando lo tengas decidido, o con --dry-run para ver el asiento.' },
@@ -410,11 +410,11 @@ const CASES: Case[] = [
     en: '--foreign-receipt, --receipt-date and --receipt-vat go together', es: '--foreign-receipt, --receipt-date y --receipt-vat van juntos' },
   { key: 'ap.bill.support.confirm_receipt', where: 'asked', confirm: true, setup: supporting({ document: 'INV-0042' }),
     argv: ['bill', 'support', 'add', 'BILL-9', '--foreign-receipt', 'INV-0042', '--receipt-date', '2026-07-10', '--receipt-vat', '160.00'],
-    en: 'You confirm that the foreign receipt INV-0042 has the requisites of the RMF 2026; mnemosine does not read it.\n'
+    en: 'You confirm that the foreign receipt INV-0042 has the requisites of the RMF 2026; mnemosyne does not read it.\n'
       + '  Rule 2.7.1.14: the issuer\'s name, address and tax ID, if it has one; place and date of issue; your RFC and name; the goods, or the description of the service; unit value and total. For goods, or their temporary use, in Mexico: also the taxes by rate, or the CFDI of the withholding attached.\n'
       + '  Rule 12.1.4, a digital service: a PDF with the issuer\'s name, city, country and tax ID; the price without VAT and the VAT apart; the service; the date and the period; your RFC.\n'
       + 'Give BILL-2026-00007 of Entidad Sintetica SA the document INV-0042? It credits 160.00 of VAT on 2026-07-20.',
-    es: 'Confirmas que el comprobante del extranjero INV-0042 tiene los requisitos de la RMF 2026; mnemosine no lo lee.\n'
+    es: 'Confirmas que el comprobante del extranjero INV-0042 tiene los requisitos de la RMF 2026; mnemosyne no lo lee.\n'
       + '  Regla 2.7.1.14: nombre, domicilio y, en su caso, identificación fiscal de quien lo expide; lugar y fecha de expedición; tu RFC y tu nombre; los bienes, o la descripción del servicio; valor unitario e importe total. Si son bienes, o su uso o goce temporal, en México: también los impuestos por tasa, o el CFDI de la retención adjunto.\n'
       + '  Regla 12.1.4, un servicio digital: un PDF con la razón social, ciudad, país y registro tributario de quien lo expide; el precio sin IVA y el IVA por separado; el servicio; la fecha y el periodo; tu RFC.\n'
       + '¿Dar a BILL-2026-00007 de Entidad Sintetica SA el comprobante INV-0042? Acredita 160.00 de IVA el 2026-07-20.' },
@@ -472,8 +472,8 @@ const CASES: Case[] = [
     en: 'Nothing to code: pass --account, or --line with --account or --cost-center.', es: 'Nada que codificar: pasa --account, o --line con --account o --cost-center.' },
   ...(['ap.bill.inbox.edit.done', 'ap.bill.inbox.edit.post_with'] as const).map((key, i): Case => ({
     key, argv: ['bill', 'inbox', 'edit', ID, '--account', '6130'], where: i === 0 ? 'out' : 'err',
-    en: ['✔ 11111111 default account set · 0 lines still without an account\n', `  Post it with \`mnemosine bill inbox run ${ID}\`.\n`][i],
-    es: ['✔ 11111111 cuenta por omisión fijada · 0 líneas siguen sin cuenta\n', `  Contabilízalo con \`mnemosine bill inbox run ${ID}\`.\n`][i],
+    en: ['✔ 11111111 default account set · 0 lines still without an account\n', `  Post it with \`mnemosyne bill inbox run ${ID}\`.\n`][i],
+    es: ['✔ 11111111 cuenta por omisión fijada · 0 líneas siguen sin cuenta\n', `  Contabilízalo con \`mnemosyne bill inbox run ${ID}\`.\n`][i],
   })),
   // MNE-001-906: the answer to a decision one held CFDI waits on.
   { key: 'ap.bill.inbox.answer.done', argv: ['bill', 'inbox', 'answer', ID, 'efectivo_no_deducible', 'gasto'], where: 'out',
@@ -499,15 +499,15 @@ const CASES: Case[] = [
   { key: 'ap.bill.inbox.restore.done', argv: RESTORE, where: 'out', setup: () => { restored(); },
     en: '✔ 11111111 is back in the inbox, undecided (draft).\n', es: '✔ 11111111 está de vuelta en la bandeja, por decidir (draft).\n' },
   ...([
-    [{}, `  Post it with \`mnemosine bill inbox run ${ID}\`.\n`, `  Contabilízalo con \`mnemosine bill inbox run ${ID}\`.\n`],
-    [{ row: { requires_approval: true } }, `  It asks for its approval again: \`mnemosine bill inbox run ${ID} --action approve\`.\n`,
-      `  Pide otra vez su aprobación: \`mnemosine bill inbox run ${ID} --action approve\`.\n`],
-    [{ voidedBill: 'BILL-2026-00007' }, `  Its bill BILL-2026-00007 is void: process it again with \`mnemosine bill inbox run ${ID} --reason "<why>"\`.\n`,
-      `  Su gasto BILL-2026-00007 está anulado: vuelve a procesarlo con \`mnemosine bill inbox run ${ID} --reason "<por qué>"\`.\n`],
-    [{ issued: true, row: { document_type: 'invoice' } }, '  This entity issued it: post it to receivables with `mnemosine cfdi post UUID-1`.\n',
-      '  Lo emitió esta entidad: contabilízalo en CxC con `mnemosine cfdi post UUID-1`.\n'],
-    [{ issued: true, row: { document_type: 'payment' } }, '  It is a payment receipt: `mnemosine rep reconcile` links it.\n',
-      '  Es un complemento de pago: `mnemosine rep reconcile` lo liga.\n'],
+    [{}, `  Post it with \`mnemosyne bill inbox run ${ID}\`.\n`, `  Contabilízalo con \`mnemosyne bill inbox run ${ID}\`.\n`],
+    [{ row: { requires_approval: true } }, `  It asks for its approval again: \`mnemosyne bill inbox run ${ID} --action approve\`.\n`,
+      `  Pide otra vez su aprobación: \`mnemosyne bill inbox run ${ID} --action approve\`.\n`],
+    [{ voidedBill: 'BILL-2026-00007' }, `  Its bill BILL-2026-00007 is void: process it again with \`mnemosyne bill inbox run ${ID} --reason "<why>"\`.\n`,
+      `  Su gasto BILL-2026-00007 está anulado: vuelve a procesarlo con \`mnemosyne bill inbox run ${ID} --reason "<por qué>"\`.\n`],
+    [{ issued: true, row: { document_type: 'invoice' } }, '  This entity issued it: post it to receivables with `mnemosyne cfdi post UUID-1`.\n',
+      '  Lo emitió esta entidad: contabilízalo en CxC con `mnemosyne cfdi post UUID-1`.\n'],
+    [{ issued: true, row: { document_type: 'payment' } }, '  It is a payment receipt: `mnemosyne rep reconcile` links it.\n',
+      '  Es un complemento de pago: `mnemosyne rep reconcile` lo liga.\n'],
   ] as const).map(([over, en, es]): Case => ({
     key: 'ap.bill.inbox.restore.next', argv: RESTORE, where: 'err', en, es, setup: () => { restored(over); },
   })),
@@ -640,8 +640,8 @@ const CASES: Case[] = [
       responder = (text) => /FROM vendor_payments/.test(text) ? { rows: [{ number: 'VCR-2026-00001', amount: '116.00' }], rowCount: 1 } : listed(text);
       processSpy.mockResolvedValue({ journalEntry: { id: 'je', entry_number: 'JE-2026-00043' } });
     },
-    en: '· 116.00 in your favour as VCR-2026-00001 (apply it with: mnemosine payment apply VCR-2026-00001 --bill <bill>)',
-    es: '· 116.00 a tu favor como VCR-2026-00001 (aplícalo con: mnemosine payment apply VCR-2026-00001 --bill <gasto>)' },
+    en: '· 116.00 in your favour as VCR-2026-00001 (apply it with: mnemosyne payment apply VCR-2026-00001 --bill <bill>)',
+    es: '· 116.00 a tu favor como VCR-2026-00001 (aplícalo con: mnemosyne payment apply VCR-2026-00001 --bill <gasto>)' },
   { key: 'ap.bill.inbox.run.detail.posted', argv: [...RUN, ID, '--yes'], where: 'out',
     setup: () => { responder = inbox([row()]); processSpy.mockResolvedValue({}); },
     en: '  ok      posted  ', es: '  ok      contabilizado  ' },

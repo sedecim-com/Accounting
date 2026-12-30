@@ -214,9 +214,9 @@ function logSlow(start: number, text: string): void {
   const duration = Date.now() - start;
   // Opt-in only: this used to fire on every development run and leaked
   // debug noise into the CLI output a user reads (`Slow query (163ms)…`
-  // interleaved with the interface). Enable with MNEMOSINE_DEBUG_SQL=1.
-  if (!process.env.MNEMOSINE_DEBUG_SQL) return;
-  const threshold = Number(process.env.MNEMOSINE_SLOW_QUERY_MS ?? 100);
+  // interleaved with the interface). Enable with MNEMOSYNE_DEBUG_SQL=1.
+  if (!process.env.MNEMOSYNE_DEBUG_SQL) return;
+  const threshold = Number(process.env.MNEMOSYNE_SLOW_QUERY_MS ?? 100);
   if (duration > threshold) {
     console.warn(`Slow query (${duration}ms):`, text.substring(0, 100));
   }

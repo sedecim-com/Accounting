@@ -34,7 +34,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine pay-run deposit generate — MNE-001-1348 (#1533)
+// mnemosyne pay-run deposit generate — MNE-001-1348 (#1533)
 //
 // The US direct-deposit file from the terminal: the same service as
 // POST /v1/payroll/nacha, the same permission and the same entity scope. None

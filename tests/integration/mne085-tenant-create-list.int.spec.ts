@@ -137,13 +137,13 @@ describe('the CLI, without a TTY and without SQL', () => {
     process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
     process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
     try {
-      const p = new Command('mnemosine');
+      const p = new Command('mnemosyne');
       registerTenantCommand(p, {
         palette: plain as never,
         shutdown: (c: number) => { exitCode = c; },
         reportError: (e: unknown) => { err.push(`${(e as Error).message}\n`); },
       });
-      await p.parseAsync(['node', 'mnemosine', ...argv]);
+      await p.parseAsync(['node', 'mnemosyne', ...argv]);
     } finally {
       process.stdout.write = write;
       process.stderr.write = writeErr;

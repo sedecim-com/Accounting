@@ -981,7 +981,7 @@ describe('benefit_payment_correction_period — the text names its reader and ci
   });
 
   it('names the door that exists, and says a closed period is refused, which the reader does by key', () => {
-    expect(s.impact).toMatch(/`npm run correct:benefit-payments` writes for `mnemosine review`/);
+    expect(s.impact).toMatch(/`npm run correct:benefit-payments` writes for `mnemosyne review`/);
     const scripts = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
     expect(scripts.scripts['correct:benefit-payments']).toBe('tsx scripts/correct-benefit-payments.ts');
     expect(s.impact).toMatch(/the request is refused and nothing is written; no period is reopened/);

@@ -1,6 +1,6 @@
 # United States tax law
 
-The US federal law that mnemosine applies to a United States entity, quoted from its official sources with the date each was read. A figure here is what the engine computes with; where a rule is not computed, this manual says so: do not tell a person a run's figure is their deduction there.
+The US federal law that mnemosyne applies to a United States entity, quoted from its official sources with the date each was read. A figure here is what the engine computes with; where a rule is not computed, this manual says so: do not tell a person a run's figure is their deduction there.
 
 ## The United States de minimis safe harbor (Treas. Reg. §1.263(a)-1(f))
 The law a United States entity's capitalization line comes from, quoted from its official sources (read 2026-12-01; the eCFR could not be opened from this machine, so the regulation is quoted from its publication in the Internal Revenue Bulletin):

@@ -49,8 +49,8 @@ import { classifyProviderError, isAnthropicCredentialsError } from './providers/
 //   2. AI: classifies the remainder and creates DRAFTS.
 //   3. Thresholds: auto-post only if the master switch is on,
 //      confidence ≥ minimum, amount ≤ cap and the vendor already
-//      exists. Everything else is left for `mnemosine review`;
-//      questions go to `mnemosine question answer`.
+//      exists. Everything else is left for `mnemosyne review`;
+//      questions go to `mnemosyne question answer`.
 //
 // Third-party-controlled CFDI fields (issuer name, concept
 // descriptions, series/folio) reach the model wrapped in
@@ -116,7 +116,7 @@ export function leftToCodeSummary(report: Pick<IngestReport, 'toCode' | 'issuedT
   return (
     `${report.toCode} left to code: the model was not consulted.` +
     (report.toCode > report.issuedToCode
-      ? ' See them with `mnemosine bill inbox list`, code them with `mnemosine bill inbox edit`.'
+      ? ' See them with `mnemosyne bill inbox list`, code them with `mnemosyne bill inbox edit`.'
       : '') +
     (report.issuedToCode > 0 ? ` ${t('ingest.summary.issued_to_post', { count: report.issuedToCode })}` : '')
   );
@@ -303,8 +303,8 @@ export async function ingestCfdiFiles(opts: {
     }
     return {
       file: name, status: 'blocked', toCode: true,
-      detail: `Left in the inbox to code (${modelUnavailable}): see \`mnemosine bill inbox list\`; ` +
-        'once a provider answers, `mnemosine ingest --retry` reprocesses it',
+      detail: `Left in the inbox to code (${modelUnavailable}): see \`mnemosyne bill inbox list\`; ` +
+        'once a provider answers, `mnemosyne ingest --retry` reprocesses it',
     };
   }
 
@@ -403,7 +403,7 @@ export async function ingestCfdiFiles(opts: {
         file: name,
         status: 'blocked',
         detail:
-          'The AI did not create a draft (question logged in `mnemosine question list` or unclassifiable CFDI). ' +
+          'The AI did not create a draft (question logged in `mnemosyne question list` or unclassifiable CFDI). ' +
           'The XML is already registered: after resolving the question, request the draft in the chat.',
       };
     }
@@ -986,7 +986,7 @@ export function previewRoute(cfdiType: string, direction: CfdiDirection, thresho
   if (cfdiType !== 'I') return t('ingest.preview.route.received_credit_note');
   return thresholds.autoPost
     ? `firm rules → AI classification → draft, auto-posted only if every gate passes (conf ≥ ${thresholds.minConfidence}, amount ≤ ${thresholds.maxAmount})`
-    : 'firm rules → AI classification → draft for `mnemosine review`';
+    : 'firm rules → AI classification → draft for `mnemosyne review`';
 }
 
 export async function previewCfdiFiles(opts: {

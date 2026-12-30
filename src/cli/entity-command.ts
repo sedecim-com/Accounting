@@ -60,7 +60,7 @@ function assertLanguageFlag(raw: string | undefined): void {
 }
 
 // ============================================================
-// mnemosine entity
+// mnemosyne entity
 // The context mechanism a firm cannot work without: one bookkeeper,
 // many client companies. `entity use` pins the company so every
 // later command stops needing --entity, which is both the most
@@ -86,55 +86,55 @@ const EXAMPLES = {
   list: `
 Examples:
   # Every active company of the firm; the pinned one carries a *.
-  mnemosine entity list
+  mnemosyne entity list
 `,
   show: `
 Examples:
   # The entity commands would use right now, and why that one.
-  mnemosine entity show
+  mnemosyne entity show
   # One company by RFC, with its tax regime and fiscal postal code.
-  mnemosine entity show GAL150623QK8 --json
+  mnemosyne entity show GAL150623QK8 --json
 `,
   use: `
 Examples:
   # Pin a company so later commands stop needing --entity.
-  mnemosine entity use GAL150623QK8
+  mnemosyne entity use GAL150623QK8
 `,
   create: `
 Examples:
   # A Mexican company with its c_RegimenFiscal and fiscal postal code.
-  mnemosine entity create "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --tax-regime 601 --tax-postal-code 01000
+  mnemosyne entity create "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --tax-regime 601 --tax-postal-code 01000
   # A US company: the EIN, and the functional currency follows the country.
-  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
+  mnemosyne entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
   # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
-  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
+  mnemosyne entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
   # A US company whose firm reads Spanish; without --language it is its jurisdiction's, English.
-  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --language es-MX
+  mnemosyne entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --language es-MX
   # A natural person: the CURP from a file, {"curp": "…"}, so it never reaches shell history.
-  mnemosine entity create "Xochilt Casas Chávez" --tax-id CACX7605101P8 --tax-regime 612 --tax-postal-code 36257 --file curp.json
+  mnemosyne entity create "Xochilt Casas Chávez" --tax-id CACX7605101P8 --tax-regime 612 --tax-postal-code 36257 --file curp.json
 `,
   edit: `
 Examples:
   # Declare the regime of an entity created without it.
-  mnemosine entity edit GAL150623QK8 --tax-regime 626 --reason "Tax status certificate 2026"
+  mnemosyne entity edit GAL150623QK8 --tax-regime 626 --reason "Tax status certificate 2026"
   # Correct the fiscal postal code only.
-  mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
+  mnemosyne entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
-  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345109
+  mnemosyne entity edit GAL150623QK8 --imss-registration Y5412345109
   # The language the company gives its users; auto goes back to its jurisdiction's.
-  mnemosine entity edit GAL150623QK8 --language en-US --reason "Foreign parent company"
+  mnemosyne entity edit GAL150623QK8 --language en-US --reason "Foreign parent company"
   # The CURP of an employer that is a natural person, from a file: {"curp": "…"}.
-  mnemosine entity edit CACX7605101P8 --file curp.json
+  mnemosyne entity edit CACX7605101P8 --file curp.json
 `,
   archive: `
 Examples:
   # Archive a company the firm no longer keeps; its ledger stays.
-  mnemosine entity archive GAL150623QK8 --reason "Engagement ended"
+  mnemosyne entity archive GAL150623QK8 --reason "Engagement ended"
 `,
   unset: `
 Examples:
   # Go back to naming the company on every command.
-  mnemosine entity unset
+  mnemosyne entity unset
 `,
 };
 
@@ -272,7 +272,7 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
   // Writes a local cursor, never the ledger — but not the agent's to change:
   // silently redirecting the operator's next command is exactly the kind of
   // side effect a human must own.
-  declareRisk(use, { risk: 'escritura', agent: false, writes: 'active entity pointer (~/.mnemosine/state.json)' });
+  declareRisk(use, { risk: 'escritura', agent: false, writes: 'active entity pointer (~/.mnemosyne/state.json)' });
   use.addHelpText('after', EXAMPLES.use);
   use.action((idOrName: string, opts: { tenant?: string }) =>
     run(async () => {

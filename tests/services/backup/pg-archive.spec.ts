@@ -27,7 +27,7 @@ function program(name: 'pg_dump' | 'pg_restore', script: string): void {
 }
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-archive-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-archive-'));
   backups = path.join(root, 'backups');
   received = path.join(root, 'received');
   fs.mkdirSync(path.join(root, 'bin'));
@@ -149,7 +149,7 @@ describe('the key of the backups', () => {
   it('is the one BACKUP_KEY_FILE names; without it, the message says how to create it and what losing it means', () => {
     expect(read().keyId).toBe(mine.keyId);
     delete process.env.BACKUP_KEY_FILE;
-    expect(() => read()).toThrow(/mnemosine vault key create --output .*backup\.key[\s\S]*If you lose it, you lose every backup/);
+    expect(() => read()).toThrow(/mnemosyne vault key create --output .*backup\.key[\s\S]*If you lose it, you lose every backup/);
     process.env.BACKUP_KEY_FILE = '';
     expect(() => read()).toThrow(/nothing was written/);
   });
@@ -178,7 +178,7 @@ describe('the key of the backups', () => {
     fs.writeFileSync(mine.file, 'SOMETHING-ELSE');
     let message = '';
     try { read(); } catch (err) { message = (err as Error).message; }
-    expect(message).toMatch(/not a Mnemosine vault key/);
+    expect(message).toMatch(/not a Mnemosyne vault key/);
     expect(message).not.toContain('SOMETHING-ELSE');
   });
 });

@@ -1,6 +1,6 @@
 # Auditorías
 
-mnemosine se audita a sí mismo, en contra de sí mismo, cada cierto tramo. Los
+mnemosyne se audita a sí mismo, en contra de sí mismo, cada cierto tramo. Los
 informes viven en el historial del repositorio, no en la cabeza de nadie:
 [docs/auditorias/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias).
 Salieron del árbol el 2026-12-30;
@@ -90,10 +90,10 @@ tramos que siguieron citan sus hallazgos en el asunto del commit:
 - `d2eef08` **R1 · el mayor inviolable** — la migración 041 hace físicamente
   imposible reescribir un asiento posteado, con lista blanca de metadatos
   comparada por resta de JSONB para que una columna nueva nazca protegida.
-  `mnemosine doctor` gana la comprobación «Ledger integrity», y esa sí es `fail`.
+  `mnemosyne doctor` gana la comprobación «Ledger integrity», y esa sí es `fail`.
 - `e282fe4` **R2 · el perímetro que faltaba**, y `2cd656e` **R3**, que saca el
   refresco de las vistas materializadas de la transacción de posteo.
-- `5ec9750` **A1–A2** — el golden set y `mnemosine ai stats`: la respuesta
+- `5ec9750` **A1–A2** — el golden set y `mnemosyne ai stats`: la respuesta
   directa a «cero evals».
 - `a6932b1` **F01** y `a149e62` **F02**, los dos primeros flujos.
 

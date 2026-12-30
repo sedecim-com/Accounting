@@ -82,7 +82,7 @@ let enCurso: Promise<SujetoAutenticado | null> | null = null;
  *
  * Se verifica la FIRMA, no se decodifica y ya. Leer las reivindicaciones
  * de un JWT sin comprobarlas movería el defecto de sitio en vez de
- * cerrarlo: quien pudiera escribir `~/.mnemosine/credentials.json`
+ * cerrarlo: quien pudiera escribir `~/.mnemosyne/credentials.json`
  * fabricaría un token sin firma que dijese `email: beto@despacho.mx`, y
  * habríamos cambiado una bandera que miente por un archivo que miente.
  *
@@ -112,7 +112,7 @@ async function resolverSujeto(): Promise<SujetoAutenticado | null> {
   if (token.issuer !== config.auth.issuer) {
     throw new SesionNoVerificableError(
       `Tu sesión es de ${token.issuer} y este despliegue autentica contra ${config.auth.issuer}. ` +
-        'Vuelve a entrar con `mnemosine login`.'
+        'Vuelve a entrar con `mnemosyne login`.'
     );
   }
 
@@ -121,7 +121,7 @@ async function resolverSujeto(): Promise<SujetoAutenticado | null> {
   // lo único que se pregunta es si ya caducó.
   if (!isFresh(token, 0)) {
     throw new SesionNoVerificableError(
-      'Tu sesión caducó. Vuelve a entrar con `mnemosine login` — la renovación automática ' +
+      'Tu sesión caducó. Vuelve a entrar con `mnemosyne login` — la renovación automática ' +
         'no se ha ejercido en este proceso y una atribución no se firma con una credencial muerta.'
     );
   }
@@ -135,7 +135,7 @@ async function resolverSujeto(): Promise<SujetoAutenticado | null> {
   } catch (err) {
     throw new SesionNoVerificableError(
       `Tu sesión no la acepta el proveedor: ${err instanceof Error ? err.message : String(err)}. ` +
-        'Vuelve a entrar con `mnemosine login`.'
+        'Vuelve a entrar con `mnemosyne login`.'
     );
   }
 
@@ -206,7 +206,7 @@ export function decidirSujeto(
   if (opts.exigeAutenticacion) {
     throw new SesionNoVerificableError(
       'Este despliegue tiene proveedor de identidad y no hay sesión abierta. ' +
-        `Entra con \`mnemosine login\`: sin eso, ${flag} no es una identidad, es una afirmación.`
+        `Entra con \`mnemosyne login\`: sin eso, ${flag} no es una identidad, es una afirmación.`
     );
   }
 

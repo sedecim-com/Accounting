@@ -65,7 +65,7 @@ writeFileSync(BALANCE_FILE, BALANCE_XML);
 
 const sha256 = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
 const ctxOf = (fx: Fixture) => ({ tenantId: fx.tenantId, entityId: fx.entityId });
-const PROBE = `mnemosine_954_probe_${randomBytes(4).toString('hex')}`;
+const PROBE = `mnemosyne_954_probe_${randomBytes(4).toString('hex')}`;
 
 let a: Fixture;
 let b: Fixture;
@@ -97,7 +97,7 @@ async function runCli(fx: Fixture, argv: string[]): Promise<{ exitCode?: number;
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const plain = {
       dim: (s: string) => s, bold: (s: string) => s, cyan: (s: string) => s,
       red: (s: string) => s, green: (s: string) => s, yellow: (s: string) => s,
@@ -109,7 +109,7 @@ async function runCli(fx: Fixture, argv: string[]): Promise<{ exitCode?: number;
     };
     registerAnexo24MigrationCommands(p, deps);
     registerAuditCommand(p, deps);
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', fx.entityId, '-t', fx.tenantId]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', fx.entityId, '-t', fx.tenantId]);
   } finally {
     process.stdout.write = stdoutOriginal;
     process.stderr.write = stderrOriginal;

@@ -66,12 +66,12 @@ async function cliCreate(f: Fixture, args: string[]): Promise<{ note?: Record<st
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerCreditNoteCommand(program, {
       palette: plain as never, shutdown: () => undefined, reportError: (e: unknown) => { error = e as Error; },
     });
     await program.parseAsync([
-      'node', 'mnemosine', 'credit-note', 'create', ...args,
+      'node', 'mnemosyne', 'credit-note', 'create', ...args,
       '--user', await emailOf(f), '--json', '-e', f.entityId, '-t', f.tenantId,
     ]);
   } finally {

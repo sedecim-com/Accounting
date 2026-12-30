@@ -121,7 +121,7 @@ export const RIESGOS_RETROFIT: Record<string, RiskDeclaration> = {
   lang: {
     risk: 'escritura',
     agent: false,
-    writes: '~/.mnemosine/config.json (the language of the CLI and the agent)',
+    writes: '~/.mnemosyne/config.json (the language of the CLI and the agent)',
     remote: 'local-only',
   },
   // Interactive: the person finishes it in a browser, or types a device code.
@@ -130,7 +130,7 @@ export const RIESGOS_RETROFIT: Record<string, RiskDeclaration> = {
   init: {
     risk: 'escritura',
     agent: false,
-    writes: 'tenants, legal_entities, users, accounts, account_roles, policy_decisions, mnemosine.config.json',
+    writes: 'tenants, legal_entities, users, accounts, account_roles, policy_decisions, mnemosyne.config.json',
     remote: 'local-only',
     interactive: true,
   },
@@ -164,7 +164,7 @@ export const RIESGOS_RETROFIT: Record<string, RiskDeclaration> = {
 export function hojasDe(cmd: Command, prefijo: string[] = []): Array<{ ruta: string; cmd: Command }> {
   const hijos = (cmd.commands ?? []) as Command[];
   const nombre = cmd.name();
-  const ruta = prefijo.length === 0 && nombre === 'mnemosine' ? [] : [...prefijo, nombre];
+  const ruta = prefijo.length === 0 && nombre === 'mnemosyne' ? [] : [...prefijo, nombre];
   if (hijos.length === 0) return ruta.length > 0 ? [{ ruta: ruta.join(' '), cmd }] : [];
   return hijos.flatMap((h) => hojasDe(h, ruta));
 }

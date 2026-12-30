@@ -127,7 +127,7 @@ describe('el lector de comentarios distingue comentario de cadena', () => {
     // ÉSTE ES EL DEFECTO MEDIDO. `/['"]/` abre una comilla simple que nunca
     // cierra; sin el remedio del salto de línea el lector se quedaba en modo
     // cadena hasta el final del archivo. Costaba 666 líneas en src/, 307 de
-    // ellas en src/cli/mnemosine.ts sola.
+    // ellas en src/cli/mnemosyne.ts sola.
     const c = commentsByLine(["const re = /['\"]/;", '// este comentario sobrevive', '// y este también'].join('\n'));
     expect(c[1].trim()).toBe('este comentario sobrevive');
     expect(c[2].trim()).toBe('y este también');

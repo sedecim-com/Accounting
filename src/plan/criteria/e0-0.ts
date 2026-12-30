@@ -95,7 +95,7 @@ function laneClosedAtZero(LANE: string, LANE_FILE: string, what: string): Result
  * out for lack of a grammar word. What may stay is declared here:
  *   · what carries no word: an empty line, a symbol, a figure, a separator;
  *   · the `id:` label, which names a column and is the same in both languages;
- *   · the path of a command (`mnemosine ingest --dry-run`), which is typed;
+ *   · the path of a command (`mnemosyne ingest --dry-run`), which is typed;
  *   · what goes INTO a text painted by key: the arguments of `t`, `renderKeyed`
  *     and `splitNotice` (the names of two commands);
  *   · a value compared with `===` or `!==`, which nobody prints.
@@ -104,7 +104,7 @@ function laneClosedAtZero(LANE: string, LANE_FILE: string, what: string): Result
 function proseInPrintCalls(leaves: readonly string[]): string[] {
   const PRINTS = /^(?:console\.\w+|(?:process\.)?std(?:out|err)\.write)$/;
   const PAINTS = /^(?:t|renderKeyed|splitNotice)$/;
-  const DECLARED = /^\s*(?:id:|mnemosine(?: [a-z-]+)*)\s*$/;
+  const DECLARED = /^\s*(?:id:|mnemosyne(?: [a-z-]+)*)\s*$/;
   const found: string[] = [];
   for (const rel of leaves) {
     const sf = ts.createSourceFile(rel, crudoDe(rel), ts.ScriptTarget.Latest, true);
@@ -712,7 +712,7 @@ export const E0_0: Criterio[] = [
     //      cuarenta pruebas estaban en verde, y no traducía nada.
     //   2. Que el nombre de la variable de entorno viva en UN sitio. Con dos,
     //      la precedencia se implementa dos veces y se desincroniza; era el
-    //      estado ANTES de este tramo (config.ts y mnemosine.ts).
+    //      estado ANTES de este tramo (config.ts y mnemosyne.ts).
     //   3. Que el español siga siendo el primero. Es el pedido del dueño, y es
     //      una línea que cualquiera reordena sin querer al añadir un idioma.
     //   4. That the REST edge builds the tags it offers from `DEFAULT_LOCALE`.
@@ -745,18 +745,18 @@ export const E0_0: Criterio[] = [
       }
 
       // 2 · UNA SOLA PUERTA AL ENTORNO. Se cuenta el nombre EN POSICIÓN DE
-      // VALOR —`X = 'MNEMOSINE_LOCALE'` o `{ k: 'MNEMOSINE_LANG' }`—, no cada
+      // VALOR —`X = 'MNEMOSYNE_LOCALE'` o `{ k: 'MNEMOSYNE_LANG' }`—, no cada
       // vez que aparece.
       //
       // Y NO SE CONFÍA EN `codigoDe` PARA ESTO, aunque quite comentarios: lo
-      // probé y NO los quitó aquí. Los dos comentarios de mnemosine.ts que
-      // nombran la variable la escriben entre acentos graves —`MNEMOSINE_LANG`,
+      // probé y NO los quitó aquí. Los dos comentarios de mnemosyne.ts que
+      // nombran la variable la escriben entre acentos graves —`MNEMOSYNE_LANG`,
       // al estilo markdown— y el escáner de `withoutComments` toma ese acento
       // por el inicio de una plantilla y deja de ver el comentario. Es un
       // defecto del instrumento del plan, no de este tramo; aquí sólo se evita
       // depender de él. La posición de valor la prosa no la imita.
       const doors = fuentes('src').filter((f) =>
-        /(?:=|:)\s*['"]MNEMOSINE_(?:LOCALE|LANG)['"]/.test(crudoDe(path.relative(RAIZ, f)))
+        /(?:=|:)\s*['"]MNEMOSYNE_(?:LOCALE|LANG)['"]/.test(crudoDe(path.relative(RAIZ, f)))
       );
       if (doors.length !== 1) {
         return falla(
@@ -847,12 +847,12 @@ export const E0_0: Criterio[] = [
       {
         // LA SEGUNDA PUERTA, encarnada donde de verdad estuvo hasta este tramo:
         // `config.ts` leía la variable por su cuenta, en paralelo a
-        // `mnemosine.ts`, y por eso la precedencia estaba implementada dos
+        // `mnemosyne.ts`, y por eso la precedencia estaba implementada dos
         // veces. El mutante la devuelve.
         archivo: 'src/ai/providers/config.ts',
         de: 'export function resolveLanguage(entity: EntityLocale | null, cwd = process.cwd()): AgentLanguage {',
         a:
-          "const SEGUNDA_PUERTA = 'MNEMOSINE_LANG';\n" +
+          "const SEGUNDA_PUERTA = 'MNEMOSYNE_LANG';\n" +
           'export function resolveLanguage(entity: EntityLocale | null, cwd = process.cwd()): AgentLanguage {\n' +
           '  void SEGUNDA_PUERTA;',
         porque:
@@ -886,7 +886,7 @@ export const E0_0: Criterio[] = [
     // se ESCRIBA en la puerta que se lee.
     //
     // EL DEFECTO QUE EXISTE PARA QUE NO VUELVA, reproducido antes de arreglarlo:
-    // con un proyecto que fija `locale: en-US`, `mnemosine lang es` escribía la
+    // con un proyecto que fija `locale: en-US`, `mnemosyne lang es` escribía la
     // clave vieja `language` en el archivo del PROYECTO e imprimía «✔ Agent will
     // now answer in Spanish». El idioma seguía en inglés. Escribir por debajo de
     // lo que ya gana es imprimir éxito sin cambiar nada, y ninguna prueba de
@@ -894,7 +894,7 @@ export const E0_0: Criterio[] = [
     // que se escribió existe y tiene dentro lo que se le pidió.
     //
     // SE LEE POR EL AST Y NO POR SUBCADENA, y no es preferencia de estilo: los
-    // comentarios de `mnemosine.ts` que explican este mismo cambio NOMBRAN
+    // comentarios de `mnemosyne.ts` que explican este mismo cambio NOMBRAN
     // `setLanguage`, `setUserLocale` y `normalizeLocale` a pocos renglones de la
     // llamada. Un criterio anclado en presencia saldría verde con la llamada
     // borrada y la prosa intacta — y `withoutComments` ya se midió CIEGO en este
@@ -903,7 +903,7 @@ export const E0_0: Criterio[] = [
     enunciado:
       'El comando del idioma valida con la única tabla de grafías y escribe la clave que el resolutor lee, en el archivo que le gana al del proyecto; y todo chequeo de doctor nace con identidad de máquina',
     evaluar: () => {
-      const CLI = 'src/cli/mnemosine.ts';
+      const CLI = 'src/cli/mnemosyne.ts';
       const CONFIG = 'src/ai/providers/config.ts';
       const DOCTOR = 'src/ai/doctor-service.ts';
       const RESOLVER = 'src/i18n/locale.ts';
@@ -931,7 +931,7 @@ export const E0_0: Criterio[] = [
       };
 
       // 1 · EL COMANDO ESCRIBE DONDE SE LEE. Se acota al ÁRBOL DEL COMANDO
-      // `lang` y no al archivo: `mnemosine.ts` registra cuarenta familias y
+      // `lang` y no al archivo: `mnemosyne.ts` registra cuarenta familias y
       // cualquiera de ellas puede llamar legítimamente a un escritor de config.
       const cli = parse(CLI);
       const isLangCommand = (node: ts.Node): boolean =>
@@ -954,14 +954,14 @@ export const E0_0: Criterio[] = [
       const langCalls = calledIn(langStatement);
       if (!langCalls.has('setUserLocale')) {
         return falla(
-          '`mnemosine lang` no llama a `setUserLocale`: escribe el idioma en un sitio distinto del que ' +
+          '`mnemosyne lang` no llama a `setUserLocale`: escribe el idioma en un sitio distinto del que ' +
             'el resolutor lee primero, e imprime éxito sin cambiar nada — el defecto que I11 reprodujo ' +
             'con un proyecto que fijaba `locale: en-US`'
         );
       }
       if (langCalls.has('setLanguage')) {
         return falla(
-          '`mnemosine lang` vuelve a llamar a `setLanguage`, el escritor de la clave vieja: pone ' +
+          '`mnemosyne lang` vuelve a llamar a `setLanguage`, el escritor de la clave vieja: pone ' +
             '`language` en el archivo de config ACTIVO —el del proyecto antes que el del usuario— y ' +
             'cualquier `locale` ya escrito le gana en `describeLocale` sin que el comando lo diga'
         );
@@ -974,7 +974,7 @@ export const E0_0: Criterio[] = [
       // fijar el locale rechazaba `es-MX`, que `--locale` sí aceptaba.
       if (!langCalls.has('normalizeLocale')) {
         return falla(
-          '`mnemosine lang` no valida con `normalizeLocale`: la tabla de grafías aceptadas se escribió ' +
+          '`mnemosyne lang` no valida con `normalizeLocale`: la tabla de grafías aceptadas se escribió ' +
             'por segunda vez, y la segunda siempre acaba aceptando otras cosas que la primera'
         );
       }
@@ -1043,7 +1043,7 @@ export const E0_0: Criterio[] = [
       if (!writerCalls.has('userConfigPath')) {
         return falla(
           '`setUserLocale` ya no resuelve su destino con `userConfigPath`: si escribe en el ' +
-            '`mnemosine.config.json` del repositorio, archiva el idioma POR DEBAJO del archivo del ' +
+            '`mnemosyne.config.json` del repositorio, archiva el idioma POR DEBAJO del archivo del ' +
             'usuario, que es el escalón que `describeLocale` lee primero a propósito (regla 5 del épico)'
         );
       }
@@ -1093,7 +1093,7 @@ export const E0_0: Criterio[] = [
       if (!rescueCalls.has('quarantineInvalidConfig') || !rescueCalls.has('writeConfigPatch')) {
         return falla(
           '`setUserLocale` no pone en cuarentena el config ilegible y REINTENTA: una coma de más en ' +
-            '`~/.mnemosine/config.json` deja a su dueño sin poder cambiar de idioma, y arreglarlo es ' +
+            '`~/.mnemosyne/config.json` deja a su dueño sin poder cambiar de idioma, y arreglarlo es ' +
             'justo lo que venía a hacer. Es la misma clase de fallo que `src/i18n/locale.ts` ya rechazó ' +
             'por escrito para la LECTURA'
         );
@@ -1238,7 +1238,7 @@ export const E0_0: Criterio[] = [
       }
 
       return ok(
-        '`mnemosine lang` valida con `normalizeLocale` y escribe `locale` con `setUserLocale` en el ' +
+        '`mnemosyne lang` valida con `normalizeLocale` y escribe `locale` con `setUserLocale` en el ' +
           `archivo del usuario, con cuarentena y reintento; los ${checkCount} constructores de chequeo del ` +
           'árbol traen identidad declarada y ninguna se calcula del rótulo; `describeLocale` sigue leyendo `language`'
       );
@@ -1248,7 +1248,7 @@ export const E0_0: Criterio[] = [
         // EL CORAZÓN, en la forma exacta que tenía antes de este tramo: el
         // comando escribe la clave vieja, en el archivo activo, y sigue
         // imprimiendo «✔ Agent will now answer in Spanish».
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: 'const { file, quarantined } = setUserLocale(locale);',
         a: 'const { file, quarantined } = { file: setLanguage(languageOfLocale(locale)), quarantined: null };',
         porque:
@@ -1264,14 +1264,14 @@ export const E0_0: Criterio[] = [
       {
         archivo: 'src/ai/providers/config.ts',
         de: 'const file = userConfigPath(home);',
-        a: "const file = path.join(process.cwd(), 'mnemosine.config.json');",
+        a: "const file = path.join(process.cwd(), 'mnemosyne.config.json');",
         porque:
           'archivo-equivocado: la clave correcta en el archivo del proyecto, que es el escalón que `describeLocale` lee DESPUÉS del del usuario',
       },
       {
         // La lista en línea que de verdad estuvo aquí hasta I11: aceptaba dos
         // de las cuatro grafías que el resolutor entiende.
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: 'const locale = normalizeLocale(language);',
         a: "const locale = language === 'en' || language === 'es' ? (language as Locale) : null;",
         porque:
@@ -1397,7 +1397,7 @@ export const E0_0: Criterio[] = [
       // unos acentos graves, y aquí sin ellos. Es un defecto del instrumento
       // del plan y sigue abierto; lo que hace este criterio es no depender de
       // él: un renglón comentado no empieza por la llamada.
-      const main = crudoDe('src/cli/mnemosine.ts');
+      const main = crudoDe('src/cli/mnemosyne.ts');
       const chromeMatch = /^[ \t]*installHelpChrome\(program\)/m.exec(main);
       const chrome = chromeMatch?.index ?? -1;
       if (chrome === -1) {
@@ -1424,7 +1424,7 @@ export const E0_0: Criterio[] = [
     },
     mutantes: [
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: 'installHelpChrome(program);',
         a: '// installHelpChrome(program);',
         porque:
@@ -1546,7 +1546,7 @@ export const E0_0: Criterio[] = [
       {
         archivo: 'docs/language-baseline.json',
         de: '"perFile": {',
-        a: '"perFile": {\n    "cli-user-strings-without-key": { "src/cli/mnemosine.ts": 1 },',
+        a: '"perFile": {\n    "cli-user-strings-without-key": { "src/cli/mnemosyne.ts": 1 },',
         porque: 'file-back: the breakdown lets the root carry one English string without a key again',
       },
       {
@@ -1565,9 +1565,9 @@ export const E0_0: Criterio[] = [
     // now builds the suffix from one catalogue key (`yesNoPrompt`, next to the
     // answer grammar in `confirmacion.ts`), and the nine families of I8 call it.
     //
-    // IT READS STRING LITERALS, NOT TEXT. `mnemosine.ts` and `confirmacion.ts`
+    // IT READS STRING LITERALS, NOT TEXT. `mnemosyne.ts` and `confirmacion.ts`
     // name `[y/N]` in comments, and the comment stripper stops stripping in
-    // `mnemosine.ts` (see `cli-chrome-and-pilot-speak-by-key` above). The
+    // `mnemosyne.ts` (see `cli-chrome-and-pilot-speak-by-key` above). The
     // compiler's tree tells a literal from a comment without guessing.
     //
     // FOUR CHECKS, one per way of losing the ground:
@@ -1744,7 +1744,7 @@ export const E0_0: Criterio[] = [
         porque: 'suffix-twice: a catalogue key carries its own suffix again and prints it twice once wrapped',
       },
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: "yesNoPrompt(t('root.setup.run_now'), 'yes')",
         a: "'Run setup now? [Y/n] '",
         porque: 'default-yes-back-in-a-leaf: the first-run prompt writes [Y/n] by hand again and a Spanish user reads an English suffix',
@@ -1878,7 +1878,7 @@ export const E0_0: Criterio[] = [
   {
     paquete: 'E0.0',
     id: 'cli-family-root-speaks-by-key',
-    // MNE-001-219 (issue #264, I8.2). The root family —`mnemosine.ts`, the
+    // MNE-001-219 (issue #264, I8.2). The root family —`mnemosyne.ts`, the
     // registrar every family passes through, and `close`— printed its Spanish
     // from the code. The texts a person reads live in the I8.2 block now; the
     // risk notes no screen prints are English in place. Four checks:
@@ -1890,12 +1890,12 @@ export const E0_0: Criterio[] = [
     //      (`proseInPrintCalls` names the forms that may stay).
     //
     // CHECK 4 IS the clause of #264 about console.log (MNE-001-1153). It had to
-    // wait: `mnemosine.ts` held 53 English prose calls when the first three
+    // wait: `mnemosyne.ts` held 53 English prose calls when the first three
     // were written, and I8b keyed the last of them with MNE-001-810.
     enunciado:
-      'The root family (mnemosine.ts, close) prints no text written in the code, in any language: no Spanish string, no key of its I8.2 block unread, and no words in place inside a console.* or stream write call (#264, MNE-001-219, MNE-001-1153)',
+      'The root family (mnemosyne.ts, close) prints no text written in the code, in any language: no Spanish string, no key of its I8.2 block unread, and no words in place inside a console.* or stream write call (#264, MNE-001-219, MNE-001-1153)',
     evaluar: () => {
-      const LEAVES = ['src/cli/mnemosine.ts', 'src/cli/close-command.ts'];
+      const LEAVES = ['src/cli/mnemosyne.ts', 'src/cli/close-command.ts'];
       const byKey = familySpeaksByKey('I8.2', 'root', LEAVES);
       if (byKey.estado !== 'ok') return byKey;
       const prose = proseInPrintCalls(LEAVES);
@@ -1909,9 +1909,9 @@ export const E0_0: Criterio[] = [
     },
     mutantes: [
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: "t('root.ingest.auto_post_ignored')",
-        a: "'Aviso: el auto-posteo pedido por bandera o por mnemosine.config.json se IGNORA: el panel del despacho no lo autoriza.'",
+        a: "'Aviso: el auto-posteo pedido por bandera o por mnemosyne.config.json se IGNORA: el panel del despacho no lo autoriza.'",
         porque: 'string-back-in-the-code: the auto-post warning is written in Spanish in the leaf again, and its key is left unread',
       },
       {
@@ -1921,19 +1921,19 @@ export const E0_0: Criterio[] = [
         porque: 'ground-given-back: the breakdown records a Spanish string in the root family again',
       },
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: "usageError({ key: 'root.lang.unsupported', params: { language, options: LOCALES.join(', '), languages: LANGUAGES.join(', ') } })",
         a: 'usageError(`Unsupported language "${language}". Options: ${LOCALES.join(\', \')}, or es, en`)',
         porque: 'key-unread: the language refusal goes back to a template in the leaf and stops following the user language',
       },
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: "console.log(c.dim(t('root.question.dismissed')))",
         a: "console.log(c.dim('Question dismissed.'))",
         porque: 'console-prose: a leaf prints a sentence with no grammar word from the code, which no language lane counts',
       },
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: "stderr.write(ce.dim(`  ${t('root.tunnel_established')}\\n`))",
         a: 'stderr.write(ce.dim(`  Tunnel up\\n`))',
         porque: 'stream-prose: the same sentence through stderr.write, which reaches the same screen as console.error',
@@ -2166,7 +2166,7 @@ export const E0_0: Criterio[] = [
       {
         archivo: 'src/cli/jobs-command.ts',
         de: "t('platform.jobs.list.none')",
-        a: "'No jobs configured. Create one with `mnemosine jobs create`.'",
+        a: "'No jobs configured. Create one with `mnemosyne jobs create`.'",
         porque: 'string-back-in-the-code: jobs list writes its empty line from the code again, and its key is left unread',
       },
       {
@@ -2825,8 +2825,8 @@ export const E0_0: Criterio[] = [
     evaluar: () => {
       const y = crudoDe('.github', 'workflows', 'ci.yml');
       const bloque = y.slice(y.indexOf('aislamiento:'));
-      return /DATABASE_URL:\s*postgresql:\/\/mnemosine_app/.test(bloque)
-        ? ok('DATABASE_URL usa mnemosine_app')
+      return /DATABASE_URL:\s*postgresql:\/\/mnemosyne_app/.test(bloque)
+        ? ok('DATABASE_URL usa mnemosyne_app')
         : falla('el job de aislamiento conecta como superusuario: la RLS no filtra y una política ausente no se detecta');
     },
   },

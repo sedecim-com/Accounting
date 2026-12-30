@@ -215,7 +215,7 @@ describe('migration 346 under FORCE RLS, run by an owner that cannot bypass it (
 
     await db.query('SET row_security = off');
     for (const file of fs.readdirSync(DIR).filter((f) => f.endsWith('.sql') && Number(f.slice(0, 3)) < NUMBER).sort()) {
-      // 071 ends with RESET ROLE: in production that returns to mnemosine_owner, here to the superuser.
+      // 071 ends with RESET ROLE: in production that returns to mnemosyne_owner, here to the superuser.
       await db.query(`SET ROLE ${MIGRATOR}`);
       await db.query('BEGIN');
       await db.query(sqlOf(file));

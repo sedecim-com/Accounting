@@ -19,7 +19,7 @@ import {
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 
 // ============================================================
-// mnemosine ar · cxc
+// mnemosyne ar · cxc
 //
 // Los controles de la cartera: `ar reconcile` (el auxiliar contra la cuenta
 // de control, con los asientos manuales que la tocaron como sospechosos
@@ -63,18 +63,18 @@ const EJEMPLOS = {
   reconcile: `
 Examples:
   # The subledger against the cxc control account, naming the manual entries.
-  mnemosine ar reconcile
+  mnemosyne ar reconcile
   # Exit 4 on any delta, however small, so CI can block on it.
-  mnemosine ar reconcile --strict
+  mnemosyne ar reconcile --strict
   # Both sides at the end of March: the ledger cut there, and what each invoice owed then.
-  mnemosine ar reconcile --as-of 2026-03-31
+  mnemosyne ar reconcile --as-of 2026-03-31
 `,
   check: `
 Examples:
   # List the diagnostics this battery can run, and run none of them.
-  mnemosine ar check --check
+  mnemosyne ar check --check
   # Run two of them, failing on warnings too.
-  mnemosine ar check --check duplicate-invoice,stale-unapplied-cash --strict
+  mnemosyne ar check --check duplicate-invoice,stale-unapplied-cash --strict
 `,
 } as const;
 

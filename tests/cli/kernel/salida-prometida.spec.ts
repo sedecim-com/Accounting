@@ -17,9 +17,9 @@ import {
 // `-o/--output` PROMETE UN ARCHIVO. AQUÍ SE COBRA LA PROMESA.
 //
 // Mentía de tres maneras, todas medidas sobre el binario:
-//   · `mnemosine cfdi list --fields -o f` salía 0 y `f` NO EXISTÍA;
+//   · `mnemosyne cfdi list --fields -o f` salía 0 y `f` NO EXISTÍA;
 //   · una tabla de cero filas con `-o` tampoco creaba el archivo;
-//   · `mnemosine cfdi show -o f` dejaba en `f` SÓLO los conceptos: el
+//   · `mnemosyne cfdi show -o f` dejaba en `f` SÓLO los conceptos: el
 //     segundo `render` truncaba al primero y el comprobante se perdía
 //     en silencio.
 //

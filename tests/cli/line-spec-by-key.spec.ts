@@ -31,7 +31,7 @@ function refusal(f: () => unknown): { es: string; en: string; key: string | unde
 /** The `--help` of a leaf, with what `addHelpText` adds, under the active language. */
 function helpOf(register: (p: Command, d: never) => void, leaf: string[]): string {
   resetDeclarations();
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   register(program, deps);
   let node = program;
   for (const name of leaf) node = node.commands.find((c) => c.name() === name)!;

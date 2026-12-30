@@ -12,7 +12,7 @@ import { ROLES, type RoleName } from '../../auth/roles.js';
 // Until MNE-001-086 the only door that created a human login was the
 // interactive wizard (`init --section users`), which reads the password with
 // hidden echo and therefore cannot run in a script. These functions are the
-// reusable service behind `mnemosine user create|list|archive`.
+// reusable service behind `mnemosyne user create|list|archive`.
 //
 // SECURITY: `public.users` sits outside RLS, so every statement here carries
 // `tenant_id` in its WHERE; the caller resolves the tenant once. The password
@@ -91,7 +91,7 @@ export function normalizeUserInput(input: CreateUserInput): { email: string; rol
 
 /**
  * The firm a user command acts on: the one named (--tenant or
- * MNEMOSINE_TENANT) when it exists, the only one when there is one, and a
+ * MNEMOSYNE_TENANT) when it exists, the only one when there is one, and a
  * refusal naming them all when there are several. Guessing would put one
  * firm's staff into another firm's books.
  */
@@ -106,7 +106,7 @@ export async function resolveUserTenant(named: string | null | undefined): Promi
   );
   if (all.rows.length === 1) return all.rows[0].id;
   if (all.rows.length === 0) {
-    throw new ValidationError('This installation has no tenant yet: mnemosine tenant create <name>.');
+    throw new ValidationError('This installation has no tenant yet: mnemosyne tenant create <name>.');
   }
   throw new ValidationError(
     'This installation has more than one tenant: name the firm with --tenant.\n' +

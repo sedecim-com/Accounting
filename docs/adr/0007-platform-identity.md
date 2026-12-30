@@ -1,4 +1,4 @@
-# ADR-0007 · Identidad de plataforma: issuer Cognito, tenant por `external_ref`, entidad por RFC, prefijo `/mnemosine/`
+# ADR-0007 · Identidad de plataforma: issuer Cognito, tenant por `external_ref`, entidad por RFC, prefijo `/mnemosyne/`
 
 - **Fecha:** 2026-09-30
 - **Estado:** aceptada por el owner (@vic2099), en [#371](https://github.com/sedecim-com/Accounting/issues/371) (MNE-001-106, comentario del 2026-09-30).
@@ -21,7 +21,9 @@ La revisión de armonía del 2026-09-26 ([`docs/platform/harmony-review.md`](../
 3. **Tenant.** No sale del token. Se resuelve por `tenants.external_ref` = uuid del tenant de `acceso-rbac` cuando el token trae el claim de tenant de Acceso; `AUTH_OIDC_TENANT_ID` sigue como modo de un solo tenant. Un claim sin coincidencia se rechaza; nunca se crea un tenant al vuelo. Migración y lector: MNE-001-264.
 4. **Entidad.** La organization de Acceso se resuelve a la `entity` del tenant por **RFC**, la misma llave natural del ADR-0004. Sin coincidencia, o con dos, se rechaza con mensaje. MNE-001-265.
 5. **Roles.** Los grupos del token (`cognito:groups`) son informativos. Se mapean a permisos de Accounting sólo por configuración; sin mapeo, un grupo no otorga nada, y un grupo desconocido nunca amplía permisos. MNE-001-266.
-6. **Prefijo del gateway.** `/mnemosine/` y la variable `MNEMOSINE_SERVICE_URL`. `/accounting` ya es de `accounting-manager`.
+6. **Prefijo del gateway.** `/mnemosyne/` y la variable `MNEMOSYNE_SERVICE_URL`. `/accounting` ya es de `accounting-manager`.
+
+   *Enmienda del owner, 2026-12-30 (MNE-001-1459).* El prefijo y la variable llevan el nombre del producto como se escribe desde esa fecha. No hay alias del anterior: ninguna ruta se había publicado con él.
 
 **Lo que se descartó:**
 

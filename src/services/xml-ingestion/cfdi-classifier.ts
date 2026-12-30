@@ -247,7 +247,7 @@ function receivedRelationHold(f: CfdiFacts, { substitutedBill: substituted, subs
         `This invoice substitutes (TipoRelacion 04)${substituted.through?.length ? `, through CFDI ${substituted.through.join(', ')},` : ''} ` +
         `CFDI ${substituted.uuid}, which is bill ${substituted.billNumber}, ` +
         `still ${substituted.status}: posting it would record the purchase twice. Void that bill first ` +
-        `(\`mnemosine bill void ${substituted.billNumber} --reason <text>\`) and run this CFDI again.`,
+        `(\`mnemosyne bill void ${substituted.billNumber} --reason <text>\`) and run this CFDI again.`,
       topic: `${RECEIVED_SUBSTITUTES_LIVE_BILL}:${substituted.uuid}`,
       basis: 'CFF art. 29-A; Anexo 20, c_TipoRelacion 04',
     };
@@ -746,8 +746,8 @@ export async function classifyParsed(
   if (lines.some((l) => l.role === 'activo_fijo')) {
     warnings.push(
       'Capitalized as a fixed asset: the amount is booked to the fixed-asset account, but the asset ' +
-        'is NOT registered on its own. Register it with `mnemosine asset create --capitalized yes ' +
-        '--source-entry <this entry>`; `mnemosine depreciation run` then takes it every month. ' +
+        'is NOT registered on its own. Register it with `mnemosyne asset create --capitalized yes ' +
+        '--source-entry <this entry>`; `mnemosyne depreciation run` then takes it every month. ' +
         'Without the asset there is no depreciation and no deduction.'
     );
   }
@@ -760,9 +760,9 @@ export async function classifyParsed(
   if (lines.some((l) => l.role === 'gasto_anticipado')) {
     warnings.push(
       'Deferred to prepaid expenses: the amount is booked to the prepaid-expenses account (1160), ' +
-        'but NO schedule accrues it on its own. Register it with `mnemosine prepaid create ' +
+        'but NO schedule accrues it on its own. Register it with `mnemosyne prepaid create ' +
         '--origin cfdi --source-entry <this entry> --start <date> --end <date>` and post it month ' +
-        'by month with `mnemosine prepaid run`. Without the schedule the expense never reaches ' +
+        'by month with `mnemosyne prepaid run`. Without the schedule the expense never reaches ' +
         'the income statement and the asset stays on the balance sheet for good.'
     );
   }

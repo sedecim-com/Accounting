@@ -104,7 +104,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine report
+// mnemosyne report
 //
 // The financial statements from the terminal. Until now they existed
 // only as HTTP endpoints and as agent tools, which means the only way a
@@ -366,60 +366,60 @@ const EJEMPLOS = {
   trialBalance: `
 Examples:
   # The activity of July 2026, by account, with the footing.
-  mnemosine report trial-balance show --period 2026-07
+  mnemosyne report trial-balance show --period 2026-07
   # Cumulative to a cutoff date, rolled up to two levels, zero balances omitted.
-  mnemosine report trial-balance show --as-of 2026-07-31 --level 2 --exclude-zero
+  mnemosyne report trial-balance show --as-of 2026-07-31 --level 2 --exclude-zero
   # The same figures as CSV, to hand over with the close.
-  mnemosine report trial-balance show --period 2026-07 --format csv --output balanza-2026-07.csv
+  mnemosyne report trial-balance show --period 2026-07 --format csv --output balanza-2026-07.csv
 `,
   balanceSheet: `
 Examples:
   # Assets, liabilities and equity at the cutoff date, in natural sign.
-  mnemosine report balance-sheet show --as-of 2026-07-31
+  mnemosyne report balance-sheet show --as-of 2026-07-31
   # At the end of a fiscal period, as JSON.
-  mnemosine report balance-sheet show --period 2026-07 --json
+  mnemosyne report balance-sheet show --period 2026-07 --json
 `,
   incomeStatement: `
 Examples:
   # Revenue, expenses and net income for one month (with NIF books, the comprehensive income too).
-  mnemosine report income-statement show --period 2026-07
+  mnemosyne report income-statement show --period 2026-07
   # The first half of the year, as markdown for the board pack.
-  mnemosine report income-statement show --since 2026-01-01 --until 2026-06-30 --format md
+  mnemosyne report income-statement show --since 2026-01-01 --until 2026-06-30 --format md
 `,
   generalLedger: `
 Examples:
   # Every posted movement of the peso bank account during July 2026.
-  mnemosine report general-ledger show --account 1111 --period 2026-07
+  mnemosyne report general-ledger show --account 1111 --period 2026-07
   # The receivables control account over a date range, as CSV.
-  mnemosine report general-ledger show --account 1120 --since 2026-07-01 --until 2026-07-31 --format csv
+  mnemosyne report general-ledger show --account 1120 --since 2026-07-01 --until 2026-07-31 --format csv
 `,
   agedReceivable: `
 Examples:
   # What customers owe, bucketed by age, as of today.
-  mnemosine report aged-receivable show
+  mnemosyne report aged-receivable show
   # As of the close date, as CSV for the AR working paper.
-  mnemosine report aged-receivable show --as-of 2026-07-31 --format csv
+  mnemosyne report aged-receivable show --as-of 2026-07-31 --format csv
 `,
   agedPayable: `
 Examples:
   # What we owe vendors, bucketed by age, as of today.
-  mnemosine report aged-payable show
+  mnemosyne report aged-payable show
   # As of the close date, as CSV for the AP working paper.
-  mnemosine report aged-payable show --as-of 2026-07-31 --format csv
+  mnemosyne report aged-payable show --as-of 2026-07-31 --format csv
 `,
   viewShow: `
 Examples:
   # Whether each reporting view still agrees with the ledger, and by how much.
-  mnemosine report view show
+  mnemosyne report view show
   # As JSON, to gate a pipeline on the drift.
-  mnemosine report view show --json
+  mnemosyne report view show --json
 `,
   viewSync: `
 Examples:
   # Rebuild every reporting view from the ledger. It is firm-wide, not per entity.
-  mnemosine report view sync
+  mnemosyne report view sync
   # Only the trial balance view, with an exclusive lock — needed the first time.
-  mnemosine report view sync --view mv_trial_balance --no-concurrently
+  mnemosyne report view sync --view mv_trial_balance --no-concurrently
 `,
 } as const;
 

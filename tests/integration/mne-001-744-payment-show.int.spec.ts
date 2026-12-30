@@ -47,9 +47,9 @@ async function run(ref: string, f: Fixture, flags: string[]): Promise<{ out: str
   process.stderr.write = (() => true) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerPaymentCommands(program, { palette: plain, shutdown: () => undefined, reportError: (e: unknown) => { errors.push(e); } });
-    await program.parseAsync(['node', 'mnemosine', 'payment', 'show', ref, '-e', f.entityId, '-t', f.tenantId, ...flags]);
+    await program.parseAsync(['node', 'mnemosyne', 'payment', 'show', ref, '-e', f.entityId, '-t', f.tenantId, ...flags]);
   } finally {
     process.stdout.write = stdout;
     process.stderr.write = stderr;

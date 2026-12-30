@@ -8,7 +8,7 @@ Esta página explica cómo está construido eso por dentro. El «qué es esto y 
 
 Este proyecto presume de rojos honestos, y esta página traiciona su propósito si los esconde detrás de la maquinaria que sí funciona.
 
-**1. La descarga masiva del SAT existe, y nunca ha hablado con el SAT real.** Está probada contra un simulador que corre dentro de las pruebas, con llaves sintéticas. `mnemosine sat download` pide (`create`), pregunta por la solicitud (`check`) y dice en qué van las anteriores (`status`, `list`); `sat package download` baja los ZIP y, con `--import`, los pasa por la ingesta de siempre. Sin `--live` ningún comando llama al SAT. La primera descarga que haga tu despacho será la primera de todas: pide un periodo corto y compáralo con lo que muestra el portal.
+**1. La descarga masiva del SAT existe, y nunca ha hablado con el SAT real.** Está probada contra un simulador que corre dentro de las pruebas, con llaves sintéticas. `mnemosyne sat download` pide (`create`), pregunta por la solicitud (`check`) y dice en qué van las anteriores (`status`, `list`); `sat package download` baja los ZIP y, con `--import`, los pasa por la ingesta de siempre. Sin `--live` ningún comando llama al SAT. La primera descarga que haga tu despacho será la primera de todas: pide un periodo corto y compáralo con lo que muestra el portal.
 
 `sat download sync` es el ciclo para cron. Trae sólo **metadatos**: la lista de los CFDI emitidos y recibidos, sin XML. Marca los que el SAT canceló, y un documento ya contabilizado cuyo CFDI se canceló lo nombra para que lo vea una persona; no lo reversa. Sin nadie presente necesita una aprobación previa por entidad ([[Seguridad-y-credenciales]]).
 
@@ -60,7 +60,7 @@ La razón de que esta costura exista es un error real: el clasificador declarati
 Para ver el rastro de un comprobante ya registrado:
 
 ```bash
-mnemosine cfdi explain <uuid>
+mnemosyne cfdi explain <uuid>
 ```
 
 ## El estatus ante el SAT: apagado significa apagado
@@ -70,7 +70,7 @@ mnemosine cfdi explain <uuid>
 El stub anterior respondía «Vigente» **siempre** en sandbox. Un CFDI cancelado por el emisor se clasificaba como vigente y el asiento se planeaba encima. Hoy, `SAT_STATUS_MODE=off` devuelve un resultado que dice que está apagado, nunca un vigente falso.
 
 ```bash
-mnemosine cfdi status sync --live
+mnemosyne cfdi status sync --live
 ```
 
 ## El IVA sobre base de flujo: LIVA art. 1-B y art. 5 fr. III
@@ -165,7 +165,7 @@ Y otro que sólo se vio porque faltaba una prueba: la resolución del lado emiti
 Durante mucho tiempo el propio código lo decía: «nada lo reintenta solo». Ya no.
 
 ```bash
-mnemosine rep reconcile
+mnemosyne rep reconcile
 ```
 
 Reintenta los REP que quedaron en `needs_review` porque la ligadura pidió decisión humana. Es idempotente de punta a punta: los nodos ya resueltos los salta el índice único, y un REP que vuelve a pedir decisión se queda aparcado con su motivo fresco.
@@ -173,7 +173,7 @@ Reintenta los REP que quedaron en `needs_review` porque la ligadura pidió decis
 El checklist de faltantes va por dirección, porque son dos obligaciones distintas:
 
 ```bash
-mnemosine rep missing list --direction received
+mnemosyne rep missing list --direction received
 ```
 
 - **`received`**: facturas PPD ya pagadas cuyo comprobante del proveedor no ha llegado. El pago ya pasó su IVA a la 1130; el REP es lo que respalda ese acreditamiento.
@@ -212,7 +212,7 @@ Un bar (clave 90101502) no es una decisión: «En ningún caso los consumos en b
 Los umbrales no están cableados: los resuelve el **panel de políticas** ([`pending-catalog.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/policy/pending-catalog.ts)) y se inyectan en el clasificador. Que esa inyección existiera y nadie la usara era un fallo real: el despacho contestaba `umbral_capitalizacion_mxn` y no cambiaba nada. Hoy `lleva_inventarios` gobierna incluso qué **opciones** se ofrecen: sólo con el valor literal `perpetuos` aparece la opción de inventario, para que un despacho a costo directo no acabe con compras capitalizadas por un clic distraído.
 
 ```bash
-mnemosine pending
+mnemosyne pending
 ```
 
 Una bifurcación de criterio contable no se pregunta al usuario en el momento ni se elige en el código: se añade al panel. Ver [[El-tablero-y-los-criterios]] y [[El-agente-y-sus-limites]].
@@ -222,11 +222,11 @@ Una bifurcación de criterio contable no se pregunta al usuario en el momento ni
 El Anexo 24 exige que cada cuenta del catálogo declare su **código agrupador**. Es la tarea de alta más pesada de un despacho mexicano, y las columnas para guardarla existían en `accounts` desde la primera migración, tipadas y **siempre nulas**: ninguna ruta las escribía. Hoy sí:
 
 ```bash
-mnemosine account map set 1130 --scheme sat-agrupador --value 118
+mnemosyne account map set 1130 --scheme sat-agrupador --value 118
 ```
 
 ```bash
-mnemosine account map check --scheme sat-agrupador
+mnemosyne account map check --scheme sat-agrupador
 ```
 
 `map check` es la compuerta de cobertura previa al XML de catálogo: lista las cuentas activas que aún no tienen valor en el esquema. El código se valida contra el `c_CodAgrup` del ejercicio (`--year`) cuando ese catálogo está sembrado; si no lo está, se guarda y el comando avisa que quedó sin validar. Los esquemas sin columna (`fs-line`, `cash-flow`, `consolidation`) se rechazan igual: fingir que se guardó un mapeo es peor que decir que aún no se puede.
@@ -234,7 +234,7 @@ mnemosine account map check --scheme sat-agrupador
 La otra pieza es el **auxiliar**, con la forma que pide el XML XC: por cuenta y periodo, el saldo inicial, cada movimiento y el final.
 
 ```bash
-mnemosine ledger auxiliary show --account 1130 --period March
+mnemosyne ledger auxiliary show --account 1130 --period March
 ```
 
 El saldo inicial es la suma de todo lo posteado antes del periodo, la misma cifra que da la balanza, aunque el mes anterior siga abierto. Mientras ese mes no esté en cierre duro, el comando avisa que el inicial todavía puede cambiar, porque una póliza posteada ahí lo mueve. Si el cierre arrastró otra cifra, se muestra la del mayor y el comando dice la diferencia.
@@ -244,9 +244,9 @@ El saldo inicial es la suma de todo lo posteado antes del periodo, la misma cifr
 ## Nómina, DIOT y lo que falta nombrar
 
 - **Nómina.** Existe el generador de CFDI tipo N con complemento Nómina 1.2, que arma el XML y lo manda al enrutador de PAC — sujeto al mismo cerrojo antisimulación que todo lo demás. La taxonomía registra el asiento base (sueldos, ISR retenido, neto por pagar); el desglose fino —IMSS del trabajador, préstamos, subsidio, incapacidades— lo maneja el módulo de nómina.
-- **DIOT.** `diot generate` la arma, `diot check` la revisa y `diot export --layout sat` saca el archivo de carga masiva (ejercicios 2025 en adelante). Presentarla en el portal es tuyo. La lista de bloqueadores: `mnemosine vendor list --no-tax-id` enumera los proveedores sin RFC en el expediente, que son los que impiden armar la declaración.
+- **DIOT.** `diot generate` la arma, `diot check` la revisa y `diot export --layout sat` saca el archivo de carga masiva (ejercicios 2025 en adelante). Presentarla en el portal es tuyo. La lista de bloqueadores: `mnemosyne vendor list --no-tax-id` enumera los proveedores sin RFC en el expediente, que son los que impiden armar la declaración.
 - **CFDI de retenciones (tipo R).** El esquema es `retenciones:Retenciones`, no `cfdi:Comprobante`: el analizador actual lo rechazaría. Necesita su propio analizador. La taxonomía ya declara su tratamiento contable, a la espera.
-- **Los números de la ley.** El límite de 2 000 pesos en efectivo (LISR 27-III), el 8.5 % de restaurantes (LISR 28-XX), las tasas del IVA, la UMA y el salario mínimo viven en una tabla con vigencia: `mnemosine legal-parameter list` los muestra. Por qué eso no es una política del despacho, en [[Jurisdicciones]].
+- **Los números de la ley.** El límite de 2 000 pesos en efectivo (LISR 27-III), el 8.5 % de restaurantes (LISR 28-XX), las tasas del IVA, la UMA y el salario mínimo viven en una tabla con vigencia: `mnemosyne legal-parameter list` los muestra. Por qué eso no es una política del despacho, en [[Jurisdicciones]].
 - **Activo fijo.** Cuando una decisión capitaliza un desembolso, el importe llega a la cuenta de activo pero el activo **no se da de alta solo**: regístralo con `asset create`, y su depreciación entra en la corrida del mes. El aviso viaja con el documento para que la falta se vea en la revisión y no al cierre del ejercicio.
 
 ## Los números no se copian: se preguntan

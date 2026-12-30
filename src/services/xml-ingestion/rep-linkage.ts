@@ -73,7 +73,7 @@ const namesOf = (invoices: NamedInvoice[]): string =>
 // reach the language catalog (plan criterion report-labels-come-from-the-catalog).
 const WAYS_OUT =
   'Si la venta sigue en pie, el error fue la anulación: mientras su CFDI siga esperando aprobación, ' +
-  'aprueba su borrador para registrar otra vez la factura y después corre `mnemosine rep reconcile`; ' +
+  'aprueba su borrador para registrar otra vez la factura y después corre `mnemosyne rep reconcile`; ' +
   'si ese CFDI ya no espera, una persona decide cómo registrarla. Si el error es el complemento, ' +
   'sustitúyelo o cancélalo en el PAC o en el portal del SAT: este sistema no cancela CFDI.';
 
@@ -444,7 +444,7 @@ export async function ligarPagoREP(opts: {
         motivo: lado === 'ap' ? reason('error.CFDI_REQUIERE_DECISION.rep_live_bills', { bills: namesOf(found.live), uuid: dr.uuid }) :
           `Las facturas ${namesOf(found.live)} están todas vivas y llevan el UUID ${dr.uuid} que este ` +
           'complemento paga. Tomar una en silencio podría liquidar la equivocada, así que no se registró ' +
-          'ni se ligó nada: cuando sólo una de ellas quede viva, corre `mnemosine rep reconcile`.',
+          'ni se ligó nada: cuando sólo una de ellas quede viva, corre `mnemosyne rep reconcile`.',
         avisos,
       };
     }

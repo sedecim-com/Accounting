@@ -22,7 +22,7 @@ import {
 // 30 April with 4,000.00 accrued kept taking 1,000.00 to expense every month
 // to December, and the run never looked at the balance again.
 //
-// The proposal leaves in `mnemosine review` ONE draft for what the ledger
+// The proposal leaves in `mnemosyne review` ONE draft for what the ledger
 // still holds of the schedule (the total less its live rows, at the cent):
 //
 //   prepaid           DR expense, or the account the person names when the
