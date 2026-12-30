@@ -32,7 +32,7 @@ import type { JurisdictionCode } from './jurisdiction.js';
 // Sin fila vigente —o con una fila que no guarda una cifra— esto LANZA. No
 // devuelve cero, ni un valor quemado, ni un
 // `{}`. El informe normativo (docs/investigacion/2026-09-06-normas-y-motores/
-// normas/fiscal-mx.md §«lo que falta») documenta el defecto contrario ya en
+// normas/fiscal-mx.md §«lo que falta»; docs/historical-documents.md) documenta el defecto contrario ya en
 // producción: sin fila del año, `getTaxParameters` devuelve `{}` y el IMSS
 // deja sus tasas en cero (`imss-calculator.ts`, `|| 0`) mientras el INFONAVIT
 // aplica un 5 % quemado sobre una UMA quemada de 113.14. Nadie ve un error:
