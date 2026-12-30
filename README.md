@@ -112,7 +112,8 @@ an accounting firm, the same in plainer words is in the release notes,
 - **IFRS is knowledge of the agent, not behavior**, and the NIF live inside the
   engines, without a module of their own. What is missing from each is in
   `docs/SCOPE.md`, «El objetivo».
-- **United States payroll is partial**: there are calculators registered for
+- **United States payroll is not part of 1.0**, and what is there is partial:
+  there are calculators registered for
   the 50 states and the District of Columbia, and only five have seeded
   parameters (PRD-003, D-03).
 - **GraphQL was retired** ([#101](https://github.com/sedecim-com/Accounting/issues/101)).

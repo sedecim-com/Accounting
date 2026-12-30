@@ -78,7 +78,7 @@ export function readEmployeeIdentifiers(raw: string): Pick<EmployeeFiscalPatch, 
     throw usageError({ key: 'payroll.employee.create.file_not_json' });
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw usageError({ key: 'payroll.employee.create.file_not_object', params: { command: 'employee import' } });
+    throw usageError({ key: 'payroll.employee.create.file_not_object' });
   }
   const unknown = Object.keys(parsed).filter((k) => !IDENTIFIER_FIELDS.has(k));
   if (unknown.length > 0) {

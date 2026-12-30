@@ -14,6 +14,7 @@ import { apReconcile } from '../../src/services/ap/ap-controls.js';
 import { construirDiot } from '../../src/services/sat/diot/index.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { registerBillCommand } from '../../src/cli/bill-command.js';
+import { textIn } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-555 (#692, part 2/3) · `bill inbox run` POSTS A RECEIVED CREDIT NOTE
@@ -300,7 +301,7 @@ describe('what the note reads besides its bill', () => {
     // MNE-001-760: the two notes' 640.00 come off the creditable side (the PUE's 1,280.00 less 640.00). The gap
     // left is the seeded PPD's 1,280.00, credited in 1130 and never paid: 640.00 against the ledger's 1,920.00.
     expect(figures.creditable.tasa16.iva).toBe('640.0000');
-    expect(findings.find((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER')?.mensaje).toMatch(/suma 640\.0000 .* es 1920\.0000/);
+    expect(textIn(findings.find((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER')!.mensaje, 'es')).toMatch(/suma 640\.0000 .* es 1920\.0000/);
   }, 120_000);
 
   // MNE-001-632 (#692): the second half of the plan's T11.

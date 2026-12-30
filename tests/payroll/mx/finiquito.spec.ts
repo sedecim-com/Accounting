@@ -490,6 +490,8 @@ describe('Finiquito MX — the separation ISR (MNE-001-375, LISR art. 93 fr. XII
     );
     expect(r.seniority_premium_note.key).toBe('payroll.finiquito.seniority_premium.not_calculated');
     expect(handed().payments).toBeNull();
+    // MNE-001-1437: the total of a dismissal says the indemnity is not in it.
+    expect(r.indemnity_note).toEqual({ key: 'payroll.finiquito.indemnity.not_included', params: { reason: 'despido' } });
   });
 });
 

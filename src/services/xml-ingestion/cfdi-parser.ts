@@ -36,6 +36,8 @@ export interface CFDIConcepto {
   };
   /** MNE-001-1003: the third party the concept is billed on behalf of, when the file says one. */
   onBehalfOf?: ThirdParty;
+  /** The file bills the concept on behalf of a third party and gives no RFC for it (MNE-001-1430). */
+  onBehalfOfUnnamed?: true;
 }
 
 /** Who an operation is carried out on behalf of: the RFC, and the name when the file gives it. */
@@ -280,14 +282,17 @@ export class CFDIParser {
    * complement PorCuentadeTerceros inside ComplementoConcepto (its schema,
    * version 1.1, requires the RFC attribute and leaves the name optional).
    */
-  private parseThirdParty(c: Record<string, unknown>): { onBehalfOf?: ThirdParty } {
-    const node = c.ACuentaTerceros as Record<string, unknown> | undefined;
-    const legacy = (c.ComplementoConcepto as Record<string, unknown> | undefined)?.PorCuentadeTerceros as
-      | Record<string, unknown>
-      | undefined;
-    const rfc = node ? node['@_RfcACuentaTerceros'] : legacy?.['@_rfc'];
-    if (!isDeclared(rfc)) return {};
-    const name = node ? node['@_NombreACuentaTerceros'] : legacy?.['@_nombre'];
+  private parseThirdParty(c: Record<string, unknown>): Pick<CFDIConcepto, 'onBehalfOf' | 'onBehalfOfUnnamed'> {
+    // An element with no attributes is parsed as '', so what counts is that the node is there.
+    const [node] = [c.ACuentaTerceros].flat() as Array<Record<string, unknown> | undefined>;
+    const [legacy] = [c.ComplementoConcepto].flat()
+      .flatMap((x) => [(x as Record<string, unknown> | undefined)?.PorCuentadeTerceros].flat())
+      .filter((x) => x !== undefined) as Array<Record<string, unknown>>;
+    const own = node !== undefined;
+    if (!own && legacy === undefined) return {};
+    const rfc = own ? node['@_RfcACuentaTerceros'] : legacy['@_rfc'];
+    if (!isDeclared(rfc)) return { onBehalfOfUnnamed: true };
+    const name = own ? node['@_NombreACuentaTerceros'] : legacy['@_nombre'];
     return { onBehalfOf: { rfc: String(rfc), ...(isDeclared(name) ? { name: String(name) } : {}) } };
   }
 

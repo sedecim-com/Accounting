@@ -1486,7 +1486,7 @@ export const E2_1: Criterio[] = [
       },
       {
         archivo: 'src/cli/mnemosine.ts',
-        de: '  if (inquilino.tenantId && !chatDbInitError && !SIN_COMPROBAR_INQUILINO.has(actionCommand.name())) {',
+        de: '  if (inquilino.tenantId && !chatDbInitError && !SIN_COMPROBAR_INQUILINO.has(actionCommand.name()) && stopsOnANewerDatabase(actionCommand)) {',
         a: "  if (inquilino.origen === 'bandera' && inquilino.tenantId && !chatDbInitError) {",
         porque: 'el escalón que el README y `mnemosine init` mandan usar —MNEMOSINE_TENANT— vuelve a quedar mudo: un .env que sobrevive a un re-seed devuelve el informe vacío con código 0',
       },

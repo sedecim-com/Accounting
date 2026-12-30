@@ -96,6 +96,11 @@ provides:
     # `annual_salary` whose `sbc` is at the LSS art. 28 ceiling (25 UMA) on the termination date.
     # `basis.daily_wage_estimate` (boolean) is true when the daily wage was reconstructed from
     # the SBC. Additive field; a call that answered 0.00 now answers 422. Rollback: revert.
+    # CONTRACT (MNE-001-1437, compatible): POST /v1/payroll/finiquito returns `indemnity_note`, a
+    # text in the response's language or null: when `termination_reason` is a dismissal or a
+    # rescission by the worker, it says that `total` carries no indemnity (LFT arts. 48 to 52). Of a
+    # rescission it does not say that one is owed: neither the cause nor its term is checked.
+    # No amount changes. Rollback: revert the commit.
     # CONTRACT: the 422 of validateBody and validateQuery is written by catalog key
     # (MNE-001-152, #151). With no supported Accept-Language (none, `*`, or only
     # unsupported languages) it stays English, and under Accept-Language en, and in
@@ -300,6 +305,15 @@ provides:
     # `journal_entries:post` besides `journal_entries:create`, or answer 403. Every built-in
     # role that holds the second holds the first; a user with a list of permissions of their
     # own may need it added.
+    # CONTRACT (MNE-001-1432, breaking by refusal): POST /v1/ai/drafts/:id/approve of an issued
+    # CFDI answers 422 ISSUED_CFDI_TYPED_INVOICE, naming them, while live invoices with no UUID
+    # hold the same sale (customer by RFC, currency, amount with or without withholdings, and
+    # the CFDI's month or three days from it); it used to create a second invoice. The way to
+    # say it is another sale is `cfdi post <uuid> --another-sale "<why>"`.
+    # CONTRACT (MNE-001-1430, breaking by refusal): the same route answers 422 VALIDATION_ERROR
+    # for an issued CFDI with concepts billed on behalf of a third party (also when the node gives
+    # no RFC), which it used to post as the entity's revenue and VAT. Rollback of both: revert the
+    # commit; nothing is migrated.
     # CONTRACT: a request that repeats an `Idempotency-Key` gets the recorded answer only if
     # it passes the permission and entity checks of the route; otherwise it answers 403.
     # CONTRACT (MNE-001-1392): what a repeated request gets back is a summary. `data.xml` of
@@ -551,6 +565,12 @@ provides:
     # entries, `inputs.customer_advances` carries the key, its value and the amount added, the
     # warning ISR-WP-ADVANCES-ADDED names it, and ISR-WP-ADVANCES keeps only what was not added,
     # by key. Under warn_only the paper is as before. No migration; the ledger does not change.
+    # CONTRACT (MNE-001-1438): `cfdi show` and `cfdi list` print `receptor_rfc` of a payroll
+    # receipt as `employee show` prints that person, also as JSON and CSV; before, as recorded.
+    # `cfdi show --format xml` of one needs `--output <file>`, a file that does not exist yet:
+    # it is created for its owner only and gets the exact bytes. Without it, or over anything
+    # already there, it exits 2 and writes nothing. Any other CFDI and the REST API are
+    # unchanged. Rollback: revert the commit; nothing is stored differently.
     # CONTRACT: each entity has a language (MNE-001-467, #651): `entity create` and `entity
     # edit` take `--language <tag>` (es-MX, en-US, es, en; `auto` goes back to its
     # jurisdiction's), any other tag exits 2, and `entity show` (json and csv included) gains
