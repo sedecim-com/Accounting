@@ -480,8 +480,13 @@ router.post('/finiquito', declararRiesgoRuta({ riesgo: 'lectura' }), requirePerm
   });
   // The note is a key (MNE-001-815): it reads in the language the request negotiated.
   const note = result.seniority_premium_note;
+  const indemnity = result.indemnity_note;
   res.json({
-    data: { ...result, seniority_premium_note: t(note.key, note.params ?? {}, responseLanguage(res)) },
+    data: {
+      ...result,
+      seniority_premium_note: t(note.key, note.params ?? {}, responseLanguage(res)),
+      indemnity_note: indemnity && t(indemnity.key, indemnity.params ?? {}, responseLanguage(res)),
+    },
     meta: meta(req),
   });
 }));

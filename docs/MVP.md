@@ -246,9 +246,9 @@ El esquema viene del [Framework de Desarrollo Agéntico](https://claude.ai/artif
 |---|---|
 | `mvp` · `ola-0` … `ola-3` · `post-mvp` | Si la issue está en la ruta y cuándo conviene hacerla |
 | `difficulty:D1` … `D4` | Puntaje de 5 dimensiones. Decide el modelo, el esfuerzo y el presupuesto de tokens ([`ROUTING.md`](ROUTING.md)) |
-| `autonomy:A1` … `A3` | Cuánta supervisión humana hay. **A3 por omisión**: el repo maneja PII y funciones financieras reguladas |
-| `status:agent-ready` | Cumple la DoR, es D1–D2 y no está bloqueada: se puede tomar hoy |
-| `status:triage` | Le falta algo de la DoR (casi siempre, dividirse), o es D3–D4 y espera el `/confirmar` de un humano |
+| `autonomy:A1` … `A3` | Cuánta supervisión humana hay. **A2 por omisión** en la etapa de pruebas; A3 en rutas reservadas ([`ROUTING.md`](ROUTING.md)) |
+| `status:agent-ready` | Cumple la DoR, tiene la confirmación que corresponda y no está bloqueada: se puede tomar hoy |
+| `status:triage` | Le falta algo de la DoR o espera el `/confirmar` que corresponda según [`ROUTING.md`](ROUTING.md) |
 | `status:needs-clarification` | Espera una decisión del dueño (sección 4). No se empieza |
 | `status:blocked` | Espera a otra issue, que se nombra en el comentario |
 

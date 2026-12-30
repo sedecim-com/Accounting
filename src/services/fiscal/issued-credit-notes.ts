@@ -5,7 +5,7 @@ import type { UnstatedSale } from './unstated-sales.js';
 import { monthsFiledBefore } from './filed-returns.js';
 import { saleSources } from './sale-sources.js';
 import { zoneForEntity } from '../policy/today.js';
-import { textIn } from '../../utils/errors.js';
+import type { KeyedText } from '../../utils/errors.js';
 import {
   desglosarDocumento,
   desgloseCero,
@@ -84,7 +84,7 @@ import { queryIssuedCreditNoteEntriesInRange, type IssuedCreditNoteEntryRow } fr
 /** One cancelled note's share of the charged side's gap with the ledger. */
 export interface NoteGapCause {
   amount: Decimal;
-  text: string;
+  text: string | KeyedText;
 }
 
 export interface IssuedCreditNotesOfRange {
@@ -300,13 +300,12 @@ export async function issuedCreditNotesOfRange(
     if (gap.abs().greaterThanOrEqualTo(CENT)) {
       out.causes.push({
         amount: gap,
-        // The frame of the tie-out is Spanish prose until MNE-001-837 keys it, so its causes join it in Spanish.
-        text: textIn(ownHere
+        text: ownHere
           ? { key: 'filing.workpaper.iva.cause_note_waits', params: { note: n.credit_note_number, entry: n.entry_number, date: n.entry_date } }
           : {
               key: 'filing.workpaper.iva.cause_note_given_back',
               params: { note: n.credit_note_number, entry: n.entry_number, date: n.entry_date, way: now.isNegative() ? 'back' : 'out' },
-            }, 'es'),
+            },
       });
     }
     if (now.isZero()) continue;

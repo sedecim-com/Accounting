@@ -37,11 +37,7 @@ Si no encuentra, el comando enumera los que se pueden cerrar. Si el mes existe p
 | Familia | Banderas | Qué acepta |
 |---|---|---|
 | **Resuelto contra el calendario** | `close` · `closing preview/check/explain/run` · `ledger auxiliary show` · `ledger check` · `ledger stale-draft list` · `ledger balance show` · `account balance show` · `entry list` · `entry export` · `invoice list` · `period show` | `2026-08`, el nombre, un fragmento inequívoco, o el uuid. Un periodo que no existe **lanza** en vez de contestar sobre la nada. |
-| **Selector de rango (reportes)** | `report trial-balance show` y los demás `report`, `bill list` | `2026-08`, `2026-Q3`, `FY2026`, `2026`, y rangos `2026-01..2026-06`. |
-
-Una advertencia sobre esa tabla, comprobada corriendo:
-
-- **`cfdi list --period` no filtra nada.** El comando declara la bandera pero su acción nunca la lee (la llamada a `listCfdis` no recibe `period`): un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`. Ahí el mes se acota con `--since` y `--until`, que sí funcionan.
+| **Selector de rango (reportes)** | `report trial-balance show` y los demás `report`, `bill list`, `receipt list`, `credit-note list`, `cfdi list`, `entry line list` | `2026-08`, `2026-Q3`, `FY2026`, `2026`, y rangos `2026-01..2026-06`. |
 
 Para ver qué hay:
 

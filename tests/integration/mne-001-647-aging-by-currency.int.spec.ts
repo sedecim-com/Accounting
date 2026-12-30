@@ -106,9 +106,10 @@ afterAll(async () => {
 });
 
 describe('MNE-001-647 · aged receivables with documents in MXN and USD', () => {
+  // With its decimals: a random id can carry the four digits.
   it('no figure of the report adds dollars to pesos (the defect printed 2 400 + 1 000 = 3 400)', async () => {
     const aging = await getAgedReceivables(f.entityId, { asOfDate: AS_OF, order: 'party' });
-    expect(JSON.stringify(aging)).not.toContain('3400');
+    expect(JSON.stringify(aging)).not.toContain('3400.00');
   });
 
   it('each row carries its currency and its book value, and the totals come out per currency', async () => {
@@ -141,7 +142,7 @@ describe('MNE-001-647 · aged receivables with documents in MXN and USD', () => 
 describe('MNE-001-647 · aged payables with documents in MXN and USD', () => {
   it('no figure of the report adds dollars to pesos (the defect printed 800 + 500 = 1 300)', async () => {
     const aging = await getAgedPayables(f.entityId, { asOfDate: AS_OF, order: 'party' });
-    expect(JSON.stringify(aging)).not.toContain('1300');
+    expect(JSON.stringify(aging)).not.toContain('1300.00');
   });
 
   it('each row carries its currency and its book value, and the totals come out per currency', async () => {
@@ -206,7 +207,7 @@ describe('MNE-001-647 · the same columns over REST and for the agent', () => {
     expect(out).toContain('"total_due":"19900.00"');
     expect(out).toContain('"currency_code":"USD"');
     expect(out).toContain('"book_amount_due":"17500.00"');
-    expect(out).not.toContain('3400');
+    expect(out).not.toContain('3400.00');
   });
 
   it("the agent's get_aged_payables: the same", async () => {
@@ -216,6 +217,6 @@ describe('MNE-001-647 · the same columns over REST and for the agent', () => {
     const out = await tool.run({ as_of_date: AS_OF });
     expect(out).toContain('"total_due":"9550.00"');
     expect(out).toContain('"book_amount_due":"8750.00"');
-    expect(out).not.toContain('1300');
+    expect(out).not.toContain('1300.00');
   });
 });
