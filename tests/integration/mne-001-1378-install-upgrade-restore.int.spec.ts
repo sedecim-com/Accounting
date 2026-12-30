@@ -153,8 +153,8 @@ describe('MNE-001-1378 · a backup restored into a new database', () => {
     process.env.DATABASE_URL = at(COPY);
     process.env.BACKUP_DATABASE_URL = at(COPY);
     try {
-      const { archivo } = await crearRespaldo({ destino: path.join(dir, 'backups'), nombre: 'codes' });
-      await restaurarRespaldo(archivo, RESTORED);
+      const backup = await crearRespaldo({ destino: path.join(dir, 'backups'), nombre: 'codes' });
+      await restaurarRespaldo(backup.archivo, RESTORED);
       // What `backup restore` tells the backup role of the installation page to run next.
       expect(restoreNextSteps(RESTORED, 'mnemosine_backup', false).map((s) => s.run)).toContain('npm run migrate');
       const restored = await listIn(RESTORED);
