@@ -69,7 +69,7 @@ Qué es cada cosa y por qué: [`docs/SCOPE.md`](SCOPE.md), [`AGENTS.md`](../AGEN
 | `src/utils/` | Utilidades: fechas de calendario, limpieza de comentarios, CSV, cifrado, secuencias, errores, y `xml-reader.ts`, el analizador compartido de XML de terceros (acentos `&#233;`, `&#10;` como espacio, atributos como texto). |
 
 Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Postgres, `tests/fixtures/` sintéticos),
-`scripts/` (instrumentos y `verify.sh`), `docs/` (rectores, wiki, auditorías) y `.github/workflows/ci.yml`.
+`scripts/` (instrumentos y `verify.sh`), `docs/` (rectores, wiki, índice de los registros fechados) y `.github/workflows/ci.yml`.
 
 ## Archivos de 1000 líneas o más: buscar y leer por rangos
 

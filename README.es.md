@@ -1,6 +1,6 @@
 # mnemosine
 
-> Gemela en español de [`README.md`](README.md) · source_sha: 20a439337b702336ac5b1e75f56a47053b092f0d
+> Gemela en español de [`README.md`](README.md) · source_sha: 27d7ef23712214720ce945c80acf24cb8c19cc6d
 
 > Agente contable de partida doble para despachos en México, desde la terminal · Tier-1 · Dominio: contabilidad · Owner: @vic2099 · Ficha: [`catalog-info.yaml`](catalog-info.yaml)
 
@@ -329,7 +329,7 @@ estatal (FIT, FICA, FUTA, SUTA, 941/940/W-2) —con parámetros sembrados para
 cinco estados y tablas por corregir— y poco más. El inventario verificado
 de qué motor existe para cada país —con sus huecos nombrados y su
 `archivo:línea`— está en
-[`docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md`](docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
+[docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
 
 La regla de diseño que ordena la internacionalización es una: **la ley no se
 decide y el criterio no se legisla.** Lo que fija la ley (tasas, topes, tablas,
@@ -425,19 +425,21 @@ Dentro del repositorio:
 - [`docs/pac-proveedores.md`](docs/pac-proveedores.md) — proveedores de timbrado.
 - [`docs/plan-catalogo.md`](docs/plan-catalogo.md) — «Doce sprints o sesenta»: el
   modelo de coste por fila y el orden por flujos.
-- [`docs/plan-cierre-brechas.md`](docs/plan-cierre-brechas.md) — las garantías
+- [docs/plan-cierre-brechas.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/plan-cierre-brechas.md) — las garantías
   heredadas, dispuestas partida por partida.
 - [`docs/jurisdicciones.md`](docs/jurisdicciones.md) — la jurisdicción como
   dimensión: el diseño rector del panel de configuración por país.
-- [`docs/investigacion/2026-09-06-normas-y-motores/`](docs/investigacion/2026-09-06-normas-y-motores/)
+- [docs/investigacion/2026-09-06-normas-y-motores/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores)
   — la investigación normativa y de motores: el inventario verificado de motores por
   jurisdicción, y las fuentes oficiales de US GAAP, IFRS/NIIF, NIF y lo fiscal de México
   y Estados Unidos.
-- [`docs/investigacion/2026-09-02-mejores-practicas/`](docs/investigacion/2026-09-02-mejores-practicas/)
+- [docs/investigacion/2026-09-02-mejores-practicas/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-02-mejores-practicas)
   — la investigación de conectores y dirección: PACs, proveedores de IA, onboarding, tablero
   gráfico, canales de mensajería y la arquitectura experimental de cuentas públicas/privadas.
   Toda liga verificada con fetch; las muertas se dicen. En la wiki: cinco páginas de «Hacia
   dónde va» derivadas de ella.
-- [`docs/auditorias/`](docs/auditorias/) — las auditorías adversariales. La de
+- [`docs/historical-documents.es.md`](docs/historical-documents.es.md) — el índice
+  de los registros fechados que salieron del árbol, y el commit donde se lee cada uno.
+- [docs/auditorias/](https://github.com/sedecim-com/accounting/tree/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias) — las auditorías adversariales. La de
   agosto abrió con siete lentes; la de septiembre subió a doce y cada hallazgo
   mayor pasó por un escéptico con el encargo de refutarlo.
