@@ -20,7 +20,9 @@ import { applyMigrations, MIGRATION_LOCK_NAME } from '../../src/database/migrate
  * The bench is a scratch database and a scratch migrations directory, so the
  * runner's real loop runs without touching the suite's shared database. Every
  * scratch migration draws from a sequence: nextval is NOT rolled back, so its
- * last value counts executions, not commits.
+ * last value counts executions, not commits. The tests share the database, so
+ * each one numbers its files after the ones before it: a run whose last number
+ * is below what is applied is an older copy, and it is refused (MNE-001-1391).
  */
 
 const ADMIN =
@@ -111,7 +113,7 @@ describe('npm run migrate under an advisory lock', () => {
     const holder = await connect();
     await holder.query('CREATE SEQUENCE waiting_runs');
     const dir = migrationsDir('waiting', {
-      '001_count.sql': "SELECT nextval('waiting_runs');",
+      '003_count.sql': "SELECT nextval('waiting_runs');",
     });
     await holder.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [MIGRATION_LOCK_NAME]);
 
@@ -133,7 +135,7 @@ describe('npm run migrate under an advisory lock', () => {
 
   it('a failing migration still releases the lock', async () => {
     const dir = migrationsDir('failing', {
-      '001_boom.sql': 'SELECT 1 / 0;',
+      '004_boom.sql': 'SELECT 1 / 0;',
     });
     const runner = await connect();
     expect(await applyMigrations(runner, { migrationsDir: dir, hardeningPath: null })).toBe(false);
@@ -156,7 +158,7 @@ describe('npm run migrate under an advisory lock', () => {
     // only warns. The migration below drops the lock itself, which is the same
     // state seen from the runner: the unlock finds nothing to release.
     const dir = migrationsDir('not-held', {
-      '001_drop_lock.sql': `SELECT pg_advisory_unlock(hashtextextended('${MIGRATION_LOCK_NAME}', 0));`,
+      '005_drop_lock.sql': `SELECT pg_advisory_unlock(hashtextextended('${MIGRATION_LOCK_NAME}', 0));`,
     });
     const runner = await connect();
     expect(await applyMigrations(runner, { migrationsDir: dir, hardeningPath: null })).toBe(false);

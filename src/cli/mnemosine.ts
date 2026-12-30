@@ -8,6 +8,7 @@ import { declararPendientes } from './kernel/riesgos-retrofit.js';
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { closeDatabase, currentTenant, initDatabase, query } from '../database/connection.js';
+import { newerMigrationsIfItSays } from '../database/newer-database.js';
 import { config } from '../config/index.js';
 import { loginWithPkce, loginWithDeviceCode } from '../auth/login-flows.js';
 import { saveToken, loadToken, clearToken, isFresh, credentialsPath } from '../auth/token-store.js';
@@ -92,6 +93,7 @@ import {
   abortedByUser,
   usageError,
   notFound,
+  blockedByState,
   exitCodeFor,
   batchExitCode,
   CliError,
@@ -1162,6 +1164,20 @@ export function skipsDatabase(actionCommand: Command): boolean {
   return NO_DB_COMMANDS.has(actionCommand.name()) || NO_DB_COMMAND_PATHS.has(commandPathOf(actionCommand));
 }
 
+// What this copy still does on a database a newer version migrated
+// (MNE-001-1391): say what is wrong, make a backup and bring one back, which are
+// right whatever the version, and what never asks the database anything. By full
+// path, and a command that is not here is refused, `init` included: it writes.
+const WORKS_ON_A_NEWER_DATABASE = new Set([
+  'doctor', 'backup create', 'backup verify', 'backup list', 'backup restore',
+  'completion', 'whoami', 'login', 'logout', 'providers', 'providers approve',
+]);
+
+/** True when this command, once the database is open, is refused if a newer version migrated it. */
+export function stopsOnANewerDatabase(actionCommand: Command): boolean {
+  return !WORKS_ON_A_NEWER_DATABASE.has(commandPathOf(actionCommand));
+}
+
 /**
  * Hojas a las que NO se les comprueba que el inquilino exista.
  *
@@ -1313,6 +1329,18 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
     chatDbInitError = err instanceof Error ? err : new Error(String(err));
   }
 
+  // Before anything of the firm is read. When the database cannot say (no table
+  // of migrations, no permission, no connection) the command goes on as always;
+  // a copy without its own migrations stops.
+  if (!chatDbInitError && stopsOnANewerDatabase(actionCommand)) {
+    const newer = await newerMigrationsIfItSays(query);
+    if (newer) {
+      throw blockedByState({
+        key: 'database.newer.refused', params: { ...newer }, lines: [{ prefix: '  → ', key: 'database.newer.way_out' }],
+      });
+    }
+  }
+
   // PEDIR UN DESPACHO QUE NO EXISTE FALLA, no devuelve un informe vacío.
   //
   // SE COMPRUEBA VENGA DE DONDE VENGA, y no sólo de la bandera. El caso
@@ -1322,7 +1350,8 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   // mandan usar—. Dejar mudo ese escalón es dejar mudo el camino que el
   // producto empuja. Cuesta una lectura por clave primaria sobre una tabla sin
   // RLS, y sólo en los comandos que ya iban a abrir base.
-  if (inquilino.tenantId && !chatDbInitError && !SIN_COMPROBAR_INQUILINO.has(actionCommand.name())) {
+  // What still works on a newer database looks up no firm in it (MNE-001-1391).
+  if (inquilino.tenantId && !chatDbInitError && !SIN_COMPROBAR_INQUILINO.has(actionCommand.name()) && stopsOnANewerDatabase(actionCommand)) {
     const estado = await estadoDelInquilino(inquilino.tenantId);
     // DURO PARA LO QUE SE TECLEÓ, RUIDOSO PARA LO QUE SE HEREDÓ.
     //
