@@ -241,11 +241,27 @@ async function resolveSinglePeriod(entityId: string, expr: string): Promise<Peri
   );
 }
 
-/** Several consecutive periods matched one expression: report their span. */
-function spanOf(rows: FiscalPeriodRow[], _expr: string): PeriodRange {
+/**
+ * Several periods matched one expression: their span, when they follow one
+ * another. «July» in two years does not name the months between, so with a gap
+ * it is refused (MNE-001-1436).
+ */
+function spanOf(rows: FiscalPeriodRow[], expr: string): PeriodRange {
+  let end = rows[0].end_date;
+  for (const row of rows.slice(1)) {
+    const next = new Date(`${end}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    if (row.start_date > next.toISOString().slice(0, 10)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.period.apart',
+        params: { period: expr, count: rows.length, names: rows.slice(0, 12).map((r) => r.period_name).join(', ') },
+      });
+    }
+    if (row.end_date > end) end = row.end_date;
+  }
   return {
     start_date: rows[0].start_date,
-    end_date: rows[rows.length - 1].end_date,
+    end_date: end,
     period_name: `${rows[0].period_name}..${rows[rows.length - 1].period_name}`,
     matched_fiscal_period: rows.length === 1,
   };
