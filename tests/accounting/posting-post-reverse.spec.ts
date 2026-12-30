@@ -439,31 +439,42 @@ describe('reverseJournalEntry · NIF B-1', () => {
   const depreciation = () =>
     asientoFalso({ status: 'posted', source_type: 'depreciation', source_id: ASSET } as Partial<JournalEntry>);
 
+  // MNE-001-1433: what instalment-return.ts asks before the mirror is written.
+  const chain = (first: Record<string, unknown>): ReglaConsulta => ({
+    cuando: /WITH RECURSIVE chain/,
+    responde: { rows: [{ id: ID.cuentaA, entry_number: 'JE-2026-00001', source_type: 'depreciation', source_id: ASSET, fiscal_period_id: 'p-1', mirrors: 0, ...first }] },
+  });
+  const LOCK: ReglaConsulta = { cuando: /FROM fixed_assets .* FOR UPDATE/, responde: { rows: [] } };
+  const root = (over: Record<string, unknown> = {}) => ({
+    subject: ASSET, id: ID.cuentaA, of_month: true, recorded: true, stands: false, net: 0,
+    month_end: '2026-03-31', day_after: '2026-04-01', entry: 'JE-2026-00007', entry_date: '2026-03-31', ...over,
+  });
+  const entries = (...rows: Record<string, unknown>[]): ReglaConsulta => ({ cuando: /WITH RECURSIVE own/, responde: { rows } });
+
   it("MNE-001-646 · a depreciation entry's reversal refreshes its asset card on the same client, scoped by the entry's entity", async () => {
-    const cf = (arnes.actual = reglasReversa(depreciation()));
+    const cf = (arnes.actual = reglasReversa(depreciation(), undefined, [chain({}), LOCK]));
     await reverseJournalEntry(ID.asiento, ID.usuario);
+    // MNE-001-1433: the run of the month waits for this one, from before its mirror is written.
+    expect(cf.coincidencias(/FROM fixed_assets .* FOR UPDATE/).map((q) => q.params)).toEqual([[ASSET, ID.entidad]]);
     expect(refreshAssetCard.mock.calls).toEqual([[cf.client, ID.entidad, ASSET]]);
     expect(followNoteReversal).not.toHaveBeenCalled();
   });
 
   it('MNE-001-1433 · the reversal of its mirror refreshes the same card: the mirror names no source, the entry it undid does', async () => {
     const mirror = asientoFalso({ status: 'posted', is_reversal: true, reverses_entry_id: ID.cuentaA } as Partial<JournalEntry>);
-    const start = { cuando: /WITH RECURSIVE chain/, responde: { rows: [{ source_type: 'depreciation', source_id: ASSET }] } };
-    const place = { cuando: /AS whole/, responde: { rows: [{ whole: true, taken: false }] } };
-    const cf = (arnes.actual = reglasReversa(mirror, undefined, [start, { cuando: /FROM fixed_assets .* FOR UPDATE/, responde: { rows: [] } }, place]));
+    const cf = (arnes.actual = reglasReversa(mirror, undefined, [chain({ mirrors: 1 }), LOCK, entries(root())]));
     await reverseJournalEntry(ID.asiento, ID.usuario);
     expect(cf.coincidencias(/WITH RECURSIVE chain/)[0].params).toEqual([ID.asiento, ID.entidad]);
     expect(refreshAssetCard.mock.calls).toEqual([[cf.client, ID.entidad, ASSET]]);
   });
 
-  it.each([['its row is gone', { whole: false, taken: false }], ['another entry holds the month', { whole: true, taken: true }]])(
-    'MNE-001-1433 · the mirror of a run\'s entry is not reversed when %s: refused by key, and nothing is written', async (_why, row) => {
+  it.each([
+    ['its row is gone', [root({ recorded: false })]],
+    ['another entry holds the month', [root(), root({ id: ID.cuentaB, stands: true, net: 1, entry: 'JE-2026-00009' })]],
+  ])(
+    'MNE-001-1433 · the mirror of a run\'s entry is not reversed when %s: refused by key, and nothing is written', async (_why, rows) => {
       const mirror = asientoFalso({ status: 'posted', is_reversal: true, reverses_entry_id: ID.cuentaA } as Partial<JournalEntry>);
-      const cf = (arnes.actual = reglasReversa(mirror, undefined, [
-        { cuando: /WITH RECURSIVE chain/, responde: { rows: [{ id: ID.cuentaA, entry_number: 'JE-2026-00001', source_type: 'depreciation', source_id: ASSET, mirrors: 1 }] } },
-        { cuando: /FROM fixed_assets .* FOR UPDATE/, responde: { rows: [] } },
-        { cuando: /AS whole/, responde: { rows: [row] } },
-      ]));
+      const cf = (arnes.actual = reglasReversa(mirror, undefined, [chain({ mirrors: 1 }), LOCK, entries(...rows)]));
       await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toMatchObject({
         code: 'MONTH_NOT_PUT_BACK',
         messageKey: { key: 'error.MONTH_NOT_PUT_BACK.posted_again', params: { entry: 'JE-2026-00007', original: 'JE-2026-00001' } },
@@ -473,12 +484,12 @@ describe('reverseJournalEntry · NIF B-1', () => {
 
   it('MNE-001-646 · a card that was not refreshed refuses the reversal', async () => {
     refreshAssetCard.mockResolvedValue(0);
-    arnes.actual = reglasReversa(depreciation());
+    arnes.actual = reglasReversa(depreciation(), undefined, [chain({}), LOCK]);
     await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toMatchObject({ code: 'ASSET_CARD_NOT_REFRESHED' });
   });
 
   it('MNE-001-646 · a depreciation entry that names no asset is refused without asking for a card', async () => {
-    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'depreciation' } as Partial<JournalEntry>));
+    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'depreciation' } as Partial<JournalEntry>), undefined, [chain({ source_id: null })]);
     await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toMatchObject({ code: 'ASSET_CARD_NOT_REFRESHED' });
     expect(refreshAssetCard).not.toHaveBeenCalled();
   });
