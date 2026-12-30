@@ -161,8 +161,8 @@ Una corrida que ocurrió contesta con `data`, haya terminado como haya terminado
 - **`files`** es lo que quedó en `out/`, con sus bytes en base64 y el nombre que se pidió. Sólo `sat package download` escribe una carpeta, y los suyos llevan dos partes: la carpeta y el archivo.
 - **`result`** es la salida estándar cuando es un solo documento JSON; si no, `null`.
 - **`resolved`** es lo que el comando escogió y nadie tecleó: la entidad (`entity`), la credencial (`credential`, una huella de su identificador), la cuenta bancaria (`account`), el día (`date`), el periodo (`period`) y los documentos (`documents`, una huella de sus identificadores). En los 75 actos de S17 trae además `content`, una huella de lo que el acto escribiría o mandaría (S13). Trae la entidad siempre que la corrida tiene una, y lo demás, sólo si lo escogió.
-- **`approval`** viene en el ensayo de un acto que aprueba una persona: el número que se aprueba (`nonce`) y hasta cuándo vale (`expires_at`). En lo demás es `null` (S17).
-- **`truncated`** es `true` cuando lo que volvía pasó de 20 MB. El texto se corta ahí. Un archivo nunca se corta: el que no cabe viene sin `content`. La terminal lo dice, y sale con 1 si el código era 0.
+- **`approval`** viene en el ensayo de un acto que aprueba una persona: el número que se aprueba (`nonce`) y hasta cuándo vale (`expires_at`). En lo demás es `null`, y también en un ensayo que no cupo entero (S17).
+- **`truncated`** es `true` cuando lo que volvía pasó de 20 MB. El texto se corta ahí. Un archivo nunca se corta: el que no cabe viene sin `content`. La terminal lo dice, y sale con 1 si el código era 0. Lo decide el servidor, que cuenta los bytes: un ensayo con `truncated` no se puede aprobar (S17).
 
 **Una negativa del propio servidor** trae `errors[]` y no trae `data`. Así distingue la terminal un 409 del comando de uno de la llave.
 
@@ -224,7 +224,7 @@ Todo es *expand*: nada publicado se renombra ni se retira, así que no hay un pa
 - **`idempotency_keys`** (migración 039) guarda la respuesta de cada llave. Está aislada por despacho y tiene una fila por despacho, alcance y llave. El alcance es el método y la dirección de la ruta: el más largo mide 44 de los 80 caracteres que caben. Lo que una corrida imprimió se guarda 30 días. Después, el servidor lo cambia por su código de salida y el identificador de su petición; lo hace al arrancar y una vez al día, sólo en las filas de `/v1/cli` y también con la pasarela apagada. La fila se queda, y con ella la llave.
 - **`audit_log`**, que sólo admite añadir, gana dos tipos de renglón, `cli_run` y `cli_approval` (S14). Su lista de acciones es cerrada, y usan `create` y `approve`, que ya están en ella.
 
-Las llaves de las corridas en curso y las aprobaciones pendientes viven en la memoria del servidor, y los archivos, en la carpeta de la petición: nada de eso sobrevive al servidor.
+Las llaves de las corridas en curso y las aprobaciones pendientes viven en la memoria del servidor, que es uno solo, y los archivos, en la carpeta de la petición: nada de eso sobrevive al servidor.
 
 **Las corridas largas sí traen una tabla (1.2, MNE-001-715).** Será propia, en una migración nueva que el dueño aprueba en ese pull request. Cada fila es de su despacho, con el mismo aislamiento en la base que las demás, y de la persona que pidió la corrida. La petición se acepta con un 202 y un número. `GET /v1/cli/runs/:id` da el estado y, al terminar, el mismo sobre de S4 (MNE-001-716). Una corrida se puede cancelar. La de otro despacho o de otra persona contesta que no existe.
 
@@ -305,8 +305,12 @@ Los 65 comandos irreversibles o externos que corre el servidor tienen `--dry-run
 - **El acto la calcula otra vez en la misma transacción que escribe,** con los asientos y sus renglones ya bloqueados y a partir de las filas que va a postear, no de una lectura anterior. Si no es la aprobada, es un conflicto: la transacción se deshace, no se postea nada y sale con 6. Compararla antes y postear después dejaría un hueco entre las dos cosas.
 - **Lo que sale al mundo se compara antes de salir,** con el documento bloqueado, y se manda lo que se comparó: no se arma otra vez.
 - **La huella es un argumento de la función que escribe,** como lo es ya el usuario: `postJournalEntry` recibe hoy el identificador y nada más. Desde la terminal no se pasa y nada cambia.
+- **Un acto de varios documentos entra completo o no entra.** La huella es de todos, en su orden. El acto los bloquea todos, los compara todos y los escribe todos en una sola transacción: si uno solo ya no es el aprobado, no se escribe ninguno. `batch post` ya usa una sola. `draft approve` revisa hoy el conjunto y después confirma una transacción por borrador, y `bill inbox run` guarda documento por documento: así, un cambio en el segundo dejaría posteado el primero. En una corrida de la pasarela usan una sola, y mientras no lo hagan no tienen ruta, tampoco para un documento. En la terminal siguen como están.
+- **Si varios documentos salen al mundo,** se bloquean y se comparan todos antes de que salga el primero. Lo que ya salió no se recoge: si después falla otro, los que faltan no se mandan, la respuesta dice cuáles salieron, y lo que falta pide otro ensayo y otra aprobación. Ese final nunca es un 6.
 
 Un comando de los 75 no tiene ruta hasta que su ensayo enseña ese contenido y su acto lo compara así: lo pone en rojo la misma prueba que mira el mapa (S9). Los casos que la cierran son tres, con una póliza de 100 por lado: cambiada a 200 antes de repetir el ensayo, un 409; cambiada entre ese ensayo y la escritura, salida 6; en los dos, la póliza sigue en borrador y no hay póliza nueva, saldo movido ni aprobación que sirva otra vez. Sin cambio, se postea una sola vez.
+
+Un acto que admite varios documentos tiene dos casos más, con dos borradores en `draft approve`: si después del último ensayo cambia sólo el segundo, sale con 6, los dos siguen en borrador, y no hay ninguna póliza ni saldo movido; si no cambia ninguno, cada uno se postea una sola vez.
 
 En los 75, el servidor repite además el ensayo antes del acto, y si ya no dice lo mismo no se hace (S17). En las otras escrituras, lo demás que se enseñó no es una promesa: otra persona puede cambiar los libros mientras tanto; el acto lo revisa todo otra vez y puede negarse.
 
@@ -350,7 +354,7 @@ La suite de conformidad (C10) recorre este camino con las 156 lecturas y compara
 2. Con un sí, abre el navegador: la persona entra otra vez en su proveedor de identidad, y esa entrada aprueba este acto y ningún otro (S17).
 3. La terminal manda el acto con `yes`, la aprobación y una llave nueva.
 4. El servidor busca la llave. Si ya tiene respuesta, la devuelve; si la corrida sigue, contesta 409; si no hay nada, sigue.
-5. Comprueba la aprobación, repite el ensayo y lo compara con el que se enseñó. Si algo no es igual, contesta y no corre nada. Si todo lo es, anota quién aprobó qué, y corre.
+5. Comprueba la aprobación y la gasta. Después repite el ensayo y lo compara con el que se enseñó. Si algo no es igual, contesta y no corre nada, y esa aprobación ya no sirve. Si todo lo es, anota quién aprobó qué, y corre.
 6. El hijo bloquea la póliza, compara sus renglones con los aprobados y la postea en la misma transacción (S13). Firma con la persona del token: es ella quien postea, en la póliza y en la bitácora.
 7. Al terminar, el servidor escribe el renglón de la corrida (S14), guarda la respuesta bajo la llave (S12) y contesta.
 8. Si la respuesta se pierde, la terminal pregunta por ella con la misma llave y recibe la misma. La póliza se posteó una vez.
@@ -395,7 +399,7 @@ Una respuesta repetida bajo la llave trae el nombre, el tamaño y el `sha256`, s
 | Límite | Valor | Por qué ése | Fuera de él |
 |---|---|---|---|
 | Tiempo | 120 segundos por corrida | El doble de los 60 que la base da a una consulta | Se detiene al hijo y se contesta 504 (g) |
-| Salida | 20 MB entre texto y archivos | Cuatro respuestas llenas a la vez caben en la memoria de un servidor pequeño | El texto se corta y el archivo que no cabe viene sin `content` (S4). Nunca se detiene una corrida por lo que escribe |
+| Salida | 20 MB entre texto y archivos | Cuatro respuestas llenas a la vez caben en la memoria de un servidor pequeño | El texto se corta y el archivo que no cabe viene sin `content` (S4). Nunca se detiene una corrida por lo que escribe, pero un ensayo así no se puede aprobar (S17) |
 | Corridas a la vez | 4 en todo el servidor | Con 5 conexiones cada una, más las 20 del servidor, son 40 de las 100 que PostgreSQL da de fábrica | 503: no hubo lugar y no arrancó nada |
 | Archivos | 50, que sumen 7 MB | En base64, 7 MB ocupan 9,786,712 bytes de los 10,485,760 que la API acepta | 422 por el número y 413 por el tamaño |
 | Texto | 100,000 bytes cada uno y 1 MB entre todos | Lo que cabe en la terminal: Linux no acepta un argumento de 131,072 bytes | 422 |
@@ -406,7 +410,7 @@ Son constantes con su razón escrita al lado, no configuración. La respuesta di
 
 **(g) Una escritura que el límite de tiempo detiene.** A los 120 segundos el servidor manda al hijo la misma señal que Ctrl-C. El programa deja lo que hacía, cierra la base y sale con 130; tarda hasta 8.5 segundos, así que a los 10 se le termina por la fuerza. Entonces:
 
-- **Decide la transacción del comando:** entra completa o no entra. La que ya se estaba confirmando puede alcanzar a entrar mientras el programa cierra. Un comando que trabaja por partes, como `bill inbox run`, que guarda documento por documento, puede dejar unas hechas y otras no.
+- **Decide la transacción del comando:** entra completa o no entra. La que ya se estaba confirmando puede alcanzar a entrar mientras el programa cierra. Los 75 actos de S17 entran enteros o no entran, aunque sean de varios documentos (S13). Lo que ya salió al mundo no se recoge, y otra escritura que trabaje por partes puede dejar unas hechas y otras no.
 - **La respuesta dice que el final no se conoce.** Es un 504 con `data`, `exit_code` 130 y una última línea en `stderr` que dice que la detuvo el límite de tiempo y dónde mirar cómo quedó (S13): para `bill inbox run`, por ejemplo, `bill inbox list`; y `audit list`, quien puede leer la bitácora.
 - **La llave hace seguro el reintento.** La misma petición con la misma llave recibe la misma respuesta y no corre nada. Quien ya miró y decide repetir el acto vuelve a teclear el comando, y ésa es una llave nueva.
 
@@ -417,7 +421,7 @@ Una sola regla para las 195 escrituras que corre el servidor:
 1. **Entra sólo por su cabecera.** Hasta 200 caracteres, letras, números y `_ . : @ + / = -`.
 2. **Toda escritura la acepta:** las 60 irreversibles, las 5 externas y las 130 que se deshacen. Las lecturas no la miran.
 3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición del mismo comando, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir la misma persona, la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, ni la aprobación, porque no cambian el acto. Cada comando lleva sus propias llaves (S16): la de uno no choca con la de otro. Con `Idempotency-Replay-Only`, una llave sin respuesta es un 412 y no arranca nada. Antes de repetir una respuesta se vuelve a pedir el permiso.
-4. **Se guardan tres finales:** la corrida que terminó con 0 o con 11, porque también con 11 quedó algo hecho, la pregunta o el borrador que espera a una persona; la que no terminó por sí misma (la detuvo el límite de tiempo, el apagado o una señal), porque no se sabe si escribió; y la que al terminar no tenía a quién contestar, con cualquier otro código. Dos finales no se guardan nunca, tampoco si no había a quién contestar: el 10, y el 6 de una corrida que escogió otra cosa que el `resolved` que se le mandó (S13). En los dos no se escribió nada, y el sí que llega después con la misma llave es la misma petición: guardados, recibiría la respuesta vieja y el acto no se haría. Cualquier otro final deja libre la llave: la persona vio el motivo, lo corrige y repite, como en la terminal.
+4. **Se guardan tres finales:** la corrida que terminó con 0 o con 11, porque también con 11 quedó algo hecho, la pregunta o el borrador que espera a una persona; la que no terminó por sí misma (la detuvo el límite de tiempo, el apagado o una señal), porque no se sabe si escribió; y la que al terminar no tenía a quién contestar, con cualquier otro código. Dos finales no se guardan nunca, tampoco si no había a quién contestar: el 10, y el 6 de una corrida que escogió otra cosa que el `resolved` que se le mandó (S13). En los dos no se escribió nada, tampoco en un acto de varios documentos, que entra completo o no entra, y el sí que llega después con la misma llave es la misma petición: guardados, recibiría la respuesta vieja y el acto no se haría. Cualquier otro final deja libre la llave: la persona vio el motivo, lo corrige y repite, como en la terminal.
 5. **Se le pasa al comando sólo si la honra:** 31 lo hacen, bajo su propio alcance. Otros 27 no la necesitan, 10 la rechazan y 127 no la ofrecen: a ésos no les llega, y los protege lo que guarda el servidor.
 6. **Se guarda el sobre sin los bytes de los archivos:** quedan su nombre, su tamaño y su `sha256`. Se guarda en la base del propio despacho, y lo impreso, sólo 30 días (S16). Quien usa la misma llave más tarde recibe el código de salida y el aviso de que el texto ya no está, y no corre nada.
 7. **Un acto de los 75 pide `dryRun` o `yes`;** sin uno de los dos es un 400, y con `yes` y sin una aprobación que valga, un 403 (S17). Ninguno arranca nada. No los piden las cuatro consultas de S13, los seis comandos sin `--live`, ni quien sólo pregunta por una respuesta.
@@ -437,7 +441,8 @@ La tabla habla de la primera respuesta a un envío. Mientras la terminal pregunt
 | El proveedor de identidad no contesta | 502 | Sale con 8 |
 | La persona no tiene el permiso, no alcanza la entidad que nombró o no alcanza ninguna | 403 | Sale con 7 |
 | Falta la aprobación de una persona, venció, ya se usó o es de otro acto (S17) | 403, que dice cuál de las cuatro | Sale con 7. No corrió nada: se ensaya y se aprueba otra vez |
-| Lo que el ensayo enseñó ya cambió (S17) | 409 | Sale con 6. No corrió nada |
+| El ensayo no cabe entero en la respuesta (S4, S17) | El del código del ensayo, con `truncated` y sin `approval` | Enseña lo que llegó, dice que así no se puede aprobar, no pregunta y sale con 1. Se hace con menos documentos o en el servidor |
+| Lo que el ensayo enseñó ya cambió (S17) | 409 | Sale con 6. No corrió nada: se ensaya y se aprueba otra vez, aunque todo vuelva a quedar como estaba |
 | Lo que se iba a escribir cambió después de repetir el ensayo (S13) | El del código 6 del comando | Sale con 6. La transacción se deshizo: no se escribió nada, y se ensaya y se aprueba otra vez |
 | La persona alcanza varias entidades y no nombró una | 400, con sus nombres | Sale con 2 |
 | Una opción desconocida o un archivo mal nombrado | 422, que lo nombra | Sale con 4 |
@@ -598,12 +603,19 @@ No la piden los ensayos, las cuatro consultas de S13, los seis comandos sin `--l
 
 **Cómo se da:**
 
-1. **El ensayo la ofrece.** Si termina con 0, su respuesta trae en `approval` un número al azar que vale 10 minutos y una sola vez. El servidor recuerda a qué está atado: la persona, la entidad, el comando con sus argumentos, opciones y archivos, lo que el ensayo dijo y su `resolved`, con la huella del contenido que enseñó.
+1. **El ensayo la ofrece, si se enseñó entero.** Si termina con 0 y su respuesta no va cortada, trae en `approval` un número al azar que vale 10 minutos y una sola vez. Con `truncated` no hay número, y sin número no hay nada que aprobar: la huella estaría completa, pero la persona no habría visto los renglones que faltan. El servidor recuerda a qué está atado: la persona, la entidad, el comando con sus argumentos, opciones y archivos, lo que el ensayo dijo y su `resolved`, con la huella del contenido que enseñó.
 2. **La persona entra otra vez.** Con su sí, la terminal abre el navegador en el proveedor de identidad y pide una entrada nueva (`prompt=login` y `max_age=0`), con ese número como `nonce`. El proveedor devuelve un *ID token* firmado que trae el `nonce` y la hora de la entrada (`auth_time`). Una sesión que ya estaba abierta en el navegador no sirve: su hora es anterior.
 3. **La terminal manda el acto** con `yes` y ese *ID token* en `Approval-Proof`.
-4. **El servidor lo comprueba:** la firma, el emisor, que se emitió para la terminal (`AUTH_OIDC_CLIENT_ID`), que la entrada no es anterior al ensayo, que es del mismo usuario de mnemosine que el token de acceso, por su `sub` o por su correo verificado, y que el número sigue vivo y es el de esa petición. Si falta o no vale, es un 403 y no corre nada, diga lo que diga el cliente.
-5. **Repite el ensayo** y lo compara con el que se enseñó, también en su huella. Si ya no es el mismo, es un 409 y no corre nada: así, una póliza que alguien editó entre la pregunta y el sí no se postea. El hijo recibe el `resolved` que el servidor recordó, no el que mande el cliente, y lo compara también (S13). El ensayo y el acto comparten los 120 segundos.
-6. **Lo anota y después corre.** El renglón de la aprobación entra a la bitácora, que sólo admite añadir, antes que el acto (S14). Si no se pudo escribir, el acto no corre. El número se gasta ahí, termine como termine el acto.
+4. **El servidor lo comprueba:** la firma, el emisor, que se emitió para la terminal (`AUTH_OIDC_CLIENT_ID`), que la entrada no es anterior al ensayo, que es del mismo usuario de mnemosine que el token de acceso, por su `sub` o por su correo verificado, y que el número es el de esa petición. Si falta o no vale, es un 403 y no corre nada, diga lo que diga el cliente.
+5. **Gasta el número antes de repetir nada.** Ver que sigue vivo y quitarlo de la memoria es una sola operación, sin nada en medio: de dos envíos simultáneos con la misma aprobación, uno sigue y el otro recibe un 403. Desde ahí no vuelve, termine como termine lo que sigue: con un 409, con un error o con el servidor caído. Antes de gastarlo, el envío ya apartó su llave (S12) y su lugar entre las cuatro corridas (S7), así que un 409 de la llave o un 503 no se lo quitan a la persona.
+6. **Repite el ensayo** y lo compara con el que se enseñó, también en su huella. Si ya no es el mismo, o esta vez no cupo entero, es un 409 y no corre nada: así, una póliza que alguien editó entre la pregunta y el sí no se postea. El hijo recibe el `resolved` que el servidor recordó, no el que mande el cliente, y lo compara también (S13). El ensayo y el acto comparten los 120 segundos.
+7. **Lo anota y después corre.** El renglón de la aprobación entra a la bitácora, que sólo admite añadir, antes que el acto (S14). Si no se pudo escribir, el acto no corre.
+
+**Los casos que lo cierran:**
+
+- **Una aprobación que ya se negó.** Una póliza de 100 se ensaya y se aprueba; pasa a 200, y el envío recibe un 409; vuelve a 100, y el mismo envío con esa aprobación recibe un 403. Sigue en borrador, y no hay saldo movido.
+- **Dos envíos a la vez** con la misma aprobación y llaves distintas: corre uno, el otro recibe un 403 y hay una sola póliza posteada. Con la misma llave, el segundo recibe el 409 de la llave (S12).
+- **Un ensayo en el límite.** Con 20 MB exactos trae `approval`; con un byte más, o con un archivo que no cupo, no la trae, y el acto recibe un 403 aunque la terminal lo mande.
 
 El *ID token* sólo aprueba: no abre ninguna ruta, no se guarda y no va al registro. Si el proveedor no devuelve el `nonce` o la hora, no hay aprobación y esos actos no corren a distancia. Tampoco sirve la entrada con código de `mnemosine login`, la de una máquina sin navegador, porque no lleva `nonce`.
 
@@ -707,7 +719,7 @@ El diseño es para los dos lugares (RS-7). En el clúster cambia esto:
 
 - la persona, el despacho, la entidad y los permisos, como dice la tabla de S8;
 - el prefijo `/mnemosine/` y `MNEMOSINE_SERVICE_URL` (ADR-0007, punto 6);
-- las llaves en curso, que necesitan un lugar común cuando hay más de un servidor;
+- las llaves en curso y las aprobaciones pendientes, que necesitan un lugar común cuando hay más de un servidor, y gastar una sigue siendo una sola operación;
 - la bóveda, que ahí toma su identidad del clúster: a la lista (e) se añaden `AWS_ROLE_ARN` y `AWS_WEB_IDENTITY_TOKEN_FILE`;
 - quien opera el servidor, que pasa a ser persona encargada (§6).
 

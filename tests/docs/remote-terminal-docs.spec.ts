@@ -360,16 +360,16 @@ describe('SD-004 · how the remote terminal is built', () => {
   });
 
   it('ties an approval to one act, one person and a sign-in made after the rehearsal', () => {
-    const steps = [1, 2, 3, 4, 5, 6].map((n) => rule(choice('S17'), n));
+    const steps = [1, 2, 3, 4, 5, 6, 7].map((n) => rule(choice('S17'), n));
     expect(lacks(steps[0], ['la persona', 'la entidad', '`resolved`', '10 minutos', 'una sola vez'])).toEqual([]);
     expect(lacks(steps[1], ['`nonce`', '`auth_time`', '`prompt=login`'])).toEqual([]);
     expect(lacks(steps[3], ['403', 'no corre nada', 'no es anterior al ensayo', 'diga lo que diga el cliente'])).toEqual([]);
-    expect(lacks(steps[4], ['409', 'no corre nada'])).toEqual([]);
-    expect(lacks(steps[5], ['antes que el acto', 'el acto no corre'])).toEqual([]);
+    expect(lacks(steps[5], ['409', 'no corre nada'])).toEqual([]);
+    expect(lacks(steps[6], ['antes que el acto', 'el acto no corre'])).toEqual([]);
     expect(passage(choice('S14'), '`cli_approval`')).toContain('Nunca el token');
     expect(choice('S3')).toContain('| `Approval-Proof` |');
     expect(rows(failing, /^Falta la aprobación/).join(' ')).toContain('No corrió nada');
-    for (const letter of ['(a)', '(b)', '(c)', '(d)']) expect(owed('RF-13')).toContain(letter);
+    for (const letter of ['(a)', '(b)', '(c)', '(d)', '(e)', '(f)']) expect(owed('RF-13')).toContain(letter);
     expect(owed('RF-07'), 'a flag is not an approval').toMatch(/\(b\)[^)]*también con `--yes`/);
   });
 
@@ -383,6 +383,41 @@ describe('SD-004 · how the remote terminal is built', () => {
     expect(lacks(proof, ['antes de repetir el ensayo', 'entre ese ensayo y la escritura', 'sigue en borrador', 'una sola vez'])).toEqual([]);
     expect(choice('S17'), 'no gap is left as accepted').not.toContain('lo detienen sólo');
     expect(owed('RF-13')).toMatch(/\(d\)[^(]*el importe de un renglón[^(]*entre el último ensayo y la escritura[^(]*una sola vez/);
+  });
+
+  it('writes every document of an act or none, in one transaction', () => {
+    const whole = passage(choice('S13'), '**Un acto de varios documentos');
+    expect(lacks(whole, ['los bloquea todos', 'los compara todos', 'en una sola transacción', 'no se escribe ninguno', 'no tienen ruta'])).toEqual([]);
+    expect(lacks(whole, ['batch post', 'draft approve', 'bill inbox run'].map((command) => `\`${command}\``))).toEqual([]);
+    expect(lacks(passage(choice('S13'), '**Si varios documentos salen al mundo'), ['antes de que salga el primero', 'otra aprobación', 'nunca es un 6'])).toEqual([]);
+    const proof = passage(choice('S13'), 'tiene dos casos más');
+    expect(lacks(proof, ['cambia sólo el segundo', 'los dos siguen en borrador', 'ninguna póliza ni saldo movido', 'una sola vez'])).toEqual([]);
+    expect(rule(choice('S12'), 4), 'the ending that is not kept wrote nothing').toContain('entra completo o no entra');
+    expect(choice('S7'), 'no act of the 75 stops halfway').not.toContain('como `bill inbox run`, que guarda');
+    expect(owed('RF-13')).toMatch(/\(e\)[^(]*varios documentos[^(]*no se escribe ninguno/);
+    expect(rows(section(PRD, '8. '), /^P-4$/).join(' ')).toContain('entran todos o ninguno');
+  });
+
+  it('spends an approval before the rehearsal is run again, whatever comes after', () => {
+    const spent = rule(choice('S17'), 5);
+    expect(lacks(spent, ['una sola operación', '403', 'con un 409', 'el servidor caído', 'un 503 no se lo quitan'])).toEqual([]);
+    expect(rule(choice('S17'), 7), 'it is not spent later').not.toContain('se gasta');
+    expect(lacks(passage(choice('S17'), '**Una aprobación que ya se negó'), ['409', 'vuelve a 100', '403', 'Sigue en borrador'])).toEqual([]);
+    expect(lacks(passage(choice('S17'), '**Dos envíos a la vez'), ['corre uno', '403', 'una sola póliza'])).toEqual([]);
+    expect(part(SD, 'Flujo 2 · ')).toMatch(/la gasta\. Después repite el ensayo/);
+    expect(part(SD, 'El clúster de Sedecim')).toContain('las aprobaciones pendientes');
+    expect(owed('RF-13')).toMatch(/\(c\)[^(]*aunque la primera no haya hecho nada[^(]*corre uno solo/);
+  });
+
+  it('offers no approval of a rehearsal that was not shown whole', () => {
+    expect(lacks(rule(choice('S17'), 1), ['no va cortada', '`truncated`', 'sin número no hay nada que aprobar'])).toEqual([]);
+    expect(rule(choice('S17'), 6)).toContain('no cupo entero');
+    expect(passage(choice('S4'), '- **`approval`**')).toContain('no cupo entero');
+    expect(passage(choice('S4'), '- **`truncated`**')).toContain('no se puede aprobar');
+    expect(rows(choice('S7'), /^Salida$/).join(' ')).toContain('no se puede aprobar');
+    expect(lacks(passage(choice('S17'), '**Un ensayo en el límite'), ['20 MB exactos', 'un byte más', 'un archivo que no cupo', '403'])).toEqual([]);
+    expect(rows(failing, /^El ensayo no cabe entero/).join(' ')).toContain('sin `approval`');
+    expect(owed('RF-13')).toMatch(/\(f\)[^(]*no ofrece aprobación/);
   });
 
   it('never serves as a read the option of a read that asks the SAT and writes', () => {
