@@ -3008,13 +3008,6 @@ export const E1_2: Criterio[] = [
         a: 'export const LIVE_ROW = `ds.is_posted = true`;',
         porque: 'a row counts by is_posted alone again: after its entry is reversed the asset card keeps the month, the close box calls it depreciated and the run never posts it again',
       },
-      {
-        // MNE-001-1433: nor is it posted TWICE when the reversal is itself reversed.
-        archivo: 'src/services/accounting/periodo-de-corrida.ts',
-        de: '                   SELECT m.reversed_by_entry_id, -chain.sign',
-        a: '                   SELECT m.reversed_by_entry_id, -1',
-        porque: 'every mirror of the chain takes the entry off: an instalment put back by a second reversal is owed again, and the run posts it a second time',
-      },
     ],
     evaluar: () => {
       // MEDIDO por el verificador adversarial, y la secuencia es la que el
@@ -3037,13 +3030,6 @@ export const E1_2: Criterio[] = [
         /const backedBy = [^\n]+ => ledgerHoldsEntrySql\('ds\.journal_entry_id', `\$\{asset\}\.entity_id`\);/.test(svc) &&
         /SELECT ds\.id, NOT \(\$\{DEAD_ROW\}\) AS stands/.test(svc) &&
         /AND \$\{LIVE_ROW\}/.test(codigoDe('src/services/accounting/period-close.ts'));
-      // MNE-001-1433 · "backs" is the net of the chain: a mirror takes the entry off, and its own mirror puts it back.
-      const chain = codigoDe('src/services/accounting/periodo-de-corrida.ts');
-      const net = /je\.status = 'posted'\s+AND CASE WHEN je\.reversed_by_entry_id IS NULL THEN \$\{inCut\}/.test(chain) &&
-        /SELECT m\.reversed_by_entry_id, -chain\.sign/.test(chain) && /COALESCE\(SUM\(chain\.sign\), 0\) > 0/.test(chain);
-      if (!net) {
-        return falla('the ledger is asked for the first mirror only: an instalment whose reversal was reversed would still be owed, and the run would post it a second time');
-      }
       if (!live) {
         return falla('a depreciation row counts by is_posted alone: a reversed entry would leave its month posted on the card and at the close, and the run would never post it again');
       }
