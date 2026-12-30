@@ -1125,16 +1125,15 @@ describe('what the record also explains another way is asked, not taken as prove
         expect(text, said).not.toContain('2026-08 (');
       }
       // The DIOT declared July whole, as the ledger credited it: the papers and what is held add up to the same, to the
-      // cent the ledger parks in. The paper nets what an undone payment withheld against what August's own withholds, where
-      // the DIOT gives it back whole: that part is stated here, and waits in August's paper, not lost nor credited twice.
+      // cent the ledger parks in, whichever is reversed.
       expect(july.credited16, said).toBe(JULY.paid);
-      const undoneInJuly = undone.filter((i) => i < 2).length;
-      const netted = undone.some((i) => i === 2) ? 0 : undoneInJuly * 0.0067;
       const apart = Number(july.credited16) + Number(august.credited16) + Number(JULY.withheld) - Number(declared7.credited16) - Number(declared8.credited16);
-      expect(Math.abs(apart - netted), said).toBeLessThan(0.005);
+      expect(Math.abs(apart), said).toBeLessThan(0.005);
       // What July's return carried, what August credits and what waits for its remittance: the IVA of what stays paid, once.
       const standing = PARTS.reduce((s, part, i) => s + (undone.some((u) => u === i) ? 0 : Number(part)), 0) * 1600 / 9533.33;
       expect(Math.abs(Number(declared7.credited16) + Number(august.credited16) + Number(august.withheld.awaitingRemittance) - standing), `once, ${said}`).toBeLessThan(0.005);
+      // Both net what an undone payment withheld against what August's own withholds, and the ledger gives it back whole.
+      const netted = undone.some((i) => i === 2) ? 0 : undone.length * 0.0067;
       expect(august.tieOut, `the tie-out names what was netted once it passes a cent, ${said}`).toHaveLength(netted > 0.01 ? 1 : 0);
       if (undone.some((i) => i === 2)) continue; // August has nothing in favour to take to the entry.
       const { moves } = await settle(8);
@@ -1231,7 +1230,7 @@ describe('the DIOT of a month that undoes one payment and makes another', () => 
       for (const m of [7, 8, 9]) {
         const d = await construirDiot({ ...scope(), anio: 2026, mes: m });
         got.push(d.renglones.reduce((sum, r) => sum + Number(r.desglose.tasa16.iva), 0) - (m === 9 ? 160 : 0));
-        for (const h of d.hallazgos) if (h.codigo === 'DIOT-WITHHELD-VAT-NOT-DECLARED') named += Number((h.mensaje as { params: { amount: string } }).params.amount);
+        for (const h of d.hallazgos) if (h.codigo === 'DIOT-WITHHELD-VAT-NOT-DECLARED') named += Number((h.mensaje as { params: Record<string, string> }).params.amount);
       }
       const said = `${c.title}: ${got.map((v) => v.toFixed(4)).join(', ')}; named ${named}`;
       const [expected, namedByHand] = when === 'today' ? [c.today, c.named] : [c.early, 0];
