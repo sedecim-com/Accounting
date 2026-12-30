@@ -37,6 +37,29 @@ export interface MoneyLine {
   exchange_rate: string | null;
 }
 
+/** The refunds of a credit note, and the side of their entry the money is on: in from a vendor, out to a customer. */
+const REFUND_MONEY_SIDE: Readonly<Record<string, 'debit_amount' | 'credit_amount'>> = {
+  vendor_credit_refund: 'debit_amount', credit_note_refund: 'credit_amount',
+};
+
+/**
+ * The money accounts of one entry. A refund's own line tells it (MNE-001-1251): its bank account may be linked to
+ * another ledger account since, and the one the money moved be of no bank now, or of another. Any other entry is read
+ * by `today`: the ledger accounts of the bank accounts and of the bank role. `undoes` is the source of the entry a
+ * mirror reverses, whose sides are the other way round.
+ */
+export function moneyAccountsOf(
+  entry: { source_type: string | null; undoes?: string | null },
+  lines: readonly Pick<MoneyLine, 'account_id' | 'debit_amount' | 'credit_amount'>[],
+  today: ReadonlySet<string>
+): ReadonlySet<string> {
+  const own = REFUND_MONEY_SIDE[entry.source_type ?? ''];
+  const mirrored = REFUND_MONEY_SIDE[entry.undoes ?? ''];
+  const side = own ?? (mirrored === undefined ? undefined : mirrored === 'debit_amount' ? 'credit_amount' : 'debit_amount');
+  if (side === undefined) return today;
+  return new Set(lines.filter((l) => new Decimal(l[side] ?? '0').greaterThan(0)).map((l) => l.account_id));
+}
+
 /** What one entry moved on one money account: positive when the money went out. */
 export interface MoneyLeg {
   accountId: string;
@@ -99,18 +122,20 @@ export function transferredLeg(from: MoneyLeg, to: MoneyLeg, sameCurrency: boole
  * or undefined when the command would refuse the entry: a source that keeps
  * its own trace, a movement one node cannot tell, or a money account that is
  * no registered bank account. `bankAccounts` holds the ledger accounts of the
- * registered ones.
+ * registered ones. A refund that `namesItsBank` takes that account, whatever
+ * ledger account it has now.
  */
 export function traceCommandFor(
   entry: { entry_number: string; source_type: string | null; is_reversal: boolean },
   legs: readonly MoneyLeg[],
-  bankAccounts: ReadonlySet<string>
+  bankAccounts: ReadonlySet<string>,
+  namesItsBank = false
 ): string | undefined {
   if (!takesOwnTrace(entry.source_type, entry.is_reversal)) return undefined;
   const m = movementOf(legs);
   if (m.direction === null) return undefined;
   const moved = m.direction === 'own' ? [m.from, m.to] : [m.leg];
-  if (!moved.every((l) => bankAccounts.has(l.accountId))) return undefined;
+  if (!namesItsBank && !moved.every((l) => bankAccounts.has(l.accountId))) return undefined;
   // NOTE: the finding it joins is Spanish prose, so its placeholders are rendered in Spanish too.
   return textIn({ key: `anexo24.voucher.trace_command.${m.direction}`, params: { number: entry.entry_number } }, 'es');
 }

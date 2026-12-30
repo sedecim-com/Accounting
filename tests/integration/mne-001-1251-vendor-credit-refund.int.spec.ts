@@ -956,12 +956,25 @@ describe('the command the refusal of a mirror gives records the same refund agai
     const traced = async (entryId: string) => (await rows<{ bank: string }>(
       'SELECT bank_account_id AS bank FROM journal_entry_payment_traces WHERE journal_entry_id = $1 AND entity_id = $2', [entryId, f.entityId]
     )).map((r) => r.bank);
-    /** The transfer the voucher file of October declares for this entry. */
-    const declared = async (entryId: string): Promise<string> => {
+    /** The transfer the voucher file of October declares for this entry, and what its findings say of it. */
+    const inFile = async (entryId: string): Promise<{ transfer: string; findings: { check: string; text: string }[] }> => {
       const [{ number }] = await rows<{ number: string }>('SELECT entry_number AS number FROM journal_entries WHERE id = $1', [entryId]);
-      const { xml } = await generarPolizas(f.entityId, { periodo: f.periodos[10], solicitud: { tipo: 'AF', numOrden: 'ABC1234567/26' }, dryRun: true });
-      const voucher = xml.split('<PLZ:Poliza ').find((v) => v.includes(`NumUnIdenPol="${number}"`)) ?? '';
-      return /<PLZ:Transferencia [^>]*>/.exec(voucher)?.[0] ?? '';
+      const file = await generarPolizas(f.entityId, { periodo: f.periodos[10], solicitud: { tipo: 'AF', numOrden: 'ABC1234567/26' }, dryRun: true });
+      const voucher = file.xml.split('<PLZ:Poliza ').find((v) => v.includes(`NumUnIdenPol="${number}"`)) ?? '';
+      return {
+        transfer: /<PLZ:Transferencia [^>]*>/.exec(voucher)?.[0] ?? '',
+        findings: file.hallazgos.filter((h) => h.referencia === number).map((h) => ({ check: h.check, text: h.detalle })),
+      };
+    };
+    const declared = async (entryId: string) => (await inFile(entryId)).transfer;
+    /** The refusal of the second one, which names the one that moved the money, and nothing written. */
+    const refusesTheSecond = async (entryId: string) => {
+      const refusal = await trace(entryId, second).then(() => 'accepted' as const, (e: AppError) => e);
+      expect(refusal).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        messageKey: { key: 'entry.trace.bank_not_of_refund', params: { id: bankId, said: 'Operativa 1251', account: `Gemela de ${whose}` } },
+      });
+      expect(await traced(entryId)).toEqual([]);
     };
     const ourSide = (clabe: string) => (whose === 'a vendor' ? `CtaDest="${clabe}"` : `CtaOri="${clabe}"`);
     const throughA = async () => entryIn(await leaf(family, [
@@ -990,20 +1003,46 @@ describe('the command the refusal of a mirror gives records the same refund agai
 
     it('the trace takes the one the refund was recorded through, also with its ledger account in the hands of the second one, and the voucher declares that one', async () => {
       const [before, entryId] = [await throughA(), await throughA()];
-      expect(await keyOf(trace(before, second))).not.toBe('');
+      // Each on its own ledger account: the refusal is the same one, and names the first too.
+      await refusesTheSecond(before);
       await trace(before, bankId);
       expect(await declared(before)).toContain(ourSide(CLABE.a));
       await inherit();
       try {
-        const refusal = await trace(entryId, second).then(() => undefined, (e: AppError) => e);
-        expect(refusal).toMatchObject({ messageKey: { key: 'entry.trace.bank_not_of_refund', params: { id: bankId, said: 'Operativa 1251', account: `Gemela de ${whose}` } } });
-        expect(await traced(entryId)).toEqual([]);
+        await refusesTheSecond(entryId);
         await trace(entryId, bankId);
         expect(await traced(entryId)).toEqual([bankId]);
         expect(await declared(entryId)).toContain(ourSide(CLABE.a));
       } finally {
         await giveBack();
       }
+    }, 180_000);
+
+    it('with the ledger account it moved in the hands of no bank account, the voucher keeps its transfer, or its finding, and the trace is still taken', async () => {
+      const MISSING = 'poliza-con-dinero-sin-rastro';
+      const [withTrace, without] = [await throughA(), await throughA()];
+      await trace(withTrace, bankId);
+      const kept = await inFile(withTrace);
+      expect(kept).toMatchObject({ transfer: expect.stringContaining(ourSide(CLABE.a)) });
+      expect(kept.transfer).toContain('Monto="50.00"');
+      const asked = await inFile(without);
+      expect(asked.findings).toMatchObject([{ check: MISSING, text: expect.stringContaining('entry trace record') }]);
+
+      await link(bankId, spare);
+      try {
+        expect(await inFile(withTrace)).toEqual(kept);
+        expect(await inFile(without)).toEqual(asked);
+        await refusesTheSecond(without);
+        await trace(without, bankId);
+        expect(await traced(without)).toEqual([bankId]);
+        expect((await inFile(without)).transfer).toBe(kept.transfer);
+        // What undoes it moved the same money back, and the file still says that it has no trace.
+        const mirror = await undoRefund(without, DAY);
+        expect((await inFile(mirror.id)).findings.map((h) => h.check)).toContain(MISSING);
+      } finally {
+        await link(bankId, ledger);
+      }
+      expect(await inFile(withTrace)).toEqual(kept);
     }, 180_000);
 
     it('a refund that named none, or whose record names none, takes the one the person states', async () => {

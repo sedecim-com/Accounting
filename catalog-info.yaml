@@ -715,8 +715,11 @@ provides:
     # does, and takes its payment node from `entry trace record`. No other voucher changes and no
     # archived file does. That command refuses, 422 VALIDATION_ERROR (exit code 4), key
     # `entry.trace.bank_not_of_refund` {number, said, id, account}, a bank account other than the
-    # one the refund of a credit note, a vendor's or a customer's, was recorded through; it used to
-    # take the one that posts now to the ledger account it moved, and the voucher declared that one. A refund
+    # one the refund of a credit note, a vendor's or a customer's, was recorded through, whatever ledger
+    # account either one has now; it used to take the one that posts now to the ledger account it moved,
+    # and the voucher declared that one. The money of a refund, and of the entry that undoes it, is read
+    # from its own line, so its payment node, or the finding that it has none, stays when that ledger
+    # account is of no bank account any more. A refund
     # that named none, or from before its audit row kept the id, takes the one stated. Rollback: revert the commit; a refund already posted stays an entry.
     # CONTRACT: `diot export --layout sat` writes the DIOT batch .txt the SAT portal
     # uploads: 54 pipe-separated fields per third party, whole pesos, UTF-8, CRLF between

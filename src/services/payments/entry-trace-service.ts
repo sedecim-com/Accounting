@@ -4,9 +4,9 @@ import { withTransaction } from '../../database/connection.js';
 import { AccountingError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { CHECK_NUMBER_MAX, officialEnumeration, xsdLength } from '../sat/anexo24/official-enumerations.js';
-import { moneyLegsOf, movementOf, takesOwnTrace, transferredLeg, type MoneyLeg, type MoneyLine } from '../sat/anexo24/traceable-entry.js';
+import { moneyAccountsOf, moneyLegsOf, movementOf, takesOwnTrace, transferredLeg, type MoneyLeg, type MoneyLine } from '../sat/anexo24/traceable-entry.js';
 import { assertBankCurrency, bankAccountOf } from '../accounting/ar-ap-posting.js';
-import { bankAccountOfRefund } from '../accounting/refund-mirror.js';
+import { bankAccountsOfRefunds } from '../accounting/refund-mirror.js';
 import { rfcDeclarable } from '../sat/anexo24/polizas-service.js';
 import { assertPayerTrace, assertRastroDePago } from './payment-service.js';
 
@@ -249,23 +249,24 @@ function foreignFields(v: NormalizedEntryTrace): Pick<NormalizedEntryTrace, 'exc
 /**
  * The money accounts the entry moved, by the generator's own rule
  * (`cuentasDeDinero`): the ledger accounts of the bank accounts and the one of
- * the bank role.
+ * the bank role, or a refund's own money line (`moneyAccountsOf`).
  */
-async function legsOf(client: pg.PoolClient, entityId: string, entryId: string): Promise<MoneyLeg[]> {
-  const r = await client.query<MoneyLine>(
+async function legsOf(client: pg.PoolClient, entityId: string, entryId: string, source: string | null): Promise<MoneyLeg[]> {
+  const r = await client.query<MoneyLine & { today: boolean }>(
     `SELECT l.account_id::text AS account_id, a.code, l.debit_amount::text AS debit_amount, l.credit_amount::text AS credit_amount,
             l.currency_code, l.foreign_debit::text AS foreign_debit, l.foreign_credit::text AS foreign_credit,
-            l.exchange_rate::text AS exchange_rate
+            l.exchange_rate::text AS exchange_rate,
+            l.account_id IN (SELECT gl_account_id FROM bank_accounts WHERE entity_id = $2
+                             UNION SELECT account_id FROM account_roles
+                                    WHERE entity_id = $2 AND role = 'banco' AND qualifier IS NULL) AS today
        FROM journal_entry_lines l
        JOIN accounts a ON a.id = l.account_id AND a.entity_id = $2
       WHERE l.journal_entry_id = $1
-        AND l.account_id IN (SELECT gl_account_id FROM bank_accounts WHERE entity_id = $2
-                             UNION SELECT account_id FROM account_roles
-                                    WHERE entity_id = $2 AND role = 'banco' AND qualifier IS NULL)
       ORDER BY l.line_number`,
     [entryId, entityId]
   );
-  return moneyLegsOf(r.rows, new Set(r.rows.map((l) => l.account_id)));
+  const today = new Set(r.rows.filter((l) => l.today).map((l) => l.account_id));
+  return moneyLegsOf(r.rows, moneyAccountsOf({ source_type: source }, r.rows, today));
 }
 
 /** The currency, rate and amount the node declares for this leg; MXN carries none. */
@@ -343,7 +344,7 @@ export async function recordEntryTrace(
       throw new ValidationError({ key: 'entry.trace.has_source', params: { number, source: entry.source_type } });
     }
 
-    const legs = await legsOf(client, entityId, entryId);
+    const legs = await legsOf(client, entityId, entryId, entry.source_type);
     const movement = movementOf(legs);
     if (movement.direction === null) {
       throw new ValidationError({
@@ -356,16 +357,21 @@ export async function recordEntryTrace(
     assertDirection(direction, v, { number, moved: far === null ? near.code : `${near.code}, ${far.code}` });
 
     // CONTRACT (MNE-001-1251): another bank account can inherit the ledger account a refund moved, so the ledger alone does not tell which of them moved the money:
-    // its audit row does, whatever each one is linked to now.
-    const refunded = await bankAccountOfRefund(client, entityId, entryId);
+    // its audit row does, whatever each one is linked to now, so any other is refused naming that one before the ledger is looked at.
+    const refunded = (await bankAccountsOfRefunds(client, entityId, [entryId])).get(entryId);
     /** One of our bank accounts, checked against the ledger account the entry moved on that side. */
     const ours = async (id: string, moved: MoneyLeg) => {
       const account = (await client.query<{ id: string; account_name: string }>(
         'SELECT id, account_name FROM bank_accounts WHERE id = $1 AND entity_id = $2', [id, entityId]
       )).rows[0];
       if (account === undefined) throw new NotFoundError('Bank Account', id);
+      if (refunded !== undefined && refunded.id !== account.id) {
+        throw new ValidationError({
+          key: 'entry.trace.bank_not_of_refund', params: { number, said: refunded.name, id: refunded.id, account: account.account_name },
+        });
+      }
       const candidate = await bankAccountOf(client, entityId, account.id);
-      if (candidate.glAccountId !== moved.accountId && account.id !== refunded?.id) {
+      if (candidate.glAccountId !== moved.accountId && refunded === undefined) {
         const code = (await client.query<{ code: string }>(
           'SELECT code FROM accounts WHERE id = $1 AND entity_id = $2', [candidate.glAccountId, entityId]
         )).rows[0]?.code ?? candidate.glAccountId;
@@ -376,11 +382,6 @@ export async function recordEntryTrace(
       return { ...account, currency: candidate.currency };
     };
     const account = await ours(v.bankAccountId, near);
-    if (refunded !== null && refunded.id !== account.id) {
-      throw new ValidationError({
-        key: 'entry.trace.bank_not_of_refund', params: { number, said: refunded.name, id: refunded.id, account: account.account_name },
-      });
-    }
     const other = far !== null && v.toOwnAccountId !== null ? await ours(v.toOwnAccountId, far) : null;
     const foreign = foreignOf(
       far !== null && other !== null ? transferredLeg(near, far, account.currency === other.currency) : near, v, number
