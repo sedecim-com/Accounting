@@ -4,6 +4,8 @@ import { esquemaDeCuerpo, queryParameterOf } from './middleware/async-handler.js
 import { permisosDeManejador } from './middleware/auth.js';
 import { jsonSchemaDeZod, type EsquemaJson } from './zod-a-json-schema.js';
 import { CABECERA_LLAVE, LARGO_MAX_CLAVE } from './middleware/idempotencia.js';
+import { refusalOf } from './not-available.js';
+import { textIn } from '../../utils/errors.js';
 import { LANGUAGES } from '../../i18n/index.js';
 import { DEFAULT_LOCALE, LOCALES, languageOfLocale } from '../../i18n/locale.js';
 import { REPORT_SECTION_KEYS, type ReportSectionKey } from '../../i18n/report-labels.js';
@@ -246,6 +248,16 @@ function operacionDe(r: RutaCensada, camino: string): Operacion {
   const esquema = primerEsquema(r.manejadores);
 
   op.summary = resumen(r, riesgo?.riesgo);
+  const refusal = r.manejadores.map(refusalOf).find((x) => x !== undefined);
+  if (refusal !== undefined) {
+    // CONTRACT: said where a reader looks first, not only in `responses`. The
+    // text is the handler's own refusal, in the language of this document.
+    op.summary = 'Not available: it does nothing today and answers 501.';
+    op.description =
+      'NOT AVAILABLE. This operation does nothing today: a request that passes its checks answers ' +
+      `501 NOT_IMPLEMENTED, and the act does not take place. ${textIn(refusal, 'en')}`;
+    op['x-not-available'] = true;
+  }
   if (riesgo) {
     op['x-riesgo'] = riesgo.riesgo;
     op['x-agente-permitido'] = riesgo.agentePermitido;
@@ -307,6 +319,9 @@ function operacionDe(r: RutaCensada, camino: string): Operacion {
     riesgo?.exigeLlaveDeIdempotencia,
     r.metodo === 'get' ? LABELLED_STATEMENTS.get(camino) : undefined
   );
+  if (refusal !== undefined) {
+    (op.responses as Record<string, unknown>)['501'] = { $ref: '#/components/responses/NotAvailable' };
+  }
   return op;
 }
 
@@ -669,6 +684,10 @@ const COMPONENTES: Record<string, unknown> = {
         VALIDATION_LANGUAGE
     ),
     ErrorInterno: respuesta('Unhandled failure (INTERNAL_SERVER_ERROR).'),
+    NotAvailable: respuesta(
+      'The act this operation names is one mnemosyne does not perform (NOT_IMPLEMENTED). No part of it ' +
+        'took place, and a retry gets the same answer: `message` says where the act is done.'
+    ),
   },
 };
 
@@ -692,6 +711,9 @@ const DESCRIPCION = [
   '- `x-agente-permitido` — whether the LLM agent may call this on its own. False on every ',
   'mutating route today.\n',
   '- `x-escribe` — the declaration’s own words about what the route writes.\n',
+  '- `x-not-available` — true on an operation that is mounted and does nothing: it always ends in the ',
+  '`501` it declares, and its description says where the act is done instead. Its `x-riesgo` is the ',
+  'class of the act it names, not of anything it does.\n',
   '- `x-permisos-requeridos` — ALL of them are required, not any one. The `*` wildcard passes.\n',
   '- `x-claves-desconocidas` (on object schemas) — `descartadas`: unknown keys validate and are ',
   'then silently dropped; `conservadas`: they validate and are kept. JSON Schema cannot say the ',

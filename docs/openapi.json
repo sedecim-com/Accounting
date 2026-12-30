@@ -3,7 +3,7 @@
   "info": {
     "title": "mnemosyne — Accounting Core API",
     "version": "1.0.0",
-    "description": "Generated from the running Express stack, never written by hand. Every path, method, request body, required permission and risk class below is read out of the handlers the server actually mounts (src/api/rest/openapi.ts), so a route that changes shows up changed and a route that is added shows up on its own.\n\n## Extensions\n\n- `x-riesgo` — the class the route declares: `lectura` (reads only), `escritura` (reversible write), `irreversible` (posts to the ledger, voids, deletes — repeating it is not the same as doing it once), `externo` (reaches a PAC, the SAT, a bank, a mailbox). Operations with no `x-riesgo` are GET routes with no declaration, which the server reads as `lectura`. A POST, PUT, PATCH or DELETE can never be missing it: the server refuses to boot.\n- `x-exige-llave-de-idempotencia` — true where a retry is not free. Those operations accept the `Idempotency-Key` header; see its description for the exact contract.\n- `x-alcance-idempotencia` — the scope a key is stored under. The same key on two different operations is two different keys.\n- `x-exige-marcha-seca` / `x-exige-compuerta-en-vivo` — the route must be able to show its effect before performing it, and (for `externo`) talks to a sandbox unless live is opted in.\n- `x-agente-permitido` — whether the LLM agent may call this on its own. False on every mutating route today.\n- `x-escribe` — the declaration’s own words about what the route writes.\n- `x-permisos-requeridos` — ALL of them are required, not any one. The `*` wildcard passes.\n- `x-claves-desconocidas` (on object schemas) — `descartadas`: unknown keys validate and are then silently dropped; `conservadas`: they validate and are kept. JSON Schema cannot say the difference, and it is the difference between a field being stored and a field vanishing.\n- `x-validacion-adicional` — the body also passes a cross-field predicate that JSON Schema cannot express (for example \"company_name or first_name\", \"debit or credit, not both\"). Validating against this schema alone is not enough to know the request will be accepted.\n\n## Language\n\nEvery request negotiates a language from `Accept-Language` (`es-MX` or `en-US`; `es-MX` when the header is absent). What a response DECLARES about it — `Content-Language` and `meta.language` — depends on whether it has anything localized to declare, and the two answers below are one rule, not two policies.\n\nAn error declares its language ONLY when its `message` really came from a catalog key. Most messages are still prose written in whatever language they were written in, and announcing a language over prose would name one the text may not be in.\n\n`GET /v1/reports/balance-sheet` and `GET /v1/reports/income-statement` declare it on EVERY answer, because every section label they publish is rendered from a key and there is no prose left to be silent about. They also send `Vary: Accept-Language`, which is what keeps a cache from serving one language to a caller who asked for the other. Their sections carry both `key` — the identity, stable across languages, the one to GROUP and COMPARE by — and `name` — the label already translated, the one to DISPLAY. See the `LabelledSection` schema.\n\n## What is not here\n\nSuccess responses, with one exception. Their shape lives inside the handler bodies, which the census does not read, and inventing them would be the exact defect this document exists to avoid; only the errors that are provably produced by the mounted chain are listed. The exception is the two statements above, whose 200 states the two headers they always send and the `key`/`name` pair every section carries — a caller cannot consume those bodies without knowing which of the two to group by and which to print. Nothing else of those bodies is described, and those two paths are the only per-route fact in this whole document that is written rather than read: generation fails if either path leaves the census, or if a report section stops being accounted for (src/api/rest/openapi.ts, LABELLED_STATEMENTS).\n\nSecurity on operations without `security`. Authentication is mounted on the `/v1` prefix, outside the route chain, so it is not visible to the census; the absence of `security` means \"not derivable\", not \"public\".\n\nThe body of an operation with no `requestBody`. No `requestBody` means the route has no `validateBody` in its chain, which is all the census can tell; it does NOT mean the route takes no body. 17 mutating routes read fields straight out of `req.body` and reject the request when they are missing — `POST /v1/invoices/{id}/cfdi/cancel` needs `cancellation_reason`, and publishes nothing. Until those routes declare a schema, a client generated from this document cannot call them.\n\nWhether a handler will accept a body this schema accepts. `requestBody` is the schema `validateBody` applies, and that is the whole of what the census can see: a handler can still reject the request from inside its own body, and 40 such checks live across 8 route files today. Passing this schema proves the request is well formed, not that it will be accepted. Where such a rule fits in the schema it belongs there instead — that is the only way this document can carry it.\n\nWhether a path is switched on. `/public/v1/**` is only served with PUBLIC_VERIFICATION_ENABLED=true; the flag decides whether those routes answer, not whether they exist.\n\nBodies are JSON and capped at 10 MB by the global parser. `/v1/ai/webhooks/**` is the exception: it reads raw bytes with its own 1 MB cap."
+    "description": "Generated from the running Express stack, never written by hand. Every path, method, request body, required permission and risk class below is read out of the handlers the server actually mounts (src/api/rest/openapi.ts), so a route that changes shows up changed and a route that is added shows up on its own.\n\n## Extensions\n\n- `x-riesgo` — the class the route declares: `lectura` (reads only), `escritura` (reversible write), `irreversible` (posts to the ledger, voids, deletes — repeating it is not the same as doing it once), `externo` (reaches a PAC, the SAT, a bank, a mailbox). Operations with no `x-riesgo` are GET routes with no declaration, which the server reads as `lectura`. A POST, PUT, PATCH or DELETE can never be missing it: the server refuses to boot.\n- `x-exige-llave-de-idempotencia` — true where a retry is not free. Those operations accept the `Idempotency-Key` header; see its description for the exact contract.\n- `x-alcance-idempotencia` — the scope a key is stored under. The same key on two different operations is two different keys.\n- `x-exige-marcha-seca` / `x-exige-compuerta-en-vivo` — the route must be able to show its effect before performing it, and (for `externo`) talks to a sandbox unless live is opted in.\n- `x-agente-permitido` — whether the LLM agent may call this on its own. False on every mutating route today.\n- `x-escribe` — the declaration’s own words about what the route writes.\n- `x-not-available` — true on an operation that is mounted and does nothing: it always ends in the `501` it declares, and its description says where the act is done instead. Its `x-riesgo` is the class of the act it names, not of anything it does.\n- `x-permisos-requeridos` — ALL of them are required, not any one. The `*` wildcard passes.\n- `x-claves-desconocidas` (on object schemas) — `descartadas`: unknown keys validate and are then silently dropped; `conservadas`: they validate and are kept. JSON Schema cannot say the difference, and it is the difference between a field being stored and a field vanishing.\n- `x-validacion-adicional` — the body also passes a cross-field predicate that JSON Schema cannot express (for example \"company_name or first_name\", \"debit or credit, not both\"). Validating against this schema alone is not enough to know the request will be accepted.\n\n## Language\n\nEvery request negotiates a language from `Accept-Language` (`es-MX` or `en-US`; `es-MX` when the header is absent). What a response DECLARES about it — `Content-Language` and `meta.language` — depends on whether it has anything localized to declare, and the two answers below are one rule, not two policies.\n\nAn error declares its language ONLY when its `message` really came from a catalog key. Most messages are still prose written in whatever language they were written in, and announcing a language over prose would name one the text may not be in.\n\n`GET /v1/reports/balance-sheet` and `GET /v1/reports/income-statement` declare it on EVERY answer, because every section label they publish is rendered from a key and there is no prose left to be silent about. They also send `Vary: Accept-Language`, which is what keeps a cache from serving one language to a caller who asked for the other. Their sections carry both `key` — the identity, stable across languages, the one to GROUP and COMPARE by — and `name` — the label already translated, the one to DISPLAY. See the `LabelledSection` schema.\n\n## What is not here\n\nSuccess responses, with one exception. Their shape lives inside the handler bodies, which the census does not read, and inventing them would be the exact defect this document exists to avoid; only the errors that are provably produced by the mounted chain are listed. The exception is the two statements above, whose 200 states the two headers they always send and the `key`/`name` pair every section carries — a caller cannot consume those bodies without knowing which of the two to group by and which to print. Nothing else of those bodies is described, and those two paths are the only per-route fact in this whole document that is written rather than read: generation fails if either path leaves the census, or if a report section stops being accounted for (src/api/rest/openapi.ts, LABELLED_STATEMENTS).\n\nSecurity on operations without `security`. Authentication is mounted on the `/v1` prefix, outside the route chain, so it is not visible to the census; the absence of `security` means \"not derivable\", not \"public\".\n\nThe body of an operation with no `requestBody`. No `requestBody` means the route has no `validateBody` in its chain, which is all the census can tell; it does NOT mean the route takes no body. 17 mutating routes read fields straight out of `req.body` and reject the request when they are missing — `POST /v1/invoices/{id}/cfdi/cancel` needs `cancellation_reason`, and publishes nothing. Until those routes declare a schema, a client generated from this document cannot call them.\n\nWhether a handler will accept a body this schema accepts. `requestBody` is the schema `validateBody` applies, and that is the whole of what the census can see: a handler can still reject the request from inside its own body, and 40 such checks live across 8 route files today. Passing this schema proves the request is well formed, not that it will be accepted. Where such a rule fits in the schema it belongs there instead — that is the only way this document can carry it.\n\nWhether a path is switched on. `/public/v1/**` is only served with PUBLIC_VERIFICATION_ENABLED=true; the flag decides whether those routes answer, not whether they exist.\n\nBodies are JSON and capped at 10 MB by the global parser. `/v1/ai/webhooks/**` is the exception: it reads raw bytes with its own 1 MB cap."
   },
   "paths": {
     "/public/v1/bitcoin/proof/{entryHash}": {
@@ -3491,13 +3491,15 @@
         "tags": [
           "bank-accounts"
         ],
-        "summary": "Mutating route declared \"irreversible\".",
+        "summary": "Not available: it does nothing today and answers 501.",
+        "description": "NOT AVAILABLE. This operation does nothing today: a request that passes its checks answers 501 NOT_IMPLEMENTED, and the act does not take place. The REST API cannot complete a bank reconciliation. Close the session with `mnemosyne bank reconciliation close <session>`, which computes the book balance and the variance and marks it balanced only when they agree; `approve` signs it and `post` posts the adjustments it found. Marking the session balanced here, without that arithmetic, would tell the period-close checklist that this account was verified against the bank.",
+        "x-not-available": true,
         "x-riesgo": "irreversible",
         "x-agente-permitido": false,
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "reconciliation_sessions.status — el cierre que la lista de cierre de periodo lee como evidencia de que la cuenta cuadra. Hoy 501.",
+        "x-escribe": "nothing: it answers 501. The act it names is the close of the session (reconciliation_sessions.status), which the period-close checklist reads as evidence that the account agrees.",
         "x-alcance-idempotencia": "POST /v1/bank-accounts/reconciliations/:id/complete",
         "x-permisos-requeridos": [
           "journal_entries:create"
@@ -3535,6 +3537,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotAvailable"
           }
         }
       }
@@ -4000,7 +4005,9 @@
         "tags": [
           "bills"
         ],
-        "summary": "Mutating route declared \"externo\".",
+        "summary": "Not available: it does nothing today and answers 501.",
+        "description": "NOT AVAILABLE. This operation does nothing today: a request that passes its checks answers 501 NOT_IMPLEMENTED, and the act does not take place. mnemosyne does not schedule payments: it has no payment scheduler and no connection to your bank, so nothing would be released on the date you give. Pay the bill in your bank, then record it with POST /v1/bills/payments (passing discount_amount if you took an early-payment discount) — that is the call that moves amount_due and posts to the ledger.",
+        "x-not-available": true,
         "x-riesgo": "externo",
         "x-agente-permitido": false,
         "x-exige-marcha-seca": true,
@@ -4044,6 +4051,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotAvailable"
           }
         }
       }
@@ -5068,13 +5078,15 @@
         "tags": [
           "invoices"
         ],
-        "summary": "Mutating route declared \"externo\".",
+        "summary": "Not available: it does nothing today and answers 501.",
+        "description": "NOT AVAILABLE. This operation does nothing today: a request that passes its checks answers 501 NOT_IMPLEMENTED, and the act does not take place. mnemosyne does not cancel CFDIs before the SAT yet. Cancel in your PAC's portal or in the SAT's, ask the SAT about that CFDI with `mnemosyne cfdi status show <uuid> --refresh` (if it is not in the mirror, bring its XML first with `mnemosyne ingest <file>`), and once it says Cancelado void the invoice with `mnemosyne invoice void <number> --reason \"CFDI cancelled, acknowledgment <folio>\"`, which reverses its entry. When it exists, cancellation will go through pac-router with the acknowledgment archived and a chained reversal.",
+        "x-not-available": true,
         "x-riesgo": "externo",
         "x-agente-permitido": false,
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": true,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "cancela el CFDI ante el PAC y el SAT",
+        "x-escribe": "nothing: it answers 501. The act it names is cancelling the CFDI at the PAC and the SAT.",
         "x-alcance-idempotencia": "POST /v1/invoices/:id/cfdi/cancel",
         "x-permisos-requeridos": [
           "invoices:void"
@@ -5112,6 +5124,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotAvailable"
           }
         }
       }
@@ -7046,7 +7061,9 @@
         "tags": [
           "payroll"
         ],
-        "summary": "Mutating route declared \"externo\".",
+        "summary": "Not available: it does nothing today and answers 501.",
+        "description": "NOT AVAILABLE. This operation does nothing today: a request that passes its checks answers 501 NOT_IMPLEMENTED, and the act does not take place. mnemosyne does not transmit to IMSS, and POST /v1/payroll/imss-idse/batch gives a draft to check the movements against, not the file the IDSE takes. File the movements yourself at idse.imss.gob.mx with the patron FIEL, and record the IMSS acuse on the filing. Nothing was sent by this call.",
+        "x-not-available": true,
         "x-riesgo": "externo",
         "x-agente-permitido": false,
         "x-exige-marcha-seca": true,
@@ -7082,6 +7099,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotAvailable"
           }
         }
       }
@@ -7092,7 +7112,9 @@
         "tags": [
           "payroll"
         ],
-        "summary": "Mutating route declared \"externo\".",
+        "summary": "Not available: it does nothing today and answers 501.",
+        "description": "NOT AVAILABLE. This operation does nothing today: a request that passes its checks answers 501 NOT_IMPLEMENTED, and the act does not take place. mnemosyne does not transmit to the IRS. Produce the form with POST /v1/payroll/form-941 or POST /v1/payroll/form-940 and file it yourself — through an authorized e-file provider, or by mail — then record the confirmation number on the filing. Nothing was sent by this call.",
+        "x-not-available": true,
         "x-riesgo": "externo",
         "x-agente-permitido": false,
         "x-exige-marcha-seca": true,
@@ -7136,6 +7158,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotAvailable"
           }
         }
       }
@@ -7146,7 +7171,9 @@
         "tags": [
           "payroll"
         ],
-        "summary": "Read route (no declared risk class; GET routes default to \"lectura\").",
+        "summary": "Not available: it does nothing today and answers 501.",
+        "description": "NOT AVAILABLE. This operation does nothing today: a request that passes its checks answers 501 NOT_IMPLEMENTED, and the act does not take place. mnemosyne has no submission to ask the IRS about: it never transmitted one. Acknowledgements come from whoever filed on your behalf; record the result on the filing yourself.",
+        "x-not-available": true,
         "x-permisos-requeridos": [
           "payroll:read"
         ],
@@ -7177,6 +7204,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotAvailable"
           }
         }
       }
@@ -7870,7 +7900,9 @@
         "tags": [
           "payroll"
         ],
-        "summary": "Mutating route declared \"externo\".",
+        "summary": "Not available: it does nothing today and answers 501.",
+        "description": "NOT AVAILABLE. This operation does nothing today: a request that passes its checks answers 501 NOT_IMPLEMENTED, and the act does not take place. mnemosyne does not upload to the SSA, and POST /v1/payroll/efw2 does not produce the file until its layout follows SSA Pub 42-007. File the W-2s yourself through the SSA Business Services Online portal and record the WFID it returns on the filing. Nothing was uploaded by this call.",
+        "x-not-available": true,
         "x-riesgo": "externo",
         "x-agente-permitido": false,
         "x-exige-marcha-seca": true,
@@ -7906,6 +7938,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotAvailable"
           }
         }
       }
@@ -11910,6 +11945,21 @@
       },
       "ErrorInterno": {
         "description": "Unhandled failure (INTERNAL_SERVER_ERROR).",
+        "headers": {
+          "Content-Language": {
+            "$ref": "#/components/headers/ContentLanguage"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotAvailable": {
+        "description": "The act this operation names is one mnemosyne does not perform (NOT_IMPLEMENTED). No part of it took place, and a retry gets the same answer: `message` says where the act is done.",
         "headers": {
           "Content-Language": {
             "$ref": "#/components/headers/ContentLanguage"

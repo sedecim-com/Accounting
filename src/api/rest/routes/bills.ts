@@ -18,6 +18,7 @@ import { VAT_REGIMES } from '../../../services/fiscal/vat-regime.js';
 import type { DuplicateVendorInvoice } from '../../../services/ap/vendor-invoice-guard.js';
 import type { PaginationMeta } from '../../../types/index.js';
 import { declararRiesgoRuta } from '../risk.js';
+import { declareNotAvailable } from '../not-available.js';
 import {
   arregloAcotado,
   MAX_APLICACIONES_POR_PAGO,
@@ -208,13 +209,13 @@ router.post('/:id/approve', declararRiesgoRuta({ riesgo: 'irreversible', escribe
 //
 // There is no payment scheduler in mnemosyne to route this to. Until one
 // exists that actually holds and releases a payment, the endpoint says so.
-router.post('/:id/schedule-payment', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada: hoy 501. El acto que nombra es instruir a un banco.' }), requirePermission('bills:create'), asyncHandler(async () => {
-  throw new NotImplementedError(
-    'mnemosyne does not schedule payments: it has no payment scheduler and no connection to your ' +
-      'bank, so nothing would be released on the date you give. Pay the bill in your bank, then ' +
-      'record it with POST /v1/bills/payments (passing discount_amount if you took an early-payment ' +
-      'discount) — that is the call that moves amount_due and posts to the ledger.'
-  );
+const SCHEDULE_PAYMENT_REFUSAL =
+  'mnemosyne does not schedule payments: it has no payment scheduler and no connection to your ' +
+  'bank, so nothing would be released on the date you give. Pay the bill in your bank, then ' +
+  'record it with POST /v1/bills/payments (passing discount_amount if you took an early-payment ' +
+  'discount) — that is the call that moves amount_due and posts to the ledger.';
+router.post('/:id/schedule-payment', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada: hoy 501. El acto que nombra es instruir a un banco.' }), requirePermission('bills:create'), declareNotAvailable(SCHEDULE_PAYMENT_REFUSAL), asyncHandler(async () => {
+  throw new NotImplementedError(SCHEDULE_PAYMENT_REFUSAL);
 }));
 
 // POST /v1/payments/vendors

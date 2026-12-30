@@ -253,7 +253,7 @@ mnemosyne invoice void F-2026-0088 --reason "Cancelada a solicitud del cliente"
 
 `invoice void` anula el documento local y **reversa su asiento**. Se niega en dos casos, y el mensaje es explícito:
 
-- Si lleva un CFDI que no consta como cancelado: *«Cancela el CFDI ante el SAT, con la aceptación del receptor y su motivo […], registra la cancelación con `cfdi status sync` y después anula la factura»*.
+- Si lleva un CFDI que no consta como cancelado: *«Cancela el CFDI ante el SAT, con la aceptación del receptor y su motivo […], registra la cancelación con `cfdi status show <uuid> --refresh` […] y después anula la factura»*. Si la timbraste por la API y su XML no está en el espejo, tráelo antes con `ingest <archivo>`. Si el folio es de un timbrado **simulado**, el mensaje lo dice: el SAT nunca lo emitió, no hay nada que cancelar, y lo que procede es timbrarla con un PAC real o emitir una nota de crédito.
 - Si tiene cobros aplicados: *«Desaplica el cobro antes de anular la factura.»*
 
 ### Camino B — la factura ya se timbró, o ya tiene cobros
@@ -261,7 +261,7 @@ mnemosyne invoice void F-2026-0088 --reason "Cancelada a solicitud del cliente"
 ❌ **La cancelación ante el SAT no existe aquí.** Cancela en el portal del PAC o del SAT, guarda el acuse, registra la cancelación y después anula la factura, que reversa su asiento (NIF B-1). Si tiene cobros, desaplícalos primero con `receipt unapply`. `entry reverse` no acepta el asiento de una factura:
 
 ```bash
-mnemosyne cfdi status sync --live
+mnemosyne cfdi status show <uuid> --refresh
 mnemosyne invoice void F-2026-0088 --reason "CFDI cancelado ante el SAT, acuse 8f3a..."
 ```
 
@@ -312,7 +312,7 @@ mnemosyne credit-note void CN-2026-00007 --reason "La nota era de otro cliente" 
 mnemosyne credit-note void CN-2026-00007 --reason "La nota era de otro cliente"
 ```
 
-`void` reversa su póliza con su IVA, vuelve a sacar las unidades que regresó y la deja anulada, así que `ar reconcile` deja de contarla. El espejo lleva la fecha de hoy, o la de `--date`. Si la nota lleva CFDI, cancélalo antes ante el SAT y regístralo con `cfdi status sync`: anularla aquí no lo cancela. `entry reverse` ya no acepta la póliza de una nota; si alguien la reversó antes, `void` cierra la nota sin postear una segunda reversa.
+`void` reversa su póliza con su IVA, vuelve a sacar las unidades que regresó y la deja anulada, así que `ar reconcile` deja de contarla. El espejo lleva la fecha de hoy, o la de `--date`. Si la nota lleva CFDI, cancélalo antes ante el SAT y regístralo con `cfdi status show <uuid> --refresh`: anularla aquí no lo cancela. `entry reverse` ya no acepta la póliza de una nota; si alguien la reversó antes, `void` cierra la nota sin postear una segunda reversa.
 
 ---
 
@@ -477,7 +477,7 @@ Sin terminal (dentro de un `cron`, por ejemplo) el comando no asume tu consentim
 |---|---|---|
 | Descargar los CFDI con garantía de que funciona contra el SAT real | ⚠️ `mnemosyne sat download` existe y sólo se ha probado contra un simulador | Pedir un periodo corto y compararlo con el portal; o bajar el ZIP del portal e ingerirlo con `ingest --kind zip` |
 | Timbrar una factura de cliente | ❌ No existe | Timbrar en el portal del PAC con los mismos datos |
-| Cancelar un CFDI ante el SAT | ❌ No existe | Cancelar en el PAC, después `cfdi status sync --live` e `invoice void --reason` con el acuse |
+| Cancelar un CFDI ante el SAT | ❌ No existe | Cancelar en el PAC, después `cfdi status show <uuid> --refresh` e `invoice void --reason` con el acuse |
 | Emitir el REP de un cobro | ❌ No existe | Emitirlo en el PAC; llevar la cuenta con `rep missing list --direction issued` |
 | Registrar que un proveedor te devolvió en efectivo el saldo a favor que dejó su nota de crédito | ❌ No existe. El saldo sólo se aplica a otro gasto del mismo proveedor con `payment apply` (ver «La nota de crédito», arriba) | Póliza del depósito contra 1150 con `entry create`; el saldo `VCR-…` sigue en la lista de `report aged-payable show` |
 | Corregir una factura de proveedor ya aprobada | ❌ No se edita. Se anula con `bill void` mientras se deba entera; si la bajó una nota de crédito recibida, primero se deshace la nota | `vendor-credit unapply <uuid-de-la-nota> --bill <factura> --reason "..."` si hace falta, luego `bill void <factura> --reason "..."` y volver a capturar |
