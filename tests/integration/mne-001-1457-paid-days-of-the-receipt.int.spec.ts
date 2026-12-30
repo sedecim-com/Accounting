@@ -10,15 +10,16 @@ import { terminateEmployee } from '../../src/services/payroll/common/employee-se
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
 import { validateAgainstPayrollComplementXsd } from '../../src/services/sat/cfdi40/official-xsd.js';
+import { DECISION_TABLE, DISCOUNTED, type Row } from '../payroll/mx/paid-days-decision-table.js';
 import type { ConflictError, ValidationError } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-1457 (#329), against Postgres: from the run to NumDiasPagados.
 //
 // A worker hired on the 10th and paid six days of the fortnight of 1 to 15
-// December 2026 got a receipt of 15 days. 550.00 a day. Every receipt below is
-// held against the vendored nomina12.xsd. Synthetic data; the PAC is a spy and
-// is never reached.
+// December 2026 got a receipt of 15 days. 550.00 a day. Every receipt but
+// those of the decision table is held against the vendored nomina12.xsd.
+// Synthetic data; the PAC is a spy and is never reached.
 // ============================================================
 
 type Line = Record<string, unknown>;
@@ -73,21 +74,32 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     run?: 'regular' | 'bonus';
     period?: [string, string];
   }
-  async function calculated({ employee, earnings, deductions = [], run = 'regular', period = ['2026-12-01', '2026-12-15'], ...employment }: Paid) {
+  /** The paycheck of each worker of one approved run. */
+  async function calculatedRun(
+    inputs: PayRunInput['employee_inputs'], run: 'regular' | 'bonus', period: [string, string]
+  ): Promise<Map<string, string>> {
     const input: PayRunInput = {
-      tenant_id: f.tenantId, pay_period_id: await newPeriod(...period), created_by: f.userId, run_type: run,
-      employee_inputs: [{ employee_id: employee ?? await hire(employment), earnings: earnings as never, deductions: deductions as never }],
+      tenant_id: f.tenantId, pay_period_id: await newPeriod(...period), created_by: f.userId, run_type: run, employee_inputs: inputs,
     };
     const runId = await createPayRun(input, scope());
     await calculatePayRun(runId, input, scope());
     await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1 AND tenant_id = $2`, [runId, f.tenantId]);
-    return (await query<{ id: string }>('SELECT id FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2', [runId, f.tenantId])).rows[0].id;
+    const { rows } = await query<{ id: string; employee_id: string }>(
+      'SELECT id, employee_id FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2', [runId, f.tenantId]
+    );
+    return new Map(rows.map((r) => [r.employee_id, r.id]));
+  }
+  async function calculated({ employee, earnings, deductions = [], run = 'regular', period = ['2026-12-01', '2026-12-15'], ...employment }: Paid) {
+    const id = employee ?? await hire(employment);
+    return (await calculatedRun([{ employee_id: id, earnings: earnings as never, deductions: deductions as never }], run, period)).get(id)!;
   }
 
   const attribute = (xml: string, name: string): string | undefined => new RegExp(` ${name}="([^"]*)"`).exec(xml)?.[1];
+  const xmlOf = async (paycheckId: string): Promise<string> =>
+    (await generateAndStampCfdiNomina(paycheckId, { tenantId: f.tenantId, userId: f.userId }, scope())).xml;
   /** The receipt of a paycheck, valid against the schema of the complement. */
   async function stamped(paycheckId: string): Promise<string> {
-    const { xml } = await generateAndStampCfdiNomina(paycheckId, { tenantId: f.tenantId, userId: f.userId }, scope());
+    const xml = await xmlOf(paycheckId);
     const complement = /<nomina12:Nomina [\s\S]*<\/nomina12:Nomina>/.exec(xml)![0]
       .replace('<nomina12:Nomina ', '<nomina12:Nomina xmlns:nomina12="http://www.sat.gob.mx/nomina12" ');
     expect(validateAgainstPayrollComplementXsd(complement).errors).toEqual([]);
@@ -135,6 +147,32 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     }],
   ])('%s: %s', async (_case, days, paid) => {
     expect(await daysOf(paid)).toBe(days);
+  });
+
+  // Every receipt of the table is a worker of ONE run, and what is compared is the number its XML states.
+  // Not held against the schema: 288 runs of xmllint take minutes, and the cases above hold the document.
+  it.each<[string, keyof Row['days'], Employment, boolean]>([
+    ['the employment covers the whole period', 'whole', {}, false],
+    ['the same, with the lines in the reverse order', 'whole', {}, true],
+    ['hired on the 10th', 'part', { hired: '2026-12-10' }, false],
+    ['hired on the 10th, in the reverse order', 'part', { hired: '2026-12-10' }, true],
+    ['paid after leaving on 30 November', 'none', { left: '2026-11-30' }, false],
+    ['paid after leaving on 30 November, in the reverse order', 'none', { left: '2026-11-30' }, true],
+  ])('the decision table, in the XML: %s', async (_case, cover, employment, reversed) => {
+    const inputs = [];
+    for (const r of DECISION_TABLE) {
+      inputs.push({
+        employee_id: await hire(employment),
+        earnings: (reversed ? [...r.earnings].reverse() : r.earnings) as never,
+        deductions: (r.discounted ? [discount(DISCOUNTED.from, DISCOUNTED.days)] : []) as never,
+      });
+    }
+    const paychecks = await calculatedRun(inputs, 'regular', ['2026-12-01', '2026-12-15']);
+    const stated: Record<string, string | undefined> = {};
+    for (const [i, r] of DECISION_TABLE.entries()) {
+      stated[r.receipt] = attribute(await xmlOf(paychecks.get(inputs[i].employee_id)!), 'NumDiasPagados');
+    }
+    expect(stated).toEqual(Object.fromEntries(DECISION_TABLE.map((r) => [r.receipt, String(r.days[cover])])));
   });
 
   it('left on the 5th and hired again on the 10th: a record and a receipt of each employment, 5 and 6 days', async () => {

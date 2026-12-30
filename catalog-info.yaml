@@ -723,7 +723,8 @@ external:
     # Rollback: revert the commit; the column stays, nullable and unread.
     # CONTRACT (MNE-001-1457): NumDiasPagados of an ordinary payroll CFDI (run_type regular) is
     # the days of the employment inside the period, less those of the leaves it discounts, or
-    # the `days` of its wage line when they are fewer; 1 at least. It was the calendar days of
+    # the `days` of its wage line (or of its only perception) when they are fewer; 1 at least
+    # and never above the days of the period. It was the calendar days of
     # the period less those leaves, so a worker hired inside it got the whole period. A receipt
     # of a whole period whose line states no days, and an extraordinary one, do not change; no
     # amount, date or other attribute does. A stamped receipt keeps its number. No field of the

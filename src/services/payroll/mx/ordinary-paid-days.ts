@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import { addCalendarDays, daysBetween } from '../../../utils/calendar-date.js';
 import { LEAVE_PERCEPTION_KEY } from './disability-leave.js';
+import { REST_DAY_WORKED_EARNING } from './isr-exemption.js';
 
 // ============================================================
 // MX · THE DAYS AN ORDINARY RECEIPT PAYS (#329, MNE-001-1457)
@@ -21,11 +22,27 @@ import { LEAVE_PERCEPTION_KEY } from './disability-leave.js';
 // person typed it and nothing else knows of an unpaid absence, nor of a
 // fortnight agreed at 15 days in a period of 16.
 //
-// The lines say it only when ONE of them does: the wage line, or the only line
-// of a receipt with no wages. Days of several concepts are never added up: a
-// premium is paid over the same days as the wages, and nothing stored says
-// whether two wage lines share theirs. The paid leaves (014) do add up, since
-// a day is paid as wages or as a leave, never as both (LFT art. 42).
+// The lines say it only when ONE of them does: the one wage line, or the only
+// perception of a receipt with no wages. ONLY is counted over everything the
+// receipt pays, overtime and leaves too: a Sunday premium of one day beside
+// overtime worked on three does not say that the fortnight was one day. Days
+// of several concepts are never added up: a premium is paid over the same days
+// as the wages, and nothing stored says whether two wage lines share theirs.
+// The paid leaves (014) do add up, since a day is paid as wages or as a leave,
+// never as both (LFT art. 42).
+//
+// THE DECISION, for the days of the period P, those of the employment in it
+// with the discounted leaves out E, and those of the paid leaves L:
+//
+//   the receipt pays                     employment in P      none in P
+//   one wage line of n days              min(n + L, E)        min(n + L, P)
+//   one wage line with no days           E                    1, or L
+//   two wage lines or more               E                    1, or L
+//   no wages, only leaves                min(L, E)            L
+//   no wages, one line of n days alone   min(n, E)            min(n, P)
+//   overtime alone, or any other mix     E                    1, or L
+//
+// Never below 1, and in no case above the days of the period.
 // ============================================================
 
 /** Wages, and what a contract with no employment is paid (c_TipoPercepcion). */
@@ -47,18 +64,27 @@ interface DiscountedLeave {
   days: number;
 }
 
-/** The days the lines say they pay, or null when they do not settle it. */
-function daysOfTheLines(earnings: readonly LineWithDays[]): number | null {
+/**
+ * What the lines say: `stated`, the days they pay, or null when they do not
+ * settle it; and `onLeave`, those of the paid leaves, which are known anyway.
+ */
+function daysOfTheLines(earnings: readonly LineWithDays[]): { stated: number | null; onLeave: number } {
   const keyOf = (e: LineWithDays): string => (e.cfdi_clave_sat ?? '').trim();
   const paid = earnings.filter((e) => !new Decimal(e.amount).toDecimalPlaces(2).isZero());
   const leaves = paid.filter((e) => keyOf(e) === LEAVE_PERCEPTION_KEY);
+  const others = paid.filter((e) => !leaves.includes(e));
   // The days of an overtime line are those its hours were worked (MNE-001-931), not days it pays.
   const isOvertime = (e: LineWithDays): boolean => OVERTIME_TYPES.includes(e.earning_type) || keyOf(e) === OVERTIME_KEY;
-  const others = paid.filter((e) => !leaves.includes(e) && !isOvertime(e));
-  const wages = others.filter((e) => WAGE_TYPES.includes(e.earning_type) || WAGE_KEYS.includes(keyOf(e)));
-  const deciding = wages.length > 0 ? wages : others;
-  if (deciding.length > 1 || deciding.some((e) => (e.days ?? null) === null) || deciding.length + leaves.length === 0) return null;
-  return [...deciding, ...leaves].reduce((sum, e) => sum + Number(e.days ?? 0), 0);
+  // A rest day worked is paid on top of the wage of that day (LFT art. 73), whichever key the employer chose for it.
+  const isWage = (e: LineWithDays): boolean =>
+    !isOvertime(e) && e.earning_type !== REST_DAY_WORKED_EARNING && (WAGE_TYPES.includes(e.earning_type) || WAGE_KEYS.includes(keyOf(e)));
+  const wages = others.filter(isWage);
+  const onLeave = leaves.reduce((sum, e) => sum + Number(e.days ?? 0), 0);
+  if (others.length === 0) return { stated: leaves.length > 0 ? onLeave : null, onLeave };
+  // With no wages, only a line that is alone on the receipt: beside any other it says only its own days.
+  const deciding = wages.length > 0 ? wages : paid;
+  const days = deciding.length === 1 && !isOvertime(deciding[0]) ? deciding[0].days ?? null : null;
+  return { stated: days === null ? null : Number(days) + onLeave, onLeave };
 }
 
 /**
@@ -79,17 +105,16 @@ export function ordinaryPaidDays(p: {
   const within = (from: string, to: string): number => Math.max(0, daysBetween(from, to) + 1);
   const later = (a: string, b: string): string => (a > b ? a : b);
   const earlier = (a: string, b: string): string => (a < b ? a : b);
-  const first = later(p.hired, p.periodStart);
-  const last = earlier(left, p.periodEnd);
-  const employed = within(first, last);
-  const stated = daysOfTheLines(p.earnings);
-  // Paid in a period with no day of the employment: only its lines can say what it covers.
-  if (employed === 0) return Math.max(1, stated ?? 1);
+  const { stated, onLeave: paidLeave } = daysOfTheLines(p.earnings);
+  const employment = [later(p.hired, p.periodStart), earlier(left, p.periodEnd)] as const;
+  const inside = within(...employment) > 0;
+  // Paid in a period with no day of the employment: only its lines can say what it covers, up to the period's days.
+  const [first, last] = inside ? employment : [p.periodStart, p.periodEnd];
   // By its dates, so a day out of the employment is not taken out again as a day on leave.
   const onLeave = p.discountedLeaves.reduce(
     (sum, l) => sum + (l.from === null ? l.days : within(later(l.from, first), earlier(addCalendarDays(l.from, l.days - 1), last))),
     0
   );
-  const most = employed - onLeave;
-  return Math.max(1, Math.min(stated ?? most, most));
+  const most = within(first, last) - onLeave;
+  return Math.max(1, Math.min(stated ?? (inside ? most : paidLeave), most));
 }

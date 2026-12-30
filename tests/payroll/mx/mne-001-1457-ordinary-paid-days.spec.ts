@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ordinaryPaidDays } from '../../../src/services/payroll/mx/ordinary-paid-days.js';
+import { DECISION_TABLE, DISCOUNTED, type Row, type TableLine } from './paid-days-decision-table.js';
 
 // ============================================================
 // MNE-001-1457 · the days an ordinary receipt pays, by hand. The period is the
@@ -114,5 +115,34 @@ describe('MNE-001-1457 · the leaves', () => {
     expect(paid({ earnings: [line(6), paidLeave(5)] })).toBe(11);
     expect(paid({ earnings: [paidLeave(5)] })).toBe(5);
     expect(paid({ hired: '2026-12-10', earnings: [line(4), paidLeave(2)] })).toBe(6);
+  });
+});
+
+describe('MNE-001-1457 · every cell of the decision table, in both orders of the lines', () => {
+  const asStored = (l: TableLine): Line => ({
+    earning_type: l.earning_type, cfdi_clave_sat: l.cfdi_clave_sat ?? null, amount: l.amount, days: l.days ?? null,
+  });
+  const walk = (order: (lines: Line[]) => Line[], employment: Partial<Given>): Record<string, number> =>
+    Object.fromEntries(DECISION_TABLE.map((r) => [r.receipt, paid({
+      ...employment, earnings: order(r.earnings.map(asStored)), discountedLeaves: r.discounted ? [DISCOUNTED] : [],
+    })]));
+  const expected = (cover: keyof Row['days']): Record<string, number> =>
+    Object.fromEntries(DECISION_TABLE.map((r) => [r.receipt, r.days[cover]]));
+
+  it.each<[string, keyof Row['days'], Partial<Given>]>([
+    ['the employment covers the whole period', 'whole', {}],
+    ['it covers a part: hired on the 10th', 'part', { hired: '2026-12-10' }],
+    ['it covers none: left before the period', 'none', { terminated: '2026-11-30' }],
+    ['it covers none: hired after the period', 'none', { hired: '2026-12-16' }],
+  ])('%s', (_case, cover, employment) => {
+    expect(walk((lines) => lines, employment)).toEqual(expected(cover));
+    expect(walk((lines) => [...lines].reverse(), employment)).toEqual(expected(cover));
+  });
+
+  it('a line of 0.00 is not a perception paid: it neither decides nor keeps another from deciding', () => {
+    const [sunday, overtime] = [line(1, { earning_type: 'sunday_premium', cfdi_clave_sat: null }), line(3, { earning_type: 'overtime', cfdi_clave_sat: null })];
+    expect(paid({ earnings: [sunday, { ...overtime, amount: '0.00' }] })).toBe(1);
+    expect(paid({ earnings: [overtime, { ...sunday, amount: '0.00' }] })).toBe(15);
+    expect(paid({ earnings: [overtime, sunday, line(2, { amount: '0.00' })] })).toBe(15);
   });
 });
