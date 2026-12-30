@@ -521,7 +521,9 @@ describe('another session posts between the statement and the movement of the ba
       `UPDATE policy_decisions SET resolved_value = $3 WHERE tenant_id = $1 AND entity_id = $2 AND key = $4`,
       [f.tenantId, f.entityId, value, key]
     );
-    const { politicasDeFlujo } = await import('../../src/services/reporting/cash-flow-service.js');
+    const cashFlow = await import('../../src/services/reporting/cash-flow-service.js');
+    // The panel is read as this firm: the last one entered is of another case.
+    enterTenant(f.tenantId);
     await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, key, 'indirecto', f.userId);
     expect((await answer('a method nobody knows')).rowCount).toBe(1);
     const log: string[] = [];
@@ -533,7 +535,7 @@ describe('another session posts between the statement and the movement of the ba
       return (real as (...a: unknown[]) => unknown).apply(this, args) as never;
     });
     try {
-      await expect(withReadSnapshot(() => politicasDeFlujo(f.entityId))).rejects.toMatchObject({ code: 'POLICY_VALUE_UNKNOWN' });
+      await expect(withReadSnapshot(() => cashFlow.politicasDeFlujo(f.entityId))).rejects.toMatchObject({ code: 'POLICY_VALUE_UNKNOWN' });
       const next = Number((await query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0].pid);
       await new Promise((ok) => setTimeout(ok, 200));
       const own = log.filter((l) => l.startsWith(`${next} `)).map((l) => l.slice(`${next} `.length));
