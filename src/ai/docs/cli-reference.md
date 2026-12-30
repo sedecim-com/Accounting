@@ -2015,6 +2015,9 @@ Options:
   -u, --user <email>  acting user, for attribution and permissions
   --all-entities      every active entity the firm has today, not the ones
                       created later
+  --stored-rights     no entity: store as lists the role and permissions the
+                      user already has, when `user show` says they are kept as a
+                      text
   --reason <text>     justification recorded in the audit trail (required)
   --dry-run           compute and show the full effect; write nothing and call
                       nothing external
@@ -2025,6 +2028,7 @@ Options:
 Examples:
   mnemosine user access add ana@example.com "Acme" --reason "keeps its books" --user you@example.com
   mnemosine user access add ana@example.com --all-entities --dry-run --user you@example.com
+  mnemosine user access add ana@example.com --stored-rights --reason "kept as a text" --user you@example.com
 ```
 
 #### `mnemosine user access remove` (alias: quitar)
