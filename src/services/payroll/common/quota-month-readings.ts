@@ -240,11 +240,13 @@ const neverBooked = (m: QuotaMonth): number => (m.cents === 0 && m.pending ? her
 /**
  * What the row of each month of a run is left with once it is voided: without
  * it, and without what a run that has a row of its own had there as well. Empty
- * when no month holds anything; null when that cannot be told.
+ * when no month holds anything; null when that cannot be told, or when a row
+ * already settled may hold it.
  */
 export function monthsWithoutRun(months: QuotaMonths): Map<string, number> | null {
   if (!askedCharges(months) || months.ofRun.every((m) => m.cents === 0)) return new Map();
-  return theOnly(months.ofRun, readingsOf(months), (r) => r.months.map(({ held, twice }, i) => months.ofRun[i].cents - held - twice));
+  return theOnly(months.ofRun, readingsOf(months), ({ months: read }) => (read.some((x, i) => x.held !== 0 && !months.ofRun[i].pending)
+    ? null : read.map(({ held, twice }, i) => months.ofRun[i].cents - held - twice)));
 }
 
 /**

@@ -142,6 +142,17 @@ describe('the void of a run', () => {
     expect(amounts(monthsWithoutRun(books.months(1)))).toEqual({ '2026-03': '0.00' });
   });
 
+  it('a run whose days of the paid month cost nothing, and which may be whole there: it is not voided', () => {
+    // A certified leave: 500.00 in February and nothing in March, booked whole in March by an earlier version, and paid.
+    const parts = new Map([['2026-02-01', cents(500)], ['2026-03-01', 0]]);
+    const payslip: QuotaPayslip = { run: 'leave', asked: true, here: true, parts, own: new Set(), ownWhole: false };
+    const with500 = (feb: number, mar: number): QuotaMonths => ({ beside: [], ofRun: [
+      { month: '2026-02-01', cents: cents(feb), pending: true, payslips: [payslip] },
+      { month: '2026-03-01', cents: cents(mar), pending: false, payslips: [payslip] }] });
+    expect(monthsWithoutRun(with500(0, 500))).toBeNull();
+    expect(amounts(monthsWithoutRun(with500(500, 0)))).toEqual({ '2026-02': '0.00' });
+  });
+
   it('a run that charged nothing changes nothing, whatever the month holds', () => {
     const books = given({ '2026-03': [77] }, ['2026-03-02', '2026-03-08', 100], ['2026-03-09', '2026-03-15', 0]);
     expect(monthsWithoutRun(books.months(1))).toEqual(new Map());

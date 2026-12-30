@@ -956,7 +956,7 @@ describe('the employer quotas booked once a month', () => {
       for (const id of [a, b]) {
         const before = await everything(id);
         const r = await cli(['void', id, '--reason', 'test', '--yes']);
-        expect([r.exitCode, r.err]).toEqual([5, expect.stringContaining('does not say whom it counted')]);
+        expect([r.exitCode, r.err]).toEqual([5, expect.stringContaining('does not say what it holds of each run')]);
         expect(r.err).toContain('infonavit_employer MX 2026-11');
         expect(await everything(id)).toEqual(before);
       }

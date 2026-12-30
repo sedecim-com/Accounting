@@ -142,7 +142,7 @@ const LIABILITY: readonly Case[] = [
     'La corrida run-815 no se volvió a apuntar: no se puede saber qué está ya apuntado o pagado de sus cuotas ' +
       'patronales (imss_employer MX 2026-02), y escribirlo podría deberlas dos veces o perderlas. El renglón de un ' +
       'mes no dice qué corridas ni qué trabajadores contó: ésta puede estar en él, también si ya se depositó, o ' +
-      'alguien del mes es ahora de otra entidad. Compara los renglones de esos meses, pagados y pendientes, con ' +
+      'alguien del mes cambió de entidad desde entonces. Compara los renglones de esos meses, pagados y pendientes, con ' +
       'los recibos y resuelve la diferencia a mano. No se escribió nada.'],
   ['payroll.finding.share_in_already_settled_month',
     { days: 4, start: '2026-02-25', end: '2026-02-28', monthStart: '2026-02-01', closedRows: 2, settled: 'both' },

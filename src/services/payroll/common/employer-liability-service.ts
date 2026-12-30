@@ -799,7 +799,8 @@ export async function takeOutOfMonthlyQuotas(
     }
     const left = monthsWithoutRun(quotaMonths(quota, held, read, beside));
     if (!left) {
-      undetermined.push(...said(rows.filter((r) => r.pending)));
+      const open = rows.filter((r) => r.pending);
+      undetermined.push(...said(open.length > 0 ? open : rows));
       continue;
     }
     for (const row of rows) {
