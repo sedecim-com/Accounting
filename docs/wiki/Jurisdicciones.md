@@ -1,6 +1,6 @@
 # Jurisdicciones
 
-mnemosine empieza por México y Estados Unidos y aspira a más países. Esta página dice qué significa eso **hoy** en el código y qué significa en el diseño; el documento rector completo es [`docs/jurisdicciones.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/jurisdicciones.md) y el inventario verificado de qué motor existe para cada país, [`motores-inventario.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
+mnemosine empieza por México y Estados Unidos y aspira a más países. Esta página dice qué significa eso **hoy** en el código y qué significa en el diseño; el documento rector completo es [`docs/jurisdicciones.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/jurisdicciones.md) y el inventario verificado de qué motor existe para cada país, [`motores-inventario.md`](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
 
 ## Dos clases de diferencia, dos sitios
 

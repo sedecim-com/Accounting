@@ -1,7 +1,7 @@
 # PRD-003 — El producto completo: núcleo, jurisdicciones, nómina, NIF y NIIF, desde la terminal y para agentes
 
 Estado: aprobado (2026-12-12) · Versión: 0.2 · Owner: @vic2099
-Evidencia: [`docs/auditorias/2026-11-13-contra-el-objetivo/`](../auditorias/2026-11-13-contra-el-objetivo/README.md), la revisión del árbol contra este objetivo. Épica y entrevista: [#603](https://github.com/sedecim-com/Accounting/issues/603), donde el dueño contesta las decisiones de §8; su frase del 2026-11-13 se cita abajo. Informe de contexto: §7.
+Evidencia: [docs/auditorias/2026-11-13-contra-el-objetivo/](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-11-13-contra-el-objetivo/README.md), la revisión del árbol contra este objetivo. Épica y entrevista: [#603](https://github.com/sedecim-com/Accounting/issues/603), donde el dueño contesta las decisiones de §8; su frase del 2026-11-13 se cita abajo. Informe de contexto: §7.
 
 El número 002 queda reservado para la integración con la plataforma Sedecim (#379). [PRD-001](PRD-001-mvp.md) no cambia: es el primer hito de este producto, y su prueba de aceptación (#311) sigue siendo lo primero que se cierra.
 

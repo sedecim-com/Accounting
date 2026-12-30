@@ -8,7 +8,7 @@ estado. El estado se pregunta con dos comandos; los documentos dicen otra cosa:
 |---|---|---|
 | Plan Maestro | La secuencia y las garantías: qué tramo va antes de cuál y qué riesgo cierra cada uno | Fuera del repositorio, como artefacto HTML; los informes lo citan por sección |
 | «Doce sprints o sesenta» | Cuántas filas del catálogo faltan, cuánto cuesta cada una y en qué orden se cierran | [`docs/plan-catalogo.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/plan-catalogo.md) |
-| Plan de cierre de brechas | El censo de la deuda heredada, partida por partida | [`docs/plan-cierre-brechas.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/plan-cierre-brechas.md) |
+| Plan de cierre de brechas | El censo de la deuda heredada, partida por partida | [docs/plan-cierre-brechas.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/plan-cierre-brechas.md) |
 
 **Qué va primero hoy.** La ruta al MVP vive en [`docs/MVP.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/MVP.md), y su lista viva de issues en la [#329](https://github.com/sedecim-com/Accounting/issues/329). Qué se hace primero lo deciden las etiquetas `ola-0` a `ola-3`, `listo` y `decision-pendiente`. Los tres documentos de esta página explican el porqué y el costo; no deciden el orden de la semana.
 
@@ -166,7 +166,7 @@ grandes deja ese 41 % como «el resto» y no lo cierra nunca.
 
 ## El plan de cierre de brechas: el censo de la deuda
 
-[`docs/plan-cierre-brechas.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/plan-cierre-brechas.md)
+[docs/plan-cierre-brechas.md](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/plan-cierre-brechas.md)
 nació como plan prospectivo —15 paquetes, 147 tareas, 85 decisiones— y hoy es
 otra cosa. Sus secciones prospectivas las sustituyó el plan maestro; el documento
 **no se edita**, a propósito: es el registro de lo que se creía en su momento, y

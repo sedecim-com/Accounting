@@ -1,6 +1,6 @@
 # ADR-0006 · Opciones configurables, con la mejor práctica por omisión
 
-> Gemela en español de [`0006-configurable-options-best-practice-default.md`](0006-configurable-options-best-practice-default.md) · source_sha: e7088c2981b7cb939df4ed4d39125d54dc159ba9
+> Gemela en español de [`0006-configurable-options-best-practice-default.md`](0006-configurable-options-best-practice-default.md) · source_sha: 7bcc624367c1d6f3401075cba9ebdea51c9dc7d3
 
 - **Fecha:** 2026-09-29
 - **Estado:** aceptada por el owner (@vic2099).
@@ -45,7 +45,7 @@ El 2026-09-29, al revisar el PR de retenciones (#478, MNE-001-056), el owner dec
 
 ## Enmienda — 15 dic 2026: contesta el administrador de la entidad
 
-El owner, al leer las preguntas que la revisión de decisiones del 15 dic 2026 le dirigía (#1485, [`docs/auditorias/2026-12-15-decisiones/`](../auditorias/2026-12-15-decisiones/README.md)):
+El owner, al leer las preguntas que la revisión de decisiones del 15 dic 2026 le dirigía (#1485, [docs/auditorias/2026-12-15-decisiones/](https://github.com/sedecim-com/accounting/blob/e19b150ee0d974e8c508afd616c356beff5a3e0d/docs/auditorias/2026-12-15-decisiones/README.md)):
 
 > «En este caso no es a mi criterio como creador sino al criterio del administrador del sistema que lo configura para la entidad. Establece en el diseño que estas decisiones sean configurables por el usuario administrador.»
 
