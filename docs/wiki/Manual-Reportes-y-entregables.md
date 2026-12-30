@@ -101,7 +101,7 @@ mnemosine report trial-balance show --period 2026-08 --level 4 --exclude-zero
 
 **Dos propiedades que hay que conocer del pie de la balanza:**
 
-- Los totales se calculan sobre **todas** las cuentas que casaron, no sobre la página que ves. Poner `--limit 50` cambia lo que lees, nunca lo que la balanza dice.
+- Los totales se calculan sobre **todas** las cuentas de la balanza, no sobre la página que ves. Poner `--limit 50`, `--level 4` o `--exclude-zero` cambia lo que lees, nunca lo que la balanza dice: un cliente al que se le vendió y pagó todo no sale con `--exclude-zero`, y su cargo y su abono sí están en el total.
 - El pie —`Cargos … Abonos … (N cuentas)` y la palabra `cuadra`, o el aviso de descuadre con la diferencia exacta— **no sale con los datos**, sale por el canal de avisos. Es deliberado: una fila de totales colada dentro de un CSV es una mina para quien lo importa a Excel. Cuando exportas, el archivo trae sólo cuentas. Con `--json` los totales van junto a los renglones, en `totals`: `total_debits`, `total_credits` e `is_balanced`.
 
 **Si la balanza no cuadra, el comando falla**, con código 4, igual que el balance general. Imprime los renglones y después dice por cuánto. La diferencia se mide exacta: un centavo ya es descuadre, porque cada póliza cuadra antes de postearse y no hay redondeo que perdonar.

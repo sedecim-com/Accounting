@@ -664,8 +664,10 @@ provides:
     # CONTRACT (MNE-001-1303, #1521): `report trial-balance show` exits 4 when debits and credits
     # differ by any amount, after the rows are out; it used to warn and exit 0, and to call a gap
     # of up to 0.01 balanced. No option keeps the exit 0. `--json` gains `totals` {total_debits,
-    # total_credits, is_balanced}, of the whole balance and not of the page; no key moves and
-    # `schema` stays 1. A --since later than its --until exits 2; it used to print an empty balance,
+    # total_credits, is_balanced}, of the whole balance and not of the page, the level or
+    # what --exclude-zero omits, and so is the footing on stderr, which with --exclude-zero and
+    # no --level left those accounts out; the agent tool get_trial_balance likewise with
+    # only_with_balance. No key moves and `schema` stays 1. A --since later than its --until exits 2; it used to print an empty balance,
     # call it balanced and exit 0. With no date, `report balance-sheet show`, `report aged-receivable show`
     # and `report aged-payable show` are as of today in the entity's `zona_horaria`; it was the day
     # of the machine's clock, UTC on a server set to UTC. Rollback: revert the commit; nothing is migrated.

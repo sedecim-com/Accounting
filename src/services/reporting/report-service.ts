@@ -1128,7 +1128,7 @@ export interface TrialBalanceReport {
   rows: TrialBalanceReportRow[];
   /** Accounts the filters matched, before limit/offset. */
   total: number;
-  /** Footed over every matched account, never over the displayed page. */
+  /** Footed over every account of the balance: never over the displayed page, nor less the ones `excludeZero` omits. */
   totals: TrialBalanceTotals;
   /**
    * Presente sólo cuando el rango contiene el cierre del ejercicio. Sin esta
@@ -1301,9 +1301,11 @@ export async function getTrialBalance(
   // dejaba fuera por tener el movimiento en cero.
   const cuatroColumnas = await conSaldoInicial(entityId, queryOpts, all, closingPolicy);
   let filas: TrialBalanceReportRow[] = cuatroColumnas?.rows ?? all;
-  // Footed over the OWN figures: rolled rows would count each amount once
-  // per level of the tree.
-  const footing = rollUp ? totalTrialBalance(filas, opts.scale ?? LEDGER_SCALE) : null;
+  // CONTRACT (MNE-001-1303): footed here, over the OWN figures of the WHOLE
+  // balance: rolled rows would count each amount once per level of the tree,
+  // and a customer sold to and fully collected moved its money although
+  // `--exclude-zero` does not list it. What is shown never changes the totals.
+  const totals = totalTrialBalance(filas, opts.scale ?? LEDGER_SCALE);
   if (rollUp) {
     const ancestry = await queryAccountAncestry(entityId);
     filas = rollUpTrialBalanceRows(filas, ancestry).filter(
@@ -1320,8 +1322,6 @@ export async function getTrialBalance(
       )
     : filas;
 
-  // Footing happens here, over every matched row, BEFORE the page is cut.
-  const totals = footing ?? totalTrialBalance(matched, opts.scale ?? LEDGER_SCALE);
   const offset = opts.offset ?? 0;
   const rows = opts.limit === undefined
     ? matched.slice(offset)
@@ -1661,7 +1661,9 @@ export type IncomeStatementInclude = 'nonzero-net' | 'any-activity';
 
 export async function queryIncomeStatementRows(
   entityId: string,
-  opts: { startDate: string; endDate: string; include?: IncomeStatementInclude }
+  opts: { startDate: string; endDate: string; include?: IncomeStatementInclude },
+  /** The criterion the caller already read, for the rows and their notice to answer with one; without it, it is read here. */
+  closingPolicy?: CriterioDeCierre
 ): Promise<IncomeStatementQueryRow[]> {
   // EL FILTRO DEL CIERRE, UNA VEZ, DONDE PASAN LAS TRES SUPERFICIES.
   //
@@ -1671,7 +1673,7 @@ export async function queryIncomeStatementRows(
   // acaba de sumar. No depende de `include` —ese parámetro decide qué cuentas
   // se muestran, no qué asientos se cuentan— porque si dependiera, la balanza
   // del agente y la del REST volverían a contestar cosas distintas.
-  const criterio = await criterioDeCierreEnInformes(entityId);
+  const criterio = closingPolicy ?? (await criterioDeCierreEnInformes(entityId));
   const closingFilter = criterio.enEstadoDeResultados ? '' : predicadoSinCierre();
 
   // Y NO hay criterio del panel sobre cuentas archivadas AQUÍ: el estado de
@@ -1838,14 +1840,18 @@ export async function getIncomeStatement(
   opts: { startDate: string; endDate: string; include?: IncomeStatementInclude; scale?: number }
 ): Promise<IncomeStatementReport> {
   const scale = opts.scale ?? LEDGER_SCALE;
-  const rows = await queryIncomeStatementRows(entityId, opts);
+  // Read once: a panel answered between the figures and their notice made the
+  // report say it leaves out a close it counts, and its tie compare it (MNE-001-1301).
+  const closingPolicy = await criterioDeCierreEnInformes(entityId);
+  const rows = await queryIncomeStatementRows(entityId, opts, closingPolicy);
   const revenue = buildIncomeStatementSection(rows, 'revenue', scale);
   const expenses = buildIncomeStatementSection(rows, 'expense', scale);
   const presentation = buildIncomeStatementPresentation(rows, await readIncomeStatementClassification(entityId), scale);
   const closing = await avisoDeCierreEnRango(
     entityId,
     { sinceDate: opts.startDate, untilDate: opts.endDate },
-    'income-statement'
+    'income-statement',
+    closingPolicy
   );
   return {
     entity_id: entityId,

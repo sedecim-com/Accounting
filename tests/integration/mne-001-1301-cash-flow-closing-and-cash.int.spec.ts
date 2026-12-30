@@ -16,7 +16,9 @@ import { createJournalEntry, drainAttestations } from '../../src/services/accoun
 import { hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import type { PoliticasDeFlujo } from '../../src/services/reporting/cash-flow-service.js';
-import { getIncomeStatement } from '../../src/services/reporting/report-service.js';
+import { buildReportTools } from '../../src/ai/tools/report-tools.js';
+import type { AgentContext } from '../../src/ai/context.js';
+import { getIncomeStatement, getTrialBalance } from '../../src/services/reporting/report-service.js';
 import { getStatementTies } from '../../src/services/reporting/statement-ties.js';
 import { JournalEntryType } from '../../src/types/index.js';
 
@@ -159,6 +161,51 @@ describe('a closed year of 50,000.00, under the three answers of informes_asient
     expect(ties.profit_cash_flow.status).toBe(tie);
     if (tie === 'not_applicable') expect(ties.profit_cash_flow.inapplicable).toEqual({ reason: 'closing_counted_in_income_statement' });
     expect(ties.cash_change).toMatchObject({ status: 'ties', amount: '70000.0000', against_amount: '70000.0000' });
+  });
+
+  // The panel answered while the report is built: its figures and its notice say the same, and so does the tie.
+  it.each([
+    [['incluir_siempre_y_advertir', 'excluir_siempre'], '0.0000', true, 'not_applicable'],
+    [['excluir_siempre', 'incluir_siempre_y_advertir'], '50000.0000', false, 'ties'],
+  ] as const)('answered %j between two readings: one statement, one answer', async ([first, second], net, included, tie) => {
+    enterTenant(f.tenantId);
+    const key = 'informes_asientos_de_cierre';
+    await answer(f, key, second);
+    try {
+      panel.readings[key] = [first];
+      expect(await getIncomeStatement(f.entityId, YEAR)).toMatchObject({ net_income: net, closing: { included } });
+      // The trial balance reads it before the income statement does.
+      panel.readings[key] = [first, first];
+      const [profit] = (await getStatementTies(f.entityId, YEAR)).filter((x) => x.tie === 'profit_cash_flow');
+      expect(profit.status).toBe(tie);
+      const tool = buildReportTools({ entityId: f.entityId, currency: 'MXN' } as AgentContext).find((x) => x.name === 'get_income_statement')!;
+      panel.readings[key] = [first];
+      expect(JSON.parse(String(await tool.run({ start_date: YEAR.startDate, end_date: YEAR.endDate } as never))))
+        .toMatchObject({ net_income: net.slice(0, -2), closing_entries: { included } });
+    } finally {
+      delete panel.readings[key];
+    }
+  });
+});
+
+describe('a sale on credit of 100.00, collected whole', () => {
+  it('moves 200.00 on each side, whatever is hidden, rolled up or paged', async () => {
+    const f = await crearInquilino('MNE-001-1303 totals of the whole balance');
+    enterTenant(f.tenantId);
+    await seedPolicies({ tenantId: f.tenantId });
+    await post(f, '2026-07-10', f.cuentas['1120'], f.cuentas['4100'], '100.0000');
+    await post(f, '2026-07-11', f.cuentas['1111'], f.cuentas['1120'], '100.0000');
+    const whole = { total_debits: '200.0000', total_credits: '200.0000', is_balanced: true };
+    for (const o of [{}, { excludeZero: true }, { excludeZero: true, maxLevel: 1 }, { excludeZero: true, limit: 1 }, { excludeZero: true, maxLevel: 1, limit: 1 }]) {
+      expect([o, (await getTrialBalance(f.entityId, o)).totals]).toEqual([o, whole]);
+    }
+    const listed = (await getTrialBalance(f.entityId, { excludeZero: true })).rows.map((r) => r.account_code);
+    expect(listed).toEqual(['1111', '4100']);
+    const tool = buildReportTools({ entityId: f.entityId, currency: 'MXN' } as AgentContext).find((x) => x.name === 'get_trial_balance')!;
+    const said = JSON.parse(String(await tool.run({ only_with_balance: true } as never)));
+    expect(said.accounts).toHaveLength(2);
+    expect(said.totals).toEqual({ total_debits: '200.00', total_credits: '200.00', is_balanced: true });
+    expect(said).not.toHaveProperty('rounding_residual');
   });
 });
 
