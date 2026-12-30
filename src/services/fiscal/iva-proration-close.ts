@@ -29,8 +29,8 @@ import { byBill, destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER, type Des
 // (`notAllocated`) and stays in 1130. The monthly determination takes the
 // credit out of 1130 at the cent, rounded once with a proportion and once per rate
 // without one (`creditedAtTheCent`), so the accounts and that share add up to what
-// it leaves; a cent of rounding goes where there is a fraction, so an exempt-only
-// account goes out whole (`shareToTheCent`).
+// it leaves; a cent of rounding goes where the whole debit of an account has a
+// fraction, so an exempt-only account goes out whole (`shareToTheCent`).
 //
 // RELEASED, NOT PAID (MNE-001-1431): the paper accumulates each bill's VAT at four
 // decimals and each payment releases it at the cent, so half of 2.01 is 1.0050
@@ -87,7 +87,7 @@ export interface IvaProrationClosePlan {
   total: string;
 }
 
-/** What one account owes for one destination, exact. `account` null: the fees and notes, which no expense takes. */
+/** What one account owes, of its exempt-only and its mixed lines together, exact. `account` null: the fees and notes, which no expense takes. */
 interface Share { account: string | null; exact: Decimal }
 
 /**
@@ -184,9 +184,9 @@ async function shareMonth(c: pg.PoolClient, scope: Scope, month: string, carried
     }
   }
   const notAllocated = withoutLine.times(kept);
-  // An account's exempt-only part is apart from its mixed one: a cent of the proportion never comes out of it.
+  // By account, and not by destination: 0.5050 exempt-only and 0.5050 mixed are a debit of 1.01, which has nothing to round.
   const shares: Share[] = [
-    ...[...byAccount].flatMap(([account, a]) => [{ account, exact: a.exemptOnly }, { account, exact: a.mixed }]),
+    ...[...byAccount].map(([account, a]) => ({ account, exact: a.exemptOnly.plus(a.mixed) })),
     { account: null, exact: notAllocated },
   ];
   // What the determination leaves in 1130, less what waits there for the next payments, and what the month before could not place.
@@ -195,7 +195,7 @@ async function shareMonth(c: pg.PoolClient, scope: Scope, month: string, carried
   );
   shares.forEach(({ account }, i) => {
     const acc = account === null ? undefined : byAccount.get(account);
-    if (acc) acc.amount = acc.amount.plus(cents[i]);
+    if (acc) acc.amount = cents[i];
   });
   return { paper, released, notAllocated, byAccount, carried: unapplied };
 }
@@ -204,8 +204,9 @@ async function shareMonth(c: pg.PoolClient, scope: Scope, month: string, carried
  * WHAT THE MONTHS BEFORE LEFT IN 1130 because no expense could take it. A bill paid in three parts can owe -0.01 in the
  * second month, whose expense is 0.0025: there is no draft to say so, and the third month would take a cent already out.
  * The last close posted says what it left (`rounding_carried`); from there each month is shared again, posted or not.
- * With none, from the first payment of the last two calendar years. A close posted before that field left nothing to take:
- * what it moved does not change.
+ * With none, from the entity's first payment, however old: the balance of the bills paid in part (`releasesAhead`) counts
+ * every payment, so a later start would take for left in 1130 what a determination before it took out. A close posted
+ * before that field left nothing to take: what it moved does not change.
  */
 async function carriedBefore(c: pg.PoolClient, scope: Scope, month: string): Promise<Decimal> {
   const { rows: [last] } = await c.query<{ from: string | null; carried: string | null }>(
@@ -217,8 +218,7 @@ async function carriedBefore(c: pg.PoolClient, scope: Scope, month: string): Pro
           AND right(d.payload->>'reference', 7) < $4::text COLLATE "C"
         ORDER BY d.payload->>'reference' COLLATE "C" DESC LIMIT 1),
      first_payment AS (
-       SELECT to_char(GREATEST(MIN(payment_date), make_date(left($4::text, 4)::int - 1, 1, 1)), 'YYYY-MM') AS month
-         FROM vendor_payments WHERE entity_id = $2 AND payment_date >= make_date(left($4::text, 4)::int - 1, 1, 1))
+       SELECT to_char(MIN(payment_date), 'YYYY-MM') AS month FROM vendor_payments WHERE entity_id = $2)
      SELECT COALESCE((SELECT to_char(to_date(month, 'YYYY-MM') + interval '1 month', 'YYYY-MM') FROM close),
                      (SELECT month FROM first_payment)) AS from,
             (SELECT carried FROM close) AS carried`,

@@ -9,6 +9,7 @@ import { approveBill, createBill, setBillLineIvaCredit } from '../../src/service
 import { recordVendorPayment, unapplyVendorPayment } from '../../src/services/payments/payment-service.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { setAccountGovernance } from '../../src/services/accounting/account-service.js';
+import { createFiscalYear } from '../../src/services/accounting/fiscal-calendar-service.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { draftIvaProrationClose, planIvaProrationClose } from '../../src/services/fiscal/iva-proration-close.js';
 import { draftIvaSettlement, planIvaSettlement } from '../../src/services/fiscal/iva-settlement.js';
@@ -530,6 +531,51 @@ describe('bills paid in two months leave no cent in 1130 once they are paid whol
   }));
 });
 
+// MNE-001-1431. One account can owe a fraction for each destination and none in all: half of 1.01 exempt-only is 0.5050, half
+// of 2.02 mixed at 0.5000 is 0.5050, and the debit is 1.01. Rounded apart, one account took 1.02 and its twin 1.00.
+describe('a debit made of two fractions that add up to whole cents is not rounded', () => {
+  beforeAll(() => newCompany('Decision review 1516 dos destinos en una cuenta'), 300_000);
+
+  it.each([
+    ['the first account billed first', ['2026-01', '2026-02'], ['6110', '6120']],
+    ['the second one billed first', ['2026-03', '2026-04'], ['6120', '6110']],
+  ])('two equal purchases paid by halves take 1.01 each month on each account: %s', (_, months, order) => withTenant(f.tenantId, async () => {
+    const by = { entityId: f.entityId, userId: f.userId };
+    const post = async (draftId: string) => {
+      await approveDraft(await resolveEntity(f.entityId), draftId, await resolveReviewer(f.tenantId, email), 'spec');
+    };
+    const ids: string[] = [];
+    const closes: Array<Record<string, string>> = [];
+    for (const [i, month] of months.entries()) {
+      await sale(`${month}-04`, '3000', '16');
+      await sale(`${month}-05`, '3000', null);
+      for (const [n, account] of order.entries()) {
+        if (i > 0) {
+          await recordVendorPayment(
+            {
+              entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '14.64', paymentDate: `${month}-10`, paymentMethod: 'spei',
+              applications: [{ documentId: ids[n], amountApplied: '14.64' }],
+            },
+            f.userId
+          );
+          continue;
+        }
+        const line = (unit_price: string, tax_amount: string) => ({ account_id: f.cuentas[account], unit_price, tax_amount });
+        const { bill } = await partlyPaid(`${month}-10`, [line('6.31', '1.01'), line('12.62', '2.02'), line('6.31', '1.01')], 'PPD', '14.64');
+        await setBillLineIvaCredit(by, bill, 1, 'exempt_only', 'Uso del gasto');
+        await setBillLineIvaCredit(by, bill, 3, 'taxed_only', 'Uso del gasto');
+        ids.push(bill);
+      }
+      const { draftId, plan } = await draftIvaProrationClose(scope(), { month, reason: `Cierre de ${month}` });
+      await post(draftId);
+      await post((await draftIvaSettlement(scope(), month)).draftId);
+      closes.push(Object.fromEntries(plan.accounts.map((a) => [a.accountCode, a.amount])));
+    }
+    expect(closes).toEqual([{ 6110: '1.01', 6120: '1.01' }, { 6110: '1.01', 6120: '1.01' }]);
+    expect((Number(await movedIn(months[0], '1130')) + Number(await movedIn(months[1], '1130'))).toFixed(2)).toBe('0.00');
+  }));
+});
+
 // MNE-001-1431. The same bill of 14.58 paid in three parts, at a proportion of 0.9950: 1.01, 0.49 and 0.51 released, and
 // 1.00, 0.50 and 0.50 credited. The second month owes -0.01 and its expense is 0.0025: no expense turns into a credit, and
 // the cent goes to the third month, whose 0.01 is then already out. The expense takes 0.01 in all.
@@ -612,13 +658,14 @@ describe('a bill paid in three months leaves no cent in 1130 when the month betw
 // determination credits each RATE at its own cent. At two rates, 1.01 + 1.01, nothing is left in 1130; at one, 2.01, a cent is.
 describe('a month without a proportion leaves in 1130 what its determination did not take, rate by rate', () => {
   const inCompany = (work: () => Promise<void>) => () => withTenant(f.tenantId, work);
-  beforeAll(async () => {
-    await newCompany('Decision review 1516 dos tasas');
+  const borderCompany = async (name: string) => {
+    await newCompany(name);
     await query(
-      `UPDATE legal_entities SET border_region = 'northern', border_region_from = '2026-01-01', border_region_evidence = 'aviso' WHERE id = $1`,
+      `UPDATE legal_entities SET border_region = 'northern', border_region_from = '2024-01-01', border_region_evidence = 'aviso' WHERE id = $1`,
       [f.entityId]
     );
-  }, 300_000);
+  };
+  beforeAll(() => borderCompany('Decision review 1516 dos tasas'), 300_000);
 
   type Bill = [account: string, amount: string, half: string];
   const halves = async (months: readonly [string, string], bills: readonly Bill[]) => {
@@ -660,4 +707,24 @@ describe('a month without a proportion leaves in 1130 what its determination did
     expect(await halves(['2026-03', '2026-04'], [['6110', '12.57', '7.29'], ['6120', '12.57', '7.29']]))
       .toEqual({ waiting: '0.01', total: '1.41', left: '0.00' });
   }));
+
+  // The first payment is as old as it is: with the reading cut at the January before, the one of December 2024 was
+  // taken as if its determination had left 0.01, and the close took 1.41.
+  const TWO_RATES: Bill[] = [['6110', '12.57', '7.29'], ['6120', '25.13', '13.57']];
+  const ONE_RATE: Bill[] = [['6110', '12.57', '7.29'], ['6120', '12.57', '7.29']];
+  describe.each([
+    ['2024-12', 'two rates', TWO_RATES, { waiting: '0.00', total: '1.40', left: '0.00' }],
+    ['2025-01', 'two rates', TWO_RATES, { waiting: '0.00', total: '1.40', left: '0.00' }],
+    ['2024-12', 'one rate', ONE_RATE, { waiting: '0.01', total: '1.41', left: '0.00' }],
+  ] as const)('a first half paid in %s at %s and the rest in January 2026', (first, _, bills, expected) => {
+    beforeAll(async () => {
+      await borderCompany(`Decision review 1516 ${first}`);
+      await withTenant(f.tenantId, async () => {
+        for (const year of [2024, 2025]) await createFiscalYear(f.entityId, year, new Date(`${year}-12-15T12:00:00Z`));
+      });
+    }, 300_000);
+    it(`waits ${expected.waiting}, takes ${expected.total} and leaves 1130 at zero`, inCompany(async () => {
+      expect(await halves([first, '2026-01'], bills)).toEqual(expected);
+    }));
+  });
 });
