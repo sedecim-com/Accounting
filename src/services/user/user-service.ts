@@ -29,8 +29,8 @@ export const MIN_PASSWORD = 12;
 export const MAX_PASSWORD_BYTES = 72;
 export const BCRYPT_ROUNDS = 12;
 
-/** The role the tenant's system account carries: never a login, never listed. */
-const SYSTEM_ROLE = 'system';
+/** The role the tenant's system account carries: never a login, never listed. Nobody else may carry it in a list (entity-access.ts). */
+export const SYSTEM_ROLE = 'system';
 
 export interface UserRow {
   id: string;

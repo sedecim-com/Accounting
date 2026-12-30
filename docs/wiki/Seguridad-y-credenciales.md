@@ -514,9 +514,12 @@ de la e.firma, que rechazan. `mnemosine user show` lo dice, con la orden que lo 
   `users:manage` y deja su renglón en la bitácora.
 - **Lo que no es una lista** (un objeto, un número, un texto cualquiera). Las entidades se
   vacían con `user access remove <correo> --all-entities` y se conceden de nuevo. El rol y
-  los permisos los escribe otra vez `mnemosine init --section users`, con el mismo correo;
-  ese asistente guarda el correo en minúsculas, así que a quien lo tiene con mayúsculas le
-  abriría otro usuario.
+  los permisos los escribe otra vez `mnemosine init --section users`, con el mismo correo:
+  busca al usuario sin distinguir mayúsculas y cambia el que ya existe, sin pedir contraseña.
+- **Un rol guardado como texto que contiene `system`.** Ese nombre es de la cuenta interna
+  del despacho, que los comandos no enseñan: `--stored-rights` lo rechaza sin escribir, para
+  que la persona no quede activa y fuera de `user list`, `user show` y `user archive`. Se le
+  escribe un rol del catálogo con `mnemosine init --section users`, o se archiva.
 
 **A quién se vincula un primer inicio de sesión.** La identidad se guarda por
 proveedor y sujeto, y quien ya está vinculado entra por ahí aunque su correo

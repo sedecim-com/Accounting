@@ -9243,6 +9243,8 @@ QUÉ QUEDA REGISTRADO
   'init.users.section_incomplete': 'La sección queda incompleta.',
   'init.users.without_terminal': 'Sin terminal: {command}',
   'init.users.created': 'Se creó el usuario {email} con el rol {role}',
+  'init.users.role_written': '{email} ya era un usuario de este despacho: ahora su rol es {role}, con los permisos de ese rol. Su contraseña y sus entidades quedan como estaban.',
+  'init.users.taken': '{email} ya está ocupado en este despacho. No se cambió nada.',
   'init.users.tenant_missing': 'El inquilino {tenant} no existe; la sección queda incompleta (ver: {command}).',
   'init.users.no_tenant': 'Configura primero la sección de identidad (no hay inquilino).',
   'init.users.many_tenants': 'Esta instalación tiene más de un inquilino: nombra el despacho con {flag}.',
@@ -10146,6 +10148,8 @@ QUÉ QUEDA REGISTRADO
   'platform.user.show.not_of_the_firm': 'ninguna entidad de este despacho tiene este id',
   'platform.user.show.kept.rights':
     '{which, select, roles {El rol está guardado como texto: la aprobación del uso desatendido de la e.firma no lo lee ahí, y rechaza} permissions {Los permisos están guardados como texto: dónde se acredita el IVA y las prestaciones propias de un trabajador no los leen ahí, y rechazan} other {El rol y los permisos están guardados como texto: dónde se acredita el IVA, las prestaciones propias de un trabajador y la aprobación del uso desatendido de la e.firma no los leen ahí, y rechazan}}. La API sí {which, select, roles {lo} other {los}} lee. Para guardar{which, select, roles {lo} other {los}} como lista: mnemosine user access add {email} --stored-rights --reason "<texto>" --user <tu correo>',
+  'platform.user.show.kept.rights_reserved':
+    'El rol está guardado como un texto que contiene un nombre reservado a la cuenta interna del despacho, así que no se guarda como lista tal como está, y la aprobación del uso desatendido de la e.firma no lo lee. `mnemosine init --section users`, con este correo y su rol, escribe un rol del catálogo y sus permisos; `mnemosine user archive {email} --reason "<texto>"` termina su acceso.',
   'platform.user.show.kept.rights_unreadable':
     '{which, select, roles {El rol está guardado en una forma que no es una lista, así que no se enseña ninguno; una comprobación que busca un texto todavía puede encontrar uno} permissions {Los permisos están guardados en una forma que no es una lista, así que no se enseña ninguno} other {El rol y los permisos están guardados en una forma que no es una lista, así que no se enseña ninguno; una comprobación que busca un texto todavía puede encontrar un rol}}. `mnemosine init --section users`, con este correo y su rol, escribe los dos de nuevo.',
   'platform.user.show.kept.entities_text':
@@ -10188,6 +10192,8 @@ QUÉ QUEDA REGISTRADO
     'Las entidades de {email} están guardadas en una forma que no es una lista, así que no se puede conceder ni quitar una: no se sabe cuáles tiene, y una comprobación que busca el texto de un id todavía puede encontrar una. No se escribió nada. `mnemosine user access remove {email} --all-entities --reason "<texto>" --user <tu correo>` la vacía; después concede las que necesita.',
   'user.access.others_in_text':
     'Las entidades de {email} están guardadas como texto, que no toda comprobación lee. Para conceder una se guardan como lista, y eso abriría esas comprobaciones también para {others}, que esta orden no nombra. No se escribió nada. {verb, select, remove {Ninguna entidad del despacho tiene ese id, así que quítalo primero} other {Nómbralas también, o quita antes las que no deban quedar}}: mnemosine user access {verb} {email} {ids} --reason "<texto>" --user <tu correo>',
+  'user.access.rights_reserved':
+    'El rol de {email} contiene "{role}", un nombre reservado a la cuenta interna del despacho. Guardado como lista, `mnemosine user list` y `mnemosine user show` dejarían de nombrar a esta persona, que conservaría su acceso. No se escribió nada. `mnemosine init --section users`, con ese correo y su rol, escribe un rol del catálogo y sus permisos; `mnemosine user archive {email} --reason "<texto>"` termina su acceso.',
   'user.access.rights_unreadable':
     '{which, select, roles {El rol} permissions {Los permisos} other {El rol y los permisos}} de {email} no se {which, select, roles {puede} other {pueden}} leer como lista, así que no hay nada que volver a guardar. No se escribió nada. `mnemosine init --section users`, con ese correo y su rol, escribe los dos.',
   'user.access.entity_not_found_add':

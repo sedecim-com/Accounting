@@ -4,6 +4,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '.
 import { hasPermission } from '../../auth/roles.js';
 import { readStoredList, textsOfStoredList, type StoredForm } from '../../auth/stored-list.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
+import { SYSTEM_ROLE } from './user-service.js';
 import { canonicalEntityId, distinctEntityIds, spelledEntityId } from '../../utils/entity-id.js';
 
 // ============================================================
@@ -46,6 +47,8 @@ export interface KeptAs {
   entities: StoredForm;
   /** Entities of the firm that a list names only in another spelling of their id. */
   other_spelling: string[];
+  /** The role is a text that holds the name reserved to the internal account: it cannot be stored as a list. */
+  reserved_role: boolean;
 }
 
 /** A login with its rights and the entities it can reach (`user show`). */
@@ -135,11 +138,13 @@ function respell(stored: readonly unknown[], these: ReadonlySet<unknown>): unkno
 function keptAs(stored: UserRow['stored'], firm: readonly AccessibleEntity[]): KeptAs {
   const { form, items } = readStoredList(stored.entities);
   const named = new Set(items.map((id) => canonicalEntityId(id)));
+  const roles = readStoredList(stored.roles);
   return {
-    roles: readStoredList(stored.roles).form,
+    roles: roles.form,
     permissions: readStoredList(stored.permissions).form,
     entities: form,
     other_spelling: form === 'list' ? firm.filter((e) => named.has(e.id) && !items.includes(e.id)).map((e) => e.id) : [],
+    reserved_role: roles.form === 'text' && roles.items.includes(SYSTEM_ROLE),
   };
 }
 
@@ -363,6 +368,10 @@ export interface StoredRightsResult {
  * SECURITY: it opens those checks to what is written, so it is an act of its
  * own: somebody with `users:manage` asks for it by name and says why, and
  * nothing is added to what the text holds. Giving an entity never does it.
+ *
+ * SECURITY: a text with the name reserved to the internal account is refused.
+ * As a list, `user list`, `show`, `access` and `archive` would take the person
+ * for that account and stop naming them, while they went on entering.
  */
 export async function storeRightsAsLists(change: Omit<EntityAccessChange, 'action' | 'entities'>): Promise<StoredRightsResult> {
   const reason = change.reason?.trim() ?? '';
@@ -379,6 +388,9 @@ export async function storeRightsAsLists(change: Omit<EntityAccessChange, 'actio
       });
     }
     const stored = RIGHTS.filter((c) => read[c].form === 'text');
+    if (stored.includes('roles') && read.roles.items.includes(SYSTEM_ROLE)) {
+      throw new ConflictError({ key: 'user.access.rights_reserved', params: { email: person.email, role: SYSTEM_ROLE } });
+    }
     const result: StoredRightsResult = {
       id: person.id, email: person.email, changed: stored.length > 0, stored, roles: person.roles, permissions: person.permissions,
     };

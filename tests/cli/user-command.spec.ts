@@ -213,7 +213,7 @@ describe('user archive', () => {
   });
 });
 
-const LISTS: KeptAs = { roles: 'list', permissions: 'list', entities: 'list', other_spelling: [] };
+const LISTS: KeptAs = { roles: 'list', permissions: 'list', entities: 'list', other_spelling: [], reserved_role: false };
 const ALFA = { id: 'e-a', name: 'Alfa', tax_id: 'AAA010101AAA', is_active: true };
 const BETA = { id: 'e-b', name: 'Beta', tax_id: null, is_active: true };
 const STRAY = { id: 'e-x', name: null, tax_id: null, is_active: false };
@@ -372,6 +372,7 @@ describe('user show', () => {
     [{ permissions: 'text' }, ['The permissions are kept as a text', '--stored-rights'], ['--section users']],
     [{ roles: 'text' }, ['The role is kept as a text', '--stored-rights'], ['--section users']],
     [{ roles: 'text', permissions: 'text' }, ['The role and the permissions are kept as a text', '--stored-rights'], []],
+    [{ roles: 'text', reserved_role: true }, ['a name reserved to the internal account', 'mnemosine init --section users', 'mnemosine user archive ana@example.com'], ['--stored-rights']],
     [{ roles: 'unreadable', permissions: 'text' }, ['The role is kept in a form that is no list', 'mnemosine init --section users'], ['--stored-rights']],
     [{ entities: 'text' }, ['The entities are kept as a text', 'refuse for Alfa (AAA010101AAA), Beta (archived), e-x', 'user access add ana@example.com <entity...>'], []],
     [{ other_spelling: ['e-b'] }, ['does not find Beta', 'user access add ana@example.com e-b '], ['does not find Alfa']],

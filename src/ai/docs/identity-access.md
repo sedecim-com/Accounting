@@ -213,8 +213,13 @@ of unattended use (entities, role) do not, and refuse. The last lines of
   be neither given nor taken away; `user access remove <email> --all-entities`
   empties it, then give the ones needed. For the role and permissions,
   `mnemosine init --section users`, with the same address and its role, writes
-  both. It stores the address in lowercase, so for one kept with capitals it would
-  create another user: no command repairs that one.
+  both. It finds the user ignoring case, writes the one that exists and asks for no
+  password; it refuses, writing nothing, an archived user or an address two active
+  users share.
+- A role kept as a text that holds `system`, the name of the firm's internal account:
+  `--stored-rights` refuses it and writes nothing, because as a list the person would
+  vanish from `user list`, `show`, `access` and `archive` and still enter. The same
+  wizard writes a role of the catalog, or `user archive` ends the access.
 
 A 403 on an entity that `user show` already lists comes from the token: one signed
 with JWT_SECRET reaches only the entities it names, so giving the access again does

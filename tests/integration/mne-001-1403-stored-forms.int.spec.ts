@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import type pg from 'pg';
@@ -8,12 +8,14 @@ import { entityScope } from '../../src/database/scope.js';
 import { config } from '../../src/config/index.js';
 import { authenticate } from '../../src/api/rest/middleware/auth.js';
 import { NoAccessError, resolveIdentity } from '../../src/auth/provisioning.js';
+import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
+import { SYSTEM_USER_EMAIL } from '../../src/services/entity/entity-service.js';
 import { UsuariosSection } from '../../src/cli/init/s2-users.js';
 import type { SectionContext } from '../../src/cli/init/section.js';
 import { AppError } from '../../src/utils/errors.js';
 import { assertEntityAdministrator } from '../../src/services/accounting/account-service.js';
 import { grant } from '../../src/services/fiscal-credentials/unattended-grants.js';
-import { createUser, listUsers } from '../../src/services/user/user-service.js';
+import { archiveUser, createUser, listUsers } from '../../src/services/user/user-service.js';
 import { changeEntityAccess, showUser, storeRightsAsLists, type EntityAccessChange } from '../../src/services/user/entity-access.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
@@ -155,6 +157,7 @@ beforeEach(async () => {
   });
 });
 
+afterEach(resetLanguage);
 afterAll(closeDatabase);
 
 describe('the entities of a person, in every form', () => {
@@ -370,6 +373,109 @@ describe('the role and the permissions of a person, in every form', () => {
     expect(await unattended(a)).toBe(true);
     // The entities the person had are not touched.
     expect(await stored('accessible_entities')).toEqual([a]);
+  });
+
+  /** The section of users of `init`, answered with an address and the second role of the list. */
+  async function wizard(address: string): Promise<string> {
+    const [answers, printed] = [[address, '2'], [] as string[]];
+    const context = {
+      flags: {}, print: (line: string) => printed.push(line), confirm: async () => true,
+      askText: async () => answers.shift() ?? null, askSecret: async () => 'a-long-enough-Passw0rd',
+    } as unknown as SectionContext;
+    await withTenant(alfa.tenantId, () => new UsuariosSection().configure(context));
+    return printed.join('\n');
+  }
+  const accounts = async (address: string) =>
+    (await query<{ id: string; email: string; roles: unknown; permissions: unknown; accessible_entities: unknown; is_active: boolean }>(
+      `SELECT id, email, roles, permissions, accessible_entities, is_active FROM users
+        WHERE tenant_id = $1 AND lower(email) = lower($2) ORDER BY id`, [alfa.tenantId, address]
+    )).rows;
+
+  it.each(['en', 'es'] as const)('an address kept with capitals: the wizard the %s texts name repairs that person and opens no other', async (language) => {
+    const a = alfa.entityId;
+    setLanguage(language);
+    const address = ana.email.replace('ana', 'Ana');
+    await query('UPDATE users SET email = $2 WHERE id = $1', [ana.id, address]);
+    await store('accessible_entities', [a]);
+    await store('roles', { admin: true });
+    await store('permissions', 7);
+    const refused = await failure(restore({ email: address }));
+    expect(refused?.messageKey?.key).toBe('user.access.rights_unreadable');
+    for (const said of [t('user.access.rights_unreadable', { email: address, which: 'both' }), t('platform.user.show.kept.rights_unreadable', { which: 'both' })]) {
+      expect(said).toContain('mnemosine init --section users');
+    }
+
+    expect(await wizard(address)).toContain(t('init.users.role_written', { email: address, role: 'admin' }));
+    expect(await accounts(address)).toEqual([
+      { id: ana.id, email: address, roles: ['admin'], permissions: expect.arrayContaining(['settings:manage']) as unknown, accessible_entities: [a], is_active: true },
+    ]);
+    expect(await admin(a)).toBe(true);
+    // The person is still one, so the next withdrawal finds them.
+    expect(await change({ email: address, action: 'remove', entities: [a] })).toMatchObject({ id: ana.id, changed: true, after: [] });
+    expect((await doors()).api).toEqual([]);
+  });
+
+  it('the wizard writes nothing for two active people, an archived one or the internal account', async () => {
+    const twin = ana.email.toUpperCase();
+    await query(
+      `INSERT INTO users (tenant_id, email, password_hash, roles, permissions, accessible_entities) VALUES ($1, $2, '', '["viewer"]', '[]', '[]')`,
+      [alfa.tenantId, twin]
+    );
+    const both = await accounts(twin);
+    expect(both).toHaveLength(2);
+    expect(await wizard(ana.email)).toContain(twin);
+    expect(await accounts(twin)).toEqual(both);
+
+    // With one of the two archived, the active one is the person.
+    await query('UPDATE users SET is_active = false WHERE id = $1', [ana.id]);
+    await wizard(ana.email);
+    expect((await accounts(twin)).map((u) => [u.is_active, u.roles])).toEqual(both.map((u) => (u.id === ana.id ? [false, ['admin']] : [true, ['admin']])));
+    await query('UPDATE users SET is_active = false, roles = $2 WHERE tenant_id = $3 AND email = $1', [twin, '["viewer"]', alfa.tenantId]);
+    const archived = await accounts(twin);
+    await wizard(ana.email);
+    expect(await accounts(twin)).toEqual(archived);
+
+    const internal = await accounts(SYSTEM_USER_EMAIL);
+    expect(internal).toMatchObject([{ roles: ['system'] }]);
+    await wizard(SYSTEM_USER_EMAIL.toUpperCase());
+    expect(await accounts(SYSTEM_USER_EMAIL)).toEqual(internal);
+  });
+
+  it.each([['["system"]'], ['["admin","system"]'], ['["system","admin","system"]']])('a role kept as the text %s is not stored as a list: the person stays in sight and can be revoked', async (roles) => {
+    const a = alfa.entityId;
+    await store('accessible_entities', [a]);
+    await store('roles', roles);
+    await store('permissions', '["settings:manage"]');
+    for (const dryRun of [true, false]) {
+      expect(await failure(restore({ dryRun }))).toMatchObject({ statusCode: 409, messageKey: { key: 'user.access.rights_reserved' } });
+    }
+    expect([await stored('roles'), await stored('permissions')]).toEqual([roles, '["settings:manage"]']);
+    expect(await trail()).toEqual([]);
+    expect(await admin(a)).toBe(false);
+
+    const listed = async () => (await listUsers(alfa.tenantId)).filter((u) => u.id === ana.id).map((u) => u.is_active);
+    expect(await listed()).toEqual([true]);
+    expect(await showUser(alfa.tenantId, ana.email)).toMatchObject({ id: ana.id, kept_as: { roles: 'text', reserved_role: true } });
+    expect(await change({ action: 'remove', entities: 'all' })).toMatchObject({ changed: true, after: [] });
+    expect((await doors()).api).toEqual([]);
+    await archiveUser({ tenantId: alfa.tenantId, email: ana.email, reason: 'left the firm' });
+    expect(await listed()).toEqual([false]);
+  });
+
+  it('what the refusal of a reserved role offers works: a role of the catalog; and only that exact name is reserved', async () => {
+    await store('roles', '["system"]');
+    await wizard(ana.email);
+    expect(await showUser(alfa.tenantId, ana.email)).toMatchObject({ roles: ['admin'], kept_as: { roles: 'list', reserved_role: false } });
+    for (const roles of [['admin'], ['system_reader', 'System'], [['system'], 'viewer']]) {
+      await store('roles', JSON.stringify(roles));
+      expect(await restore(), JSON.stringify(roles)).toMatchObject({ changed: true, stored: ['roles'] });
+      expect(await stored('roles')).toEqual(roles);
+      expect((await listUsers(alfa.tenantId)).some((u) => u.id === ana.id), JSON.stringify(roles)).toBe(true);
+    }
+    // The internal account is no more in sight than before.
+    expect((await listUsers(alfa.tenantId)).map((u) => u.email)).not.toContain(SYSTEM_USER_EMAIL);
+    expect((await failure(showUser(alfa.tenantId, SYSTEM_USER_EMAIL)))?.statusCode).toBe(404);
+    expect((await failure(restore({ email: SYSTEM_USER_EMAIL })))?.statusCode).toBe(404);
   });
 });
 

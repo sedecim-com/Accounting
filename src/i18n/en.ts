@@ -10352,6 +10352,8 @@ WHAT IS RECORDED
   'init.users.section_incomplete': 'Section incomplete.',
   'init.users.without_terminal': 'Without a terminal: {command}',
   'init.users.created': 'User {email} created with role {role}',
+  'init.users.role_written': '{email} was already a user of this firm: its role is {role} now, with the permissions of that role. Its password and its entities stay as they were.',
+  'init.users.taken': '{email} is taken in this firm already. Nothing was changed.',
   'init.users.tenant_missing': 'Tenant {tenant} does not exist; section incomplete (see: {command}).',
   'init.users.no_tenant': 'Configure the identity section first (there is no tenant).',
   'init.users.many_tenants': 'This installation has more than one tenant: name the firm with {flag}.',
@@ -11339,6 +11341,8 @@ WHAT IS RECORDED
   'platform.user.show.not_of_the_firm': 'no entity of this firm has this id',
   'platform.user.show.kept.rights':
     '{which, select, roles {The role is kept as a text: the approval of the unattended use of the e.firma does not read it there, and refuses} permissions {The permissions are kept as a text: where the VAT is credited and the benefit terms of a worker do not read them there, and refuse} other {The role and the permissions are kept as a text: where the VAT is credited, the benefit terms of a worker and the approval of the unattended use of the e.firma do not read them there, and refuse}}. The API does read {which, select, roles {it} other {them}}. To store {which, select, roles {it} other {them}} as a list: mnemosine user access add {email} --stored-rights --reason "<text>" --user <your email>',
+  'platform.user.show.kept.rights_reserved':
+    'The role is kept as a text that holds a name reserved to the internal account of the firm, so it is not stored as a list as it is, and the approval of the unattended use of the e.firma does not read it. `mnemosine init --section users`, with this address and its role, writes a role of the catalog and its permissions; `mnemosine user archive {email} --reason "<text>"` ends its access.',
   'platform.user.show.kept.rights_unreadable':
     '{which, select, roles {The role is kept in a form that is no list, so none is shown; a check that looks for a text may still find one} permissions {The permissions are kept in a form that is no list, so none is shown} other {The role and the permissions are kept in a form that is no list, so none is shown; a check that looks for a text may still find a role}}. `mnemosine init --section users`, with this address and its role, writes both again.',
   'platform.user.show.kept.entities_text':
@@ -11378,6 +11382,8 @@ WHAT IS RECORDED
     'The entities of {email} are kept in a form that is no list, so one cannot be given or taken away: which ones it holds cannot be told, and a check that looks for the text of an id may still find one. Nothing was written. `mnemosine user access remove {email} --all-entities --reason "<text>" --user <your email>` empties it; then give the ones it needs.',
   'user.access.others_in_text':
     'The entities of {email} are kept as a text, which not every check reads. To give one they are stored as a list, and that would open those checks for {others} too, which this command does not name. Nothing was written. {verb, select, remove {No entity of the firm has that id, so take it away first} other {Name them as well, or first take away the ones that must not stay}}: mnemosine user access {verb} {email} {ids} --reason "<text>" --user <your email>',
+  'user.access.rights_reserved':
+    'The role of {email} holds "{role}", a name reserved to the internal account of the firm. Stored as a list, `mnemosine user list` and `mnemosine user show` would stop naming this person, who would keep their access. Nothing was written. `mnemosine init --section users`, with that address and its role, writes a role of the catalog and its permissions; `mnemosine user archive {email} --reason "<text>"` ends its access.',
   'user.access.rights_unreadable':
     'The {which, select, roles {role} permissions {permissions} other {role and the permissions}} of {email} cannot be read as a list, so there is nothing to store again. Nothing was written. `mnemosine init --section users`, with that address and its role, writes both.',
   'user.access.entity_not_found_add':

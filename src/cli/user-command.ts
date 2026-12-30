@@ -142,7 +142,9 @@ export function keptLines(email: string, kept: KeptAs, entities: readonly Access
   return [
     // Writing again the ones that cannot be read writes both, so the other way out is not offered beside it.
     ...(unreadable.length > 0 ? [t('platform.user.show.kept.rights_unreadable', { which: whichRights(unreadable) })] : []),
-    ...(asText.length > 0 && unreadable.length === 0 ? [t('platform.user.show.kept.rights', { which: whichRights(asText), email })] : []),
+    ...(asText.length > 0 && unreadable.length === 0
+      ? [kept.reserved_role ? t('platform.user.show.kept.rights_reserved', { email }) : t('platform.user.show.kept.rights', { which: whichRights(asText), email })]
+      : []),
     ...(kept.entities === 'text' && entities.length > 0 ? [t('platform.user.show.kept.entities_text', { email, entities: names(entities) })] : []),
     ...(kept.entities === 'unreadable' ? [t('platform.user.show.kept.entities_unreadable', { email })] : []),
     ...(spelled.length > 0 ? [t('platform.user.show.kept.other_spelling', { email, entities: names(spelled), ids: spelled.map((e) => e.id).join(' ') })] : []),
