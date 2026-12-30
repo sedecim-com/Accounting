@@ -500,6 +500,24 @@ id: si la rechaza a un dueño o a un administrador que ya tiene la entidad, conc
 de nuevo con `user access add`. El comando guarda el id canónico en lugar de las otras
 grafías, lo dice y lo deja en la bitácora; si ya estaba, no cambia nada.
 
+Otra herramienta también puede haber guardado la lista de entidades, el rol o los
+permisos como un texto con la lista dentro. La API los lee ahí. No los leen el destino
+del IVA, las prestaciones propias de un trabajador ni la aprobación del uso desatendido
+de la e.firma, que rechazan. `mnemosine user show` lo dice, con la orden que lo cambia:
+
+- **Las entidades.** `user access add` las guarda como lista sólo si nombra todas las que
+  el texto tiene; si falta una, no escribe nada y dice cuál, porque guardarla le abriría
+  esas comprobaciones sin que nadie lo pidiera. `user access remove` quita la que se nombra
+  y deja el resto como estaba.
+- **El rol y los permisos.** Conceder una entidad no los toca. Se guardan como listas, sin
+  añadir nada, con `user access add <correo> --stored-rights --reason "<texto>"`, que pide
+  `users:manage` y deja su renglón en la bitácora.
+- **Lo que no es una lista** (un objeto, un número, un texto cualquiera). Las entidades se
+  vacían con `user access remove <correo> --all-entities` y se conceden de nuevo. El rol y
+  los permisos los escribe otra vez `mnemosine init --section users`, con el mismo correo;
+  ese asistente guarda el correo en minúsculas, así que a quien lo tiene con mayúsculas le
+  abriría otro usuario.
+
 **A quién se vincula un primer inicio de sesión.** La identidad se guarda por
 proveedor y sujeto, y quien ya está vinculado entra por ahí aunque su correo
 cambie. La primera vez, si en el despacho ya existe un usuario con ese correo, la

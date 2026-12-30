@@ -522,7 +522,10 @@ and an archived one is granted by its exact id. Taking one away holds from the
 next API request, and from the next command that asks for this access: the VAT
 destination of an account or a bill line, a worker's own benefits, and approving
 the unattended use of the e.firma. Whoever must stop acting in
-the firm altogether is archived with `user archive`.
+the firm altogether is archived with `user archive`. When another tool kept the
+entities, the role or the permissions as a text, the API reads them and some
+checks do not: `user show` says so, with the command that stores them as lists
+(for the role and permissions, `user access add <email> --stored-rights`).
 With the provider, the first entity of the list is the one the API uses when a
 request names none, and the command says when it moves. The IdP says who you
 are; the application says what you can touch.

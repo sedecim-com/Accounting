@@ -399,6 +399,18 @@ function leaveOneEntity(req: Request, entityId: string): void {
   canonicalBodyEntity(req);
 }
 
+/**
+ * The entity a request works on, once its guard has let it in: the session and every line of its
+ * log name it from here on. The context was filled before the route was known (correlation.ts),
+ * with the entity of the session, and `http_request` is written from it when the request ends.
+ * Every guard that lets in an entity the request names goes through here (MNE-001-1403).
+ */
+export function workOnEntity(req: Request, entityId: string): void {
+  req.entityId = canonicalEntityId(entityId);
+  const logged = logContext.getStore();
+  if (logged) logged.entity_id = req.entityId;
+}
+
 /** The sources a request named, each in `language`, joined with '; ' in every language. */
 function namedList(named: readonly NamedEntity[], language: Language | undefined): string {
   return named
@@ -492,9 +504,7 @@ export function requireEntityAccess(req: Request, _res: Response, next: NextFunc
   for (const entityId of new Set([...distintas, req.entityId].filter((v): v is string => !!v))) {
     assertEntityAccess(req.user, entityId);
   }
-  // The log context was filled before the route was known (correlation.ts), with the entity of the session.
-  const logged = logContext.getStore();
-  if (logged && distintas.length === 1) logged.entity_id = distintas[0];
+  if (distintas.length === 1) workOnEntity(req, distintas[0]);
   next();
 }
 

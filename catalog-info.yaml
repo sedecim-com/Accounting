@@ -154,9 +154,11 @@ provides:
     # JWT_SECRET reaches only those it names, and that giving the access again does not change it.
     # Their code and status do not change; their text is written by key, follows Accept-Language and
     # declares Content-Language. The stored list changes only by `user access`: giving an entity
-    # stored in another spelling writes its canonical id in its place, and a list stored as a text is
-    # written as a list; the API and the terminal read either one alike. Rollback: revert; nothing is
-    # migrated.
+    # stored in another spelling writes its canonical id in its place, and taking one away leaves the
+    # rest as it was stored. The API and the terminal read alike a list and a text with that list; the
+    # administrator of an entity and the approval of unattended use do not read the text. So a text is
+    # written as a list only when the command names every entity it holds, and is refused otherwise;
+    # what is no list can only be emptied, with `--all-entities`. Rollback: revert; nothing is migrated.
     # CONTRACT (breaking by refusal): a webhook delivery no longer follows redirects, so a 3xx
     # answer is a failed delivery; and `url` of POST /v1/webhooks is refused with 422 for every
     # special-purpose address block of IANA, not only the private ones.

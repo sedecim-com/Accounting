@@ -9,11 +9,11 @@ vi.mock('../../src/services/user/user-service.js', () => ({
   resolveUserTenant: vi.fn(),
 }));
 
-vi.mock('../../src/services/user/entity-access.js', () => ({ changeEntityAccess: vi.fn(), showUser: vi.fn() }));
+vi.mock('../../src/services/user/entity-access.js', () => ({ changeEntityAccess: vi.fn(), showUser: vi.fn(), storeRightsAsLists: vi.fn() }));
 vi.mock('../../src/ai/draft-service.js', () => ({ resolveReviewer: vi.fn() }));
 
 import { resolveReviewer } from '../../src/ai/draft-service.js';
-import { changeEntityAccess, showUser, type EntityAccessResult } from '../../src/services/user/entity-access.js';
+import { changeEntityAccess, showUser, storeRightsAsLists, type EntityAccessResult, type KeptAs } from '../../src/services/user/entity-access.js';
 import { listUsers, createUser, archiveUser, resolveUserTenant } from '../../src/services/user/user-service.js';
 import { registerUserCommand, readPassword, PASSWORD_ENV, type UserCommandDeps } from '../../src/cli/user-command.js';
 import { riskOf, ExitCode } from '../../src/cli/kernel/index.js';
@@ -213,17 +213,19 @@ describe('user archive', () => {
   });
 });
 
+const LISTS: KeptAs = { roles: 'list', permissions: 'list', entities: 'list', other_spelling: [] };
 const ALFA = { id: 'e-a', name: 'Alfa', tax_id: 'AAA010101AAA', is_active: true };
 const BETA = { id: 'e-b', name: 'Beta', tax_id: null, is_active: true };
 const STRAY = { id: 'e-x', name: null, tax_id: null, is_active: false };
 
 describe('user access add | remove', () => {
   const result = (over: Partial<EntityAccessResult> = {}): EntityAccessResult => ({
-    id: 'u-1', email: 'ana@example.com', changed: true, entities: [ALFA], respelled: [], before: [], after: [ALFA], lacksPermissions: false, ...over,
+    id: 'u-1', email: 'ana@example.com', changed: true, entities: [ALFA], respelled: [], before: [], after: [ALFA], emptied: false, keptAs: LISTS, lacksPermissions: false, ...over,
   });
   beforeEach(() => {
     vi.mocked(resolveReviewer).mockReset().mockResolvedValue({ userId: 'boss', email: 'boss@example.com' });
     vi.mocked(changeEntityAccess).mockReset().mockResolvedValue(result());
+    vi.mocked(storeRightsAsLists).mockReset();
   });
 
   it('names who acts, whose access changes, the entities and the reason', async () => {
@@ -274,7 +276,7 @@ describe('user access add | remove', () => {
     vi.mocked(changeEntityAccess).mockResolvedValue(result({ respelled: [ALFA], before: [ALFA] }));
     const only = await add();
     expect(only.out).toBe(
-      '✔ ana@example.com already had access to Alfa (AAA010101AAA), with its id stored in another spelling: it is now stored as `mnemosine user show` prints it.\n'
+      '✔ ana@example.com already had access to Alfa (AAA010101AAA), stored in another spelling or as a text, which not every check reads: it is now stored as `mnemosine user show` prints it.\n'
     );
     expect(only.out + only.err).not.toContain('now has access');
     expect((await add('--dry-run')).out).toMatch(/^Dry run: ana@example\.com already has access to Alfa .*Nothing was written\.\n$/);
@@ -284,6 +286,40 @@ describe('user access add | remove', () => {
     const both = await add();
     expect(both.out).toBe('✔ ana@example.com now has access to Beta.\n');
     expect(both.err).toContain('already had access to Alfa (AAA010101AAA)');
+  });
+
+  it('--stored-rights goes alone, and says which columns are lists now and what they hold', async () => {
+    const rights = { id: 'u-1', email: 'ana@example.com', changed: true, stored: ['permissions' as const], roles: ['admin'], permissions: ['users:manage', 'settings:manage'] };
+    vi.mocked(storeRightsAsLists).mockResolvedValue(rights);
+    const store = (...more: string[]) => cli(['user', 'access', 'add', 'ana@example.com', '--stored-rights', '--reason', 'x', ...more]);
+    const done = await store('-u', 'boss@example.com');
+    expect(storeRightsAsLists).toHaveBeenCalledWith({ tenantId: 't-1', actorId: 'boss', email: 'ana@example.com', reason: 'x', dryRun: false });
+    expect(done.out).toBe('✔ The permissions of ana@example.com are now stored as lists: every check reads what `mnemosine user show` prints.\n');
+    expect(done.err).toContain('Role: admin. Permissions: users:manage, settings:manage.');
+    expect((await store('--dry-run')).out).toMatch(/^Dry run: the permissions of .*Nothing was written\.\n$/);
+    expect((JSON.parse((await store('--json')).out) as { rows: unknown[] }).rows).toEqual([
+      { id: 'u-1', email: 'ana@example.com', action: 'add', changed: true, dry_run: false, stored: ['permissions'], roles: ['admin'], permissions: ['users:manage', 'settings:manage'] },
+    ]);
+    vi.mocked(storeRightsAsLists).mockResolvedValue({ ...rights, changed: false, stored: [] });
+    expect((await store()).out).toBe('The role and the permissions of ana@example.com were stored as lists already. Nothing changed.\n');
+
+    vi.mocked(storeRightsAsLists).mockClear();
+    for (const more of [['Alfa'], ['--all-entities']]) expect((await store(...more)).exitCode).toBe(ExitCode.USAGE);
+    expect((await cli(['user', 'access', 'add', 'ana@example.com', '--stored-rights'])).exitCode).toBe(ExitCode.USAGE);
+    expect(String((await cli(['user', 'access', 'remove', 'ana@example.com', '--stored-rights', '--reason', 'x'])).errors[0])).toMatch(/unknown option/);
+    expect(storeRightsAsLists).not.toHaveBeenCalled();
+    expect(changeEntityAccess).not.toHaveBeenCalled();
+  });
+
+  it('what was no list is said to be emptied, and a change says what some checks still do not read', async () => {
+    vi.mocked(changeEntityAccess).mockResolvedValue(result({ entities: [], after: [], emptied: true }));
+    const emptied = await cli(['user', 'access', 'remove', 'ana@example.com', '--all-entities', '--reason', 'x']);
+    expect(emptied.out).toContain('it is empty now, and no check finds an entity in it');
+    expect(emptied.out + emptied.err).not.toContain('had no access');
+    vi.mocked(changeEntityAccess).mockResolvedValue(result({ changed: false, before: [ALFA], keptAs: { ...LISTS, permissions: 'text' } }));
+    const repeated = await cli(['user', 'access', 'add', 'ana@example.com', 'Alfa', '--reason', 'x']);
+    expect(repeated.out).toContain('Nothing changed');
+    expect(repeated.err).toContain('mnemosine user access add ana@example.com --stored-rights');
   });
 
   it('a repeat says nothing changed, also with an empty list', async () => {
@@ -301,7 +337,7 @@ describe('user access add | remove', () => {
 describe('user show', () => {
   const person = {
     id: 'u-1', email: 'ana@example.com', roles: ['owner'], permissions: ['*'], is_active: true,
-    last_login_at: null, created_at: '2026-01-01', entities: [ALFA, { ...BETA, is_active: false }, STRAY],
+    last_login_at: null, created_at: '2026-01-01', entities: [ALFA, { ...BETA, is_active: false }, STRAY], kept_as: LISTS,
   };
 
   it('prints role, permissions, state and entities, the first one marked', async () => {
@@ -324,11 +360,35 @@ describe('user show', () => {
     vi.mocked(showUser).mockResolvedValue({ ...person, roles: [], permissions: [], entities: [] });
     const json = await cli(['user', 'show', 'ana@example.com', '--json']);
     expect((JSON.parse(json.out) as { rows: unknown[] }).rows).toEqual([
-      { id: 'u-1', email: 'ana@example.com', status: 'active', roles: [], permissions: [], last_login_at: null, entities: [] },
+      { id: 'u-1', email: 'ana@example.com', status: 'active', roles: [], permissions: [], last_login_at: null, entities: [], kept_as: LISTS },
     ]);
     const card = await cli(['user', 'show', 'ana@example.com']);
     expect(card.out).toContain('Role: none');
     expect(card.out).toContain('Entities: none');
     expect(card.err).toContain('mnemosine user access add ana@example.com');
+  });
+
+  it.each([
+    [{ permissions: 'text' }, ['The permissions are kept as a text', '--stored-rights'], ['--section users']],
+    [{ roles: 'text' }, ['The role is kept as a text', '--stored-rights'], ['--section users']],
+    [{ roles: 'text', permissions: 'text' }, ['The role and the permissions are kept as a text', '--stored-rights'], []],
+    [{ roles: 'unreadable', permissions: 'text' }, ['The role is kept in a form that is no list', 'mnemosine init --section users'], ['--stored-rights']],
+    [{ entities: 'text' }, ['The entities are kept as a text', 'refuse for Alfa (AAA010101AAA), Beta (archived), e-x', 'user access add ana@example.com <entity...>'], []],
+    [{ other_spelling: ['e-b'] }, ['does not find Beta', 'user access add ana@example.com e-b '], ['does not find Alfa']],
+  ] as Array<[Partial<KeptAs>, string[], string[]]>)('kept as %j: says what does not read it, and the command that changes it', async (over, said, not) => {
+    vi.mocked(showUser).mockResolvedValue({ ...person, kept_as: { ...LISTS, ...over } });
+    const { out, err } = await cli(['user', 'show', 'ana@example.com']);
+    expect(out).toContain('Role: owner');
+    for (const words of said) expect(err).toContain(words);
+    for (const words of not) expect(err).not.toContain(words);
+    vi.mocked(showUser).mockResolvedValue({ ...person, is_active: false, kept_as: { ...LISTS, ...over } });
+    expect((await cli(['user', 'show', 'ana@example.com'])).err).toBe('');
+  });
+
+  it('entities kept as no list: none is announced as missing, and the way out empties what is there', async () => {
+    vi.mocked(showUser).mockResolvedValue({ ...person, entities: [], kept_as: { ...LISTS, entities: 'unreadable' } });
+    const { err } = await cli(['user', 'show', 'ana@example.com']);
+    expect(err).toContain('mnemosine user access remove ana@example.com --all-entities');
+    expect(err).not.toContain('has no access to any entity yet');
   });
 });

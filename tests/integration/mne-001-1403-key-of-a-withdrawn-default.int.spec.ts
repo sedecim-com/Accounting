@@ -7,6 +7,8 @@ import { closeDatabase, query } from '../../src/database/connection.js';
 import { config } from '../../src/config/index.js';
 import { bootstrap } from '../../src/index.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
+import { blockchainOrchestrator } from '../../src/services/blockchain/orchestrator.js';
+import { logger } from '../../src/utils/logger.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { AUDIENCE, createFakeIdp, type FakeIdp } from '../gateway/helpers/fake-idp.js';
 import { crearEntidadHermana, crearInquilino, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
@@ -227,6 +229,56 @@ describe('an act whose entity is only the one of the session', () => {
     expect((await send('POST', path, { token: tokenOf([a, b]), key })).status).toBe(403);
     expect((await send('POST', path, { token: tokenOf([a, b]), key, header: a })).status).toBe(403);
     expect((await send('POST', path, { token: tokenOf([a, b]), key, header: b })).status).toBe(409);
+  }, 300_000);
+});
+
+describe('the two routes with a guard of their own, which read the entity of the body alone', () => {
+  it.each(['commit-period', 'publish-aggregates'] as const)('%s: its handler and the end of the request log the entity of the body, also when it is repeated', async (route) => {
+    const [a, b] = [alfa.entityId, beta.entityId];
+    const lines: Array<{ message: unknown; entity_id?: string; path?: string }> = [];
+    const [transport] = logger.transports;
+    const write = transport.log!.bind(transport);
+    transport.log = (info, next) => { lines.push(info as (typeof lines)[number]); next(); };
+    const act = vi.spyOn(blockchainOrchestrator, route === 'commit-period' ? 'commitPeriod' : 'publishAggregates').mockImplementation(async () => {
+      logger.info('the act of the route');
+      return { done: true } as never;
+    });
+    const path = `/v1/admin/blockchain/${route}`;
+    /** What the request answers, and the entity on each line of its log. */
+    const logged = async (how: Parameters<typeof send>[2]) => {
+      lines.length = 0;
+      const { status, replayed } = await send('POST', path, how);
+      const ends = () => lines.filter((l) => l.message === 'http_request' && l.path === path);
+      for (let i = 0; i < 100 && ends().length === 0; i += 1) await new Promise((ok) => setTimeout(ok, 20));
+      return { status, replayed, handler: lines.filter((l) => l.message === 'the act of the route').map((l) => l.entity_id), end: ends().map((l) => l.entity_id) };
+    };
+    try {
+      const token = tokenOf([a, b]);
+      for (const spelled of [b, b.toUpperCase(), `{${b}}`, b.replaceAll('-', '')]) {
+        for (const header of [undefined, a, b]) {
+          const body = { entity_id: spelled, period_id: beta.periodos[8] };
+          const how = { token, key: randomUUID(), body, ...(header && { header }) };
+          expect(await logged(how), `${spelled} ${header}`).toEqual({ status: 200, replayed: false, handler: [b], end: [b] });
+          expect(await logged(how), `${spelled} ${header}`).toEqual({ status: 200, replayed: true, handler: [], end: [b] });
+          // The record is the one of develop: the entity of the session, and the payload as it came.
+          const session = header ?? a;
+          expect((await query('SELECT entity_id, payload_hash FROM idempotency_keys WHERE clave = $1', [how.key])).rows).toEqual([
+            { entity_id: session, payload_hash: hashOf(session, body) },
+          ]);
+          expect(await logged({ token, body, ...(header && { header }) })).toEqual({ status: 200, replayed: false, handler: [b], end: [b] });
+        }
+      }
+      // A retry after Alfa was taken away works on Beta too; whoever lost Beta is refused, and nothing says they worked on it.
+      const how = { token: tokenOf([a, b]), key: randomUUID(), body: { entity_id: b, period_id: beta.periodos[8] } };
+      expect((await logged(how)).status).toBe(200);
+      await setList([b]);
+      expect(await logged(how)).toEqual({ status: 200, replayed: true, handler: [], end: [b] });
+      await setList([a]);
+      expect(await logged(how)).toEqual({ status: 403, replayed: false, handler: [], end: [a] });
+    } finally {
+      act.mockRestore();
+      transport.log = write;
+    }
   }, 300_000);
 });
 

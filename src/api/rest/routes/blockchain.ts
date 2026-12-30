@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { emailString, integerNumber, recordOf, urlString, uuidString } from '../../../utils/zod-compat.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../../database/connection.js';
-import { requirePermission, requireEntityAccess, assertEntityAccess, canonicalBodyEntity } from '../middleware/auth.js';
+import { requirePermission, requireEntityAccess, assertEntityAccess, canonicalBodyEntity, workOnEntity } from '../middleware/auth.js';
 import { guardOfTheRoute } from '../middleware/idempotencia.js';
 import { asyncHandler, validateBody } from '../middleware/async-handler.js';
 import { ValidationError } from '../../../utils/errors.js';
@@ -81,7 +81,10 @@ const commitPeriodSchema = z.object({
 /** The entity of the body, asked before a recorded answer is given back; the handlers ask it of the validated body. */
 const bodyEntityIsReadable = guardOfTheRoute((req, _res, next) => {
   const { entity_id } = (req.body ?? {}) as { entity_id?: unknown };
-  if (req.user && typeof entity_id === 'string') assertEntityAccess(req.user, entity_id);
+  if (req.user && typeof entity_id === 'string') {
+    assertEntityAccess(req.user, entity_id);
+    workOnEntity(req, entity_id);
+  }
   canonicalBodyEntity(req);
   next();
 });

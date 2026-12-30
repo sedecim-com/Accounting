@@ -272,7 +272,11 @@ describe('an administrator gives a person entities of the firm', () => {
   ] as const)('%s: the API and the terminal read the same entities, and what is taken away is gone for both', async (_, shape, names) => {
     const ids = { a: alfa.entityId, b: beta.entityId };
     const expected = names.map((n) => ids[n]);
-    const store = () => query('UPDATE users SET accessible_entities = $2::jsonb WHERE id = $1', [ana.id, JSON.stringify(shape(ids.a, ids.b))]);
+    const stored: unknown = shape(ids.a, ids.b);
+    const store = () => query('UPDATE users SET accessible_entities = $2::jsonb WHERE id = $1', [ana.id, JSON.stringify(stored)]);
+    /** What stays when Alfa goes, kept in the form it had: a text stays a text, and what is no id stays too. */
+    const without = (list: unknown): unknown =>
+      typeof list === 'string' ? JSON.stringify(without(JSON.parse(list))) : (list as unknown[]).filter((x) => x !== ids.a);
     const token = [ids.a, ids.b];
     /** What each of the two entities answers with the token of both; and what the two commands of the terminal say. */
     const agree = async (these: readonly string[]) => {
@@ -290,11 +294,11 @@ describe('an administrator gives a person entities of the firm', () => {
       const gone = await change({ action: 'remove', entities: ['Alfa'] });
       expect(gone.before.map((e) => e.id)).toEqual(expected);
       const left = expected.filter((id) => id !== ids.a);
-      expect(await listOf(ana.id)).toEqual(left);
+      expect(await listOf(ana.id)).toEqual(without(stored));
       await agree(left);
       expect((await trail(ana.id)).at(-1)).toMatchObject({
         user_id: owner.id, reason: 'keeps its books',
-        old_values: { accessible_entities: expected }, new_values: { accessible_entities: left, revoked: [{ id: ids.a }] },
+        old_values: { accessible_entities: stored }, new_values: { accessible_entities: without(stored), revoked: [{ id: ids.a }] },
       });
 
       await store();
@@ -303,10 +307,17 @@ describe('an administrator gives a person entities of the firm', () => {
       await agree([]);
     }
 
-    // Given again, it is stored as a list, which is what the other readers of the column compare with.
+    // Given again, all of them named, it is stored as a list, which is what the other readers of the column compare with.
+    // What is no list is emptied first (mne-001-1403-stored-forms.int.spec.ts has every form and every reader).
     await store();
-    await change();
-    expect(await listOf(ana.id)).toEqual(expected[0] === ids.a && names.length === 1 && Array.isArray(shape(ids.a, ids.b)) ? [null, ids.a] : [...new Set([...expected, ids.a])]);
+    if (names.length === 0) {
+      expect((await refusal(change())).messageKey?.key).toBe('user.access.list_unreadable');
+      expect(await listOf(ana.id)).toEqual(stored);
+      expect(await change({ action: 'remove', entities: 'all' })).toMatchObject({ changed: true, emptied: true });
+    }
+    await change({ entities: names.length === 0 ? [ids.a] : expected });
+    const items: unknown = Array.isArray(stored) ? stored : names.length === 0 ? [ids.a] : JSON.parse(stored as string);
+    expect(await listOf(ana.id)).toEqual(items);
     await withTransaction((client) => assertEntityAdministrator(client, ana.id, ids.a, '1130'));
   });
 
@@ -778,7 +789,7 @@ describe('the binary', () => {
     expect(given.status, given.err).toBe(0);
     expect((JSON.parse(given.out) as { rows: unknown[] }).rows).toEqual([
       {
-        id, email, action: 'add', changed: true, dry_run: false, entities: [beta.entityId], respelled: [], before: [], after: [beta.entityId],
+        id, email, action: 'add', changed: true, dry_run: false, entities: [beta.entityId], respelled: [], before: [], after: [beta.entityId], emptied: false,
         default_entity: beta.entityId, lacks_permissions: false,
       },
     ]);
@@ -793,6 +804,17 @@ describe('the binary', () => {
     expect(shown.out).toContain(`Beta Servicios (XAXX010101000) ${beta.entityId}`);
     const listed = JSON.parse(mnemosine('user', 'list', '--json').out) as { rows: Array<{ id: string; entities: number }> };
     expect(listed.rows.find((u) => u.id === id)?.entities).toBe(1);
+
+    // Its rights kept as a text by another tool: the card says so, and its command is run as it is printed.
+    await query(`UPDATE users SET roles = to_jsonb(roles::text), permissions = to_jsonb(permissions::text) WHERE id = $1`, [id]);
+    const kept = mnemosine('user', 'show', email);
+    expect(kept.out).toContain('journal_entries:post');
+    expect(kept.err).toContain('The role and the permissions are kept as a text');
+    const printed = /mnemosine (user access add \S+ --stored-rights) --reason/.exec(kept.err)?.[1].split(' ') ?? [];
+    const restored = mnemosine(...printed, '--reason', 'kept as a text', '--user', owner.email);
+    expect(restored.status, restored.err).toBe(0);
+    expect(restored.out).toContain(`The role and the permissions of ${email} are now stored as lists`);
+    expect(mnemosine('user', 'show', email).err).not.toContain('kept as a text');
 
     const taken = mnemosine('usuario', 'acceso', 'quitar', email, '--all-entities', '--reason', 'left the team', '--user', owner.email);
     expect(taken.status, taken.err).toBe(0);

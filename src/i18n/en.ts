@@ -383,9 +383,9 @@ export const EN = {
   /** The typed RFC is not the one of the credential. */
   'sat.unattended.error.rfc_mismatch': "What you typed is not the RFC of this entity's e.firma. Nothing was approved.",
   'error.FORBIDDEN.sat_unattended_not_admin':
-    'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma. If the access is what is missing, an administrator of the firm gives it with `mnemosine user access add <email> <entity> --reason "<text>" --user <your email>`. Give it again also when `mnemosine user show <email>` already lists the entity: its id may be stored in another spelling, and that writes the one this approval looks for.',
+    'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma. If the access is what is missing, an administrator of the firm gives it with `mnemosine user access add <email> <entity> --reason "<text>" --user <your email>`. Give it again also when `mnemosine user show <email>` already lists the entity: its id may be stored in another spelling, and that writes the one this approval looks for. If that command says that the role is kept as a text, this approval does not read it there: `mnemosine user access add <email> --stored-rights --reason "<text>" --user <your email>` stores it as a list.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
-    'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with the permission settings:manage AND access to this entity. If the access is what is missing, an administrator of the firm gives it with `mnemosine user access add <email> <entity> --reason "<text>" --user <your email>`.',
+    'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with the permission settings:manage AND access to this entity. If the access is what is missing, an administrator of the firm gives it with `mnemosine user access add <email> <entity> --reason "<text>" --user <your email>`. If `mnemosine user show <email>` lists that permission and says that it is kept as a text, this check does not read it there: `mnemosine user access add <email> --stored-rights --reason "<text>" --user <your email>` stores it as a list.',
   'error.FORBIDDEN.no_access_to_entity':
     '{code}: {email} has the permission this act asks for, but no access to the entity {entity}. An administrator of the firm gives it with `mnemosine user access add {email} {entity} --reason "<text>" --user <your email>`. Nothing was written.',
   'filing.workpaper.iva.finding_proration_by_destination':
@@ -11337,7 +11337,21 @@ WHAT IS RECORDED
   'platform.user.show.api_default': 'the one the API uses, with the identity provider, when a request names none',
   'platform.user.show.entity_archived': 'archived',
   'platform.user.show.not_of_the_firm': 'no entity of this firm has this id',
-  'platform.user.access.which_entities': 'Name the entities or use --all-entities: one of the two.',
+  'platform.user.show.kept.rights':
+    '{which, select, roles {The role is kept as a text: the approval of the unattended use of the e.firma does not read it there, and refuses} permissions {The permissions are kept as a text: where the VAT is credited and the benefit terms of a worker do not read them there, and refuse} other {The role and the permissions are kept as a text: where the VAT is credited, the benefit terms of a worker and the approval of the unattended use of the e.firma do not read them there, and refuse}}. The API does read {which, select, roles {it} other {them}}. To store {which, select, roles {it} other {them}} as a list: mnemosine user access add {email} --stored-rights --reason "<text>" --user <your email>',
+  'platform.user.show.kept.rights_unreadable':
+    '{which, select, roles {The role is kept in a form that is no list, so none is shown; a check that looks for a text may still find one} permissions {The permissions are kept in a form that is no list, so none is shown} other {The role and the permissions are kept in a form that is no list, so none is shown; a check that looks for a text may still find a role}}. `mnemosine init --section users`, with this address and its role, writes both again.',
+  'platform.user.show.kept.entities_text':
+    'The entities are kept as a text: the API reads them there; where the VAT is credited, the benefit terms of a worker and the approval of the unattended use of the e.firma do not, and refuse for {entities}. To store them as a list, give in one command every one that must stay: mnemosine user access add {email} <entity...> --reason "<text>" --user <your email>',
+  'platform.user.show.kept.entities_unreadable':
+    'The entities are kept in a form that is no list, so none is shown; a check that looks for the text of an id may still find one. To empty it: mnemosine user access remove {email} --all-entities --reason "<text>" --user <your email>',
+  'platform.user.show.kept.other_spelling':
+    'The approval of the unattended use of the e.firma compares the text of the id, and does not find {entities}, whose id is stored in another spelling. To store it as it is shown, give the access again: mnemosine user access add {email} {ids} --reason "<text>" --user <your email>',
+  'platform.user.access.which_entities': 'Name the entities, or use --all-entities or --stored-rights: one of the three.',
+  'platform.user.access.rights.done': 'The {which, select, roles {role} permissions {permissions} other {role and the permissions}} of {email} {which, select, roles {is now stored as a list} other {are now stored as lists}}: every check reads what `mnemosine user show` prints.',
+  'platform.user.access.rights.planned': 'Dry run: the {which, select, roles {role} permissions {permissions} other {role and the permissions}} of {email} would be stored as {which, select, roles {a list} other {lists}}. Nothing was written.',
+  'platform.user.access.rights.unchanged': 'The role and the permissions of {email} were stored as lists already. Nothing changed.',
+  'platform.user.access.rights.content': 'Role: {roles}. Permissions: {permissions}.',
   'platform.user.access.add.done': '{email} now has access to {entities}.',
   'platform.user.access.add.planned': 'Dry run: {email} would get access to {entities}. Nothing was written.',
   'platform.user.access.add.unchanged': '{email} already had access to {entities}. Nothing changed.',
@@ -11346,9 +11360,11 @@ WHAT IS RECORDED
   'platform.user.access.remove.unchanged':
     '{email} had no access to {count, plural, =0 {any entity} other {{entities}}}. Nothing changed.',
   'platform.user.access.respelled.done':
-    '{email} already had access to {entities}, with {count, plural, one {its id} other {their ids}} stored in another spelling: {count, plural, one {it is} other {they are}} now stored as `mnemosine user show` prints {count, plural, one {it} other {them}}.',
+    '{email} already had access to {entities}, stored in another spelling or as a text, which not every check reads: {count, plural, one {it is} other {they are}} now stored as `mnemosine user show` prints {count, plural, one {it} other {them}}.',
   'platform.user.access.respelled.planned':
-    'Dry run: {email} already has access to {entities}, with {count, plural, one {its id} other {their ids}} stored in another spelling: {count, plural, one {it} other {they}} would be stored as `mnemosine user show` prints {count, plural, one {it} other {them}}. Nothing was written.',
+    'Dry run: {email} already has access to {entities}, stored in another spelling or as a text, which not every check reads: {count, plural, one {it} other {they}} would be stored as `mnemosine user show` prints {count, plural, one {it} other {them}}. Nothing was written.',
+  'platform.user.access.emptied.done': 'The entities of {email} were kept in a form that is no list: it is empty now, and no check finds an entity in it.',
+  'platform.user.access.emptied.planned': 'Dry run: the entities of {email} are kept in a form that is no list, and it would be emptied. Nothing was written.',
   'platform.user.access.total': 'Entities in total ({count}): {entities}.',
   'platform.user.access.none_left': '{email} is left with no entity: the API refuses its requests until it is given one.',
   'platform.user.access.default_set': 'With the identity provider, the API uses {entity} when a request names no entity.',
@@ -11358,6 +11374,12 @@ WHAT IS RECORDED
   'user.ambiguous': '{email} is more than one user of this firm, ignoring case: {matches}. Nothing was changed.',
   'user.access.reason_required': '--reason is required: it stays in the audit trail with the change.',
   'user.access.archived': '{email} is archived: its access does not change. Nothing was written.',
+  'user.access.list_unreadable':
+    'The entities of {email} are kept in a form that is no list, so one cannot be given or taken away: which ones it holds cannot be told, and a check that looks for the text of an id may still find one. Nothing was written. `mnemosine user access remove {email} --all-entities --reason "<text>" --user <your email>` empties it; then give the ones it needs.',
+  'user.access.others_in_text':
+    'The entities of {email} are kept as a text, which not every check reads. To give one they are stored as a list, and that would open those checks for {others} too, which this command does not name. Nothing was written. {verb, select, remove {No entity of the firm has that id, so take it away first} other {Name them as well, or first take away the ones that must not stay}}: mnemosine user access {verb} {email} {ids} --reason "<text>" --user <your email>',
+  'user.access.rights_unreadable':
+    'The {which, select, roles {role} permissions {permissions} other {role and the permissions}} of {email} cannot be read as a list, so there is nothing to store again. Nothing was written. `mnemosine init --section users`, with that address and its role, writes both.',
   'user.access.entity_not_found_add':
     'No active entity of this firm matches "{ref}"; an archived one is named by its id. Nothing was written. `mnemosine entity list` names them.',
   'user.access.entity_not_found_remove':
@@ -12152,10 +12174,13 @@ WHAT IS RECORDED
   'help.user.access.add.description':
     'Give a user access to entities of the firm; it takes the permission users:manage and a reason',
   'help.user.access.add.option.all_entities': 'every active entity the firm has today, not the ones created later',
+  'help.user.access.add.option.stored_rights':
+    'no entity: store as lists the role and permissions the user already has, when `user show` says they are kept as a text',
   'help.user.access.add.footer':
     'Examples:\n' +
     '  mnemosine user access add ana@example.com "Acme" --reason "keeps its books" --user you@example.com\n' +
-    '  mnemosine user access add ana@example.com --all-entities --dry-run --user you@example.com',
+    '  mnemosine user access add ana@example.com --all-entities --dry-run --user you@example.com\n' +
+    '  mnemosine user access add ana@example.com --stored-rights --reason "kept as a text" --user you@example.com',
   'help.user.access.remove.description': 'Take away a user\'s access to entities of the firm; it takes the permission users:manage and a reason',
   'help.user.access.remove.option.all_entities': 'every entity the user can reach',
   'help.user.access.remove.footer':
@@ -13818,7 +13843,7 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.payroll.benefit_terms.not_mx':
     'Employee {employee} is on the {country} payroll: aguinaldo and vacation premium are benefits of the Mexican LFT. Nothing was written.',
   'error.FORBIDDEN.employee_benefit_terms_not_admin':
-    "The administrator of the entity declares a worker's own benefit terms ({code}): it takes a user with the permission settings:manage AND access to this entity. If the access is what is missing, an administrator of the firm gives it with `mnemosine user access add <email> <entity> --reason \"<text>\" --user <your email>`.",
+    "The administrator of the entity declares a worker's own benefit terms ({code}): it takes a user with the permission settings:manage AND access to this entity. If the access is what is missing, an administrator of the firm gives it with `mnemosine user access add <email> <entity> --reason \"<text>\" --user <your email>`. If `mnemosine user show <email>` lists that permission and says that it is kept as a text, this check does not read it there: `mnemosine user access add <email> --stored-rights --reason \"<text>\" --user <your email>` stores it as a list.",
   // ---- end of decision review #1502 (benefit terms) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   //

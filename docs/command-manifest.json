@@ -8651,6 +8651,7 @@
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"reason","flags":"--reason <text>","type":"string","required":false},
+        {"name":"storedRights","flags":"--stored-rights","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
