@@ -234,9 +234,9 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
               COUNT(*) OVER()::text AS total_ofensores
          FROM fiscal_periods fp
         WHERE fp.entity_id = $1
-          AND fp.start_date < (SELECT start_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1)
+          AND (fp.start_date, fp.period_number) < (SELECT start_date, period_number FROM fiscal_periods WHERE id = $2 AND entity_id = $1)
           AND fp.status NOT IN ('soft_close', 'hard_close', 'locked')
-        ORDER BY fp.start_date ASC
+        ORDER BY fp.start_date ASC, fp.period_number ASC
         LIMIT $3`,
       [entityId, periodId, limit]
     ),

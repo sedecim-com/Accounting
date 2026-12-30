@@ -146,7 +146,7 @@ async function findPeriodsByName(entityId: string, pattern: string): Promise<Fis
     `SELECT id, period_name, start_date::text AS start_date, end_date::text AS end_date
      FROM fiscal_periods
      WHERE entity_id = $1 AND period_name ILIKE $2
-     ORDER BY start_date`,
+     ORDER BY start_date, period_number`,
     [entityId, pattern]
   );
   return result.rows;
@@ -273,7 +273,7 @@ async function resolveSinglePeriod(entityId: string, expr: string): Promise<Peri
   if (fuzzy.length > 1) return spanOf(fuzzy, trimmed);
 
   const known = await query<{ period_name: string }>(
-    `SELECT period_name FROM fiscal_periods WHERE entity_id = $1 ORDER BY start_date LIMIT 24`,
+    `SELECT period_name FROM fiscal_periods WHERE entity_id = $1 ORDER BY start_date, period_number LIMIT 24`,
     [entityId]
   );
   throw new ValidationError(
