@@ -1,8 +1,8 @@
 # Actualizar una instalación a una versión nueva
 
-> Gemela en español de [[Production-upgrade]] · source_sha: eaf12e8e5de59ebb993b8ef7d279b511f608b5f0
+> Gemela en español de [[Production-upgrade]] · source_sha: 28ac6dff074f3d5c9640994d88defc4b1fc3ebb3
 
-Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. También sirve para una instalación hecha desde el repositorio antes de que hubiera tags. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
+Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. Una instalación hecha antes de la versión 1.0.0 no se actualiza: haz una nueva con [[Production-install.es]]. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
 
 **El respaldo no es opcional.** Desde la migración 041 el mayor no se puede editar, así que un error de datos no se repara a mano, y [no hay camino de regreso hacia abajo](#no-hay-camino-de-regreso-hacia-abajo). Un respaldo hecho antes de actualizar es la única forma de volver.
 
@@ -29,7 +29,7 @@ echo "$OLD_TAG"
 
 **Anota la última línea**: es la versión a la que vuelves si algo falla. Después pon en `TAG` la que sigue de ella en la lista. Si no hay ninguna, no hay nada que actualizar.
 
-**Si no es una versión sino 40 letras y números**, tu copia salió del repositorio sin versión, y ése es su nombre exacto. Anótalo igual: sirve en todos los `$OLD_TAG` de esta página, también para [volver](#volver). Si instalaste antes de que hubiera versiones, tu `TAG` es la primera de la lista, y las notas de esa versión dicen qué más hacer.
+**Si no es una versión sino 40 letras y números**, tu copia salió del repositorio sin versión, y ése es su nombre exacto. Si es de antes de la versión 1.0.0, detente aquí: no se actualiza. Si no, anótalo igual: sirve en todos los `$OLD_TAG` de esta página, también para [volver](#volver).
 
 ```bash
 TAG=v1.1.0
@@ -142,7 +142,7 @@ crontab ~/crontab-before-upgrade
 crontab -l
 ```
 
-Conserva el respaldo del paso 3. Es de `$OLD_TAG`: sus tablas son las que esa versión conoce. Los respaldos que hiciste antes de tener llave se siguen restaurando, con un aviso, si agregas `--allow-unsealed`, y no la necesitan: guárdalos en un lugar seguro, y bórralos cuando ya no los necesites.
+Conserva el respaldo del paso 3. Es de `$OLD_TAG`: sus tablas son las que esa versión conoce.
 
 ## Si una migración falla a medias
 

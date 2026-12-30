@@ -2,7 +2,7 @@
 
 > Spanish twin: [[Production-upgrade.es]].
 
-This page takes an installation made with [[Production-install]] from its tag to the next one, on the same machine and with real books in it. It also serves an installation made from the repository before there were tags. Follow it from top to bottom in **one terminal**, with the account that owns the installation: later steps use the variables earlier ones set.
+This page takes an installation made with [[Production-install]] from its tag to the next one, on the same machine and with real books in it. An installation made before version 1.0.0 is not upgraded: make a new one with [[Production-install]]. Follow it from top to bottom in **one terminal**, with the account that owns the installation: later steps use the variables earlier ones set.
 
 **The backup is not optional.** Since migration 041 the ledger cannot be edited, so a data error is not repaired by hand, and [there is no way back down](#there-is-no-way-back-down). A backup made before the upgrade is the only way back.
 
@@ -29,7 +29,7 @@ echo "$OLD_TAG"
 
 **Write down the last line**: it is the version you go back to if something fails. Then set `TAG` to the one right after it in the list. If there is none, there is nothing to upgrade.
 
-**If it is not a version but 40 letters and digits**, your copy came from the repository without a version, and that is its exact name. Write it down all the same: every `$OLD_TAG` of this page takes it, also to [go back](#go-back). If you installed before there were versions, your `TAG` is the first one of the list, and the notes of that version say what else to do.
+**If it is not a version but 40 letters and digits**, your copy came from the repository without a version, and that is its exact name. If it is from before version 1.0.0, stop here: it is not upgraded. If not, write it down all the same: every `$OLD_TAG` of this page takes it, also to [go back](#go-back).
 
 ```bash
 TAG=v1.1.0
@@ -142,7 +142,7 @@ crontab ~/crontab-before-upgrade
 crontab -l
 ```
 
-Keep the backup of step 3. It belongs to `$OLD_TAG`: its tables are the ones that version knows. The backups you made before you had a key still restore, with a warning, when you add `--allow-unsealed`, and they do not need the key: keep them somewhere safe, and delete them when you no longer need them.
+Keep the backup of step 3. It belongs to `$OLD_TAG`: its tables are the ones that version knows.
 
 ## If a migration fails halfway
 
