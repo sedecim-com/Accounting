@@ -96,8 +96,7 @@ describe('MNE-001-1378 · a list that is there and does not match', () => {
   /** Runs the command of the remedy as a person copies it, and says which rows of before are no longer as they were. */
   async function runRemedy(fix: string): Promise<string[]> {
     const before = await all();
-    const command = fix.slice(fix.indexOf('psql "'));
-    execFileSync('bash', ['-c', command], { encoding: 'utf-8', env: process.env });
+    execFileSync('bash', ['-c', fix.slice(fix.indexOf('npm run migrate -- '))], { encoding: 'utf-8', env: process.env, stdio: 'pipe' });
     const after = new Set(await all());
     return before.filter((row) => !after.has(row));
   }
@@ -142,23 +141,37 @@ describe('MNE-001-1378 · a list that is there and does not match', () => {
     expect(await check()).toMatchObject({ level: 'ok' });
     await taken('102.01');
     expect(await count()).toBe(1080 + n);
-    // Copied and run again it adds nothing.
-    await runRemedy(c.fix as string);
+    // Copied and run again it is refused, and adds nothing.
+    await expect(runRemedy(c.fix as string)).rejects.toThrow(/Nothing was written/);
     expect(await count()).toBe(1080 + n);
+  }, 60_000);
+
+  it.each(['2026-01-01', '2026-01-14'])('a code in force from %s and ended in June is not put back by migrate: May has one row, December refuses it', async (since) => {
+    await query(`DELETE FROM ${T}`);
+    await sembrarCatalogoAgrupadores();
+    await query(`UPDATE ${T} SET vigente_desde = $1, vigente_hasta = '2026-06-30' WHERE codigo = '102.01'`, [since]);
+    const c = await check();
+    expect(c.detail).toContain('ended on a day already past: 102.01 (2026-06-30)');
+    expect(c.detail).not.toContain('not loaded');
+    expect(migrate()).toContain('1080 listed, 0 added now.');
+    const rows = await query(`SELECT 1 FROM ${T} WHERE codigo = '102.01' AND vigente_desde <= '2026-05-15' AND coalesce(vigente_hasta, 'infinity') >= '2026-05-15'`);
+    expect(rows.rowCount).toBe(1);
+    // The refusal does not say that the SAT does not list the code: it does.
+    await expect(taken('102.01')).rejects.toThrow(/102\.01.*loaded in this installation and in force on 2026-12-24/);
   }, 60_000);
 
   it('the row the remedy adds ends where one that somebody wrote for later begins, and keeps the name that was corrected', async () => {
     await query(`DELETE FROM ${T}`);
     await sembrarCatalogoAgrupadores();
     await query(`UPDATE ${T} SET vigente_hasta = '2026-06-30', nombre = 'Corrected by hand' WHERE codigo = '102.01'`);
-    await query(`INSERT INTO ${T} (codigo, nombre, nivel, vigente_desde) VALUES ('102.01', 'Of 2027', 2, '2027-01-01')`);
+    await query(`INSERT INTO ${T} (codigo, nombre, nivel, vigente_desde) VALUES ('102.01', 'Of 2099', 2, '2099-01-01')`);
     expect(await runRemedy((await check()).fix as string)).toEqual([]);
     const rows = await query(
       `SELECT nombre AS name, vigente_desde::text AS since, vigente_hasta::text AS until FROM ${T} WHERE codigo = '102.01' ORDER BY vigente_desde`);
     expect(rows.rows).toEqual([
       { name: 'Corrected by hand', since: '2026-01-01', until: '2026-06-30' },
-      { name: 'Corrected by hand', since: '2026-07-01', until: '2026-12-31' },
-      { name: 'Of 2027', since: '2027-01-01', until: null },
+      { name: 'Corrected by hand', since: '2026-07-01', until: '2098-12-31' },
+      { name: 'Of 2099', since: '2099-01-01', until: null },
     ]);
     // It ended and goes on in a row of its own, so there is nothing to say of it.
     expect(await check()).toMatchObject({ level: 'ok' });
@@ -217,31 +230,34 @@ describe('MNE-001-1378 · an installation that already exists', () => {
   });
 
   it('ACCEPTANCE: `account map import` names every row it refuses, the first time and on the replay, and its result does not read as a success', async () => {
+    // One refused code is on the SAT's list and is missing here; the other is foreign to it (199.99).
     await sembrarCatalogoAgrupadores();
+    await query("DELETE FROM sat_codigos_agrupadores WHERE codigo = '102.02'");
     const codeOf = async (code: string) =>
       (await query<{ v: string | null }>('SELECT codigo_agrupador_sat AS v FROM accounts WHERE id = $1', [f.cuentas[code]])).rows[0].v;
     const before = { 1140: await codeOf('1140'), 1120: await codeOf('1120') };
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-1378-'));
     const file = path.join(dir, 'codes.csv');
-    fs.writeFileSync(file, '1140,199.99\n4100,401.01\n1120,999.99\n');
+    fs.writeFileSync(file, '1140,199.99\n4100,401.01\n1120,102.02\n');
     const today = await todayFor({ tenantId: f.tenantId, entityId: f.entityId });
     const refusedEn = (acct: string, code: string) =>
-      `  · ${acct}: this row was not applied. The grouping code "${code}" is not in the c_CodAgrup catalog in force on ${today}.`;
-    const summary = "1/3 mappings applied (sat-agrupador); 2 rows refused for a grouping code that is not on the SAT's list";
+      `  · ${acct}: this row was not applied. The grouping code "${code}" is not in the c_CodAgrup catalog loaded in this installation and in force on ${today}.`;
+    const why = '2 rows refused: the grouping catalog in force in this installation did not admit the code';
+    const summary = `1/3 mappings applied (sat-agrupador); ${why}`;
 
     try {
       // The rehearsal says it before anything is written.
       const rehearsal = await account('map', 'import', file, '--scheme', 'sat-agrupador', '--dry-run');
-      expect(rehearsal.out).toContain("! 1/3 mappings applicable (sat-agrupador); 2 rows refused for a grouping code that is not on the SAT's list");
+      expect(rehearsal.out).toContain(`! 1/3 mappings applicable (sat-agrupador); ${why}`);
       expect(rehearsal.out).not.toContain('✔');
       expect(rehearsal.err).toContain(refusedEn('1140', '199.99'));
-      expect(rehearsal.err).toContain(refusedEn('1120', '999.99'));
+      expect(rehearsal.err).toContain(refusedEn('1120', '102.02'));
 
       const first = await account('map', 'import', file, '--scheme', 'sat-agrupador', '--idempotency-key', 'mne-1378-refused');
       expect(first.out).toContain(`! ${summary}`);
       expect(first.out).not.toContain('✔');
       expect(first.err).toContain(refusedEn('1140', '199.99'));
-      expect(first.err).toContain(refusedEn('1120', '999.99'));
+      expect(first.err).toContain(refusedEn('1120', '102.02'));
       // The code the command ends with is the one it already gives for a row it does not apply: 0.
       expect(first.exitCode).toBe(0);
       // The good row went in, and each refused account keeps what it had.
@@ -251,12 +267,14 @@ describe('MNE-001-1378 · an installation that already exists', () => {
       // The same key and file answer the first result, and the rows are named again, in the language of who reads now.
       setLanguage('es');
       const replay = await account('map', 'import', file, '--scheme', 'sat-agrupador', '--idempotency-key', 'mne-1378-refused');
-      expect(replay.out).toContain('! 1/3 mapeos aplicados (sat-agrupador); 2 filas rechazadas por un código agrupador que no está en la lista del SAT [repetido: resultado de la primera corrida]');
+      expect(replay.out).toContain('! 1/3 mapeos aplicados (sat-agrupador); 2 filas rechazadas: el catálogo de agrupadores vigente en esta instalación no admitió el código [repetido: resultado de la primera corrida]');
       expect(replay.err).toContain(
-        `  · 1140: esta fila no se aplicó. El código agrupador "199.99" no está en el catálogo c_CodAgrup vigente al ${today}.`);
+        `  · 1140: esta fila no se aplicó. El código agrupador "199.99" no está en el catálogo c_CodAgrup cargado en esta instalación y vigente al ${today}.`);
       expect(replay.err).toContain(
-        `  · 1120: esta fila no se aplicó. El código agrupador "999.99" no está en el catálogo c_CodAgrup vigente al ${today}.`);
+        `  · 1120: esta fila no se aplicó. El código agrupador "102.02" no está en el catálogo c_CodAgrup cargado en esta instalación y vigente al ${today}.`);
       expect(replay.exitCode).toBe(0);
+      // Nothing printed says that the SAT does not list 102.02: it does.
+      for (const r of [rehearsal, first, replay]) expect(r.out + r.err).not.toMatch(/SAT's list|lista del SAT|SAT revis/);
     } finally {
       resetLanguage();
       fs.rmSync(dir, { recursive: true, force: true });

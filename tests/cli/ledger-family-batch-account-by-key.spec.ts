@@ -175,7 +175,7 @@ const IMPORTED = [
   { code: '9999', resultado: 'sin_cuenta' },
   { code: '1120', resultado: 'valor_vacio' },
 ];
-// MNE-001-1378: a row whose code is not on the SAT's list, as the service answers it and as the idempotency store keeps it.
+// MNE-001-1378: a row whose code the catalogue in force here did not admit, as the service answers it and as the idempotency store keeps it.
 const REFUSED = [
   { code: '1130', resultado: 'aplicado' },
   {
@@ -184,9 +184,9 @@ const REFUSED = [
   },
   { code: '1120', resultado: 'valor_vacio' },
 ];
-const NOT_ON_THE_LIST = {
-  en: 'The grouping code "199.99" is not in the c_CodAgrup catalog in force on 2026-12-24. The SAT revises that catalog by fiscal year: a code that was valid some years ago may not be valid today.',
-  es: 'El código agrupador "199.99" no está en el catálogo c_CodAgrup vigente al 2026-12-24. El SAT revisa ese catálogo por ejercicio: un código válido hace unos años puede no serlo hoy.',
+const NOT_ADMITTED = {
+  en: 'The grouping code "199.99" is not in the c_CodAgrup catalog loaded in this installation and in force on 2026-12-24. If the SAT lists it, it is missing or ended here on that day, and `doctor` says how the list is; if the SAT does not, choose another.',
+  es: 'El código agrupador "199.99" no está en el catálogo c_CodAgrup cargado en esta instalación y vigente al 2026-12-24. Si el SAT lo tiene en su lista, aquí falta o venció para ese día, y `doctor` dice cómo está la lista; si no lo tiene, elige otro.',
 };
 
 type Where = 'error' | 'out' | 'err' | 'asked';
@@ -481,20 +481,20 @@ const CASES: Case[] = [
   // on the first run and on the replay under the same key, and the line of the result is not the one of a success.
   { key: 'ledger.account.map.import.outside_catalog', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador', '--dry-run'], where: 'err',
     setup: () => { vi.mocked(importAccountMappings).mockResolvedValue(REFUSED as never); },
-    en: `  · 1140: this row was not applied. ${NOT_ON_THE_LIST.en}\n`,
-    es: `  · 1140: esta fila no se aplicó. ${NOT_ON_THE_LIST.es}\n` },
+    en: `  · 1140: this row was not applied. ${NOT_ADMITTED.en}\n`,
+    es: `  · 1140: esta fila no se aplicó. ${NOT_ADMITTED.es}\n` },
   { key: 'ledger.account.map.import.outside_catalog', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador'], where: 'err',
     setup: () => { keyStore.repetido = true; keyStore.resultado = { resultados: REFUSED }; },
-    en: `  · 1140: this row was not applied. ${NOT_ON_THE_LIST.en}\n`,
-    es: `  · 1140: esta fila no se aplicó. ${NOT_ON_THE_LIST.es}\n` },
+    en: `  · 1140: this row was not applied. ${NOT_ADMITTED.en}\n`,
+    es: `  · 1140: esta fila no se aplicó. ${NOT_ADMITTED.es}\n` },
   { key: 'ledger.account.map.import.refused', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador', '--dry-run'], where: 'out',
     setup: () => { vi.mocked(importAccountMappings).mockResolvedValue(REFUSED as never); },
-    en: "! 1/3 mappings applicable (sat-agrupador); 1 row refused for a grouping code that is not on the SAT's list (dry-run: nothing was written)\n",
-    es: '! 1/3 mapeos aplicables (sat-agrupador); 1 fila rechazada por un código agrupador que no está en la lista del SAT (dry-run: nada se escribió)\n' },
+    en: "! 1/3 mappings applicable (sat-agrupador); 1 row refused: the grouping catalog in force in this installation did not admit the code (dry-run: nothing was written)\n",
+    es: '! 1/3 mapeos aplicables (sat-agrupador); 1 fila rechazada: el catálogo de agrupadores vigente en esta instalación no admitió el código (dry-run: nada se escribió)\n' },
   { key: 'ledger.account.map.import.refused', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador'], where: 'out',
     setup: () => { keyStore.repetido = true; keyStore.resultado = { resultados: [...REFUSED, { ...REFUSED[1], code: '1150' }] }; },
-    en: "! 1/4 mappings applied (sat-agrupador); 2 rows refused for a grouping code that is not on the SAT's list [repeated: the result of the first run]\n",
-    es: '! 1/4 mapeos aplicados (sat-agrupador); 2 filas rechazadas por un código agrupador que no está en la lista del SAT [repetido: resultado de la primera corrida]\n' },
+    en: "! 1/4 mappings applied (sat-agrupador); 2 rows refused: the grouping catalog in force in this installation did not admit the code [repeated: the result of the first run]\n",
+    es: '! 1/4 mapeos aplicados (sat-agrupador); 2 filas rechazadas: el catálogo de agrupadores vigente en esta instalación no admitió el código [repetido: resultado de la primera corrida]\n' },
   { key: 'ledger.account.map.check.available', argv: ['account', 'map', 'check', '--check', ','], where: 'out',
     en: 'Available checks: coverage\n', es: 'Verificaciones disponibles: coverage\n' },
   { key: 'ledger.account.map.check.unknown', argv: ['account', 'map', 'check', '--check', 'saldo'], where: 'error',

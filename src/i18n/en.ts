@@ -315,7 +315,7 @@ export const EN = {
   'accounting.grouping_code.catalog_not_seeded':
     'The SAT catalog is not seeded for {date}: the code "{code}" is saved WITHOUT VALIDATION. `npm run migrate` loads the list this version carries, the one of the Anexo 24 of the RMF 2026 (DOF 13 January 2026), against which codes are checked from {since}; `doctor` says whether it is loaded.',
   'accounting.grouping_code.not_in_catalog':
-    'The grouping code "{code}" is not in the c_CodAgrup catalog in force on {date}. The SAT revises that catalog by fiscal year: a code that was valid some years ago may not be valid today.',
+    'The grouping code "{code}" is not in the c_CodAgrup catalog loaded in this installation and in force on {date}. If the SAT lists it, it is missing or ended here on that day, and `doctor` says how the list is; if the SAT does not, choose another.',
   'accounting.grouping_code.invalid': 'Invalid grouping code: {code}',
   'accounting.grouping_code.heading':
     'The grouping code {code} "{name}" is accepted, and it is a heading: RMF 2026 rule 2.8.1.5 fr. I asks for the value of the first-level subaccount closest to the account. It has {subaccounts}{more, plural, =0 {} one {, and one more: {last}} other {, and # more, up to {last}}}.',
@@ -9945,9 +9945,12 @@ WHAT IS RECORDED
   'ledger.account.map.import.repeated': ' [repeated: the result of the first run]',
   'ledger.account.map.import.no_account': '  · {code}: does not exist in the chart',
   'ledger.account.map.import.empty_value': '  · {code}: empty value, skipped',
-  /** MNE-001-1378: rows refused for a code that is not on the SAT's list. `reason` is the validator's text, which names the code. */
+  /**
+   * MNE-001-1378: rows whose grouping code the catalogue in force here did not admit. It does not say that the SAT
+   * does not list it: a code of the list may be missing or ended here. `reason` is the validator's text, which names the code.
+   */
   'ledger.account.map.import.refused':
-    "; {refused, plural, one {1 row refused} other {{refused} rows refused}} for a grouping code that is not on the SAT's list",
+    '; {refused, plural, one {1 row refused} other {{refused} rows refused}}: the grouping catalog in force in this installation did not admit the code',
   'ledger.account.map.import.outside_catalog': '  · {code}: this row was not applied. {reason}',
   /** `account map check`. `chosen` is `panel` when someone answered the scope key. */
   'ledger.account.map.check.available': 'Available checks: {checks}',
@@ -10508,6 +10511,16 @@ WHAT IS RECORDED
     'A newer version of mnemosine migrated this database: it has {count, plural, one {# migration} other {# migrations}} this copy does not know, the last {last}. This copy stops here and leaves it as it was.',
   'database.newer.way_out':
     'Upgrade this copy to the version that migrated the database, or restore the backup made before that upgrade: docs/wiki/Production-upgrade.md, «Go back».',
+  // MNE-001-1378: `npm run migrate -- --back-in-force`, which `doctor` prints. `asked` and `actual` are a name and an identifier, never an address.
+  'database.back_in_force.usage':
+    'npm run migrate does not know what it was asked for, and did nothing. Without arguments it migrates. It also takes --show-row, and --back-in-force <code>=<YYYY-MM-DD>[,<code>=<YYYY-MM-DD>...] together with --database <database>, as `doctor` prints them.',
+  'database.back_in_force.other_database':
+    'Nothing was written: this was asked for the database {asked}, and npm run migrate connects to {actual}. Check DATABASE_URL and MIGRATION_DATABASE_URL, and run `doctor` again.',
+  'database.back_in_force.refused': 'Nothing was written in {database}. Run `doctor` again to see how the codes are now.',
+  'database.back_in_force.reason':
+    '  {code}: {reason, select, changed {its last end is {until} now, another one} missing {nobody ended it, and npm run migrate loads it} in_force {it is in force already} no_room {there is no free day between its end and the next row it has} other {it is not on the list of the SAT this version carries}}',
+  'database.back_in_force.done':
+    '{count, plural, one {# grouping code is} other {# grouping codes are}} back in force in {database}, each with a row of its own:',
   'error.MIGRATIONS_MISSING':
     'This copy of mnemosine has no migrations it can read in {dir}, so it cannot tell whether a newer version migrated the database, and it stops here. Install it or build it again (npm run build), and check that this account can read that folder.',
   'root.entities.renamed': '`mnemosine entities` is now `mnemosine entity list`; the old name still works.',
@@ -16115,7 +16128,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.grouping_codes.others':
     '{count, plural, one {# code that is not on the list is in force too} other {# codes that are not on the list are in force too}}, and accepted: {codes}{more, plural, =0 {} other {, and # more}}',
   'doctor.grouping_codes.ended_fix':
-    'somebody gave those codes their end, and npm run migrate leaves it. Find out why: one the SAT withdrew stays as it is. For the ones it still lists, this adds a row from the day after and changes none (take the others out of it): {command}',
+    'somebody gave those codes their end, and npm run migrate leaves it. Find out why: one the SAT withdrew stays as it is. For the ones it still lists, this adds a row from the day after and changes none, in the database it names and only if nothing changed since (take the others out of it): {command}',
   // ==== doctor and init name each check by a key of its id (MNE-001-813, issue #153, part 1) ====
   //
   // `doctor.check.<id>` is the label of the check whose id is <id>, hyphens

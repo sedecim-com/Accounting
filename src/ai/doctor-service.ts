@@ -21,7 +21,8 @@ import {
   describeWithholdingPlan,
   needsSync,
 } from '../services/accounting/withholding-accounts.js';
-import { backInForceSql, groupingCodesState } from '../services/accounting/sat-agrupadores.js';
+import { backInForceCommand, databaseIdentity } from '../database/back-in-force.js';
+import { groupingCodesState } from '../services/accounting/sat-agrupadores.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
 import { getPolicy } from '../services/policy/policy-service.js';
 import { censusVatWithoutDocument } from '../services/accounting/vat-support.js';
@@ -735,8 +736,8 @@ export async function checkLegalParametersInForce(today: string): Promise<CheckR
 /**
  * MNE-001-1378 (#1428) · the SAT's list of grouping codes is loaded. Without it
  * `account map` saves any code with a warning, and the error shows up in the
- * Anexo 24 file. `npm run migrate` loads what is missing; a code whose row ended
- * is there for it, and only a person can say whether that end is right.
+ * Anexo 24 file. `npm run migrate` loads what is missing; a code somebody ended it
+ * leaves alone, and only a person can say whether that end is right.
  */
 export async function checkGroupingCodes(today: string): Promise<CheckResult> {
   const { listed, loaded, missing, ended, others } = await groupingCodesState(today);
@@ -762,7 +763,7 @@ export async function checkGroupingCodes(today: string): Promise<CheckResult> {
     ...(missing.length > 0 ? ['npm run migrate'] : []),
     ...(ended.length > 0
       ? [t('doctor.grouping_codes.ended_fix', {
-          command: `psql "$MIGRATION_DATABASE_URL" -c "${backInForceSql(ended.map((e) => e.code), today)}"`,
+          command: backInForceCommand(ended, await databaseIdentity(query)),
         })]
       : []),
   ].join('; ');

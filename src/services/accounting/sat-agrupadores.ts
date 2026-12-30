@@ -4,7 +4,7 @@ import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import type { PolicyContext } from '../policy/policy-service.js';
 import { SAT_HEADING_GROUPING_CODES } from '../sat/anexo24/minimum-levels.js';
-import { loadSatGroupingCodes } from './load-sat-grouping-codes.js';
+import { groupingCodesStateIn, loadSatGroupingCodes, type GroupingCodesState } from './load-sat-grouping-codes.js';
 import { C_CODAGRUP, VIGENCIA_C_CODAGRUP, rubroDe } from './sat-agrupadores-catalogo.js';
 
 // ============================================================
@@ -36,14 +36,14 @@ export interface ResultadoSiembraAgrupadores {
   ofrecidos: number;
   /** Cuántos se insertaron de verdad en esta corrida. */
   insertados: number;
-  /** Los que ya estaban con esa misma vigencia: la siembra es idempotente. */
+  /** Los que ya tenían un renglón que respetar: la siembra es idempotente. */
   yaEstaban: number;
   vigencia: string;
 }
 
 /**
- * Siembra el c_CodAgrup oficial. Idempotente por (codigo, vigente_desde), que
- * es la llave primaria de la 063: correrla dos veces no duplica ni pisa.
+ * Siembra el c_CodAgrup oficial. Correrla dos veces no duplica ni pisa: la regla
+ * de qué código se agrega es de `loadSatGroupingCodes`.
  *
  * No borra lo que ya hubiera: si alguien cargó el catálogo de otro ejercicio,
  * ese sigue ahí con su propia vigencia, que es justo para lo que la 063 puso
@@ -60,64 +60,8 @@ export async function sembrarCatalogoAgrupadores(
   return { ofrecidos: listed, insertados: added, yaEstaban: listed - added, vigencia };
 }
 
-/** The table on a day against the official list this version carries (MNE-001-1378). */
-export interface GroupingCodesState {
-  /** Codes of the official list, and how many of them are in force. */
-  listed: number;
-  loaded: number;
-  /** Codes of the list with no row of its date: `npm run migrate` adds them. */
-  missing: string[];
-  /** Codes of the list whose row is there and ended before the day: the load does not change them. */
-  ended: { code: string; until: string }[];
-  /** Codes in force that are not on the list: they are accepted, and any other is checked against them too. */
-  others: string[];
-}
-
-export async function groupingCodesState(date: string): Promise<GroupingCodesState> {
-  const r = await query<{ code: string; in_force: boolean; has_row: boolean; until: string | null }>(
-    `SELECT codigo AS code,
-            coalesce(bool_or(vigente_hasta IS NULL OR vigente_hasta >= $1::date)
-              FILTER (WHERE vigente_desde <= $1::date), false) AS in_force,
-            bool_or(vigente_desde = $2::date) AS has_row,
-            (max(vigente_hasta) FILTER (WHERE vigente_desde <= $1::date))::text AS until
-       FROM sat_codigos_agrupadores
-      GROUP BY codigo
-      ORDER BY codigo COLLATE "C"`,
-    [date, VIGENCIA_C_CODAGRUP]
-  );
-  const listed = new Set(C_CODAGRUP.map((a) => a.codigo));
-  const withRow = new Set(r.rows.filter((row) => row.has_row).map((row) => row.code));
-  const inForce = new Set(r.rows.filter((row) => row.in_force).map((row) => row.code));
-  return {
-    listed: listed.size,
-    loaded: [...listed].filter((code) => inForce.has(code)).length,
-    missing: [...listed].filter((code) => !inForce.has(code) && !withRow.has(code)),
-    ended: r.rows.flatMap((row) =>
-      listed.has(row.code) && row.has_row && !row.in_force && row.until !== null ? [{ code: row.code, until: row.until }] : []),
-    others: [...inForce].filter((code) => !listed.has(code)),
-  };
-}
-
-/**
- * The statement that puts ended codes back in force, for a person to run once they
- * know the SAT still lists them: `npm run migrate` cannot, because their row is there.
- * It adds a row from the day after the end, with the name the ended one has, and up to
- * the next row somebody already wrote. No row is changed or deleted, and a second run
- * adds nothing. GREATEST: a row voided with an end before its own start.
- */
-export function backInForceSql(codes: string[], date: string): string {
-  const list = codes.map((code) => `'${code}'`).join(', ');
-  return (
-    'INSERT INTO sat_codigos_agrupadores (codigo, nombre, nivel, codigo_padre, naturaleza, vigente_desde, vigente_hasta) ' +
-    'SELECT DISTINCT ON (c.codigo) c.codigo, c.nombre, c.nivel, c.codigo_padre, c.naturaleza, ' +
-    'GREATEST(c.vigente_desde, c.vigente_hasta) + 1, ' +
-    '(SELECT min(n.vigente_desde) - 1 FROM sat_codigos_agrupadores n ' +
-    `WHERE n.codigo = c.codigo AND n.vigente_desde > DATE '${date}') ` +
-    'FROM sat_codigos_agrupadores c ' +
-    `WHERE c.vigente_desde <= DATE '${date}' AND c.vigente_hasta < DATE '${date}' AND c.codigo IN (${list}) ` +
-    'ORDER BY c.codigo, GREATEST(c.vigente_desde, c.vigente_hasta) DESC ON CONFLICT DO NOTHING'
-  );
-}
+/** What `doctor` says of the list, read with the application's connection (MNE-001-1378). */
+export const groupingCodesState = (today: string): Promise<GroupingCodesState> => groupingCodesStateIn(query, today);
 
 /** ¿Hay catálogo cargado que cubra esta fecha? Distinto de «el código no está». */
 export async function hayCatalogoVigente(fecha: string): Promise<boolean> {

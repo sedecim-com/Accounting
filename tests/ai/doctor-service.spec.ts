@@ -43,15 +43,18 @@ const mockWithTenant = withTenant as unknown as Mock;
 const groupingRows = (change: (code: string, i: number) => object | null = () => ({})) =>
   C_CODAGRUP.flatMap(({ codigo: code }, i) => {
     const over = change(code, i);
-    return over === null ? [] : [{ code, in_force: true, has_row: true, until: null, ...over }];
+    return over === null ? [] : [{ code, in_force: true, answered: true, until: null, ...over }];
   });
-const FOREIGN = { code: '999.99', in_force: true, has_row: false, until: null };
+const FOREIGN = { code: '999.99', in_force: true, answered: true, until: null };
 
 /** Answers by mentioned table; defensive with missing args. */
 function mockDb(over: Partial<Record<string, unknown[]>> = {}) {
   mockQuery.mockImplementation((sql?: unknown) => {
     const q = typeof sql === 'string' ? sql : '';
     if (q.includes('version()')) return Promise.resolve({ rows: over.version ?? [{ v: 'PostgreSQL 15.17 on x86_64' }] });
+    // MNE-001-1378: which database this is, for the command the check of the grouping codes prints.
+    if (q === 'SELECT current_database() AS name') return Promise.resolve({ rows: [{ name: 'books' }] });
+    if (q.includes('pg_control_system')) return over.serverId ? Promise.resolve({ rows: over.serverId }) : Promise.reject(new Error('permission denied'));
     if (q.includes('current_database()')) return Promise.resolve({ rows: over.collation ?? [{ libc: 'en_US.utf8', provider: 'c', locale: null, linguistic: true }] });
     if (q.includes('public.migrations')) return Promise.resolve({ rows: over.migrations ?? [] });
     // MNE-001-328: the law in force today reads legal_entities too; by default every key has its figure.
@@ -137,8 +140,8 @@ describe('runDoctor — database', () => {
 describe('runDoctor — the SAT grouping codes (MNE-001-1378)', () => {
   const UNCHECKED = '0 of the 1080 codes of the Anexo 24 are in force: any code is saved without being checked';
   const ENDED = { in_force: false, until: '2026-06-30' };
-  const checkOf = async (groupingCodes: unknown[]) => {
-    mockDb({ groupingCodes });
+  const checkOf = async (groupingCodes: unknown[], serverId?: unknown[]) => {
+    mockDb({ groupingCodes, serverId });
     const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'SAT grouping codes');
     expect(c.id).toBe('sat-grouping-codes-loaded');
     return c;
@@ -162,14 +165,21 @@ describe('runDoctor — the SAT grouping codes (MNE-001-1378)', () => {
   });
 
   it('a code that ended is not a missing one: it says when, and does not send the person to a command that leaves it', async () => {
-    const c = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : {})));
+    const c = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : {})), [{ id: '7123' }]);
     expect(c).toMatchObject({
       level: 'warn',
       detail: '1079 of the 1080 codes of the Anexo 24 are in force: a valid one can be refused or warned about; ' +
         '1 is loaded and ended on a day already past: 102.01 (2026-06-30)',
     });
     expect(c.fix).not.toMatch(/^npm run migrate/);
-    expect(c.fix).toContain("c.codigo IN ('102.01')");
+    expect(c.fix).toMatch(/: npm run migrate -- --back-in-force 102\.01=2026-06-30 --database books@7123$/);
+    // Nothing a shell could run against a database of its own.
+    expect(c.fix).not.toMatch(/psql|INSERT|_URL/);
+  });
+
+  it('where the server does not say its identifier, the command names the database alone', async () => {
+    const c = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : {})));
+    expect(c.fix).toMatch(/ --back-in-force 102\.01=2026-06-30 --database books$/);
   });
 
   it('with the whole list ended nothing is checked, and it does not say that the table is empty', async () => {
@@ -182,7 +192,7 @@ describe('runDoctor — the SAT grouping codes (MNE-001-1378)', () => {
   it('with codes missing and codes ended it gives both remedies', async () => {
     const c = await checkOf(groupingRows((code) => (code === '102.01' ? ENDED : code === '000' ? null : {})));
     expect(c.detail).toContain('; 1 is not loaded; 1 is loaded and ended on a day already past: 102.01 (2026-06-30)');
-    expect(c.fix).toMatch(/^npm run migrate; .*IN \('102\.01'\)/);
+    expect(c.fix).toMatch(/^npm run migrate; .*--back-in-force 102\.01=2026-06-30 --database/);
   });
 });
 
