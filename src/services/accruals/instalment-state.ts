@@ -77,10 +77,10 @@ export async function entriesOfMonth(
          AND je.total_debits - COALESCE(recorded.amount, 0) >= 0.01
          AND NOT EXISTS (SELECT 1 FROM own o WHERE o.id = je.id AND o.subject = je.source_id)
     ), roots AS (
-      SELECT c.subject, c.id, c.recorded, m.end_date AS month_end, ${holdsMonthSql('c.period_id', '$3::uuid')} AS of_month
+      SELECT c.subject, c.id, c.recorded, mo.end_date AS month_end, ${holdsMonthSql('c.period_id', '$3::uuid')} AS of_month
         FROM charged c
         JOIN fiscal_periods fp ON fp.id = c.period_id AND fp.entity_id = $1
-        JOIN fiscal_periods m ON m.id = COALESCE(${monthIdSql('fp')}, fp.id) AND m.entity_id = fp.entity_id
+        JOIN fiscal_periods mo ON mo.id = COALESCE(${monthIdSql('fp')}, fp.id) AND mo.entity_id = fp.entity_id
        WHERE c.subject IS NOT NULL
     ), chain AS (
       SELECT r.subject, r.id AS root, r.recorded, r.of_month, r.month_end,
