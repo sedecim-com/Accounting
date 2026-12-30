@@ -53,6 +53,13 @@ import type { BetaTool, BetaToolResultContentBlockParam } from '@anthropic-ai/sd
 
 // A3: los resultados con datos de terceros viajan envueltos en marcadores
 // UNTRUSTED; parsear = des-envolver primero. Los sin envoltura pasan igual.
+/** What `get_trial_balance` answers, as far as these cases read it. */
+interface TrialBalanceSaid {
+  accounts: Array<{ account_code: string }>;
+  totals: Record<string, unknown>;
+  rounding_residual?: unknown;
+}
+
 function parseResultado(r: string): any {
   const abre = r.indexOf('<<<UNTRUSTED_CFDI_DATA>>>');
   if (abre < 0) return JSON.parse(r);
@@ -280,8 +287,8 @@ describe('get_trial_balance', () => {
         account_code, account_name: '', account_type: 'asset', debit_total, credit_total, ending_balance,
       })),
     });
-    const parsed = parseResultado((await getTool('get_trial_balance').run({ only_with_balance: true })) as string);
-    expect(parsed.accounts.map((a: { account_code: string }) => a.account_code)).not.toContain('1120');
+    const parsed = parseResultado((await getTool('get_trial_balance').run({ only_with_balance: true })) as string) as TrialBalanceSaid;
+    expect(parsed.accounts.map((a) => a.account_code)).not.toContain('1120');
     expect(parsed.totals).toEqual({ total_debits: total, total_credits: total, is_balanced: true });
     expect(parsed.rounding_residual).toEqual(residual);
   });
@@ -300,7 +307,7 @@ describe('get_trial_balance', () => {
     const rows = [...Array.from({ length: 200 }, () => row('50000000000000.0000', '50000000000000.0000')), row('0.0004', '0'), row('0.0004', '0'), row('0', '0.0008')];
     for (const ordered of [rows, [...rows].reverse()]) {
       mockQuery.mockResolvedValueOnce({ rows: ordered });
-      const parsed = parseResultado((await getTool('get_trial_balance').run({})) as string);
+      const parsed = parseResultado((await getTool('get_trial_balance').run({})) as string) as TrialBalanceSaid;
       expect(parsed.totals).toEqual({ total_debits: '10000000000000000.00', total_credits: '10000000000000000.00', is_balanced: true });
     }
   });

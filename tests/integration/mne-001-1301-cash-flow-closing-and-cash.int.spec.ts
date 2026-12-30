@@ -180,7 +180,7 @@ describe('a closed year of 50,000.00, under the three answers of informes_asient
       expect(profit.status).toBe(tie);
       const tool = buildReportTools({ entityId: f.entityId, currency: 'MXN' } as AgentContext).find((x) => x.name === 'get_income_statement')!;
       panel.readings[key] = [first];
-      expect(JSON.parse(String(await tool.run({ start_date: YEAR.startDate, end_date: YEAR.endDate } as never))))
+      expect(JSON.parse((await tool.run({ start_date: YEAR.startDate, end_date: YEAR.endDate } as never)) as string))
         .toMatchObject({ net_income: net.slice(0, -2), closing_entries: { included } });
     } finally {
       delete panel.readings[key];
@@ -202,7 +202,10 @@ describe('a sale on credit of 100.00, collected whole', () => {
     const listed = (await getTrialBalance(f.entityId, { excludeZero: true })).rows.map((r) => r.account_code);
     expect(listed).toEqual(['1111', '4100']);
     const tool = buildReportTools({ entityId: f.entityId, currency: 'MXN' } as AgentContext).find((x) => x.name === 'get_trial_balance')!;
-    const said = JSON.parse(String(await tool.run({ only_with_balance: true } as never)));
+    const said = JSON.parse((await tool.run({ only_with_balance: true } as never)) as string) as {
+      accounts: unknown[];
+      totals: unknown;
+    };
     expect(said.accounts).toHaveLength(2);
     expect(said.totals).toEqual({ total_debits: '200.00', total_credits: '200.00', is_balanced: true });
     expect(said).not.toHaveProperty('rounding_residual');
