@@ -32,7 +32,7 @@ const zero = (d: Decimal): boolean => d.abs().lessThanOrEqualTo('0.005');
 const money = (d: Decimal): string => d.toFixed(2);
 
 export interface WithheldVatOfDiot {
-  /** What the month credits of a document: its breakdown less the withheld VAT the ledger parked. */
+  /** What the month credits of a document: its breakdown less the withheld VAT the ledger parked and the month after adds. */
   creditedOf: (h: HechoPagado, breakdown: Desglose) => Desglose;
   /** Adds what the month before withheld and the record says was remitted, supplier by supplier, and names what it could not add. */
   addRemitted: (documentsOf: (vendorId: string) => DocumentoDelRenglon[] | undefined) => Hallazgo[];
@@ -66,7 +66,10 @@ export async function withheldVatOfDiot(
 
   return {
     creditedOf: (h, breakdown) => {
-      const { paid, withheld } = splitWithheld({ ivaPagado: h.ivaPagado, ivaRetenido: h.withheldParked }, breakdown);
+      // What waits is what the month after adds (`withheldOfMonthBefore`): of what was parked, no more than the month
+      // withheld net of its undone payments, whose share is out of `ivaPagado` already.
+      const waits = Decimal.min(h.withheldParked, h.ivaRetenido).toFixed(DECIMALES_DIOT);
+      const { paid, withheld } = splitWithheld({ ivaPagado: h.ivaPagado, ivaRetenido: waits }, breakdown);
       const vat = new Decimal(ivaDelDesglose(withheld));
       if (!vat.isZero()) waiting.push({ bill: h.billNumber, vat });
       return paid;

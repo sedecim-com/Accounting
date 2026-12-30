@@ -1193,3 +1193,52 @@ describe('what the record also explains another way is asked, not taken as prove
     expect(await read()).toEqual([[], ['0.0134']]);
   }, 240_000);
 });
+
+describe('the DIOT of a month that undoes one payment and makes another', () => {
+  const HALF = '4766.67';
+  const REST = '4766.66';
+  type Pay = typeof fees;
+  /** What July paid, and what August does. The figures, by hand, of July, August and September's DIOT; `named`, what a notice says it leaves out. */
+  interface Case { title: string; act: (first: Pay) => Promise<void>; july: string; august: string; stays: number; today: [number, number, number]; named: number; early: [number, number, number] }
+  const CASES: Case[] = [
+    { title: 'a half undone and the other paid: the acts of August are none, and the 533.33 is named', july: '533.00', august: '', stays: 800, today: [266.67, 0, 0], named: 533.33, early: [800, 0, 0],
+      act: async (p) => { const b = await billed('2026-07'); const a = await p('2026-07', b, HALF); await fees('2026-08', b, REST); await reverse(a, '2026-08-28'); } },
+    { title: 'undone whole', july: '1067.00', august: '', stays: 0, today: [533.33, -1600, 0], named: 1066.67, early: [1600, -1600, 0],
+      act: async (p) => { await reverse(await p('2026-07'), '2026-08-28'); } },
+    // August nets 2,500.00 of acts: 133.33 paid to the vendor and 266.67 withheld, which waits for September.
+    { title: 'a quarter undone and the half paid', july: '533.00', august: '267.00', stays: 1200, today: [266.67, 666.67, 266.67], named: 0, early: [800, 133.33, 266.67],
+      act: async (p) => { const b = await billed('2026-07'); const a = await p('2026-07', b, '2383.33'); await p('2026-07', b, '2383.34'); await fees('2026-08', b, REST); await reverse(a, '2026-08-28'); } },
+    { title: 'a half undone, paid again and the other paid', july: '533.00', august: '533.00', stays: 1600, today: [266.67, 800, 533.33], named: 0, early: [800, 266.67, 533.33],
+      act: async (p) => { const b = await billed('2026-07'); const a = await p('2026-07', b, HALF); await reverse(a, '2026-08-12'); await fees('2026-08', b, HALF); await fees('2026-08', b, REST); } },
+    { title: 'a half undone and paid again', july: '533.00', august: '', stays: 800, today: [266.67, 0, 0], named: 533.33, early: [800, 0, 0],
+      act: async (p) => { const b = await billed('2026-07'); await reverse(await p('2026-07', b, HALF), '2026-08-12'); await fees('2026-08', b, HALF); } },
+    { title: 'a half undone, the other paid and another bill of the vendor', july: '533.00', august: '', stays: 960, today: [266.67, 693.33, 0], named: 0, early: [800, 160, 0],
+      act: async (p) => { const b = await billed('2026-07'); const a = await p('2026-07', b, HALF); await fees('2026-08', b, REST); await reverse(a, '2026-08-28'); await plainBill('2026-08'); } },
+    { title: 'a bill undone whole and another paid whole', july: '1067.00', august: '1067.00', stays: 1600, today: [533.33, -1066.67, 1066.67], named: 1066.67, early: [1600, -1066.67, 1066.67],
+      act: async (p) => { const a = await p('2026-07'); await fees('2026-08', await billed('2026-08')); await reverse(a, '2026-08-28'); } },
+  ];
+
+  it.each([['today', fees], ['early', feesCreditedWhole]] as const)('P1 · July paid %s: what waits in August is what September adds, so July, August, September and what a notice names are the IVA that stays paid', async (when, first) => {
+    for (const [i, c] of CASES.entries()) {
+      await tenant(`MNE-001-1307 undone and paid ${when} ${i}`);
+      if (when === 'early') await answeredBefore();
+      await c.act(first);
+      await plainBill('2026-09'); // September takes creditable IVA only beside acts of the vendor: 160.00 of its own.
+      await remitted('2026-07', c.july);
+      if (c.august !== '') await remitted('2026-08', c.august);
+      const got: number[] = [];
+      let named = 0;
+      for (const m of [7, 8, 9]) {
+        const d = await construirDiot({ ...scope(), anio: 2026, mes: m });
+        got.push(d.renglones.reduce((sum, r) => sum + Number(r.desglose.tasa16.iva), 0) - (m === 9 ? 160 : 0));
+        for (const h of d.hallazgos) if (h.codigo === 'DIOT-WITHHELD-VAT-NOT-DECLARED') named += Number((h.mensaje as { params: { amount: string } }).params.amount);
+      }
+      const said = `${c.title}: ${got.map((v) => v.toFixed(4)).join(', ')}; named ${named}`;
+      const [expected, namedByHand] = when === 'today' ? [c.today, c.named] : [c.early, 0];
+      got.forEach((v, k) => expect(Math.abs(v - expected[k]), said).toBeLessThan(0.015));
+      expect(Math.abs(named - namedByHand), said).toBeLessThan(0.015);
+      expect(Math.abs(got.reduce((a, b) => a + b, named) - c.stays), said).toBeLessThan(0.015);
+      if (named === 0) expect(Math.abs(got[1] - Number((await paper(8)).credited16)), `the paper of August, ${said}`).toBeLessThan(0.015);
+    }
+  }, 480_000);
+});
