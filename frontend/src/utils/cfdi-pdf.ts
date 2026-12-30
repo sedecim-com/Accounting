@@ -307,31 +307,41 @@ export function fromVendorBill(
   );
 }
 
+/** What an element says of itself. CFDI before 3.3 write the names of their attributes in lower case. */
+const attr = (node: Element | undefined, name: string): string | undefined =>
+  Array.from(node?.attributes ?? []).find((a) => a.name.toLowerCase() === name.toLowerCase())?.value.trim() || undefined;
+
 /** The amount of an attribute, with the digits it is written with. */
 const stated = (node: Element | undefined, attribute: string): Amount | undefined => {
-  const given = node?.getAttribute(attribute);
+  const given = attr(node, attribute);
   return isAmount(given) ? given : undefined;
 };
 
+/**
+ * What the receipt says, each datum read only from its own element: an issuer named inside a complement, an
+ * addenda, a comment or the name of the receiver is not the issuer of the receipt (MNE-001-1440).
+ */
 export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> {
   try {
     const parser = new DOMParser();
     const doc = parser.parseFromString(xmlText, 'application/xml');
-    const getByLocal = (name: string) =>
-      Array.from(doc.getElementsByTagName('*')).filter((el) => el.localName.toLowerCase() === name.toLowerCase());
+    const named = (nodes: ArrayLike<Element>, name: string) =>
+      Array.from(nodes).filter((el) => el.localName.toLowerCase() === name.toLowerCase());
 
-    const comp = getByLocal('Comprobante')[0];
-    const emisor = getByLocal('Emisor')[0];
-    const receptor = getByLocal('Receptor')[0];
-    const tfd = getByLocal('TimbreFiscalDigital')[0];
-    const conceptoNodes = getByLocal('Concepto');
+    const comp: Element | undefined = named(doc.getElementsByTagName('*'), 'Comprobante')[0];
+    /** The parts of the receipt itself, in its own namespace. */
+    const parts = (name: string) => named(comp?.children ?? [], name).filter((el) => el.namespaceURI === comp?.namespaceURI);
+    const emisor = parts('Emisor')[0];
+    const receptor = parts('Receptor')[0];
+    const tfd = parts('Complemento').flatMap((el) => named(el.children, 'TimbreFiscalDigital'))[0];
+    const conceptoNodes = parts('Conceptos').flatMap((el) => named(el.children, 'Concepto'));
 
     const conceptos: CfdiConcepto[] = conceptoNodes.map((n) => ({
-      clave_prod_serv: n.getAttribute('ClaveProdServ') || '01010101',
+      clave_prod_serv: attr(n, 'ClaveProdServ') || '01010101',
       cantidad: stated(n, 'Cantidad') ?? 1,
-      clave_unidad: n.getAttribute('ClaveUnidad') || 'E48',
-      unidad: n.getAttribute('Unidad') || undefined,
-      descripcion: n.getAttribute('Descripcion') || 'Concepto CFDI',
+      clave_unidad: attr(n, 'ClaveUnidad') || 'E48',
+      unidad: attr(n, 'Unidad'),
+      descripcion: attr(n, 'Descripcion') || 'Concepto CFDI',
       valor_unitario: stated(n, 'ValorUnitario') ?? NaN,
       importe: stated(n, 'Importe') ?? NaN,
       iva_tasa: 0.16,
@@ -339,32 +349,32 @@ export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> 
 
     const total = stated(comp, 'Total');
     const subtotal = stated(comp, 'SubTotal');
-    const fechaRaw = comp?.getAttribute('Fecha') || '';
+    const fechaRaw = attr(comp, 'Fecha') || '';
 
     return {
-      uuid: tfd?.getAttribute('UUID') || undefined,
-      serie: comp?.getAttribute('Serie') || undefined,
-      folio: comp?.getAttribute('Folio') || undefined,
-      tipo_comprobante: (comp?.getAttribute('TipoDeComprobante') as 'I' | 'E' | 'P' | 'N') || undefined,
-      emisor_rfc: emisor?.getAttribute('Rfc') || undefined,
-      emisor_nombre: emisor?.getAttribute('Nombre') || undefined,
-      emisor_regimen: emisor?.getAttribute('RegimenFiscal') || undefined,
-      receptor_rfc: receptor?.getAttribute('Rfc') || undefined,
-      receptor_nombre: receptor?.getAttribute('Nombre') || undefined,
-      receptor_uso_cfdi: receptor?.getAttribute('UsoCFDI') || undefined,
-      lugar_expedicion: comp?.getAttribute('LugarExpedicion') || undefined,
+      uuid: attr(tfd, 'UUID'),
+      serie: attr(comp, 'Serie'),
+      folio: attr(comp, 'Folio'),
+      tipo_comprobante: attr(comp, 'TipoDeComprobante')?.[0].toUpperCase() as CfdiPreRegistration['tipo_comprobante'] | undefined,
+      emisor_rfc: attr(emisor, 'Rfc'),
+      emisor_nombre: attr(emisor, 'Nombre'),
+      emisor_regimen: attr(emisor, 'RegimenFiscal'),
+      receptor_rfc: attr(receptor, 'Rfc'),
+      receptor_nombre: attr(receptor, 'Nombre'),
+      receptor_uso_cfdi: attr(receptor, 'UsoCFDI'),
+      lugar_expedicion: attr(comp, 'LugarExpedicion'),
       fecha: fechaRaw ? fechaRaw.slice(0, 10) : undefined,
       subtotal,
       iva: total !== undefined && subtotal !== undefined ? minus(total, subtotal) : undefined,
       total,
-      moneda: comp?.getAttribute('Moneda') || undefined,
-      forma_pago: comp?.getAttribute('FormaPago') || undefined,
-      metodo_pago: (comp?.getAttribute('MetodoPago') as 'PUE' | 'PPD') || undefined,
-      no_certificado_emisor: comp?.getAttribute('NoCertificado') || undefined,
-      no_certificado_sat: tfd?.getAttribute('NoCertificadoSAT') || undefined,
-      sello_cfdi: tfd?.getAttribute('SelloCFD') || undefined,
-      sello_sat: tfd?.getAttribute('SelloSAT') || undefined,
-      fecha_timbrado: tfd?.getAttribute('FechaTimbrado') || undefined,
+      moneda: attr(comp, 'Moneda'),
+      forma_pago: attr(comp, 'FormaPago'),
+      metodo_pago: attr(comp, 'MetodoPago') as CfdiPreRegistration['metodo_pago'] | undefined,
+      no_certificado_emisor: attr(comp, 'NoCertificado'),
+      no_certificado_sat: attr(tfd, 'NoCertificadoSAT'),
+      sello_cfdi: attr(tfd, 'SelloCFD'),
+      sello_sat: attr(tfd, 'SelloSAT'),
+      fecha_timbrado: attr(tfd, 'FechaTimbrado'),
       conceptos: conceptos.length > 0 ? conceptos : undefined,
       xml_raw: xmlText,
     };

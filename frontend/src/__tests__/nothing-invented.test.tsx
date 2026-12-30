@@ -1,9 +1,10 @@
 import type React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { AppProvider } from '@/context/AppContext';
+import { AppProvider, useApp } from '@/context/AppContext';
 import { CommercialPage } from '@/pages/CommercialPage';
+import { FiscalCfdiPage } from '@/pages/FiscalCfdiPage';
 import { PayrollPage } from '@/pages/PayrollPage';
 import { buildCreateEmployeePayload } from '@/services/mnemosine-contracts';
 import { fromCfdiPreReg, fromCustomerInvoice, fromVendorBill, generateCfdiPdfBytes, parseRealCfdiXml } from '@/utils/cfdi-pdf';
@@ -124,5 +125,97 @@ describe('a blank identifier', { timeout: 30_000 }, () => {
         expect(drawn({ emisor_rfc: '', ...read })).toMatchObject({ rfc: '', name: '' });
       }
     });
+  });
+});
+
+// The whole way of a file: the importer of the context, the view and the PDF.
+describe('the issuer of an uploaded XML is the one of its receipt, or nobody', { timeout: 30_000 }, () => {
+  const [ISSUER, RECEIVER, OTHER] = ['VEN200101AB2', 'REC200101AB3', 'OTR200101AB4'];
+  let app: ReturnType<typeof useApp>;
+  const Probe = () => { app = useApp(); return null; };
+  const upload = async (xml: string) => {
+    render(<MemoryRouter><AppProvider><Probe /></AppProvider></MemoryRouter>);
+    await act(async () => app.uploadCfdiXml(xml));
+    const [read] = app.cfdiPreRegs;
+    const model = fromCfdiPreReg(read, 'Entidad Activa', 'EAC200101AB1', { mode: 'demo' });
+    return { read, model, pdf: new TextDecoder('latin1').decode(generateCfdiPdfBytes(model)) };
+  };
+  const receipt = (inside: string, attributes = 'SubTotal="100.00" Total="116.00" TipoDeComprobante="I"') =>
+    `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" xmlns:nomina12="http://www.sat.gob.mx/nomina12" Version="4.0" Fecha="2026-12-01T10:00:00" ${attributes}>${inside}</cfdi:Comprobante>`;
+  // Its name carries the word a search over the text would take for the element.
+  const receiver = { 'its name first': `Nombre="Emisor de Vales" Rfc="${RECEIVER}"`, 'its RFC first': `Rfc="${RECEIVER}" Nombre="Emisor de Vales"` };
+  const issuer = { absent: '', 'with no RFC': '<cfdi:Emisor Nombre="Vendedor"/>', 'with an empty RFC': '<cfdi:Emisor Rfc="" Nombre="Vendedor"/>' };
+
+  it.each(Object.entries(issuer).flatMap(([i, emisor]) => Object.entries(receiver).map(([r, attributes]) => [i, r, emisor, attributes])))(
+    'issuer %s, receiver with %s: the RFC of the receiver stays with the receiver',
+    async (_i, _r, emisor, attributes) => {
+      const { read, model, pdf } = await upload(receipt(`${emisor}<cfdi:Receptor ${attributes}/>`));
+      expect([read.emisor_rfc, model.emisorRfc]).toEqual(['', '']);
+      expect(model.receptorRfc).toBe(RECEIVER);
+      expect(read.emisor_nombre).not.toContain('Vales');
+      expect(pdf).toContain('RFC: No informado');
+    },
+  );
+
+  it.each(Object.entries(receiver))('with an issuer that has its RFC, and a receiver with %s, each keeps its own', async (_name, attributes) => {
+    for (const own of [`Rfc="${ISSUER}" Nombre="Vendedor"`, `Nombre="Vendedor" Rfc="${ISSUER}"`]) {
+      const { read, model } = await upload(receipt(`<cfdi:Emisor ${own}/><cfdi:Receptor ${attributes}/>`));
+      expect(read).toMatchObject({ emisor_rfc: ISSUER, emisor_nombre: 'Vendedor' });
+      expect([model.emisorRfc, model.receptorRfc]).toEqual([ISSUER, RECEIVER]);
+      cleanup();
+    }
+  });
+
+  it.each([
+    ['a comment', (e: string) => `<!-- ${e} -->`],
+    ['an addenda', (e: string) => `<cfdi:Addenda>${e}</cfdi:Addenda>`],
+    ['a complement', (e: string) => `<cfdi:Complemento><x:Pago xmlns:x="urn:x">${e}</x:Pago></cfdi:Complemento>`],
+    ['a part of the payroll complement', () => `<cfdi:Complemento><nomina12:Nomina><nomina12:Emisor Rfc="${OTHER}" Nombre="Otro"/></nomina12:Nomina></cfdi:Complemento>`],
+    ['an element of another namespace', () => `<x:Emisor xmlns:x="urn:x" Rfc="${OTHER}" Nombre="Otro"/>`],
+    ['a CDATA', (e: string) => `<cfdi:Addenda><![CDATA[${e}]]></cfdi:Addenda>`],
+  ])('an issuer named only in %s is not its issuer', async (_name, within_) => {
+    const elsewhere = within_(`<cfdi:Emisor Rfc="${OTHER}" Nombre="Otro"/>`);
+    for (const inside of [`${elsewhere}<cfdi:Receptor Rfc="${RECEIVER}" Nombre="Cliente"/>`, `${elsewhere}<cfdi:Emisor Nombre="Vendedor"/><cfdi:Receptor Rfc="${RECEIVER}" Nombre="Cliente"/>`]) {
+      const { read, model, pdf } = await upload(receipt(inside));
+      expect([read.emisor_rfc, model.emisorRfc]).toEqual(['', '']);
+      expect(read.emisor_nombre).not.toBe('Otro');
+      expect(pdf).not.toContain(OTHER);
+      cleanup();
+    }
+  });
+
+  it('nor is any other datum taken from elsewhere: not the UUID of a related CFDI, nor its subtotal as its total', async () => {
+    const related = '99999999-9999-4999-8999-999999999999';
+    const { read } = await upload(receipt(
+      `<cfdi:CfdiRelacionados TipoRelacion="04"><cfdi:CfdiRelacionado UUID="${related}"/></cfdi:CfdiRelacionados><cfdi:Emisor Rfc="${ISSUER}" Nombre="V"/>`,
+      'SubTotal="77.00" TipoDeComprobante="E"',
+    ));
+    expect(read.uuid).not.toBe(related);
+    expect(read.total).not.toBe('77.00');
+    expect(read.tipo_comprobante).toBe('E');
+  });
+
+  it('an old CFDI, with its attributes in lower case, still says its issuer', async () => {
+    const old = await upload(`<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/3" version="3.2" fecha="2016-12-01T10:00:00" subTotal="100.00" total="116.00" tipoDeComprobante="egreso"><cfdi:Emisor rfc="${ISSUER}" nombre="Vendedor"/><cfdi:Receptor rfc="${RECEIVER}" nombre="Cliente"/></cfdi:Comprobante>`);
+    expect(old.read).toMatchObject({ emisor_rfc: ISSUER, emisor_nombre: 'Vendedor', receptor_rfc: RECEIVER, total: '116.00', tipo_comprobante: 'E' });
+  });
+
+  it('a file that is no CFDI, or cannot be read, adds no document', async () => {
+    for (const other of [`<r:Retenciones xmlns:r="urn:r"><r:Emisor Rfc="${OTHER}"/></r:Retenciones>`, `<cfdi:Emisor Rfc="${OTHER}"`, 'texto']) {
+      render(<MemoryRouter><AppProvider><Probe /></AppProvider></MemoryRouter>);
+      const before = JSON.stringify(app.cfdiPreRegs);
+      await act(async () => app.uploadCfdiXml(other));
+      expect(JSON.stringify(app.cfdiPreRegs)).toBe(before);
+      expect(document.body.textContent).toContain('No se pudo leer el archivo como un CFDI');
+      cleanup();
+    }
+  });
+
+  it('the sample of the page is read whole, from its own elements', async () => {
+    render(<MemoryRouter><AppProvider><Probe /><FiscalCfdiPage /></AppProvider></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: /Incorporar XML CFDI/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Cargar XML de ejemplo/ }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Procesar XML/ })); });
+    expect(app.cfdiPreRegs[0]).toMatchObject({ emisor_rfc: 'NAZ190510H41', emisor_nombre: 'Nube Azteca S.A. de C.V.', uuid: 'A91C32D0-88E1-4B77-9C31-1044AA920011', total: '17400.00', metodo_pago: 'PPD' });
   });
 });

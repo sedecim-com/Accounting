@@ -8,6 +8,9 @@ export type ListName =
 /** How much of a list the last sync read. One that is not here was not read. */
 export type ListReads = Partial<Record<ListName, 'whole' | 'partial' | 'failed'>>;
 
+/** Whether rows of that list came with the last sync, all of them or a part. */
+export const wasRead = (read: ListReads[ListName]): boolean => read === 'whole' || read === 'partial';
+
 /** The lists the console asks the API for, as a person calls them. */
 const NAMES: Partial<Record<ListName, string>> = {
   entities: 'entidades',
@@ -27,6 +30,35 @@ const NAMES: Partial<Record<ListName, string>> = {
   integrations: 'integraciones',
   close: 'diagnóstico de cierre',
 };
+
+/** After the session ended: none of what the console asks for is known. */
+export const NOTHING_READ: ListReads = Object.fromEntries(Object.keys(NAMES).map((list) => [list, 'failed']));
+
+const ROUTES: Partial<Record<ListName, string>> = {
+  entities: '/v1/portfolio',
+  accounts: '/v1/accounts',
+  entries: '/v1/journal-entries',
+  customers: '/v1/customers',
+  vendors: '/v1/vendors',
+  invoices: '/v1/invoices',
+  bills: '/v1/bills',
+  preRegs: '/v1/xml/pre-registrations',
+  rules: '/v1/xml/processing-rules',
+  employees: '/v1/payroll/employees',
+  payPeriods: '/v1/payroll/pay-periods',
+  drafts: '/v1/ai/drafts',
+  questions: '/v1/ai/questions',
+  webhooks: '/v1/webhooks',
+  integrations: '/v1/admin/integrations',
+  close: '/v1/fiscal-periods',
+};
+
+/** The list a route reads, or one row of it, under the same permission. */
+export const listOfRoute = (path: string): ListName | undefined =>
+  (Object.keys(ROUTES) as ListName[]).find((list) => path === ROUTES[list] || path.startsWith(`${ROUTES[list]}/`));
+
+/** What to call a list in a sentence. */
+export const nameOf = (list: ListName): string => NAMES[list] ?? list;
 
 /**
  * MNE-001-1440: how a route bounds its answer. `paged` says how many there are; `whole` has no limit; a number

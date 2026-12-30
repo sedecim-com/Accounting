@@ -26,7 +26,8 @@ import { NOT_READ, useApp } from '@/context/AppContext';
 import { SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
-import { NOT_STATED, downloadCfdiPdf, fromCfdiPreReg, fromCustomerInvoice, type CfdiVisualModel } from '@/utils/cfdi-pdf';
+import { NOT_STATED, downloadCfdiPdf } from '@/utils/cfdi-pdf';
+import { useDocumentView } from '@/utils/document-view';
 import { DEFAULT_PERIOD_FILTER, describePeriodFilter, matchesPeriodFilter, periodSlug, type PeriodFilterValue } from '@/utils/period-filter';
 import { toCents } from '@/utils/money';
 import { statesOf } from '@/utils/states';
@@ -38,7 +39,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
   const [tab, setTab] = useState(0);
   const [query, setQuery] = useState('');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
-  const [viewerModel, setViewerModel] = useState<CfdiVisualModel | null>(null);
+  const documentView = useDocumentView();
 
   const fin = useMemo(() => {
     const assets = trialBalance.filter((r) => r.account_type === 'asset').reduce((s, r) => s + r.ending_balance, 0);
@@ -300,7 +301,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }))}
+                            onClick={() => documentView.view('cfdiPreRegs', c.id)}
                           >
                             Ver
                           </Button>
@@ -309,7 +310,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             variant="contained"
                             startIcon={<FileDown size={13} />}
                             onClick={() => {
-                              const file = downloadCfdiPdf(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }));
+                              const file = downloadCfdiPdf(documentView.modelOf('cfdiPreRegs', c.id)!);
                               notify(`PDF exportado: ${file}`);
                             }}
                           >
@@ -336,7 +337,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }))}
+                            onClick={() => documentView.view('invoices', inv.id)}
                           >
                             Ver
                           </Button>
@@ -345,7 +346,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             variant="contained"
                             startIcon={<FileDown size={13} />}
                             onClick={() => {
-                              const file = downloadCfdiPdf(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }));
+                              const file = downloadCfdiPdf(documentView.modelOf('invoices', inv.id)!);
                               notify(`PDF exportado: ${file}`);
                             }}
                           >
@@ -445,7 +446,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
         )}
       </Card>
 
-      <CfdiViewerDialog model={viewerModel} onClose={() => setViewerModel(null)} />
+      <CfdiViewerDialog model={documentView.model} onClose={documentView.close} />
     </Stack>
   );
 };

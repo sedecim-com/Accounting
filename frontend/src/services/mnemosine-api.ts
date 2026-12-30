@@ -50,11 +50,34 @@ const serverOf = (url: string): string => {
 };
 const originUrl = (baseUrl: string): string => `${baseUrl.replace(/\/$/, '')}/`;
 
+/** The host whose session a base address uses. */
+export const sessionHostOf = (baseUrl: string): string => serverOf(originUrl(baseUrl));
+
+/** What a token says only of its own issue: a renewed one of the same person differs in nothing else. */
+const OF_ITS_ISSUE = new Set(['iat', 'exp', 'nbf', 'jti', 'auth_time', 'sid', 'event_id', 'origin_jti']);
+
+/**
+ * Whose token it is, and with which access: all it states but its own issue. It is not verified here, the API
+ * does that; it only tells a renewed session of the same person (same subject, organisation, entities and
+ * permissions) from any other. A token that names nobody, or cannot be read, stands for itself.
+ */
+export const personOf = (token: string): string => {
+  const given = token.trim();
+  try {
+    const payload = given.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload), (c) => c.charCodeAt(0)))) as Record<string, unknown>;
+    if (!(claims.sub ?? claims.user_id)) return given;
+    return JSON.stringify(Object.keys(claims).filter((claim) => !OF_ITS_ISSUE.has(claim)).sort().map((claim) => [claim, claims[claim]]));
+  } catch {
+    return given;
+  }
+};
+
 /** The servers that were asked to close their session and have not answered yet. */
 const closing = new Map<string, Promise<ApiExecutionResult>>();
 
 /** Until the server answers, the session that is being closed would still be served: nobody asks with it. */
-export const sessionIsClosing = (config: Pick<ApiConfig, 'baseUrl'>): boolean => closing.has(serverOf(originUrl(config.baseUrl)));
+export const sessionIsClosing = (config: Pick<ApiConfig, 'baseUrl'>): boolean => closing.has(sessionHostOf(config.baseUrl));
 
 /** What the console answers to a request made while its session is being closed. */
 export const SESSION_IS_CLOSING =
@@ -153,7 +176,7 @@ export function buildHeaders(
 }
 
 export function logoutGatewaySession(baseUrl: string): Promise<ApiExecutionResult> {
-  const server = serverOf(originUrl(baseUrl));
+  const server = sessionHostOf(baseUrl);
   const underWay = closing.get(server);
   if (underWay) return underWay;
   const closed = askToCloseSession(baseUrl).finally(() => closing.delete(server));
@@ -295,6 +318,8 @@ export async function executeMnemosineRequest(
         includeEntityHeader: extra?.includeEntityHeader,
       }),
       credentials: config.useGatewayCookie ? (cleanBase ? 'include' : 'same-origin') : 'omit',
+      // No copy of real data stays in the cache of the browser, where the next person would find it.
+      cache: 'no-store',
       body: hasBody ? JSON.stringify(body) : undefined,
     });
     const respHeaders: Record<string, string> = {};

@@ -32,7 +32,7 @@ import type { OpenApiOperation } from '@/types/mnemosine';
 export const ApiExplorerPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { apiConfig, notify, reading } = useApp();
+  const { apiConfig, accessAfter, notify, reading } = useApp();
 
   const [ops, setOps] = useState<OpenApiOperation[]>([]);
   const [query, setQuery] = useState(searchParams.get('search') || '');
@@ -104,6 +104,13 @@ export const ApiExplorerPage: React.FC = () => {
     setAnswer(null);
   }, [selected?.id]);
 
+  // Nor do the ids and the body typed for the previous one stay in the form.
+  useEffect(() => {
+    setParamValues({});
+    setBodyText(selected?.requestBodyExample ? JSON.stringify(selected.requestBodyExample, null, 2) : '');
+    setAnswer((last) => (last?.reading === reading ? last : null));
+  }, [reading]);
+
   const handleRun = async () => {
     if (!selected) return;
     setRunning(true);
@@ -146,7 +153,9 @@ export const ApiExplorerPage: React.FC = () => {
         dryRun,
         idempotencyKey: useIdemp && selected.method !== 'GET' ? generateIdempotencyKey() : undefined,
       });
-      setAnswer({ reading, result: res });
+      // An answer that ends the access takes the previous data off the screen, and stays to say why.
+      const shownIn = accessAfter(apiConfig, reading, resolvedPath, res.status);
+      if (shownIn !== null) setAnswer({ reading: shownIn, result: res });
     } finally {
       setRunning(false);
     }

@@ -30,7 +30,8 @@ import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLa
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
-import { NOT_STATED, fromCustomerInvoice, fromVendorBill, type CfdiVisualModel } from '@/utils/cfdi-pdf';
+import { NOT_STATED } from '@/utils/cfdi-pdf';
+import { useDocumentView } from '@/utils/document-view';
 import { isRfc } from '@/services/live-rows';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
 import { isPositive, partOf, sumOf, typed } from '@/utils/money';
@@ -41,7 +42,6 @@ const taxIdText = (party: { tax_id: string; tax_id_type?: string | null }): stri
 
 export const CommercialPage: React.FC = () => {
   const {
-    apiConfig,
     activeEntity,
     invoices,
     bills,
@@ -62,7 +62,7 @@ export const CommercialPage: React.FC = () => {
 
   const [tab, setTab] = useState(0);
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
-  const [viewerModel, setViewerModel] = useState<CfdiVisualModel | null>(null);
+  const documentView = useDocumentView();
   const [modal, setModal] = useState<'invoice' | 'bill' | 'customer' | 'vendor' | null>(null);
   const [partyName, setPartyName] = useState('');
   const [partyRfc, setPartyRfc] = useState('');
@@ -221,7 +221,7 @@ export const CommercialPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }))}
+                            onClick={() => documentView.view('invoices', inv.id)}
                           >
                             CFDI/PDF
                           </Button>
@@ -300,7 +300,7 @@ export const CommercialPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromVendorBill(b, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }))}
+                            onClick={() => documentView.view('bills', b.id)}
                           >
                             CFDI/PDF
                           </Button>
@@ -448,7 +448,7 @@ export const CommercialPage: React.FC = () => {
         </DialogActions>
       </Dialog>
 
-      <CfdiViewerDialog model={viewerModel} onClose={() => setViewerModel(null)} />
+      <CfdiViewerDialog model={documentView.model} onClose={documentView.close} />
     </Stack>
   );
 };

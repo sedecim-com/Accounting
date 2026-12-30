@@ -33,11 +33,12 @@ import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLa
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
-import { NOT_STATED, downloadCfdiPdf, fromCfdiPreReg, type CfdiVisualModel } from '@/utils/cfdi-pdf';
+import { NOT_STATED, downloadCfdiPdf } from '@/utils/cfdi-pdf';
+import { useDocumentView } from '@/utils/document-view';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
 import { awaitsApproval, isToBeProcessed, statesOf } from '@/utils/states';
 
-const SAMPLE_CFDI_XML = `<cfdi:Comprobante Version="4.0" TipoDeComprobante="I" MetodoPago="PPD" Total="17400.00" Moneda="MXN">
+const SAMPLE_CFDI_XML = `<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" TipoDeComprobante="I" MetodoPago="PPD" Total="17400.00" Moneda="MXN">
   <cfdi:Emisor Rfc="NAZ190510H41" Nombre="Nube Azteca S.A. de C.V." />
   <cfdi:Complemento>
     <tfd:TimbreFiscalDigital UUID="A91C32D0-88E1-4B77-9C31-1044AA920011" />
@@ -47,8 +48,6 @@ const SAMPLE_CFDI_XML = `<cfdi:Comprobante Version="4.0" TipoDeComprobante="I" M
 export const FiscalCfdiPage: React.FC = () => {
   const navigate = useNavigate();
   const {
-    apiConfig,
-    activeEntity,
     cfdiPreRegs,
     uploadCfdiXml,
     resolveCfdiPreReg,
@@ -65,7 +64,7 @@ export const FiscalCfdiPage: React.FC = () => {
 
   const [tab, setTab] = useState(0);
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
-  const [viewerModel, setViewerModel] = useState<CfdiVisualModel | null>(null);
+  const documentView = useDocumentView();
   const [xmlOpen, setXmlOpen] = useState(false);
   const [xmlInput, setXmlInput] = useState('');
   const [ruleOpen, setRuleOpen] = useState(false);
@@ -194,7 +193,7 @@ export const FiscalCfdiPage: React.FC = () => {
                                 size="small"
                                 variant="outlined"
                                 startIcon={<Eye size={13} />}
-                                onClick={() => setViewerModel(fromCfdiPreReg(item, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }))}
+                                onClick={() => documentView.view('cfdiPreRegs', item.id)}
                               >
                                 Ver CFDI
                               </Button>
@@ -204,7 +203,7 @@ export const FiscalCfdiPage: React.FC = () => {
                                 color="secondary"
                                 startIcon={<FileDown size={13} />}
                                 onClick={() => {
-                                  const f = downloadCfdiPdf(fromCfdiPreReg(item, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }));
+                                  const f = downloadCfdiPdf(documentView.modelOf('cfdiPreRegs', item.id)!);
                                   notify(`PDF generado: ${f}`);
                                 }}
                               >
@@ -401,7 +400,7 @@ export const FiscalCfdiPage: React.FC = () => {
         </DialogActions>
       </Dialog>
 
-      <CfdiViewerDialog model={viewerModel} onClose={() => setViewerModel(null)} />
+      <CfdiViewerDialog model={documentView.model} onClose={documentView.close} />
     </Stack>
   );
 };

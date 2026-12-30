@@ -98,7 +98,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
             >
               <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1}>
                 <Box>
-                  <Typography variant="subtitle1" fontWeight={700} color="inherit">{model.emisorNombre}</Typography>
+                  <Typography variant="subtitle1" fontWeight={700} color="inherit">{model.emisorNombre || NOT_STATED}</Typography>
                   <Typography variant="caption" className="mono-num" sx={{ color: 'rgba(255,255,255,0.88)' }}>
                     RFC Emisor: {model.emisorRfc || NOT_STATED} · Régimen: {model.emisorRegimen}
                   </Typography>
