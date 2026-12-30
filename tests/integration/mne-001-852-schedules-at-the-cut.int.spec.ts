@@ -290,6 +290,75 @@ describe('the figures of the replaced month', () => {
     expect(await s.box(7)).toMatchObject(DONE);
   }, 240_000);
 
+  /** A contract of July, credited on 1 June, and what its liability account says at the end of each month. */
+  const ofJuly = async (name: string) => {
+    const fx = await crearEntidadHermana(root, `MNE-001-852 ${name}`);
+    enterTenant(fx.tenantId);
+    await seedPolicies({ tenantId: fx.tenantId, entityId: fx.entityId });
+    const credit = await post(fx, '2026-06-01', fx.roles.banco, fx.roles.ingreso_cobrado_por_anticipado, '100.00');
+    const id = (await registrarPagoAnticipado({
+      entityId: fx.entityId, kind: 'deferred_revenue', descripcion: 'Synthetic contract', importe: '100', inicio: '2026-07-01', fin: '2026-07-31',
+      origen: 'saldo_preexistente', sourceJournalEntryId: credit, createdBy: fx.userId,
+    })).anticipo.id;
+    const reverse = async (entry: string, date: string) =>
+      (await reverseJournalEntry(entry, fx.userId, { reason: 'MNE-001-852 test', reversalDate: at(date) })).id;
+    /** The ledger and the schedules, at the end of June and at the end of July. */
+    const read = async () => Promise.all([[6, '2026-06-30'], [7, '2026-07-31']].map(async ([m, end]) =>
+      (await deferredRevenueBacking(fx.entityId, { id: fx.periodos[m as number], end: end as string })).map((b) => [Number(b.ledger), Number(b.scheduled)])));
+    const box = async () => {
+      const status = await getPeriodCloseStatus(fx.periodos[6], fx.entityId);
+      return status.checklist.find((i) => i.codigo === 'deferred-revenue-recognized')!;
+    };
+    return { fx, id, credit, reverse, read, box };
+  };
+
+  it('a credit reversed on 30 June and put back on 1 July: June keeps its difference, and July has its liability', async () => {
+    const s = await ofJuly('credit put back');
+    expect(await s.read()).toEqual([[[100, 100]], [[100, 100]]]);
+    const mirror = await s.reverse(s.credit, '2026-06-30');
+    expect(await s.read()).toEqual([[[0, 100]], [[0, 100]]]);
+    const said = await s.box();
+    expect(said.details).toContain('apart');
+    await s.reverse(mirror, '2026-07-01');
+    expect(await s.read()).toEqual([[[0, 100]], [[100, 100]]]);
+    expect(await s.box()).toEqual(said);
+  }, 240_000);
+
+  it('a cancellation undone on 30 June and put back on 1 July: June keeps its liability with no schedule, and July has neither', async () => {
+    const s = await ofJuly('cancellation put back');
+    const { rows: [user] } = await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [s.fx.userId]);
+    const draft = await cancelSchedule(s.fx.entityId, 'deferred_revenue', s.id, '2026-06-20', 'Ended', s.fx.userId, { disposition: 'recognize' });
+    await approveDraft({
+      tenantId: s.fx.tenantId, entityId: s.fx.entityId, entityName: 'MNE-001-852', currency: 'MXN', country: 'MX',
+      accountingStandard: 'mx_nif', taxId: 'XAXX010101000',
+    }, draft.draft_id, { userId: s.fx.userId, email: user.email });
+    expect(await s.read()).toEqual([[[0, 0]], [[0, 0]]]);
+    const { rows: [cancelled] } = await query<{ entry: string }>(
+      'SELECT journal_entry_id AS entry FROM ai_drafts WHERE id = $1 AND entity_id = $2', [draft.draft_id, s.fx.entityId]);
+    const mirror = await s.reverse(cancelled.entry, '2026-06-30');
+    expect(await s.read()).toEqual([[[100, 0]], [[100, 0]]]);
+    const said = await s.box();
+    expect(said.details).toContain('apart');
+    await s.reverse(mirror, '2026-07-01');
+    expect(await s.read()).toEqual([[[100, 0]], [[0, 0]]]);
+    expect(await s.box()).toEqual(said);
+  }, 240_000);
+
+  it('the detail of the owing assets, cut to one, names the first by its bytes, whatever the database sorts by', async () => {
+    const fx = await crearEntidadHermana(root, 'MNE-001-852 order of assets');
+    enterTenant(fx.tenantId);
+    await seedPolicies({ tenantId: fx.tenantId, entityId: fx.entityId });
+    for (const number of ['F05', 'F-20']) {
+      const id = await ENGINES[2].register(fx);
+      await query('UPDATE fixed_assets SET asset_number = $2 WHERE id = $1', [id, number]);
+    }
+    // This suite's database sorts as the one of CI does; in bytes the hyphen comes first.
+    expect((await query<{ own: boolean }>(`SELECT 'F05' < 'F-20' AS own`)).rows[0].own).toBe(true);
+    const cut = await explainCloseCheck(fx.entityId, fx.periodos[6], 'depreciation-posted', { limit: 1 } as never);
+    expect(cut.renglones.map((r) => r.asset_number)).toEqual(['F-20']);
+    expect(Number(cut.total)).toBe(2);
+  }, 240_000);
+
   it('the run of a schedule asks what the ledger lacks today, the close what its month held', async () => {
     const s = await scenario(prepaid, 'two questions');
     await s.reverse(await s.reverse(s.entry, '2026-06-30'), '2026-07-01');

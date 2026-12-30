@@ -148,12 +148,28 @@ export const RENGLON_VIGENTE = `s.is_posted = true AND EXISTS (
          WHERE je_v.id = ${amortizationEntrySql()}
       )`;
 
-/** The same rule for a row of `benefit_provision_schedules`, which only the entry it names backs. */
-export const BENEFIT_ROW_STANDS = `s.is_posted = true AND EXISTS (
-        SELECT 1 FROM journal_entries je_v
-         WHERE je_v.id = s.journal_entry_id
-           AND ${entryStands('je_v')}
-      )`;
+/**
+ * MNE-001-852 · SQL: what the ledger holds of the monthly benefit accruals, one
+ * row for each worker and entry that stands. A month reversed and run again
+ * keeps one schedule row, which names the last entry and, in `replaced_entries`
+ * of its metadata, the ones it took the place of with their figures: put back
+ * by reversing its first mirror, an earlier entry accrues the worker again. One
+ * entry holds many workers, so unlike a schedule of prepaid (`monthEntrySql`)
+ * the entry alone does not say whose month it was.
+ */
+export const BENEFIT_ACCRUALS_IN_LEDGER = `SELECT s.id, s.entity_id, s.employee_id, s.fiscal_period_id, s.provision_date, e.entry_id,
+               e.aguinaldo, e.vacaciones, e.prima_vacacional, e.paid_over_provision
+          FROM benefit_provision_schedules s
+         CROSS JOIN LATERAL (
+           SELECT s.journal_entry_id AS entry_id, s.aguinaldo_amount AS aguinaldo, s.vacaciones_amount AS vacaciones,
+                  s.prima_vacacional_amount AS prima_vacacional, s.calculation_metadata->'paid_over_provision' AS paid_over_provision
+           UNION ALL
+           SELECT (r->>'journal_entry_id')::uuid, (r->>'aguinaldo')::numeric, (r->>'vacaciones')::numeric,
+                  (r->>'prima_vacacional')::numeric, r->'paid_over_provision'
+             FROM jsonb_array_elements(COALESCE(s.calculation_metadata->'replaced_entries', '[]'::jsonb)) r
+         ) e
+          JOIN journal_entries je_v ON je_v.id = e.entry_id AND je_v.entity_id = s.entity_id
+         WHERE s.is_posted = true AND ${entryStands('je_v')}`;
 
 /**
  * SQL over `pe`: what its months took, as the ledger holds them at a cut
@@ -172,10 +188,14 @@ const recognizedSql = (inCut?: string): string => `COALESCE((
 /** Lo devengado de un anticipo SEGÚN EL MAYOR: la suma de sus renglones vigentes. */
 export const DEVENGADO_VIGENTE = recognizedSql();
 
-/** SQL over `pe`: the entry is not in the ledger of the cut, and it is no reversal of its own that keeps it out for good. */
+/**
+ * SQL over `pe`: the entry is posted after the cut. One posted by it and undone
+ * by it is no such entry, whatever a later month does to its reversal: June is
+ * read with what June's ledger says, and a credit put back in July hid the
+ * difference June had.
+ */
 const notYetSql = (id: string, inCut: string): string => `(NOT ${ledgerHoldsEntrySql(id, 'pe.entity_id', inCut)} AND EXISTS (
-              SELECT 1 FROM journal_entries je WHERE je.id = ${id} AND je.entity_id = pe.entity_id
-                 AND (NOT (${inCut}) OR ${entryStands('je')})))`;
+              SELECT 1 FROM journal_entries je WHERE je.id = ${id} AND je.entity_id = pe.entity_id AND NOT (${inCut})))`;
 
 /** SQL over `pe`: the schedule was alive at the cut, cancelled since or not. */
 const aliveAtSql = (inCut: string): string => `(pe.status <> 'cancelled' OR EXISTS (

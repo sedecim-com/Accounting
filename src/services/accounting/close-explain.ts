@@ -387,7 +387,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
              FROM fixed_assets fa
             WHERE fa.entity_id = $1 AND fa.status = 'active' AND NOT fa.non_depreciable) a
         WHERE a.owes OR a.taken_back OR a.reversed_later
-        ORDER BY a.asset_number
+        ORDER BY a.asset_number COLLATE "C"
         LIMIT $3`,
       [entityId, periodId, limit, book, reversed.held, reversed.standsToday, reversed.takenBack, reversed.reversedLater]
     );

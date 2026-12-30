@@ -829,6 +829,8 @@ export const EN = {
   'ap.prepaid.run.schedule_failed':
     '{kind, select, deferred_revenue {Deferred revenue} other {Prepaid expense}} {schedule}: {reason}',
   'payroll.accrue.worker_failed': 'Employee {worker}: {reason}',
+  'payroll.accrue.entry_without_rows':
+    'Entry {entry} accrues the benefits of "{period}" in the ledger, and the schedule no longer says of which employees: the month was run again after its reversal, and then that reversal was reversed. Accruing now could post the same employees twice, so nothing was accrued. Reverse {last} and run the month again.',
   'payroll.accrue.ptu_on':
     'The policy provision_ptu_mensual is ON and this run has NOT accrued PTU: the PTU provision account is untouched. It is not an oversight: PTU is 10 % of the taxable income OF THE ENTITY (LFT art. 120), not a share of each employee\'s salary, so it cannot be prorated by person or by days worked. The month of PTU is proposed by `mnemosine ptu accrue --period <YYYY-MM> --estimated-ptu <amount>`: 1/12 of the firm\'s estimate, as a draft; the close (`ptu close`) records the difference with the PTU of the year.',
   'payroll.accrue.ptu_off':

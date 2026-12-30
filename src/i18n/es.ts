@@ -748,6 +748,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.prepaid.run.schedule_failed':
     '{kind, select, deferred_revenue {Deferred revenue} other {Anticipo}} {schedule}: {reason}',
   'payroll.accrue.worker_failed': 'Trabajador {worker}: {reason}',
+  'payroll.accrue.entry_without_rows':
+    'La póliza {entry} tiene en el mayor las prestaciones de "{period}", y la cédula ya no dice de qué trabajadores: el mes se volvió a correr después de su reversa, y luego se reversó esa reversa. Provisionar ahora podría cargar dos veces a los mismos trabajadores, así que no se provisionó nada. Reversa {last} y vuelve a correr el mes.',
   'payroll.accrue.ptu_on':
     'La política provision_ptu_mensual está ENCENDIDA y esta corrida NO ha provisionado PTU: la cuenta de Provisión de PTU queda intacta. No es un olvido — la PTU es el 10 % de la renta gravable DE LA ENTIDAD (LFT art. 120), no una proporción del salario de cada trabajador, así que no se puede prorratear por persona ni por días trabajados. El mes de PTU lo propone `mnemosine ptu accrue --period <AAAA-MM> --estimated-ptu <importe>`: 1/12 de la estimación del despacho, como borrador; el cierre (`ptu close`) registra la diferencia con la PTU del ejercicio.',
   'payroll.accrue.ptu_off':

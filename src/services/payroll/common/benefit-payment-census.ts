@@ -3,7 +3,7 @@ import { query } from '../../../database/connection.js';
 import { toCalendarDate } from '../../../utils/calendar-date.js';
 import { queryEntryMovementsOnAccount } from '../../reporting/report-service.js';
 import { getPolicy } from '../../policy/policy-service.js';
-import { BENEFIT_ROW_STANDS } from '../../accruals/prepaid-service.js';
+import { BENEFIT_ACCRUALS_IN_LEDGER } from '../../accruals/prepaid-service.js';
 import {
   ACCRUED_BENEFITS,
   benefitFactsOfRuns,
@@ -248,7 +248,7 @@ export async function unconsumedVacationProvisions(
     // Under a cent is the fraction the cents of an entry leave, not a balance.
     if (amount.lessThan('0.01')) continue;
 
-    const column = b.benefit === 'vacaciones' ? 's.vacaciones_amount' : 's.prima_vacacional_amount';
+    const column = b.benefit === 'vacaciones' ? 's.vacaciones' : 's.prima_vacacional';
     const workers = await query<{ accrued: number; without_pay: number }>(
       `SELECT count(*)::int AS accrued, (count(*) FILTER (WHERE NOT w.paid))::int AS without_pay
          FROM (
@@ -262,9 +262,8 @@ export async function unconsumedVacationProvisions(
                        AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL AND je.entry_date > $3::date
                      WHERE p.employee_id = s.employee_id AND p.tenant_id = $2
                   ) AS paid
-             FROM benefit_provision_schedules s
+             FROM (${BENEFIT_ACCRUALS_IN_LEDGER}) s
             WHERE s.entity_id = $1 AND s.provision_date <= $3::date AND ${column} > 0
-              AND ${BENEFIT_ROW_STANDS}
             GROUP BY s.employee_id
          ) w`,
       [scope.entityId, scope.tenantId, cut, b.earningTypes]

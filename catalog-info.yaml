@@ -760,7 +760,10 @@ provides:
     # at the close, and in `prepaid run`, `deferred-revenue run` and `payroll accrue`, which posted
     # it a second time before. The idempotency key of `prepaid run` and `payroll accrue` replays it.
     # So does the entry a prepaid, a deferred revenue or an asset posted before its month was run
-    # again: put back, no run posts the month, `depreciation run` included. The boxes `prepaid-amortized`,
+    # again: put back, no run posts the month, `depreciation run` included. `payroll accrue` keeps the
+    # entries a schedule row replaced, with each worker's figures; months run again before that kept
+    # none, and with such an entry put back it accrues nobody and returns one error, the key
+    # `payroll.accrue.entry_without_rows`, that names the entry to reverse (exit 4). The boxes `prepaid-amortized`,
     # `deferred-revenue-recognized` and `depreciation-posted` read their rows at the END of the
     # period, as its balances, and no longer as they stand today: a reversal dated in July does not
     # leave June owed, nor does a schedule cancelled in July settle it. June and July name the
