@@ -387,9 +387,10 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
       credited: wp.withheldVat.credited.map((c) => `${c.period}:${c.acknowledgement}=${c.amount}`).join(' ') || null,
       notCredited: wp.withheldVat.notCredited.map((n) => `${n.period}=${n.amount}`).join(' ') || null,
       // A recorded remittance is a person's too, but it was kept once, with its amounts, and caps the credit.
-      ...(wp.withheldVat.credited.some((c) => c.origin === 'filed_returns')
-        ? { capturedBy: 'the record of filed returns (filing record --form withholdings)', remitted: wp.withheldVat.credited[0].remitted, checkedBySystem: true }
-        : { capturedBy: 'a person (--withheld-vat-remitted)', checkedBySystem: false }),
+      // CONTRACT (MNE-001-1307): it says where the remittance was read, credited or not; null when nobody recorded or stated one.
+      ...(wp.withheldVat.remittance?.origin === 'filed_returns'
+        ? { capturedBy: 'the record of filed returns (filing record --form withholdings)', remitted: wp.withheldVat.remittance.remitted, checkedBySystem: true }
+        : { capturedBy: wp.withheldVat.remittance ? 'a person (--withheld-vat-remitted)' : null, checkedBySystem: false }),
       rule: 'LIVA art. 5o. fr. IV: credited in the monthly return after the one that remitted it',
     },
   };

@@ -1,8 +1,9 @@
+import Decimal from 'decimal.js';
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn(), withTransaction: vi.fn() }));
 
-import { checkedRemittance, splitWithheld } from '../../../src/services/fiscal/withheld-vat-credit.js';
+import { checkedRemittance, earlyCreditTakenOut, splitWithheld } from '../../../src/services/fiscal/withheld-vat-credit.js';
 import { desgloseCero, ivaDelDesglose, type Desglose } from '../../../src/services/sat/diot/index.js';
 import { ValidationError } from '../../../src/utils/errors.js';
 
@@ -44,6 +45,29 @@ describe('splitWithheld', () => {
     const undo = split({ tasa16: ['-10000.0000', '-1600.0000'] });
     const r = splitWithheld({ ivaPagado: '-1600.0000', ivaRetenido: '-1066.6700' }, undo);
     expect([r.paid, ivaDelDesglose(r.withheld)]).toEqual([undo, '0.0000']);
+  });
+});
+
+// MNE-001-1307 · 1,066.67 credited early: only an amended return that raises the result by it, and by nothing else, says it was taken out.
+describe('earlyCreditTakenOut', () => {
+  const out = (results: string[], early = '1066.6700'): boolean =>
+    earlyCreditTakenOut(results.map((result, i) => ({ acknowledgementNumber: `N${i}`, result })), new Decimal(early));
+
+  it('says so when one amendment raises the result by that IVA, in cents or in the whole units either side of it, from a balance in favour too', () => {
+    for (const results of [['3000.00', '4066.67'], ['3000.00', '4066.00'], ['3000.00', '4067.00'], ['-500.00', '567.00'], ['0.00', '300.00', '1367.00', '1500.00']]) {
+      expect(out(results), results.join(' > ')).toBe(true);
+    }
+  });
+
+  it('does not for no return, the original alone, any other amendment, or one that puts the IVA back', () => {
+    for (const results of [[], ['3000.00'], ['3000.00', '3000.00'], ['3000.00', '3300.00'], ['3000.00', '4068.00'], ['3000.00', '9000.00'],
+      ['3000.00', '1933.00'], ['3000.00', '4067.00', '3000.00']]) {
+      expect(out(results), results.join(' > ')).toBe(false);
+    }
+  });
+
+  it('under one unit no return can say it: an amendment of 1.00 is not a credit of 0.53', () => {
+    expect(out(['100.00', '101.00'], '0.5300')).toBe(false);
   });
 });
 

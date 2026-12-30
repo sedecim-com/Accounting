@@ -10,17 +10,17 @@ export interface EntityOnRetiredOption {
   entityName: string;
 }
 
-/** The entities whose row in force for `key` still says `retired`, where the key applies. It writes nothing. */
+/** The entities whose row in force for `key` still says `retired`, answered or reopened since, where the key applies. It writes nothing. */
 export async function entitiesOnRetiredOption(
   key: string, retired: string, scope: { tenantId?: string; entityId?: string } = {}
 ): Promise<EntityOnRetiredOption[]> {
   const rows = await rowsInForce({ ...scope, key });
   return rows
-    .filter((r) => r.status === 'resolved' && r.resolved_value === retired && isPolicyShown(key, r.asked_jurisdiction as JurisdictionCode | null))
+    .filter((r) => r.resolved_value === retired && isPolicyShown(key, r.asked_jurisdiction as JurisdictionCode | null))
     .map((r) => ({ tenantId: r.tenant_id, entityId: r.entity_id, entityName: r.entity_name }));
 }
 
-type RowInForce = Pick<PolicyRow, 'status' | 'resolved_value' | 'asked_jurisdiction'>
+type RowInForce = Pick<PolicyRow, 'resolved_value' | 'asked_jurisdiction'>
   & { entity_id: string; entity_name: string; tenant_id: string };
 
 /** The row `getPolicy` picks of the key, for every active entity of the scope. */
@@ -32,7 +32,7 @@ async function rowsInForce(scope: { tenantId?: string; entityId?: string; key: s
                FROM legal_entities l
               WHERE l.is_active = true AND ($1::uuid IS NULL OR l.tenant_id = $1::uuid) AND ($2::uuid IS NULL OR l.id = $2::uuid)) e
        CROSS JOIN LATERAL (
-         SELECT status, resolved_value
+         SELECT resolved_value
            FROM policy_decisions
           WHERE tenant_id = e.tenant_id AND key = $3
             AND (entity_id IS NULL OR entity_id = e.id)

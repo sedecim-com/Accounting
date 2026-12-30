@@ -34,7 +34,8 @@ import { reclassRoles } from './iva-cash-basis.js';
 // WHAT IS NEVER TOUCHED: a payment posted before this module. Its row says
 // NULL, its VAT is in 1130 and stays there; the paper names it. Nor one posted
 // under `payment_month`, the option the panel retired because no text of the
-// law allows it (MNE-001-1307): its row says 0.
+// law allows it (MNE-001-1307): its row says 0 beside a release that had a cent
+// or more to park (`CREDITED_WITH_PAYMENT`).
 // ============================================================
 
 /** The panel key. Its values are persisted: never rename them. */
@@ -52,6 +53,22 @@ export interface WithheldVatCreditMonthAnswer {
 }
 
 export const PARKED_WITHHELD_VAT_ROLE = 'iva_retenido_por_acreditar' satisfies AccountRole;
+
+/**
+ * MNE-001-1307 · True for an application `pa` of a bill `b` whose CFDI withheld `withheld`, when its payment was
+ * posted under the retired `payment_month`: the row released IVA whose withheld share is a cent or more, and parked
+ * none of it. A 0 with less than a cent to park is also what rounding leaves on a payment of today: alone it proves
+ * nothing, and its readers count it with one that does, of the same bill.
+ */
+export const CREDITED_WITH_PAYMENT = (withheld: string): string =>
+  `(pa.withheld_vat_parked = 0 AND pa.iva_reclass_amount * ${withheld} >= 0.01 * b.tax_amount)`;
+
+/**
+ * True for an application written before the ledger parked anything (migration 410): its row cannot say under which
+ * answer it was posted. One posted since with no account to park in says NULL too, and stores the VAT it held for
+ * lack of a document (migration 424), 0 included.
+ */
+export const POSTED_BEFORE_PARKING = '(pa.withheld_vat_parked IS NULL AND pa.vat_unsupported_amount IS NULL)';
 
 /** The reader of `withheld_vat_credit_month`: whatever the row says reads as its one option, and the retired one is told apart. */
 export async function readWithheldVatCreditMonth(
@@ -102,9 +119,11 @@ async function accountsOf(client: pg.PoolClient, entityId: string): Promise<{ pa
  * creditable account, and the figure each application stores. One statement
  * for every bill of the event, and none more when no CFDI withheld VAT.
  *
- * NOTE: an application that released VAT and stored 0 was posted under the
- * retired `payment_month` (MNE-001-1307): its share stays where it was, and
- * the next payment of that bill parks its own share, not both.
+ * NOTE: what the payments of a bill parked is always the share of all they
+ * released, to the cent, so a shortfall is VAT the retired `payment_month`
+ * left in 1130 (MNE-001-1307). It stays there: the next payment parks its own
+ * share, not both. An undone application leaves a cent of its own behind, which
+ * the next one does take; then only the rows that say so count as retired.
  *
  * NOTE: an entity whose chart has no account for the role is not refused. Its
  * payment posts as before this module and stores NULL, so a payment never
@@ -119,14 +138,17 @@ export async function parkWithheldVat(
   const out: ParkedVat = { lines: [], byBill: new Map() };
   if (credited.length === 0) return out;
   const { rows } = await client.query<{
-    id: string; tax: string; withheld: string; released: string; parked: string;
+    id: string; tax: string; withheld: string; released: string; parked: string; unparked: string; early: boolean; undone: boolean;
   }>(
     `SELECT b.id, b.tax_amount::text AS tax, x.total_iva_retenido::text AS withheld,
-            COALESCE(SUM(pa.iva_reclass_amount), 0)::text AS released, COALESCE(SUM(pa.withheld_vat_parked), 0)::text AS parked
+            COALESCE(SUM(pa.iva_reclass_amount) FILTER (WHERE pa.unapplied_at IS NULL), 0)::text AS released,
+            COALESCE(SUM(pa.withheld_vat_parked) FILTER (WHERE pa.unapplied_at IS NULL), 0)::text AS parked,
+            COALESCE(SUM(pa.iva_reclass_amount) FILTER (WHERE pa.unapplied_at IS NULL AND pa.withheld_vat_parked = 0), 0)::text AS unparked,
+            COALESCE(BOOL_OR(${CREDITED_WITH_PAYMENT('x.total_iva_retenido')}), false) AS early,
+            COALESCE(BOOL_OR(pa.unapplied_at IS NOT NULL), false) AS undone
        FROM bills b
        JOIN xml_documents x ON lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0
-       LEFT JOIN payment_applications pa ON pa.bill_id = b.id AND pa.unapplied_at IS NULL
-                                       AND (pa.withheld_vat_parked > 0 OR (pa.withheld_vat_parked = 0 AND pa.iva_reclass_amount = 0))
+       LEFT JOIN payment_applications pa ON pa.bill_id = b.id AND pa.withheld_vat_parked IS NOT NULL
       WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
       GROUP BY b.id, x.total_iva_retenido`,
     [entityId, credited.map((c) => c.billId)]
@@ -142,7 +164,11 @@ export async function parkWithheldVat(
     }
     const share = (released: Decimal): Decimal =>
       Decimal.min(atMinorUnit(released.times(bill.withheld).dividedBy(bill.tax)), foreign ? released : bill.withheld);
-    const target = foreign ? share(new Decimal(c.amount)) : share(new Decimal(bill.released).plus(c.amount)).minus(bill.parked);
+    // What the bill's earlier releases parked or, under the retired answer, left where it was.
+    const settled = bill.undone
+      ? share(new Decimal(bill.early ? bill.unparked : 0)).plus(bill.parked)
+      : Decimal.max(share(new Decimal(bill.released)), bill.parked);
+    const target = foreign ? share(new Decimal(c.amount)) : share(new Decimal(bill.released).plus(c.amount)).minus(settled);
     const amount = Decimal.max(0, Decimal.min(target, c.amount)).toFixed(4);
     out.byBill.set(c.billId, amount);
     if (new Decimal(amount).greaterThan(0)) out.lines.push(...pair({ parked: parkedId, creditable }, amount, c.billNumber, 'park'));

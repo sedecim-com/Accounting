@@ -406,7 +406,7 @@ export interface EffectivePolicy {
   jurisdiction: string | null;
   /** Which of the five links decided the value. */
   link: PolicyLink;
-  /** The option the row still says, when the panel retired it and `value` is the one it is read as. Absent otherwise. */
+  /** The option the row still says, answered or reopened since, when the panel retired it. Absent otherwise. */
   retiredAnswer?: string;
   /**
    * MNE-001-325: for a key denominated in the legal currency, the currency the
@@ -579,8 +579,11 @@ async function readPolicy(
   const wording = policyWording(
     row ?? { key, question: key, impact: '', options: [], default_rationale: null, asked_jurisdiction: asked }
   );
+  // A reopened row may still hold the option the norm took away (`reopenPolicy`): not an answer, but what the books followed.
+  const last = row?.resolved_value ?? null;
   return { asked, effective: {
     key, value: fallback, defined: false,
+    ...(last !== null && currentOption(spec, last) !== last ? { retiredAnswer: last } : {}),
     question: wording.question,
     rationale: wording.defaultRationale,
     // The authority behind the value: the jurisdiction whose default
@@ -1023,6 +1026,11 @@ export async function dismissPolicy(
  * With an entity, only that entity's row reopens — including an answer it
  * had only inherited from the tenant: the copy is reopened and the tenant
  * row keeps governing the others.
+ *
+ * An answer the norm took away (`retiredOptions` with a `refusal`) stays on the
+ * row, pending: what was posted under it does not change because the question
+ * opens again, and its reader needs to know it until a person answers
+ * (MNE-001-1307).
  */
 export async function reopenPolicy(ctx: PolicyContext, key: string): Promise<void> {
   await ownRow(ctx, key);
@@ -1034,12 +1042,14 @@ export async function reopenPolicy(ctx: PolicyContext, key: string): Promise<voi
   }
   const r = await query(
     `UPDATE policy_decisions
-     SET status = 'pending', resolved_value = NULL, resolved_by = NULL,
+     SET status = 'pending', resolved_by = NULL,
+         resolved_value = CASE WHEN resolved_value = ANY($5::text[]) THEN resolved_value END,
          resolved_at = NULL, updated_at = NOW()
      WHERE tenant_id = $1 AND key = $2 AND status != 'pending'
        AND entity_id IS NOT DISTINCT FROM $3::uuid
        AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $4)`,
-    [ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
+    [ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null,
+      (getPolicySpec(key)?.retiredOptions ?? []).filter((o) => o.refusal).map((o) => o.retired)]
   );
   if (r.rowCount === 0) {
     throw new Error(`Decision "${key}" is already pending or does not exist in ${scopeName(ctx)}`);

@@ -5,9 +5,10 @@ import { entityScope } from '../../src/database/scope.js';
 import { checkWithheldVatCreditMonth } from '../../src/ai/doctor-service.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { recordFiledReturn, type FiledReturnFiling } from '../../src/services/fiscal/filed-returns.js';
+import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { recordVendorPayment, reverseVendorPayment } from '../../src/services/payments/payment-service.js';
-import { getPolicySpec, reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
+import { dismissPolicy, getPolicySpec, reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { construirDiot } from '../../src/services/sat/diot/diot-service.js';
 import { textIn, ValidationError } from '../../src/utils/errors.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
@@ -109,6 +110,7 @@ async function paper(month: number) {
     credited16: wp.figures.creditable.tasa16.iva, withheld: wp.withheldVat, ledger: wp.ledger.iva_acreditable,
     early: wp.findings.filter((h) => h.codigo === 'IVA-WP-WITHHELD-VAT-CREDITED-EARLY').map((h) => textIn(h.mensaje, 'en')),
     notCredited: wp.findings.filter((h) => h.codigo === 'IVA-WP-WITHHELD-VAT-NOT-CREDITED').map((h) => textIn(h.mensaje, 'en')),
+    released: wp.findings.filter((h) => h.codigo === 'IVA-WP-WITHHELD-VAT-EARLY-RELEASED').map((h) => textIn(h.mensaje, 'en')),
     tieOut: wp.findings.filter((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER').map((h) => textIn(h.mensaje, 'en')),
   };
 }
@@ -186,7 +188,9 @@ describe('an entity that had answered payment_month', () => {
     for (const part of ['1066.6700', '2026-07', 'OP-SYN-IVA07', 'CFF art. 32']) expect(august.notCredited[0]).toContain(part);
     expect(august.tieOut, 'neither side credits it in August').toEqual([]);
 
-    await file({ obligation: 'iva_monthly', acknowledgementNumber: 'OP-SYN-IVA07-C1', replacesAcknowledgement: 'OP-SYN-IVA07', filedOn: '2026-12-02' });
+    await file({
+      obligation: 'iva_monthly', acknowledgementNumber: 'OP-SYN-IVA07-C1', replacesAcknowledgement: 'OP-SYN-IVA07', filedOn: '2026-12-02', amountPayable: '1067.00',
+    });
     expect((await paper(8)).credited16).toBe('1066.6700');
   }, 240_000);
 
@@ -327,5 +331,220 @@ describe('the same vendor with the retired answer stored: never twice', () => {
     await reopenPolicy(scope(), KEY);
     await resolvePolicy(scope(), KEY, 'after_remittance', 'it@example.test');
     expect([(await paper(7)).early.length, (await checkWithheldVatCreditMonth(scope())).level]).toEqual([0, 'ok']);
+  }, 240_000);
+});
+
+/** July's IVA return, original or amended, with its result: positive is payable, negative in favour. */
+const julyReturn = (n: string, result: string, replaces?: string, credits?: FiledReturnFiling['credits']) => file({
+  obligation: 'iva_monthly', acknowledgementNumber: n, replacesAcknowledgement: replaces, filedOn: '2026-12-01', credits,
+  amountPayable: Number(result) > 0 ? result : '0.00', balanceInFavor: Number(result) < 0 ? result.slice(1) : '0.00',
+});
+const august = async (): Promise<string> => (await paper(8)).credited16;
+
+describe('what releases the credit of a month credited early', () => {
+  it('D1 · reopening the key, or dismissing it, answers nothing: August holds the credit until the key is answered', async () => {
+    await tenant('MNE-001-1307 interrupted reopening');
+    await answeredBefore();
+    await feesCreditedWhole('2026-07');
+    await julyReturn('OP-SYN-IVA07', '3000.00');
+    await remitJuly();
+    expect(await august()).toBe('0.0000');
+    await reopenPolicy(scope(), KEY);
+    const reopened = await paper(8);
+    expect([reopened.credited16, reopened.withheld.notCredited]).toEqual(['0.0000', [{ period: '2026-07', amount: '1066.6700' }]]);
+    expect(reopened.withheld.defined, 'nobody has answered').toBe(false);
+    expect([reopened.early.length, (await diot(8)).early.length, (await checkWithheldVatCreditMonth(scope())).level]).toEqual([1, 1, 'warn']);
+    await dismissPolicy(scope(), KEY, 'it@example.test');
+    expect(await august()).toBe('0.0000');
+    await reopenPolicy(scope(), KEY);
+    await resolvePolicy(scope(), KEY, 'after_remittance', 'it@example.test');
+    const answered = await paper(8);
+    expect([answered.credited16, answered.released.length]).toEqual(['1066.6700', 1]);
+    for (const part of ['1066.6700', '2026-07', 'is answered after_remittance']) expect(answered.released[0]).toContain(part);
+  }, 240_000);
+
+  it('D2 · a row an earlier release reopened keeps no answer: the application that released the IVA and parked none of it holds the credit', async () => {
+    await tenant('MNE-001-1307 reopened before');
+    await feesCreditedWhole('2026-07');
+    await remitJuly();
+    expect((await storedAnswer())[0]).toMatchObject({ status: 'pending', resolved_value: null });
+    const held = await paper(8);
+    expect([held.credited16, held.withheld.notCredited]).toEqual(['0.0000', [{ period: '2026-07', amount: '1066.6700' }]]);
+  }, 240_000);
+
+  it('D3 · an amended return releases it only when its result says the IVA was taken out; one amended for another reason, or that puts it back, does not', async () => {
+    await tenant('MNE-001-1307 amended');
+    await answeredBefore();
+    await feesCreditedWhole('2026-07');
+    await remitJuly();
+    // 500.00 in favour with the 1,066.67 credited: without it, 567.00 payable.
+    await julyReturn('N0', '-500.00');
+    await julyReturn('C1', '-200.00', 'N0');
+    const unrelated = await paper(8);
+    expect(unrelated.credited16, 'amended by 300.00 for another reason').toBe('0.0000');
+    expect(unrelated.notCredited[0]).toContain('C1');
+    await julyReturn('C2', '5000.00', 'C1');
+    expect(await august(), 'higher by far more than the IVA: it does not say why').toBe('0.0000');
+    await julyReturn('C3', '6067.00', 'C2');
+    const corrected = await paper(8);
+    expect([corrected.credited16, corrected.released.length]).toEqual(['1066.6700', 1]);
+    expect(corrected.released[0]).toContain('C3');
+    await julyReturn('C4', '6300.00', 'C3');
+    expect(await august(), 'a later amendment for another reason does not put it back').toBe('1066.6700');
+    await julyReturn('C5', '5233.00', 'C4');
+    expect(await august(), 'put back').toBe('0.0000');
+  }, 240_000);
+
+  it('D4 · an earlier balance dropped or credited by the amended return is neither the IVA taken out nor hides it', async () => {
+    await tenant('MNE-001-1307 amended with a credit');
+    await answeredBefore();
+    await feesCreditedWhole('2026-07');
+    await remitJuly();
+    await file({ obligation: 'iva_monthly', period: '2026-05', acknowledgementNumber: 'MAY', balanceInFavor: '1067.00' });
+    const may = [{ sourceAcknowledgement: 'MAY', amount: '1067.00' }];
+    await julyReturn('N0', '100.00', undefined, may);
+    await julyReturn('C1', '1167.00', 'N0');
+    expect(await august(), 'the payable rose by May\'s balance, not by the IVA').toBe('0.0000');
+    await julyReturn('C2', '1167.00', 'C1', may);
+    expect(await august(), 'the same payable, with May\'s balance and without the IVA').toBe('1066.6700');
+  }, 240_000);
+
+  it('D5 · posted before the ledger parked anything, only the answer tells it, and reopening keeps that answer; with no account to park in, a new payment is not one of them', async () => {
+    await tenant('MNE-001-1307 before the column');
+    await answeredBefore();
+    const old = await feesCreditedWhole('2026-07');
+    await query('UPDATE payment_applications SET withheld_vat_parked = NULL, vat_unsupported_amount = NULL WHERE payment_id = $1', [old]);
+    await remitJuly();
+    expect(await august()).toBe('0.0000');
+    await reopenPolicy(scope(), KEY);
+    expect(await august()).toBe('0.0000');
+
+    await query(`DELETE FROM account_roles WHERE entity_id = $1 AND role = 'iva_retenido_por_acreditar'`, [f.entityId]);
+    const now = await fees('2026-09');
+    expect((await query('SELECT withheld_vat_parked AS v FROM payment_applications WHERE payment_id = $1', [now])).rows).toEqual([{ v: null }]);
+    await file({ period: '2026-09', obligation: 'withholdings', acknowledgementNumber: 'RET09', amountPayable: '1067.00', withheldVatPayable: '1067.00', amountPaid: '1067.00', paidOn: '2026-12-01' });
+    const october = await paper(10);
+    expect([october.credited16, october.early[0].includes('2026-09')]).toEqual(['1066.6700', false]);
+  }, 240_000);
+});
+
+const remitted = (period: string, vat: string) => file({
+  period, obligation: 'withholdings', acknowledgementNumber: `RET-${period}`, amountPayable: vat, withheldVatPayable: vat, amountPaid: vat, paidOn: '2026-12-01',
+});
+const parkedOfBill = async (billId: string): Promise<string[]> => (await query<{ v: string }>(
+  `SELECT pa.withheld_vat_parked::numeric(19,2)::text AS v FROM payment_applications pa JOIN vendor_payments vp ON vp.id = pa.payment_id
+    WHERE pa.bill_id = $1 AND pa.unapplied_at IS NULL ORDER BY vp.payment_date, vp.created_at`, [billId]
+)).rows.map((r) => r.v);
+
+describe('a payment of today is not a credit taken early', () => {
+  it('E1 · four new bills in two payments each, with the retired answer stored: 6,400.00 in all and no month in the notice', async () => {
+    await tenant('MNE-001-1307 new payments');
+    await answeredBefore();
+    for (let i = 0; i < 4; i++) {
+      const billId = await billed('2026-07');
+      await fees('2026-07', billId, '4766.67');
+      await fees('2026-08', billId, '4766.66');
+    }
+    await remitted('2026-07', '2133.00');
+    await remitted('2026-08', '2133.00');
+    const months = await credits([7, 8, 9, 10]);
+    expect(months.reduce((s, v) => s + Math.round(Number(v) * 10_000), 0)).toBe(64_000_000);
+    const [september, declared, doctor] = [await paper(9), await diot(9), await checkWithheldVatCreditMonth(scope())];
+    for (const text of [september.early[0], declared.early[0], doctor.detail]) expect(text).not.toMatch(/2026-0[789]/);
+    expect(september.notCredited).toEqual([]);
+  }, 240_000);
+
+  it('E2 · one month with an early payment and a new one: only the early one is held, of the same bill and of two', async () => {
+    await tenant('MNE-001-1307 mixed month');
+    await answeredBefore();
+    const both = await billed('2026-07');
+    await feesCreditedWhole('2026-07', both, '4766.67');
+    await fees('2026-07', both, '4766.66');
+    await fees('2026-07');
+    await remitted('2026-07', '2133.00');
+    const mixed = await paper(8);
+    // 533.34 went early; the other 533.33 and the second bill's 1,066.67 wait for August.
+    expect(Number(mixed.credited16)).toBeCloseTo(1600, 1);
+    expect(Number(mixed.withheld.notCredited[0].amount)).toBeCloseTo(533.33, 1);
+    expect(Number(mixed.credited16) + Number(mixed.withheld.notCredited[0].amount)).toBeCloseTo(2133.34, 4);
+    expect(mixed.early[0]).toMatch(/2026-07 \(533\.3[34]\)/);
+    // The amended return takes out what was credited early, not what the month withheld.
+    await julyReturn('N0', '100.00');
+    await julyReturn('C1', '2233.00', 'N0');
+    expect((await paper(8)).credited16).toBe(mixed.credited16);
+    await julyReturn('C2', '2766.00', 'C1');
+    expect(await august()).toBe('2133.3400');
+  }, 240_000);
+});
+
+describe('what the ledger parks of a bill adds up to its withholding', () => {
+  it('F1 · payments of 0.06, 0.06 and the rest park 0.01, 0.00 and 1,066.66: the zero of rounding is a payment of today', async () => {
+    await tenant('MNE-001-1307 cents');
+    const billId = await billed('2026-07');
+    for (const amount of ['0.06', '0.06', '9533.21']) await fees('2026-07', billId, amount);
+    expect(await parkedOfBill(billId)).toEqual(['0.01', '0.00', '1066.66']);
+    expect([await auxiliary('1130', '2026-07-31'), await auxiliary('1137', '2026-07-31')]).toEqual(['533.3300', '1066.6700']);
+    await remitJuly();
+    expect(await credits([7, 8])).toEqual(['533.3300', '1066.6700']);
+  }, 240_000);
+
+  it('F2 · a payment undone and paid again leaves the same 1,066.67 parked', async () => {
+    await tenant('MNE-001-1307 paid again');
+    const billId = await billed('2026-07');
+    for (const amount of ['0.06', '0.06', '4766.54']) await fees('2026-07', billId, amount);
+    const first = await fees('2026-07', billId, '4766.67');
+    await reverse(first, '2026-07-28');
+    await fees('2026-07', billId, '4766.67');
+    expect((await parkedOfBill(billId)).reduce((s, v) => s + Math.round(Number(v) * 100), 0)).toBe(106_667);
+    expect([await auxiliary('1130', '2026-07-31'), await auxiliary('1137', '2026-07-31')]).toEqual(['533.3300', '1066.6700']);
+  }, 240_000);
+
+  it('F3 · what payments of any size left in 1130 under the old answer is not parked by the next one, undone and paid again or not', async () => {
+    await tenant('MNE-001-1307 small and old');
+    const billId = await billed('2026-05');
+    for (const amount of ['0.06', '0.06', '0.06', '4766.67']) await feesCreditedWhole('2026-05', billId, amount);
+    const early = 533.36; // 1,066.67 x 800.03 / 1,600.00 released in May.
+    for (const amount of ['0.06', '0.06']) await fees('2026-06', billId, amount);
+    const next = await fees('2026-06', billId, '4766.36');
+    const parked = async (): Promise<number> => (await parkedOfBill(billId)).reduce((s, v) => s + Number(v), 0);
+    expect(await parked()).toBeCloseTo(1066.67 - early, 2);
+    await reverse(next, '2026-06-28');
+    await fees('2026-06', billId, '4766.36');
+    expect(Math.abs((await parked()) - (1066.67 - early))).toBeLessThanOrEqual(0.0201);
+  }, 240_000);
+});
+
+describe('cents credited early', () => {
+  it('H1 · payments of cents under the old answer, alone or beside the rest of the bill, are held whole and not to the fraction', async () => {
+    await tenant('MNE-001-1307 old cents');
+    await answeredBefore();
+    const alone = await billed('2026-07');
+    for (const amount of ['0.06', '0.06']) await feesCreditedWhole('2026-07', alone, amount);
+    await fees('2026-08', alone, '9533.21');
+    const beside = await billed('2026-07');
+    for (const amount of ['0.06', '0.02', '9533.25']) await feesCreditedWhole('2026-07', beside, amount);
+    await remitJuly();
+    const held = await paper(8);
+    expect(held.withheld.notCredited).toEqual([{ period: '2026-07', amount: '1066.6834' }]); // 1,066.67 and 0.12 / 9,533.33 of it
+    // August credits what it paid the vendor of the first bill, and nothing withheld in July.
+    expect(Number(held.credited16)).toBeCloseTo(1599.98 - 1066.6566, 3);
+  }, 240_000);
+});
+
+describe('the paper says where the remittance comes from', () => {
+  it('G1 · the record, though it credits nothing; a person, when one stated it; nobody, when nobody did', async () => {
+    await tenant('MNE-001-1307 source');
+    await answeredBefore();
+    await feesCreditedWhole('2026-07');
+    const source = async (withheldVatRemittances?: Array<{ period: string; acknowledgement: string }>) =>
+      (await generateFilingWorkpaper({ ...scope(), year: 2026, month: 8, forms: ['iva'], withheldVatRemittances })).sections[0].inputs.withheld_vat;
+    expect(await source()).toMatchObject({ credited: null, capturedBy: null, checkedBySystem: false });
+    expect(await source([{ period: '2026-07', acknowledgement: 'TYPED' }]))
+      .toMatchObject({ credited: null, capturedBy: 'a person (--withheld-vat-remitted)', checkedBySystem: false });
+    await remitJuly();
+    expect(await source()).toMatchObject({
+      credited: null, notCredited: '2026-07=1066.6700', remitted: '1067.0000', checkedBySystem: true,
+      capturedBy: 'the record of filed returns (filing record --form withholdings)',
+    });
   }, 240_000);
 });

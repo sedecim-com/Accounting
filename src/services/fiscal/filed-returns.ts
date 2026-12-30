@@ -278,6 +278,34 @@ export async function monthsFiledBefore(
   return new Map(rows.map((r) => [r.month, r.filed_on]));
 }
 
+/** One return of a month's chain and its result before the earlier balances it credited: positive payable, negative in favour. */
+export interface FiledResult {
+  acknowledgementNumber: string;
+  /** Two decimals. */
+  result: string;
+}
+
+/**
+ * The results of a month's chain, the original first and the one in force last (MNE-001-1307): what one amendment
+ * changed is told from what it credited. Empty when the entity recorded nothing for the month.
+ */
+export async function filedResultsOf(
+  scope: EntityScope, obligation: FiledReturnObligation, period: string, client?: pg.PoolClient
+): Promise<FiledResult[]> {
+  assertPeriod(period);
+  const { rows } = await run(client)<FiledResult>(
+    `SELECT r.acknowledgement_number AS "acknowledgementNumber",
+            (r.amount_payable - r.balance_in_favor + COALESCE((
+              SELECT SUM(c.amount) FROM filed_tax_return_credits c WHERE c.return_id = r.id), 0))::numeric(19,2)::text AS result
+       FROM filed_tax_returns r
+       JOIN legal_entities le ON le.id = r.entity_id AND le.tenant_id = $2
+      WHERE r.entity_id = $1 AND r.obligation = $3 AND r.period = $4::date
+      ORDER BY r.seq`,
+    [scope.entityId, scope.tenantId, obligation, `${period}-01`]
+  );
+  return rows;
+}
+
 /** What the whole chain of a month says that its return in force alone does not. */
 export interface FiledChain {
   /** The first return of the month: the day it was filed says whether the month was filed in time. */

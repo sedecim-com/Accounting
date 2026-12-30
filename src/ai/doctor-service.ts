@@ -424,7 +424,7 @@ export async function checkAccountRoles(): Promise<CheckResult> {
 }
 
 /**
- * MNE-001-1307 (#1534): the entities whose row still says `payment_month`, the
+ * MNE-001-1307 (#1534): the entities whose row still says `payment_month`, answered or reopened since, the
  * option LIVA art. 5o. fr. IV does not allow, each with the months its books
  * credited withheld IVA in too soon. A warning: what was posted and filed stays
  * as it is, and whether a month needs an amended return is a person's decision

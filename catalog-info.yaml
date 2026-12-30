@@ -649,7 +649,12 @@ provides:
     # DIOT of a payment made from then on credit what was paid to the vendor, and both name,
     # once, the months the ledger credited early (IVA-WP-WITHHELD-VAT-CREDITED-EARLY,
     # DIOT-WITHHELD-VAT-CREDITED-EARLY), as `doctor` does (check withheld-vat-credit-month).
-    # `filing workpaper generate --json` always carries `inputs.withheld_vat`. What was
+    # `filing workpaper generate --json` always carries `inputs.withheld_vat`; its `capturedBy`
+    # says where the remittance was read, credited or not, and is null when nobody recorded or
+    # stated one (it said a person had). The paper of the month after does not credit what was
+    # credited early until an amended return of that month whose result is higher by that IVA
+    # alone is recorded, or the key is answered; IVA-WP-WITHHELD-VAT-EARLY-RELEASED says which.
+    # `pending reopen` of a payment_month answer leaves it on the row until a new one. What was
     # posted or filed does not change. No migration. Rollback: revert; the rows keep the
     # answer the firm had given, and payment_month governs them again.
     # CONTRACT: the agent is told to write the entry and line descriptions of an
