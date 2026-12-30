@@ -6388,6 +6388,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'cli.error.missing_mandatory_option': 'error: falta la opción obligatoria «{flags}»',
   'cli.error.did_you_mean': '(¿Querías decir {suggestion}?)',
   'cli.error.did_you_mean_one_of': '(¿Querías decir alguno de {suggestions}?)',
+  'cli.error.usage': 'error: los argumentos no son válidos: {detail}',
+  'cli.error.usage_help_shown': 'error: ese comando no existe; la ayuda de arriba enseña los que hay',
 
   // --- The machine error of a leaf asked for JSON (MNE-001-698) ---------
   'cli.error.internal':

@@ -515,6 +515,14 @@ provides:
     # (T1), and an integer beyond 2^53 - 1 as compaction.threshold_tokens,
     # keep_recent_tokens or max_memory_flushes (T2). A file zod 3 loaded with such a
     # value is refused, and every command that reads the config reports why.
+    # CONTRACT (MNE-001-787, #1398): with --json, --format json or --format ndjson on the
+    # line, a line that the parser of arguments or the root gate refuses (an unknown command or
+    # option, a missing or a spare argument, a value its option does not take) ends stderr with
+    # the envelope mnemosine.error/1, as any failing command does since MNE-001-698. Before, it
+    # was the prose of the terminal, in the person's language. The exit code stays 2 and stdout
+    # empty. Two keys are new: cli.error.usage {detail}, with the parser's text in English in
+    # every language, and cli.error.usage_help_shown, after the help that `help <unknown>`
+    # prints. Without those flags nothing changes. Rollback: revert the commit.
     # CONTRACT: `receipt apply` refuses an invoice of another customer than the receipt's,
     # and `payment apply` a bill of another vendor than the payment's, as the record path
     # does (#664). The refusal names the document and both parties, covers --dry-run and

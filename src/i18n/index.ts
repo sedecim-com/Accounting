@@ -200,6 +200,17 @@ export function resetLanguage(): void {
   warningsAlreadyGiven.clear();
 }
 
+/** Runs `work`, which must be synchronous, in `language`, and leaves the active language as it was. */
+export function withLanguage<T>(language: Language, work: () => T): T {
+  const before = pinnedLanguage;
+  pinnedLanguage = language;
+  try {
+    return work();
+  } finally {
+    pinnedLanguage = before;
+  }
+}
+
 /**
  * ¿Esta cadena es uno de los idiomas que hay?
  *

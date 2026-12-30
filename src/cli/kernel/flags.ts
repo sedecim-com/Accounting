@@ -642,6 +642,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // hablar. Lo que NO puedo garantizar es el mensaje que Commander le pega
 // delante al envolverlo (`command.js:605`): ese prefijo sigue en inglés y no
 // pasa por ninguna clave — ver la tabla de `kernel/help.ts`.
+// With --json the message is a parameter of the machine error, and `kernel/help.ts`
+// runs the parser in English (MNE-001-787).
 
 function parsePositiveInt(name: string) {
   return (value: string): number => {

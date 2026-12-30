@@ -1,5 +1,7 @@
 import { Help, type Argument, type Command, type Option } from 'commander';
-import { t, type MessageParams, type TranslationKey } from '../../i18n/index.js';
+import { t, withLanguage, type MessageParams, type TranslationKey } from '../../i18n/index.js';
+import { machineErrorOutput } from './error-envelope.js';
+import type { KeyedMessage } from './exit.js';
 
 // ============================================================
 // EL CROMO DEL CLI, POR CLAVE (I7 · issue #149)
@@ -178,6 +180,18 @@ export function describeArgument(
   return argument;
 }
 
+type ValueParser = (value: string, previous: unknown) => unknown;
+
+/**
+ * A parser's refusal reaches Commander as text already rendered, and in the
+ * machine error that text is a parameter: there it is English in every
+ * language (MNE-001-787). Without --json the parser speaks the person's.
+ */
+function refusingInEnglishForMachines(parser: ValueParser): ValueParser {
+  return (value, previous) =>
+    machineErrorOutput() ? withLanguage('en', () => parser(value, previous)) : parser(value, previous);
+}
+
 /** What `cmd.argument(name, desc, parser, default)` could do, plus the key. */
 export interface ArgumentByKeyOptions {
   readonly params?: MessageParams;
@@ -199,7 +213,7 @@ export function argumentByKey(
 ): Command {
   const argument = cmd.createArgument(name, englishOf(key, options.params ?? {}));
   describeArgument(argument, key, options.params ?? {});
-  if (options.parser) argument.argParser<unknown>(options.parser);
+  if (options.parser) argument.argParser<unknown>(refusingInEnglishForMachines(options.parser));
   if (options.defaultValue !== undefined) argument.default(options.defaultValue);
   return cmd.addArgument(argument);
 }
@@ -252,7 +266,7 @@ export function optionByKey(
 ): Command {
   const option = cmd.createOption(flags, englishOf(key, options.params ?? {}));
   describeOption(option, key, options.params ?? {});
-  if (options.parser) option.argParser<unknown>(options.parser);
+  if (options.parser) option.argParser<unknown>(refusingInEnglishForMachines(options.parser));
   if (options.defaultValue !== undefined) option.default(options.defaultValue);
   if (options.mandatory) option.makeOptionMandatory();
   return cmd.addOption(option);
@@ -307,6 +321,9 @@ function localizedCommandText(cmd: Command): string | null {
  *
  * Todo lo que no encaja PASA INTACTO. Un error a medio traducir sería peor que
  * uno en inglés: el lector no sabría si la parte que no entiende es prosa o dato.
+ *
+ * In the machine error (MNE-001-787) those three do carry a key,
+ * `cli.error.usage`: see `commanderRefusal`, the other reader of this table.
  */
 const COMMANDER_ERRORS: ReadonlyArray<{
   readonly pattern: RegExp;
@@ -338,6 +355,33 @@ const COMMANDER_ERRORS: ReadonlyArray<{
   { pattern: /^\(Did you mean (.*)\?\)$/, key: 'cli.error.did_you_mean', names: ['suggestion'] },
 ];
 
+/** What the table says of one text of Commander's, or null when it does not know it. */
+function recognize(text: string, flags = ''): { key: TranslationKey; params: MessageParams } | null {
+  for (const { pattern, key, names } of COMMANDER_ERRORS) {
+    const hit = new RegExp(pattern.source, flags).exec(text);
+    if (hit) return { key, params: Object.fromEntries(names.map((name, index) => [name, hit[index + 1] ?? ''])) };
+  }
+  return null;
+}
+
+/**
+ * The same refusal as a key and its parameters, for the machine error
+ * (MNE-001-787). Every refusal gets a key: what the table does not know is
+ * `cli.error.usage` with Commander's text. The suggestion goes in a line
+ * marked «→», which the envelope reads as the remedy.
+ *
+ * A typed argument may hold line breaks, so the message is matched whole (the
+ * `s` flag) and only its last line can be the suggestion.
+ */
+export function commanderRefusal(err: { readonly code: string; readonly message: string }): KeyedMessage {
+  if (err.code === 'commander.help') return { key: 'cli.error.usage_help_shown' };
+  const cut = err.message.lastIndexOf('\n(');
+  const suggestion = cut < 0 ? null : recognize(err.message.slice(cut + 1));
+  const known = recognize(suggestion ? err.message.slice(0, cut) : err.message, 's');
+  if (!known) return { key: 'cli.error.usage', params: { detail: err.message.replace(/^error: /, '') } };
+  return { ...known, lines: suggestion ? [{ ...suggestion, prefix: '→ ' }] : [] };
+}
+
 /**
  * Traduce lo que Commander escribió, renglón por renglón.
  *
@@ -351,16 +395,8 @@ export function localizeCommanderError(text: string): string {
   return text
     .split('\n')
     .map((line) => {
-      for (const entry of COMMANDER_ERRORS) {
-        const hit = entry.pattern.exec(line);
-        if (!hit) continue;
-        const params: Record<string, string> = {};
-        entry.names.forEach((name, index) => {
-          params[name] = hit[index + 1] ?? '';
-        });
-        return t(entry.key, params);
-      }
-      return line;
+      const known = recognize(line);
+      return known ? t(known.key, known.params) : line;
     })
     .join('\n');
 }
@@ -382,6 +418,8 @@ export function localizeCommanderError(text: string): string {
  *     cuenta, y por eso no se clava aquí—, así que la clave registrada aquí les
  *     sirve a todos.
  *   · `configureOutput` — los errores del parser, que no pasan por `Help`.
+ *     Silent when the line asked for JSON: Commander calls `exitOverride` right
+ *     after, and the root's writes the envelope there, once (MNE-001-787).
  */
 export function installHelpChrome(program: Command): void {
   program.configureHelp({
@@ -461,7 +499,7 @@ export function installHelpChrome(program: Command): void {
 
   program.configureOutput({
     outputError: (str: string, write: (s: string) => void) => {
-      write(localizeCommanderError(str));
+      if (!machineErrorOutput()) write(localizeCommanderError(str));
     },
   });
 }

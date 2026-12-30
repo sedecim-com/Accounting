@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -33,15 +33,21 @@ interface Envelope {
   remedy: string | null;
 }
 
-function run(args: string[], locale = 'en-US'): { status: number; stdout: string; stderr: string } {
+interface Ended {
+  status: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** Asynchronous so that the two languages of one line can run at once. */
+async function run(args: string[], locale = 'en-US'): Promise<Ended> {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-698-'));
   try {
     const env = { ...process.env };
     delete env.MNEMOSINE_TENANT;
     delete env.MNEMOSINE_ENTITY;
     delete env.MNEMOSINE_LANG;
-    const r = spawnSync(TSX, [CLI, ...args], {
-      encoding: 'utf-8',
+    const child = spawn(TSX, [CLI, ...args], {
       cwd: ROOT,
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 90_000,
@@ -54,7 +60,14 @@ function run(args: string[], locale = 'en-US'): { status: number; stdout: string
         NO_COLOR: '1',
       },
     });
-    return { status: r.status ?? -1, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf-8').on('data', (text: string) => (stdout += text));
+    child.stderr.setEncoding('utf-8').on('data', (text: string) => (stderr += text));
+    const status = await new Promise<number>((resolve, reject) => {
+      child.on('error', reject).on('close', (code) => resolve(code ?? -1));
+    });
+    return { status, stdout, stderr };
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -68,8 +81,8 @@ function envelopeOf(stderr: string): Envelope {
 
 describe('MNE-001-698 · usage: the leaf refuses what was typed', () => {
   // Since MNE-001-809 the refusal is keyed: the envelope names its key and holes, and the message stays English.
-  it('with --json: exit 2, stdout empty, one envelope with the English message and its key', () => {
-    const r = run(['usage', '--since', '7w', '--json']);
+  it('with --json: exit 2, stdout empty, one envelope with the English message and its key', async () => {
+    const r = await run(['usage', '--since', '7w', '--json']);
     expect(r.status, r.stderr).toBe(2);
     expect(r.stdout).toBe('');
     expect(envelopeOf(r.stderr)).toEqual({
@@ -82,8 +95,8 @@ describe('MNE-001-698 · usage: the leaf refuses what was typed', () => {
     });
   }, 120_000);
 
-  it('without --json: the prose of today, byte for byte, and the same exit', () => {
-    const r = run(['usage', '--since', '7w']);
+  it('without --json: the prose of today, byte for byte, and the same exit', async () => {
+    const r = await run(['usage', '--since', '7w']);
     expect(r.status).toBe(2);
     expect(r.stdout).toBe('');
     expect(r.stderr).toBe('\nInvalid --since value "7w". Use Nd (e.g. 7d, 30d) or YYYY-MM-DD.\n');
@@ -91,8 +104,8 @@ describe('MNE-001-698 · usage: the leaf refuses what was typed', () => {
 });
 
 describe('MNE-001-698 · an internal error: the database does not answer', () => {
-  it('with --json: exit 1, a fixed key, the remedy, and never the raw driver text', () => {
-    const r = run(['account', 'list', '--json']);
+  it('with --json: exit 1, a fixed key, the remedy, and never the raw driver text', async () => {
+    const r = await run(['account', 'list', '--json']);
     expect(r.status, r.stderr).toBe(1);
     expect(r.stdout).toBe('');
     expect(envelopeOf(r.stderr)).toEqual({
@@ -110,8 +123,8 @@ describe('MNE-001-698 · an internal error: the database does not answer', () =>
     expect(r.stderr).not.toContain('ECONNREFUSED');
   }, 120_000);
 
-  it('in es-MX the key and the params stay, and the message and the remedy are Spanish', () => {
-    const r = run(['account', 'list', '--json'], 'es-MX');
+  it('in es-MX the key and the params stay, and the message and the remedy are Spanish', async () => {
+    const r = await run(['account', 'list', '--json'], 'es-MX');
     expect(r.status, r.stderr).toBe(1);
     const e = envelopeOf(r.stderr);
     expect(e.key).toBe('cli.error.internal');
@@ -122,12 +135,155 @@ describe('MNE-001-698 · an internal error: the database does not answer', () =>
     );
   }, 120_000);
 
-  it('without --json: the prose of today, byte for byte, raw text and remedy included', () => {
-    const r = run(['account', 'list']);
+  it('without --json: the prose of today, byte for byte, raw text and remedy included', async () => {
+    const r = await run(['account', 'list']);
     expect(r.status).toBe(1);
     expect(r.stdout).toBe('');
     expect(r.stderr).toBe(
       '\nconnect ECONNREFUSED 127.0.0.1:1\n  → mnemosine doctor   (and check DATABASE_URL in .env)\n'
     );
   }, 120_000);
+});
+
+// ============================================================
+// MNE-001-787 (#1398) · THE LINE ITSELF IS REFUSED
+//
+// The parser of arguments and the root gate answer before any leaf runs. With
+// --json, --format json or --format ndjson on the line they leave the same
+// envelope; without them, the prose of before, byte for byte.
+// ============================================================
+
+/** Both languages of one line: the parts a program reads are the same, and stdout is empty. */
+async function refusedInBoth(args: string[]): Promise<{ en: Envelope; es: Envelope; stderr: string }> {
+  const [english, spanish] = await Promise.all([run(args, 'en-US'), run(args, 'es-MX')]);
+  for (const r of [english, spanish]) {
+    expect(r.status, r.stderr).toBe(2);
+    expect(r.stdout).toBe('');
+    expect(r.stderr.split('mnemosine.error/1')).toHaveLength(2);
+  }
+  const en = envelopeOf(english.stderr);
+  const es = envelopeOf(spanish.stderr);
+  expect(en).toMatchObject({ schema: 'mnemosine.error/1', exit_code: 2 });
+  expect({ ...es, message: '', remedy: '' }).toEqual({ ...en, message: '', remedy: '' });
+  return { en, es, stderr: english.stderr };
+}
+
+describe('MNE-001-787 · with JSON asked for, a refused line leaves the envelope and nothing else', () => {
+  it.each<[string[], Partial<Envelope>, Partial<Envelope>]>([
+    [
+      ['bill', 'list', '--json', '--limt', '3'],
+      {
+        key: 'cli.error.unknown_option', params: { flag: '--limt' },
+        message: "error: unknown option '--limt'", remedy: '(Did you mean --limit?)',
+      },
+      { message: 'error: no existe la opción «--limt»', remedy: '(¿Querías decir --limit?)' },
+    ],
+    [
+      ['bill', 'show', '--json'],
+      {
+        key: 'cli.error.missing_argument', params: { name: 'bill' },
+        message: "error: missing required argument 'bill'", remedy: null,
+      },
+      { message: 'error: falta el argumento obligatorio «bill»', remedy: null },
+    ],
+    [
+      ['bill', 'lst', '--json'],
+      {
+        key: 'cli.error.unknown_command', params: { name: 'lst' },
+        message: "error: unknown command 'lst'", remedy: '(Did you mean list?)',
+      },
+      { message: 'error: no existe el comando «lst»', remedy: '(¿Querías decir list?)' },
+    ],
+    // The root gate, which Commander never sees, with and without a suggestion.
+    [
+      ['bil', '--json'],
+      {
+        key: 'cli.error.unknown_command', params: { name: 'bil' },
+        message: "error: unknown command 'bil'", remedy: '(Did you mean bill?)',
+      },
+      { message: 'error: no existe el comando «bil»', remedy: '(¿Querías decir bill?)' },
+    ],
+    [['nosuch', '--json'], { key: 'cli.error.unknown_command', params: { name: 'nosuch' }, remedy: null }, {}],
+    // A family, and the program alone, do not take --json: that is what they refuse.
+    [['entry', '--json'], { key: 'cli.error.unknown_option', params: { flag: '--json' } }, {}],
+    [['--json'], { key: 'cli.error.unknown_option', params: { flag: '--json' } }, {}],
+    // What the table does not know: one key, with Commander's text.
+    [
+      ['bill', 'show', 'a', 'b', '--json'],
+      {
+        key: 'cli.error.usage',
+        params: { detail: "too many arguments for 'show'. Expected 1 argument but got 2: a, b." },
+        message: "error: the arguments are not valid: too many arguments for 'show'. Expected 1 argument but got 2: a, b.",
+      },
+      {
+        message: "error: los argumentos no son válidos: too many arguments for 'show'. Expected 1 argument but got 2: a, b.",
+      },
+    ],
+    // The parser of the option speaks the person's language in prose; as a parameter it is English in both.
+    [
+      ['bill', 'list', '--limit', 'x', '--json'],
+      {
+        key: 'cli.error.usage',
+        params: {
+          detail: "option '-n, --limit <n>' argument 'x' is invalid. --limit must be a non-negative whole number; got \"x\".",
+        },
+      },
+      {},
+    ],
+    // The other spellings of the flag, and a Spanish alias.
+    [['factura-proveedor', 'listar', '--nope', '--format=json'], { params: { flag: '--nope' } }, {}],
+    [['bill', 'list', '--nope', '--format', 'table', '--format', 'NDJSON'], { params: { flag: '--nope' } }, {}],
+    // Line breaks and control characters of an argument stay escaped inside the one line.
+    [['bill', 'l\nst\u001b[31m', '--json'], { key: 'cli.error.unknown_command', params: { name: 'l\nst\u001b[31m' } }, {}],
+  ])('%j', async (args, english, spanish) => {
+    const { en, es, stderr } = await refusedInBoth(args);
+    expect(en).toMatchObject(english);
+    expect(es).toMatchObject(spanish);
+    expect(stderr.trimEnd().split('\n')).toHaveLength(1);
+  }, 240_000);
+
+  it('help of a command that does not exist: the help, and the envelope as the last line', async () => {
+    const { en, es, stderr } = await refusedInBoth(['help', 'nosuch', '--json']);
+    expect(stderr).toMatch(/^Usage: mnemosine /);
+    expect(en).toMatchObject({
+      key: 'cli.error.usage_help_shown', params: {}, remedy: null,
+      message: 'error: that command does not exist; the help above shows the ones that do',
+    });
+    expect(es.message).toBe('error: ese comando no existe; la ayuda de arriba enseña los que hay');
+  }, 240_000);
+
+  it.each([[['bill', 'list', '--json', '--help']], [['--version', '--json']]])(
+    'the help and the version that were asked for are no error: %j',
+    async (args) => {
+      const r = await run(args);
+      expect(r.status).toBe(0);
+      expect(r.stdout).not.toBe('');
+      expect(r.stderr).toBe('');
+    },
+    120_000
+  );
+});
+
+describe('MNE-001-787 · without it, the prose of before, byte for byte', () => {
+  it.each([
+    // After `--` the text is data, for the parser and for the root gate.
+    [['bill', 'lst', '--', '--json'], "error: unknown command 'lst'\n(Did you mean list?)\n", 'error: no existe el comando «lst»\n(¿Querías decir list?)\n'],
+    [['bil', '--', '--json'], "error: unknown command 'bil'\n(Did you mean bill?)\n", 'error: no existe el comando «bil»\n(¿Querías decir bill?)\n'],
+    [['bill', 'list', '--limt', '3', '--format', 'json', '--format', 'csv'], "error: unknown option '--limt'\n(Did you mean --limit?)\n", 'error: no existe la opción «--limt»\n(¿Querías decir --limit?)\n'],
+    [['bill', 'show'], "error: missing required argument 'bill'\n", 'error: falta el argumento obligatorio «bill»\n'],
+    [
+      ['bill', 'list', '--limit', 'x'],
+      "error: option '-n, --limit <n>' argument 'x' is invalid. --limit must be a non-negative whole number; got \"x\".\n",
+      "error: option '-n, --limit <n>' argument 'x' is invalid. --limit tiene que ser un entero no negativo; llegó \"x\".\n",
+    ],
+    [
+      ['bill', 'show', 'a', 'b'],
+      "error: too many arguments for 'show'. Expected 1 argument but got 2: a, b.\n",
+      "error: too many arguments for 'show'. Expected 1 argument but got 2: a, b.\n",
+    ],
+  ])('%j', async (args, english, spanish) => {
+    const [en, es] = await Promise.all([run(args, 'en-US'), run(args, 'es-MX')]);
+    expect(en).toEqual({ status: 2, stdout: '', stderr: english });
+    expect(es).toEqual({ status: 2, stdout: '', stderr: spanish });
+  }, 240_000);
 });

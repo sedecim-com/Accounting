@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import {
   errorEnvelope,
   writeErrorEnvelope,
+  outputFlagsOf,
   setErrorOutput,
   machineErrorOutput,
   resetErrorOutput,
@@ -10,7 +11,8 @@ import { ERROR_SCHEMA_NAME, ERROR_SCHEMA_VERSION, SCHEMA_VERSION } from '../../.
 import { CliError } from '../../../src/cli/kernel/cli-error.js';
 import { ExitCode } from '../../../src/cli/kernel/exit.js';
 import { AppError, NotFoundError } from '../../../src/utils/errors.js';
-import { resetLanguage, setLanguage } from '../../../src/i18n/index.js';
+import { commanderRefusal } from '../../../src/cli/kernel/help.js';
+import { getLanguage, resetLanguage, setLanguage, withLanguage } from '../../../src/i18n/index.js';
 
 // MNE-001-698 · the kernel's single renderer of the machine error, on each
 // kind of failure. The binary end to end is in tests/cli/json-error-envelope
@@ -175,5 +177,67 @@ describe('MNE-001-698 · which invocations asked for JSON', () => {
   ])('%j → %s', (opts, expected) => {
     setErrorOutput(opts);
     expect(machineErrorOutput()).toBe(expected);
+  });
+});
+
+describe('MNE-001-787 · the output flags of a line nobody has parsed yet', () => {
+  it.each<[string[], boolean]>([
+    [['bill', 'list', '--json'], true],
+    [['bill', 'list', '--format', 'json'], true],
+    [['bill', 'list', '--format=ndjson'], true],
+    [['bill', 'list', '--format=JSON'], true],
+    [['bill', 'list', '--format', 'NDJSON'], true],
+    [['bill', 'list', '--format', 'csv', '--format', 'json'], true],
+    [['bill', 'list', '--format', 'json', '--format=csv'], false],
+    [['bill', 'list', '--json', '--format', 'csv'], true],
+    [['bill', 'list', '--format', 'json', '--format'], true],
+    [['bill', 'list', '--format'], false],
+    [['bill', 'list', '--format', 'csv'], false],
+    [['bill', 'list', '--', '--json'], false],
+    [['bill', 'list', '--', '--format=json'], false],
+    [['bill', 'list', '--no-json'], false],
+    [['bill', 'list', '--json=true'], false],
+    [['bill', 'list', '--jsonl', '--formatted=json', 'json'], false],
+    [[], false],
+  ])('%j → %s', (argv, expected) => {
+    setErrorOutput(outputFlagsOf(argv));
+    expect(machineErrorOutput()).toBe(expected);
+  });
+});
+
+describe('MNE-001-787 · a refusal of Commander, as a key', () => {
+  const refusal = (message: string, code = 'commander.x') => commanderRefusal({ code, message });
+
+  it('a suggestion of several, on its own line, goes to the remedy', () => {
+    expect(refusal("error: unknown option '--x'\n(Did you mean one of --a, --b?)")).toEqual({
+      key: 'cli.error.unknown_option',
+      params: { flag: '--x' },
+      lines: [{ key: 'cli.error.did_you_mean_one_of', params: { suggestions: '--a, --b' }, prefix: '→ ' }],
+    });
+  });
+
+  it('an argument that spells a suggestion is still the argument', () => {
+    const name = 'x\n(Did you mean y?)';
+    expect(refusal(`error: unknown command '${name}'`)).toEqual({ key: 'cli.error.unknown_command', params: { name }, lines: [] });
+  });
+
+  it('what the table does not know keeps its whole text, less the «error: » in front', () => {
+    expect(refusal("error: option '--a' cannot be used with option '--b'")).toEqual({
+      key: 'cli.error.usage',
+      params: { detail: "option '--a' cannot be used with option '--b'" },
+    });
+  });
+
+  it('the help printed for an error has a key of its own', () => {
+    expect(refusal('(outputHelp)', 'commander.help')).toEqual({ key: 'cli.error.usage_help_shown' });
+  });
+});
+
+describe('withLanguage', () => {
+  it('gives the language back, also when the work throws', () => {
+    setLanguage('es');
+    expect(withLanguage('en', getLanguage)).toBe('en');
+    expect(() => withLanguage('en', () => { throw new Error('refused'); })).toThrow('refused');
+    expect(getLanguage()).toBe('es');
   });
 });

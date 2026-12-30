@@ -36,6 +36,11 @@ import { ERROR_SCHEMA_NAME, ERROR_SCHEMA_VERSION } from './output.js';
 // exception, written by this code, keeps its message: it was written for a
 // person. Never a stack, never `detail` or `details`.
 //
+// AN ERROR OF THE PARSER TOO (MNE-001-787). A line that Commander or the root
+// gate refuses never reaches `reportError` nor the `preAction` hook, so the
+// entry block reads the flags off the raw line (`outputFlagsOf`) before parsing
+// it, and the root's `exitOverride` and its gate write the envelope.
+//
 // Without --json NOTHING here runs: the prose is the one of before, byte for
 // byte, and `tests/cli/json-error-envelope.spec.ts` pins it.
 // ============================================================
@@ -67,9 +72,32 @@ const MACHINE_FORMATS: ReadonlySet<string> = new Set(['json', 'ndjson']);
 let machine = false;
 
 /**
- * Records whether THIS invocation asked for JSON. Called first thing by the
- * root `preAction` hook (src/cli/mnemosine.ts), so a failure of the hook itself
- * is covered too. Process-wide on purpose: one process runs one leaf.
+ * The output flags as they are typed, read before Commander parses the line:
+ * a line it refuses has no parsed options to ask. What follows `--` is data,
+ * and the last `--format` wins, as in Commander.
+ *
+ * NOTE: it does not know which options take a value, so in `--reason --json`
+ * it sees the flag. That holds only while the line is parsed: the `preAction`
+ * hook then records the parsed options.
+ */
+export function outputFlagsOf(argv: readonly string[]): { readonly json: boolean; readonly format?: string } {
+  let json = false;
+  let format: string | undefined;
+  for (const [i, arg] of argv.entries()) {
+    if (arg === '--') break;
+    if (arg === '--json') json = true;
+    else if (arg === '--format') format = argv[i + 1] ?? format;
+    else if (arg.startsWith('--format=')) format = arg.slice('--format='.length);
+  }
+  return { json, format };
+}
+
+/**
+ * Records whether THIS invocation asked for JSON. Called by the entry block
+ * with the flags of the raw line, and first thing by the root `preAction` hook
+ * with the parsed ones (src/cli/mnemosine.ts), so a refused line and a failure
+ * of the hook itself are covered too. Process-wide on purpose: one process
+ * runs one leaf.
  */
 export function setErrorOutput(opts: { readonly json?: unknown; readonly format?: unknown }): void {
   machine =

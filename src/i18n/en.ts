@@ -6896,6 +6896,10 @@ export const EN = {
    *  `{suggestion}` con la lista dentro porque «one of» es prosa, y metida en
    *  el parámetro viajaría en inglés dentro de la frase española. */
   'cli.error.did_you_mean_one_of': '(Did you mean one of {suggestions}?)',
+  /** Only in the machine error (MNE-001-787): what Commander refuses and no key above knows. `detail` is its English text. */
+  'cli.error.usage': 'error: the arguments are not valid: {detail}',
+  /** Only in the machine error, after the help that `help <unknown>` prints on stderr. */
+  'cli.error.usage_help_shown': 'error: that command does not exist; the help above shows the ones that do',
 
   // --- The machine error of a leaf asked for JSON (MNE-001-698) ---------
   /** `src/cli/kernel/error-envelope.ts`: the message of a failure of the
