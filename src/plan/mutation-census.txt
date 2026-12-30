@@ -1314,7 +1314,7 @@ anchor	src/plan/criteria/e2-1.ts	de: 'CREATE OR REPLACE FUNCTION public.app_curr
 anchor	src/plan/criteria/e2-1.ts	de: ' const pedido = limpio(tenantFlag);',
 anchor	src/plan/criteria/e2-1.ts	de: ' return deLaHoja ?? deLaRaiz;',
 anchor	src/plan/criteria/e2-1.ts	de: ' if (deLaHoja && deLaRaiz && deLaHoja !== deLaRaiz) {',
-anchor	src/plan/criteria/e2-1.ts	de: ' if (inquilino.tenantId && !chatDbInitError && !SIN_COMPROBAR_INQUILINO.has(actionCommand.name())) {',
+anchor	src/plan/criteria/e2-1.ts	de: ' if (inquilino.tenantId && !chatDbInitError && !SIN_COMPROBAR_INQUILINO.has(actionCommand.name()) && stopsOnANewerDatabase(actionCommand)) {',
 anchor	src/plan/criteria/e2-1.ts	de: ' const fijado = currentTenant() ?? process.env.MNEMOSINE_TENANT ?? null;',
 anchor	src/plan/criteria/e2-1.ts	de: ' : UNMATCHED_ROUTE_LABEL;',
 anchor	src/plan/criteria/e2-1.ts	de: ' status: String(res.statusCode),\n };',

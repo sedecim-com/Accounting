@@ -2222,6 +2222,28 @@ describe('resolvePeriodRange — the entity owns the definition of a period', ()
     expect(range.fiscal_period_id).toBeUndefined();
   });
 
+  it('refuses a name whose periods do not follow one another (MNE-001-1436)', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] }); // no exact match
+    mockQuery.mockResolvedValueOnce({
+      rows: [
+        { id: 'fp-1', period_name: 'July 2025', start_date: '2025-07-01', end_date: '2025-07-31' },
+        { id: 'fp-2', period_name: 'July 2026', start_date: '2026-07-01', end_date: '2026-07-31' },
+      ],
+    });
+    await expect(resolvePeriodRange(ENTITY, 'July')).rejects.toThrow(/July 2025, July 2026/);
+  });
+
+  it('spans December and the adjustment period that shares its last day (MNE-001-1436)', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    mockQuery.mockResolvedValueOnce({
+      rows: [
+        { id: 'fp-1', period_name: 'December 2026', start_date: '2026-12-01', end_date: '2026-12-31' },
+        { id: 'fp-2', period_name: 'December 2026 adjustments', start_date: '2026-12-31', end_date: '2026-12-31' },
+      ],
+    });
+    await expect(resolvePeriodRange(ENTITY, 'December')).resolves.toMatchObject({ start_date: '2026-12-01', end_date: '2026-12-31' });
+  });
+
   it('every period lookup is scoped to the entity', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
     mockQuery.mockResolvedValueOnce({ rows: [] });

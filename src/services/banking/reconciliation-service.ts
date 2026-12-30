@@ -132,7 +132,7 @@ const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PERIODO_RE = /^(\d{4})-(\d{2})$/;
 
 /** Tope de sesiones que devuelve `list`. La vista de despacho no se lee entera. */
-const LIMITE_SESIONES = 500;
+export const LIMITE_SESIONES = 500;
 
 export interface ContextoSesion {
   userId: string;

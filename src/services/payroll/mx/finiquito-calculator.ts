@@ -141,6 +141,8 @@ export interface FiniquitoResult {
   seniority_premium_amount: string;
   /** Por qué vale lo que vale — o por qué no se pudo calcular. A key: `POST /finiquito` renders it. */
   seniority_premium_note: ErrorMessageKey;
+  /** CONTRACT: that `total` has no indemnity, when the reason can owe one (LFT arts. 48 to 52); null otherwise. Rendered as the note above. */
+  indemnity_note: ErrorMessageKey | null;
   /**
    * The minimum the art. 486 cap was measured with, and whose zone it is
    * (MNE-001-377). `declared_by: null` = nobody declared one: general, said so.
@@ -657,6 +659,9 @@ export async function calculateFiniquito(
     seniority_premium_daily_base: d.prima_antiguedad_base_diaria,
     seniority_premium_amount: d.prima_antiguedad_importe,
     seniority_premium_note: d.prima_antiguedad_nota,
+    indemnity_note: input.termination_reason === 'despido' || input.termination_reason === 'rescision_por_el_trabajador'
+      ? { key: 'payroll.finiquito.indemnity.not_included', params: { reason: input.termination_reason } }
+      : null,
     seniority_premium_minimum_wage: {
       zone: zone.zone,
       daily_amount: salarioMinimo ?? null,

@@ -9,6 +9,7 @@ import { createCreditNote, issueCreditNote } from '../../src/services/ar/credit-
 import { recordCustomerPayment, applyCustomerPayment, unapplyCustomerPayment } from '../../src/services/payments/payment-service.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { textIn } from '../../src/utils/errors.js';
 
 /**
  * MNE-001-602 (#792, the «Cap, then key» risk of #858) · UNDER
@@ -131,8 +132,8 @@ describe('repark_same_month with rows of two months and a credit note: the cap i
     expect(at16(june)).toEqual(['200.00', '32.00']);
     // The paper's ledger is debit minus credit: 2120's June credits of 64 against its debits of 32 + 51.20.
     expect(new Decimal(june.ledger.iva_trasladado).toFixed(2)).toBe('19.20');
-    const gap = june.findings.find((h) => h.codigo === TIE_OUT);
-    expect(gap?.mensaje).toContain('el IVA de 51.2000');
-    expect(gap?.mensaje).toContain('re-aparcó');
+    const gap = textIn(june.findings.find((h) => h.codigo === TIE_OUT)?.mensaje ?? '', 'es');
+    expect(gap).toContain('el IVA de 51.2000');
+    expect(gap).toContain('re-aparcó');
   }, 240_000);
 });

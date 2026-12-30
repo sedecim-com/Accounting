@@ -10,7 +10,7 @@ import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-servi
 import { approveBill } from '../../src/services/ap/bill-service.js';
 import { recordCustomerPayment, recordVendorPayment } from '../../src/services/payments/payment-service.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
-import { NotFoundError, ValidationError } from '../../src/utils/errors.js';
+import { textIn, NotFoundError, ValidationError } from '../../src/utils/errors.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 
 // ============================================================
@@ -189,14 +189,20 @@ describe('the definitive IVA of the month equals the hand calculation', () => {
   it('a manual IVA entry no document explains is named by the charged tie-out', () => {
     expect(wp.ledger.iva_trasladado).toBe('-372.3400');
     const found = wp.findings.find((h) => h.codigo === 'IVA-WP-CHARGED-VS-LEDGER');
-    expect(found?.mensaje).toMatch(/360\.0000.*372\.3400/);
+    expect(textIn(found!.mensaje, 'es')).toMatch(/360\.0000.*372\.3400/);
+    // MNE-001-1437: another currency is a cause to check, in both languages, and no amount is called the right one.
+    expect(textIn(found!.mensaje, 'es')).toContain('uno en otra moneda cobrado o pagado a otro tipo de cambio que el suyo pueden explicar');
+    expect(textIn(found!.mensaje, 'es')).toContain('Concilia cada documento con su póliza antes de tomar cualquiera de los dos importes.');
+    expect(textIn(found!.mensaje, 'en')).toMatch(/adds up to 360\.0000, .* role iva_trasladado is 372\.3400\./);
+    expect(textIn(found!.mensaje, 'en')).toContain('one in another currency collected or paid at a different rate from its own can explain');
+    expect(textIn(found!.mensaje, 'en')).toContain('Reconcile each document with its entry before you take either amount.');
   });
 
   it('a manual retention is not a customer withholding: it is left out and named', () => {
     expect(wp.figures.withheldByCustomers).toBe('0.0000');
     expect(wp.ledger.iva_retenido_a_favor).toBe('10.5000');
     const found = wp.findings.find((h) => h.codigo === 'IVA-WP-WITHHELD-VS-LEDGER');
-    expect(found?.mensaje).toMatch(/0\.0000.*10\.5000/);
+    expect(textIn(found!.mensaje, 'es')).toMatch(/0\.0000.*10\.5000/);
   });
 
   // One that never said it is tests/integration/mne-001-1306-unstated-sale-regime.int.spec.ts.
