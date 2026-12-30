@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import type pg from 'pg';
 import type { Request, Response } from 'express';
 import { closeDatabase, query, withTenant, withTransaction } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
@@ -31,7 +32,8 @@ import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/ten
 //   unattended  grant(): the unattended use of the e.firma. Without an e.firma
 //               it stops at the next step, which is how it says «this person may»
 //
-// Taking away never opens anything; giving opens what was named, and nothing else.
+// Taking away never opens anything; giving opens what was named, and nothing else;
+// what cannot be told is refused; and changes at the same time all hold.
 // ============================================================
 
 let alfa: Fixture;
@@ -368,5 +370,162 @@ describe('the role and the permissions of a person, in every form', () => {
     expect(await unattended(a)).toBe(true);
     // The entities the person had are not touched.
     expect(await stored('accessible_entities')).toEqual([a]);
+  });
+});
+
+describe('changes at the same time, on two connections', () => {
+  const restore = (over: { actorId?: string } = {}) =>
+    storeRightsAsLists({ tenantId: alfa.tenantId, actorId: owner, email: ana.email, reason: 'kept as a text', ...over });
+  /** What each attempt ended with. */
+  const settle = (attempt: Promise<unknown>) => attempt.then((v) => v, (e: unknown) => e);
+
+  /**
+   * Starts every attempt while another connection holds the person's row, and lets it go only when
+   * Postgres says that they all wait for it: they overlap for sure, whatever the machine is doing.
+   */
+  async function together(attempts: Array<() => Promise<unknown>>, first?: (client: pg.PoolClient) => Promise<unknown>): Promise<unknown[]> {
+    let started: Array<Promise<unknown>> = [];
+    await withTransaction(async (client) => {
+      await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [ana.id]);
+      // What that connection changes is not committed yet when the attempts begin.
+      await first?.(client);
+      const { pid } = (await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0];
+      started = attempts.map((attempt) => settle(attempt()));
+      const waiting = async () => (await query<{ n: number }>(
+        `WITH RECURSIVE w AS (
+           SELECT pid FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))
+           UNION SELECT a.pid FROM pg_stat_activity a JOIN w ON w.pid = ANY(pg_blocking_pids(a.pid))
+         ) SELECT count(*)::int AS n FROM w`, [pid])).rows[0].n;
+      const limit = Date.now() + 60_000;
+      while ((await waiting()) < attempts.length) {
+        if (Date.now() > limit) throw new Error('the attempts did not wait for the row');
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+    });
+    return Promise.all(started);
+  }
+
+  it('two withdrawals from a text are both applied, what stays is still a text, and no door opens', async () => {
+    const [a, b, c] = [alfa.entityId, beta.entityId, delta.entityId];
+    await store('accessible_entities', JSON.stringify([a, b, c]));
+    const ended = await together([a, b].map((id) => () => change({ action: 'remove', entities: [id] })));
+    expect(ended).toMatchObject([{ changed: true }, { changed: true }]);
+    expect(await stored('accessible_entities')).toBe(JSON.stringify([c]));
+    expect(await doors()).toEqual({ api: [c], 'sign-in': [c], admin: [], unattended: [] });
+    expect(await trail()).toHaveLength(2);
+  });
+
+  it('one is taken away while another is given: whichever is first, the one taken away is in no door', async () => {
+    const [a, b] = [alfa.entityId, beta.entityId];
+    for (const order of [0, 1]) {
+      await store('accessible_entities', JSON.stringify([a, b]));
+      const acts = [() => change({ action: 'remove', entities: [a] }), () => change({ entities: [b] })];
+      const ended = await together(order ? acts.reverse() : acts);
+      const given = ended[order ? 0 : 1];
+      // Given first, Alfa was still in the text and nobody named it, so it is refused; after, Beta is alone in it.
+      const refused = given instanceof AppError;
+      if (refused) expect(given.messageKey?.key).toBe('user.access.others_in_text');
+      const alone = refused ? [] : [b];
+      expect(await doors()).toEqual({ api: [b], 'sign-in': [b], admin: alone, unattended: alone });
+    }
+  });
+
+  it('the rights are stored as lists while an entity is taken away: both hold', async () => {
+    const [a, b] = [alfa.entityId, beta.entityId];
+    await store('accessible_entities', [a, b]);
+    await store('roles', '["admin"]');
+    await store('permissions', '["settings:manage"]');
+    const ended = await together([() => restore(), () => change({ action: 'remove', entities: [a] })]);
+    expect(ended).toMatchObject([{ changed: true }, { changed: true }]);
+    expect(await doors()).toEqual({ api: [b], 'sign-in': [b], admin: [b], unattended: [b] });
+  });
+
+  it('whoever loses users:manage, or is archived, while the change waits signs nothing', async () => {
+    const list = JSON.stringify([alfa.entityId]);
+    for (const loss of [`permissions = '["reports:read"]'::jsonb`, `permissions = '{"users:manage": true}'::jsonb`, 'is_active = false']) {
+      await store('accessible_entities', list);
+      await store('permissions', '["settings:manage"]');
+      const boss = await createUser({ tenantId: alfa.tenantId, email: `boss-${randomUUID().slice(0, 8)}@example.test`, role: 'admin', password: 'a-long-enough-Passw0rd' });
+      const ended = await together(
+        [() => change({ actorId: boss.id, entities: 'all' }), () => change({ actorId: boss.id, action: 'remove', entities: 'all' }), () => restore({ actorId: boss.id })],
+        (client) => client.query(`UPDATE users SET ${loss} WHERE id = $1`, [boss.id])
+      );
+      for (const e of ended) expect(e, loss).toMatchObject({ statusCode: 403, messageKey: { key: 'error.FORBIDDEN.missing_permission' } });
+      expect([await stored('accessible_entities'), await stored('permissions')], loss).toEqual([list, '["settings:manage"]']);
+    }
+    expect(await trail()).toEqual([]);
+  });
+
+  it('an act whose transaction was open when the entity was taken away is refused at its next check, and the other entity goes on', async () => {
+    const [a, b] = [alfa.entityId, beta.entityId];
+    await store('accessible_entities', [a, b]);
+    await withTransaction(async (client) => {
+      await assertEntityAdministrator(client, ana.id, a, '6300');
+      await change({ action: 'remove', entities: [a] });
+      await assertEntityAdministrator(client, ana.id, b, '6300');
+      await expect(assertEntityAdministrator(client, ana.id, a, '6300')).rejects.toMatchObject({ messageKey: { key: 'error.FORBIDDEN.no_access_to_entity' } });
+    });
+    // The token and the session of the provider that were open before.
+    expect([await api(a), await api(b), (await signIn()).entities]).toEqual([false, true, [b]]);
+  });
+});
+
+describe('what cannot be told is refused', () => {
+  const unreadable = (id: string): unknown[] => [
+    JSON.stringify(JSON.stringify([id])), 'Alfa', '', id, `["${id}"`, { [id]: true }, {}, 7, true, null, `{"0":"${id}"}`,
+  ];
+
+  it('entities that are no list let nobody into the API, the sign-in or the acts of an administrator', async () => {
+    for (const value of unreadable(alfa.entityId)) {
+      await store('accessible_entities', value);
+      const { api: inApi, 'sign-in': signedIn, admin: administers } = await doors();
+      expect([inApi, signedIn, administers], JSON.stringify(value)).toEqual([[], [], []]);
+    }
+  });
+
+  it('permissions that are no list give none: neither to act on an entity nor to change the access of anybody', async () => {
+    const mine = { actorId: ana.id, entities: [beta.entityId] };
+    await store('accessible_entities', [alfa.entityId]);
+    for (const word of ['*', 'users:manage']) {
+      for (const value of unreadable(word)) {
+        await store('permissions', value);
+        const label = JSON.stringify(value);
+        expect((await signIn()).permissions, label).toEqual([]);
+        expect(await admin(alfa.entityId), label).toBe(false);
+        expect((await failure(change(mine)))?.statusCode, label).toBe(403);
+        expect((await failure(storeRightsAsLists({ tenantId: alfa.tenantId, actorId: ana.id, email: ana.email, reason: 'x' })))?.statusCode, label).toBe(403);
+      }
+    }
+    expect(await stored('accessible_entities')).toEqual([alfa.entityId]);
+  });
+
+  it('two logins whose address differs in capitals: neither is chosen, and nothing is written', async () => {
+    const twin = (await query<{ id: string }>(
+      `INSERT INTO users (tenant_id, email, password_hash, roles, permissions, accessible_entities)
+       VALUES ($1, $2, '', '["admin"]', '["settings:manage"]', '[]') RETURNING id`, [alfa.tenantId, ana.email.toUpperCase()]
+    )).rows[0].id;
+    const both = async () => (await query('SELECT id, roles, permissions, accessible_entities FROM users WHERE id = ANY($1) ORDER BY id', [[ana.id, twin]])).rows;
+    await store('permissions', '["settings:manage"]');
+    const before = await both();
+    for (const attempt of [
+      () => change({ entities: 'all' }), () => change({ action: 'remove', entities: 'all' }), () => showUser(alfa.tenantId, ana.email),
+      () => storeRightsAsLists({ tenantId: alfa.tenantId, actorId: owner, email: ana.email, reason: 'x' }),
+    ]) expect(await failure(attempt())).toMatchObject({ statusCode: 409, messageKey: { key: 'user.ambiguous' } });
+    expect(await both()).toEqual(before);
+  });
+
+  it('the same address in two firms is two people: what one firm changes does not touch the other', async () => {
+    const there = (await query<{ id: string }>(
+      `INSERT INTO users (tenant_id, email, password_hash, roles, permissions, accessible_entities)
+       VALUES ($1, $2, '', '"[\\"admin\\"]"', '"[\\"settings:manage\\"]"', $3::jsonb) RETURNING id`,
+      [other.tenantId, ana.email, JSON.stringify([other.entityId])]
+    )).rows[0].id;
+    const row = async () => (await query('SELECT roles, permissions, accessible_entities FROM users WHERE id = $1', [there])).rows[0];
+    const before = await row();
+    await change({ entities: 'all' });
+    await change({ action: 'remove', entities: 'all' });
+    await store('permissions', '["settings:manage"]');
+    await storeRightsAsLists({ tenantId: alfa.tenantId, actorId: owner, email: ana.email, reason: 'x' });
+    expect(await row()).toEqual(before);
   });
 });
