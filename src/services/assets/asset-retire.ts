@@ -7,7 +7,7 @@ import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { libroQueRige } from './asset-lookup.js';
 import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
-import { LIVE_ROW, monthsOwed } from './depreciation.js';
+import { LIVE_ROW, inUsefulLifeSql, monthsOwed } from './depreciation.js';
 import { scheduleStartSql } from './tax-months.js';
 
 // ============================================================
@@ -204,18 +204,17 @@ export async function undoAssetRetirement(
       );
     }
 
-    // The months of its life from the retirement to today with no live row, that a run would post (MNE-001-1433).
+    // The months from the retirement to today with no live row, that a run would post (MNE-001-1433).
     const tenantId = await tenantDe(client, entityId);
     const today = await todayFor({ tenantId, entityId }, { client, now: opts.now });
     const starts = scheduleStartSql('fa', (await libroQueRige(tenantId, entityId, client)).libro);
-    const unposted = await client.query<{ id: string; start: string; period_name: string }>(
-      `SELECT fp.id, fp.start_date::text AS start, fp.period_name
+    const unposted = await client.query<{ id: string; start: string; period_name: string; in_useful_life: boolean }>(
+      `SELECT fp.id, fp.start_date::text AS start, fp.period_name, ${inUsefulLifeSql(starts)} AS in_useful_life
          FROM fiscal_periods fp
          JOIN fixed_assets fa ON fa.id = $1 AND fa.entity_id = fp.entity_id
         WHERE fp.entity_id = $2 AND fp.period_type = 'regular'
           AND fp.end_date >= GREATEST($3::date, ${starts})
           AND fp.start_date <= $4::date
-          AND fp.start_date < ${starts} + make_interval(months => fa.useful_life_months)
           AND NOT EXISTS (
             SELECT 1 FROM depreciation_schedules ds
              WHERE ds.asset_id = fa.id AND ${holdsMonthSql('ds.fiscal_period_id', 'fp.id')} AND ${LIVE_ROW})

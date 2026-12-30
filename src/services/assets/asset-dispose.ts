@@ -14,7 +14,7 @@ import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { libroQueRige } from './asset-lookup.js';
 import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
-import { LIVE_ROW, monthsOwed } from './depreciation.js';
+import { LIVE_ROW, inUsefulLifeSql, monthsOwed } from './depreciation.js';
 import { scheduleStartSql } from './tax-months.js';
 import { ASSET_DISPOSAL_PRODUCER, disposalFigures, disposalReference } from './asset-disposal-link.js';
 
@@ -280,22 +280,22 @@ export async function disposeAsset(
     const after = live.rows.filter((r) => r.end_date > through).map((r) => r.month);
     if (after.length > 0) refuse('dispose_months_after', { through, months: after.join(', ') });
 
-    // The months of its life up to `through` with no live row. Only an asset in
+    // The months from its start up to `through` with no live row. Only an asset in
     // use owes them: a retired one stopped on purpose. MNE-001-886 · With an
     // opening accumulated depreciation, the months before its first live row
     // (or before the month of `through`, with none) are the opening's, as the
     // run reads them (`rowToPost`).
     // MNE-001-1354 · From the first month of the book the panel posts.
-    // MNE-001-1433 · Without the ones the run posts nothing for (`monthsOwed`):
-    // refused for one of those, the asset could never be disposed of in it.
+    // MNE-001-1433 · `monthsOwed` leaves the ones the run would post, on the
+    // calendar of that book: refused for any other, the asset could never be
+    // disposed of in it.
     const starts = scheduleStartSql('fa', (await libroQueRige(tenantId, entityId, client)).libro);
-    const withoutRow = fa.status !== 'active' ? [] : (await client.query<{ id: string; start: string; end_date: string; period_name: string }>(
-      `SELECT fp.id, fp.start_date::text AS start, fp.end_date::text AS end_date, fp.period_name
+    const withoutRow = fa.status !== 'active' ? [] : (await client.query<{ id: string; start: string; end_date: string; period_name: string; in_useful_life: boolean }>(
+      `SELECT fp.id, fp.start_date::text AS start, fp.end_date::text AS end_date, fp.period_name, ${inUsefulLifeSql(starts)} AS in_useful_life
          FROM fiscal_periods fp
          JOIN fixed_assets fa ON fa.id = $1 AND fa.entity_id = fp.entity_id
         WHERE fp.entity_id = $2 AND fp.period_type = 'regular'
           AND fp.end_date >= ${starts} AND fp.end_date <= $3::date
-          AND fp.start_date < ${starts} + make_interval(months => fa.useful_life_months)
           AND (fa.opening_accumulated_depreciation = 0 OR fp.start_date >= COALESCE(
                 (SELECT MIN(fp2.start_date) FROM depreciation_schedules ds
                    JOIN fiscal_periods fp2 ON fp2.id = ds.fiscal_period_id AND fp2.entity_id = fa.entity_id

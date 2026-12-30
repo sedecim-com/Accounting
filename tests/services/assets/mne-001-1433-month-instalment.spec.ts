@@ -77,9 +77,9 @@ describe('the assets a month asks nothing for', () => {
     POLICIES.base_depreciacion = 'a typing error';
     register({ assets: [asset('zero')] });
     expect(await owingNothing()).toEqual([]);
-    const month = { id: 'p-12', start: '2025-12-01' };
+    const month = { id: 'p-12', start: '2025-12-01', in_useful_life: true };
     const client = { query: vi.fn(answering({ assets: [asset('zero')] })) } as unknown as pg.PoolClient;
-    expect(await monthsOwed('ten-1', 'ent-1', 'zero', [month], client)).toEqual([month]);
+    expect(await monthsOwed('ten-1', 'ent-1', 'zero', [month, { ...month, in_useful_life: false }], client)).toEqual([month]);
     vi.mocked(getPolicy).mockRejectedValueOnce(new Error('connection lost'));
     await expect(owingNothing()).rejects.toThrow('connection lost');
   });
@@ -94,12 +94,21 @@ describe('the assets a month asks nothing for', () => {
 
 describe('the months of one asset a run would post', () => {
   const client = (r: Register) => ({ query: vi.fn(answering(r)) }) as unknown as pg.PoolClient;
-  const months = [{ id: 'p-12', start: '2025-12-01' }, { id: 'p-1', start: '2026-01-01' }];
+  const months = [{ id: 'p-12', start: '2025-12-01', in_useful_life: true }, { id: 'p-1', start: '2026-01-01', in_useful_life: true }];
 
   it('December rounds to 0.00 and January to a cent; all of it on the connection of the caller', async () => {
     expect(await monthsOwed('ten-1', 'ent-1', 'zero', months, client({ assets: [asset('zero')] }))).toEqual([months[1]]);
     expect(await monthsOwed('ten-1', 'ent-1', 'cent', months, client({ assets: [asset('cent', { salvage_value: '119999.4000' })] }))).toEqual(months);
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('the calendar of the book decides, longer or shorter than the useful life; where it cannot say, that life does', async () => {
+    const after = months.map((m) => ({ ...m, in_useful_life: false }));
+    POLICIES.base_depreciacion = 'tasa_lisr';
+    expect(await monthsOwed('ten-1', 'ent-1', '30 %', after, client({ assets: [asset('30 %')] }))).toEqual(after);
+    POLICIES.base_depreciacion = 'vida_util_nif';
+    const units = asset('units', { depreciation_method: 'units_of_production', book_depreciation_method: 'units_of_production' });
+    expect(await monthsOwed('ten-1', 'ent-1', 'units', [months[0], after[1]], client({ assets: [units] }))).toEqual([months[0]]);
   });
 
   it('with no month to ask about, nothing is read', async () => {

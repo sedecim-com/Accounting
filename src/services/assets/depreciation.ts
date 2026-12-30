@@ -589,21 +589,21 @@ const factsIfItRuns = (...of: Parameters<typeof depreciationFacts>): Promise<Dep
   });
 
 /**
- * Whether the run posts nothing for the asset in the month, and never will: the
- * month does not owe it. What the run cannot do is still owed, as the plan
- * counts it (`MOTIVOS_PENDIENTES`): the other book posted before, units of
- * production, a calendar that cannot be built.
+ * Whether the month owes the asset a row. False: the run posts nothing for it
+ * there, and never will. Null: the run cannot do it and its rule cannot say (the
+ * other book posted before, units of production, a calendar that cannot be
+ * built); the plan counts those as owed (`MOTIVOS_PENDIENTES`).
  */
-function owesNothing(asset: FixedAsset, facts: DepreciationFacts, monthStart: Date): boolean {
+function owesRow(asset: FixedAsset, facts: DepreciationFacts, monthStart: Date): boolean | null {
   const { base } = facts.criteria;
   const starts = medianocheLocal((base === 'tasa_lisr' ? taxStartOf(asset) : null) ?? asset.depreciation_start_date);
-  if (indiceDeCalendario(starts, monthStart) < 0) return true;
-  if (basisLock(booksOf(facts.posted.get(asset.id)), TIPO_DE_CALENDARIO[base]) !== null) return false;
-  if (metodoDeLaBase(asset, base) === DepreciationMethod.UNITS_OF_PRODUCTION) return false;
+  if (indiceDeCalendario(starts, monthStart) < 0) return false;
+  if (basisLock(booksOf(facts.posted.get(asset.id)), TIPO_DE_CALENDARIO[base]) !== null) return null;
+  if (metodoDeLaBase(asset, base) === DepreciationMethod.UNITS_OF_PRODUCTION) return null;
   try {
-    return monthInstalment(asset, facts, monthStart).none !== null;
+    return monthInstalment(asset, facts, monthStart).none === null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -632,11 +632,20 @@ export async function assetsOwingNothing(
   if (rows.rows.length === 0) return [];
   const facts = await factsIfItRuns(tenantId, entityId, fiscalPeriodId, client);
   if (facts === null) return [];
-  return rows.rows.filter((a) => owesNothing(a, facts, medianocheLocal(a.month_start))).map((a) => a.id);
+  return rows.rows.filter((a) => owesRow(a, facts, medianocheLocal(a.month_start)) === false).map((a) => a.id);
 }
 
+/**
+ * MNE-001-1433 · Whether a month `fp` starts within the useful life of the asset
+ * `fa`, whose calendar starts on `starts`. It is only what is left to ask when
+ * the rule of the run cannot say (`monthsOwed`): the book the panel posts may
+ * last longer, as the tax one does at the maximum rate, or less.
+ */
+export const inUsefulLifeSql = (starts: string): string =>
+  `(fp.start_date < ${starts} + make_interval(months => fa.useful_life_months))`;
+
 /** MNE-001-1433 · Of the months of an asset with no live row, the ones a run would post, oldest first as given. */
-export async function monthsOwed<M extends { id: string; start: string }>(
+export async function monthsOwed<M extends { id: string; start: string; in_useful_life: boolean }>(
   tenantId: string,
   entityId: string,
   assetId: string,
@@ -646,8 +655,7 @@ export async function monthsOwed<M extends { id: string; start: string }>(
   if (months.length === 0) return [];
   const { rows } = await client.query<FixedAsset>('SELECT * FROM fixed_assets WHERE id = $1 AND entity_id = $2', [assetId, entityId]);
   const facts = await factsIfItRuns(tenantId, entityId, months[months.length - 1].id, client);
-  if (facts === null) return [...months];
-  return months.filter((m) => !owesNothing(rows[0], facts, medianocheLocal(m.start)));
+  return months.filter((m) => (facts && owesRow(rows[0], facts, medianocheLocal(m.start))) ?? m.in_useful_life);
 }
 
 /**

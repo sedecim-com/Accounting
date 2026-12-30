@@ -19,7 +19,7 @@ import { retireAsset, undoAssetRetirement } from '../../src/services/assets/asse
 import { crearActivo } from '../../src/services/assets/asset-service.js';
 import { planDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
 import { runMonthlyDepreciation } from '../../src/services/assets/depreciation.js';
-import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
+import { reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { textIn, type AppError } from '../../src/utils/errors.js';
 import { approveDraft } from '../../src/ai/draft-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
@@ -839,6 +839,132 @@ describe('a machine the run of December posts nothing for, under the answer that
     // December is closed and owes nothing: the reversal is January's, whose share is the first cent.
     const restored = await restoreDisposedAsset(f.entityId, asset_number, 'It was found', f.userId, { ...newYear, date: '2026-01-15' });
     expect(restored.owed).toEqual([january]);
+  }, 240_000);
+});
+
+describe('a life shorter than the calendar of the book the panel posts', () => {
+  // LISR art. 34 fr. VII: 120,000.00 at 30 % a year is 3,000.00 a month over 40 months, whatever the useful life.
+  // January to November: 33,000.00 posted, 87,000.00 left; with December, 36,000.00 and 84,000.00.
+  const elevenMonths = async (life: number, base?: 'tasa_lisr') => {
+    const b = await books('MX');
+    const scope = { tenantId: b.f.tenantId, entityId: b.f.entityId };
+    await resolvePolicy(scope, 'base_depreciacion', base ?? 'vida_util_nif', b.f.userId);
+    const { asset_number } = await machine(b, 'Short life', '120000.0000', { useful_life_months: life, from: '2025-01-01' });
+    for (let month = 1; month <= 11; month++) await runMonth(b, month);
+    return { b, scope, asset_number };
+  };
+  const newYear = { now: new Date('2026-01-15T18:00:00Z') };
+  const january = 'Periodo 1/2026';
+
+  it.each([11, 12])('on the tax book, over %i months, its December is asked for by the disposal, the return to use and the restoration', async (life) => {
+    const { b, scope, asset_number } = await elevenMonths(life, 'tasa_lisr');
+    const { f } = b;
+    enterTenant(f.tenantId);
+    expect((await planDeDepreciacion(f.entityId, b.periods.get(12)!)).renglones.map((r) => [r.asset_name, r.depreciacion]))
+      .toContainEqual(['Short life', '3000.0000']);
+
+    await retireAsset(f.entityId, asset_number, '2025-12-01', 'Stopped', f.userId, newYear);
+    expect((await undoAssetRetirement(f.entityId, asset_number, 'In use again', f.userId, newYear)).months).toEqual(['December 2025', january]);
+
+    // Without the depreciation of its own month, the default: 87,000.00, and December is named.
+    const { rows } = await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId]);
+    const before = await disposeAsset(f.entityId, asset_number, '2025-12-31', 'Scrapped', f.userId);
+    expect(before).toMatchObject({ accumulated: '33000.00', book_value: '87000.00' });
+    await approveDraft(
+      { ...scope, entityName: 'MNE-001-1433', currency: 'MXN', country: 'MX', accountingStandard: 'mx_nif', taxId: 'XAXX010101000' },
+      before.draft_id, { userId: f.userId, email: rows[0].email }
+    );
+    const december = (state: string) => query('UPDATE fiscal_periods SET status = $2 WHERE id = $1', [b.periods.get(12), state]);
+    await december('hard_close');
+    const restore = () => restoreDisposedAsset(f.entityId, asset_number, 'It was found', f.userId, { ...newYear, date: '2026-01-15' });
+    expect((await refusal(restore())).messageKey).toMatchObject({
+      key: 'error.VALIDATION_ERROR.asset.restore_period_closed', params: { periods: 'December 2025 (hard_close)' },
+    });
+    await december('open');
+    expect((await restore()).owed).toEqual(['December 2025', january]);
+
+    // With it, the disposal waits for the 3,000.00 and leaves 84,000.00.
+    await resolvePolicy(scope, 'asset_disposal_month_depreciation', 'through_disposal_month', f.userId);
+    expect((await refusal(disposeAsset(f.entityId, asset_number, '2025-12-31', 'Scrapped', f.userId))).messageKey?.key)
+      .toBe('error.VALIDATION_ERROR.asset.dispose_month_unposted');
+    await runMonth(b, 12);
+    expect(await disposeAsset(f.entityId, asset_number, '2025-12-31', 'Scrapped', f.userId))
+      .toMatchObject({ accumulated: '36000.00', book_value: '84000.00', unposted: [] });
+  }, 240_000);
+
+  it('on the book of its useful life, eleven months end in November and December is not asked for', async () => {
+    const { b, scope, asset_number } = await elevenMonths(11);
+    enterTenant(b.f.tenantId);
+    await resolvePolicy(scope, 'asset_disposal_month_depreciation', 'through_disposal_month', b.f.userId);
+    await retireAsset(b.f.entityId, asset_number, '2025-12-01', 'Stopped', b.f.userId, newYear);
+    expect((await undoAssetRetirement(b.f.entityId, asset_number, 'In use again', b.f.userId, newYear)).months).toEqual([]);
+    expect(await disposeAsset(b.f.entityId, asset_number, '2025-12-31', 'Scrapped', b.f.userId))
+      .toMatchObject({ accumulated: '120000.00', book_value: '0.00', unposted: [] });
+  }, 240_000);
+});
+
+describe('December locked without its depreciation, under the answer that blocks', () => {
+  /** The year ready for its close but for that one run. */
+  const locked = async (): Promise<Books> => {
+    const b = await books('MX');
+    for (let month = 1; month <= 11; month++) await runMonth(b, month);
+    for (const run of [runMonthlyAmortization, runMonthlyDeferredRevenue]) await run(b.f.entityId, b.periods.get(12)!, b.f.userId);
+    // Closed while the panel only warned; the answer that blocks came after.
+    for (let month = 1; month <= 12; month++) {
+      await softClosePeriod(b.periods.get(month)!, b.f.entityId, b.f.userId);
+      await hardClosePeriod(b.periods.get(month)!, b.f.entityId, b.f.userId);
+    }
+    const scope = { tenantId: b.f.tenantId, entityId: b.f.entityId };
+    await resolvePolicy(scope, 'depreciacion_faltante_al_cierre', 'bloquear', b.f.userId);
+    await resolvePolicy(scope, 'year_seal_attestations', 'warn', b.f.userId);
+    await query(`UPDATE fiscal_periods SET status = 'locked' WHERE id = $1`, [b.periods.get(12)]);
+    return b;
+  };
+  const chargeByHand = async (b: Books) => {
+    const { rows } = await query<{ expense: string; accumulated: string }>(
+      `SELECT depreciation_expense_account_id AS expense, accumulated_depreciation_account_id AS accumulated FROM fixed_assets WHERE entity_id = $1`, [b.f.entityId]
+    );
+    return createJournalEntry(b.f.entityId, '2025-12-31', JournalEntryType.ADJUSTING, 'Depreciation of December, by hand', [
+      { account_id: rows[0].expense, debit_amount: '2000.0000', credit_amount: null, description: 'x' },
+      { account_id: rows[0].accumulated, debit_amount: null, credit_amount: '2000.0000', description: 'x' },
+    ], b.f.userId, { autoPost: true });
+  };
+  const close = async (b: Books): Promise<void> => {
+    await softClosePeriod(b.periods.get(13)!, b.f.entityId, b.f.userId);
+    await hardClosePeriod(b.periods.get(13)!, b.f.entityId, b.f.userId);
+  };
+
+  it('a charge typed by hand leaves period 13 blocked; with the answer that warns, it closes', async () => {
+    const b = await locked();
+    enterTenant(b.f.tenantId);
+    const run = await runMonthlyDepreciation(b.f.entityId, b.periods.get(12)!, b.f.userId);
+    for (const [lang, words] of [['en', 'does not close with that entry'], ['es', 'no cierra con esa póliza']] as const) {
+      expect(textIn(run.errors[0], lang)).toContain(words);
+      expect(textIn(run.errors[0], lang)).toContain('`depreciacion_faltante_al_cierre`');
+    }
+    expect(await chargeByHand(b)).toMatchObject({ fiscal_period_id: b.periods.get(13) });
+    // The year has its 24,000.00 and the box still asks for December.
+    expect((await yearResult(b)).depreciation).toBe('24000.00');
+    expect(await depreciationAsked(b)).toEqual(asked('Synthetic press'));
+    expect((await refusal(close(b))).message).toContain('1 assets without depreciation posted in December 2025');
+
+    const scope = { tenantId: b.f.tenantId, entityId: b.f.entityId };
+    await reopenPolicy(scope, 'depreciacion_faltante_al_cierre');
+    await resolvePolicy(scope, 'depreciacion_faltante_al_cierre', 'avisar', b.f.userId);
+    await close(b);
+    expect((await yearResult(b)).depreciation).toBe('24000.00');
+  }, 240_000);
+
+  it('the run an earlier version booked in period 13, with its row, lets it close', async () => {
+    const b = await locked();
+    enterTenant(b.f.tenantId);
+    const takeFor = (type: string) => query('UPDATE fiscal_periods SET period_type = $2 WHERE id = $1', [b.periods.get(13), type]);
+    await takeFor('regular');
+    expect((await runMonthlyDepreciation(b.f.entityId, b.periods.get(13)!, b.f.userId)).errors).toEqual([]);
+    await takeFor('adjustment');
+    expect(await depreciationAsked(b)).toEqual(asked());
+    await close(b);
+    expect((await yearResult(b)).depreciation).toBe('24000.00');
   }, 240_000);
 });
 

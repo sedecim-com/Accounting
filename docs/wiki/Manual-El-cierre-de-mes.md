@@ -371,6 +371,8 @@ mnemosine close --period "December 2026"
 mnemosine close --period "December 2026" --hard
 ```
 
+**Si diciembre está `locked`, no se reabre, y la corrida que le falte ya no se hace.** Una póliza a mano (`mnemosine entry create`) nace como borrador; cuando una persona la contabiliza, el gasto queda en el ejercicio, en el periodo 13, pero no hay renglón de la corrida y la casilla del 13 sigue pidiendo diciembre. Con `depreciacion_faltante_al_cierre` (o `amortizacion_faltante_al_cierre`) en `avisar`, el 13 cierra con ese aviso. En `bloquear` no cierra, por más pólizas que se capturen. No registres otro cargo porque la casilla siga abierta: una persona revisa la póliza que ya existe y decide esa respuesta del panel.
+
 Una versión anterior sí dejaba correrlas en el periodo 13. Un diciembre contabilizado ahí cuenta como corrido: ni el checklist ni las corridas de diciembre lo piden otra vez. Lo que el sistema no deshace, ni avisa, es un diciembre que ya quedó contabilizado dos veces. La descripción de cada póliza empieza con el nombre de la corrida y el periodo que se corrió, así que las candidatas se encuentran por ese principio, completo:
 
 ```bash
