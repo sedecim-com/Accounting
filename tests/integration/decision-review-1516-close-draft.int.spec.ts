@@ -596,4 +596,68 @@ describe('a bill paid in three months leaves no cent in 1130 when the month betw
     expect(closes).toEqual([{ 6110: '0.01' }, { 6120: '0.16' }, null]);
     expect(left).toBe('0.00');
   }));
+
+  // 32.01 × 0.0050 = 0.16005: rounded down it is 0.16, and it was 0.15 while the cent the month cannot place came out of it.
+  describe('beside a mixed purchase whose share has a fraction', () => {
+    beforeAll(() => newCompany('Decision review 1516 cuota con fraccion'), 300_000);
+    it('0.16005 stays at 0.16, a cent goes to the third month, and the bill takes 0.01 in all', inCompany(async () => {
+      const { closes, left } = await threeMonths(2026, 1, async (month, i) => { if (i === 1) await purchase(month, '6120', '200.06', '32.01'); });
+      expect(closes).toEqual([{ 6110: '0.01' }, { 6120: '0.16' }, null]);
+      expect(left).toBe('0.00');
+    }));
+  });
+});
+
+// MNE-001-1431. Two bills of 2.01 of VAT paid by halves, 2.02 and 2.00 released. The first month has no exempt act: its
+// determination credits each RATE at its own cent. At two rates, 1.01 + 1.01, nothing is left in 1130; at one, 2.01, a cent is.
+describe('a month without a proportion leaves in 1130 what its determination did not take, rate by rate', () => {
+  const inCompany = (work: () => Promise<void>) => () => withTenant(f.tenantId, work);
+  beforeAll(async () => {
+    await newCompany('Decision review 1516 dos tasas');
+    await query(
+      `UPDATE legal_entities SET border_region = 'northern', border_region_from = '2026-01-01', border_region_evidence = 'aviso' WHERE id = $1`,
+      [f.entityId]
+    );
+  }, 300_000);
+
+  type Bill = [account: string, amount: string, half: string];
+  const halves = async (months: readonly [string, string], bills: readonly Bill[]) => {
+    const reviewer = async () => [await resolveReviewer(f.tenantId, email), 'spec'] as const;
+    const post = async (draftId: string) => { await approveDraft(await resolveEntity(f.entityId), draftId, ...(await reviewer())); };
+    const [first, second] = months;
+    await sale(`${first}-04`, '3000', '16');
+    const ids: string[] = [];
+    for (const [account, amount, half] of bills) {
+      ids.push((await partlyPaid(`${first}-10`, [{ account_id: f.cuentas[account], unit_price: amount, tax_amount: '2.01' }], 'PPD', half)).bill);
+    }
+    expect((await refused(planIvaProrationClose(scope(), first))).messageKey?.key).toBe('fiscal.iva_proration_close.nothing_to_move');
+    await post((await draftIvaSettlement(scope(), first)).draftId);
+    const waiting = await movedIn(first, '1130');
+
+    await sale(`${second}-04`, '3000', '16');
+    await sale(`${second}-05`, '7000', null);
+    for (const [i, [, , half]] of bills.entries()) {
+      await recordVendorPayment(
+        {
+          entityId: f.entityId, counterpartyId: vendorId, paymentAmount: half, paymentDate: `${second}-10`, paymentMethod: 'spei',
+          applications: [{ documentId: ids[i], amountApplied: half }],
+        },
+        f.userId
+      );
+    }
+    const { draftId, plan } = await draftIvaProrationClose(scope(), { month: second, reason: `Cierre de ${second}` });
+    await post(draftId);
+    await post((await draftIvaSettlement(scope(), second)).draftId);
+    return { waiting, total: plan.total, left: (Number(waiting) + Number(await movedIn(second, '1130'))).toFixed(2) };
+  };
+
+  it('one at 16 % and one at 8 %: 1130 is at zero after the first month, 1.40 the second, and zero again', inCompany(async () => {
+    expect(await halves(['2026-01', '2026-02'], [['6110', '12.57', '7.29'], ['6120', '25.13', '13.57']]))
+      .toEqual({ waiting: '0.00', total: '1.40', left: '0.00' });
+  }));
+
+  it('both at 16 %: a cent waits after the first month, 1.41 the second, and zero', inCompany(async () => {
+    expect(await halves(['2026-03', '2026-04'], [['6110', '12.57', '7.29'], ['6120', '12.57', '7.29']]))
+      .toEqual({ waiting: '0.01', total: '1.41', left: '0.00' });
+  }));
 });

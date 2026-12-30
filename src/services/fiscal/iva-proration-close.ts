@@ -4,7 +4,7 @@ import { withTransaction } from '../../database/connection.js';
 import { AccountingError, ConflictError } from '../../utils/errors.js';
 import { createDraft, type DraftPayload } from '../../ai/draft-service.js';
 import { ivaDelDesglose, releasesAhead } from '../sat/diot/index.js';
-import { buildIvaWorkpaper, toCents, type IvaWorkpaper, type Proration } from './iva-workpaper.js';
+import { buildIvaWorkpaper, settleIva, toCents, type IvaWorkpaper, type Proration } from './iva-workpaper.js';
 import { byBill, destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER, type DestinationLine } from './credit-destination.js';
 
 // ============================================================
@@ -27,9 +27,10 @@ import { byBill, destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER, type Des
 // CR the 1130 role account for the sum, dated the month's last day. Bank fees
 // and received credit notes have no bill line to go to: their share is named
 // (`notAllocated`) and stays in 1130. The monthly determination takes the
-// credit out of 1130 rounded ONCE, so the accounts and that share add up to what
-// it leaves, at the cent; a cent of rounding goes where there is a fraction, so
-// an exempt-only account goes out whole (`shareToTheCent`).
+// credit out of 1130 at the cent, rounded once with a proportion and once per rate
+// without one (`creditedAtTheCent`), so the accounts and that share add up to what
+// it leaves; a cent of rounding goes where there is a fraction, so an exempt-only
+// account goes out whole (`shareToTheCent`).
 //
 // RELEASED, NOT PAID (MNE-001-1431): the paper accumulates each bill's VAT at four
 // decimals and each payment releases it at the cent, so half of 2.01 is 1.0050
@@ -39,9 +40,10 @@ import { byBill, destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER, type Des
 // (`releasesAhead`), at the cent, and never as a share of the month: what a month
 // leaves in 1130 the next one takes, and bills paid whole leave nothing there.
 //
-// WHAT NO EXPENSE CAN TAKE IS NOT LOST: the month's rounding can owe a cent the other way
-// while every expense is positive, or have no draft to go in. It is carried to the next
-// month (`carriedBefore`) until an expense has room for it, and no expense changes its sign.
+// WHAT NO EXPENSE CAN TAKE IS NOT LOST: the month's rounding can owe a cent that no
+// expense has a fraction for, or have no draft to go in. It is carried to the next month
+// (`carriedBefore`) until an expense has room for it, and no expense takes a cent or more
+// away from its own share.
 //
 // THE DRAFT is ONE per entity and month for `mnemosine review`, as the
 // corrections of `split-meal-overcredit.ts`: the system never posts it and
@@ -93,9 +95,9 @@ interface Share { account: string | null; exact: Decimal }
  * largest fractions, so a share already whole is never touched (between equal fractions the larger share goes first,
  * and the one of fees and notes last: it stays in 1130). Four roundings part `total` from the exact sum (the
  * determination's, the balance of the bills paid in part on two days, and what an earlier month left), so once in a
- * while a cent is over or short of the fractions: the largest share that has one takes it.
- * NO SHARE CHANGES ITS SIGN: a share goes down to zero and no further, and what nobody could take is `unapplied`,
- * which the next month takes.
+ * while there are more cents than fractions, or fewer than the whole cents already given.
+ * NO SHARE IS A CENT OR MORE AWAY FROM ITS EXACT FIGURE: each is rounded down or up and nothing else, so none changes
+ * its sign, and what is left over is `unapplied`, which the next month takes.
  */
 function shareToTheCent(shares: readonly Share[], total: Decimal): { cents: Decimal[]; unapplied: Decimal } {
   const parts = shares.map(({ account, exact }) => {
@@ -111,11 +113,6 @@ function shareToTheCent(shares: readonly Share[], total: Decimal): { cents: Deci
     if (left <= 0) break;
     p.given = p.given.plus(1);
     left -= 1;
-  }
-  for (const p of order.filter((x) => x.account !== null && x.exact.greaterThan(0)).sort((a, b) => b.exact.comparedTo(a.exact))) {
-    const taken = Math.max(left, -p.given.toNumber());
-    p.given = p.given.plus(taken);
-    left -= taken;
   }
   return { cents: parts.map((p) => p.given.dividedBy(100)), unapplied: new Decimal(left).dividedBy(100) };
 }
@@ -136,6 +133,12 @@ async function waitingInMonth(client: pg.PoolClient, entityId: string, paper: Iv
       .toDecimalPlaces(8).toDecimalPlaces(2, Decimal.ROUND_HALF_DOWN);
   return balance('after').minus(balance('before'));
 }
+
+/** What the month's determination credits to 1130: the lines of the paper that subtract, each at its own cent (one per rate without a proportion). */
+const creditedAtTheCent = (paper: IvaWorkpaper): Decimal =>
+  settleIva(paper.figures, paper.rounding.value).lines
+    .filter((l) => l.sign === -1 && l.key.startsWith('creditable.'))
+    .reduce((sum, l) => sum.plus(l.cents), new Decimal(0));
 
 type Scope = { tenantId: string; entityId: string };
 
@@ -188,7 +191,7 @@ async function shareMonth(c: pg.PoolClient, scope: Scope, month: string, carried
   ];
   // What the determination leaves in 1130, less what waits there for the next payments, and what the month before could not place.
   const { cents, unapplied } = shareToTheCent(
-    shares, toCents(released).minus(toCents(proration?.creditable ?? paidOfMonth)).minus(await waitingInMonth(c, scope.entityId, paper)).plus(carried)
+    shares, toCents(released).minus(creditedAtTheCent(paper)).minus(await waitingInMonth(c, scope.entityId, paper)).plus(carried)
   );
   shares.forEach(({ account }, i) => {
     const acc = account === null ? undefined : byAccount.get(account);
