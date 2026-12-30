@@ -75,6 +75,15 @@ describe('the published backlog', () => {
     const published = fs.readFileSync(path.join(ROOT, 'docs/backlog/PRD-001.md'), 'utf8');
     expect(published).toBe(render(real, schedule(real)));
   });
+
+  it('suggests every open dependency for an earlier sprint than whatever waits on it, decisions included', () => {
+    const sprint = schedule(real);
+    const open = new Set(real.tasks.filter((t) => t.status === 'open').map((t) => t.id));
+    const late = real.tasks
+      .filter((t) => open.has(t.id))
+      .flatMap((t) => t.depends_on.filter((d) => open.has(d) && sprint.get(d)! >= sprint.get(t.id)!).map((d) => `${t.id} waits on ${d}`));
+    expect(late).toEqual([]);
+  });
 });
 
 describe('what makes a task atomic', () => {
@@ -179,6 +188,55 @@ describe('dependencies and requirements', () => {
     expect(errorsOf([task('001', { wave: 1 }), task('002', { wave: 2, depends_on: ['MNE-001-001'] })])).toEqual([]);
   });
 
+  describe('through a decision, which has no wave of its own', () => {
+    const decision = (id: string, deps: string[], extra: Partial<Task> = {}): Task =>
+      task(id, { type: 'decision', lane: 'DEC', owner: '@o', wave: undefined, depends_on: deps.map((d) => `MNE-001-${d}`), ...extra });
+
+    it('rejects a wait on a task of a later wave, naming the decision it goes through', () => {
+      const tasks = [task('001', { wave: 2 }), decision('002', ['001']), task('003', { wave: 1, depends_on: ['MNE-001-002'] })];
+      expect(errorsOf(tasks)).toEqual([
+        'MNE-001-003: wave 1 cannot wait, through MNE-001-002, on MNE-001-001, of the later wave 2',
+      ]);
+      // The same three with the waves in order.
+      expect(errorsOf([{ ...tasks[0], wave: 1 }, tasks[1], { ...tasks[2], wave: 2 }])).toEqual([]);
+      expect(errorsOf([{ ...tasks[0], wave: 1 }, tasks[1], tasks[2]])).toEqual([]);
+    });
+
+    it('rejects it through two decisions in a row, and says a task reached by two paths once', () => {
+      const tasks = [
+        task('001', { wave: 2 }),
+        decision('002', ['001']),
+        decision('003', ['002']),
+        decision('004', ['001']),
+        task('005', { wave: 1, depends_on: ['MNE-001-003', 'MNE-001-004'] }),
+      ];
+      expect(errorsOf(tasks)).toEqual([
+        'MNE-001-005: wave 1 cannot wait, through MNE-001-003 and MNE-001-002, on MNE-001-001, of the later wave 2',
+      ]);
+    });
+
+    it('reports a cycle that closes through decisions instead of walking it forever', () => {
+      const tasks = [
+        decision('001', ['002']),
+        decision('002', ['001']),
+        task('003', { depends_on: ['MNE-001-001'] }),
+      ];
+      expect(errorsOf(tasks)).toEqual([expect.stringMatching(/^dependency cycle: /)]);
+    });
+
+    it('carries the priority: a decision a Must task waits on is Must, and so is what it waits on', () => {
+      const tasks = [
+        task('001', { priority: 'Should' }),
+        decision('002', ['001']),
+        task('003', { depends_on: ['MNE-001-002'] }),
+      ];
+      expect(errorsOf(tasks).join()).toMatch(/MNE-001-002: a Must task cannot wait on MNE-001-001/);
+      expect(errorsOf([tasks[0], { ...tasks[1], priority: 'Should' }, tasks[2]]).join()).toMatch(
+        /MNE-001-003: a Must task cannot wait on MNE-001-002/,
+      );
+    });
+  });
+
   it('accepts a wave after the MVP when it has a stage, and rejects a wave that is not a whole number', () => {
     const b = backlog([task('001', { wave: 4 })]);
     b.schedule.stages = { ...b.schedule.stages, '4': { name: 'Después del MVP', release: 'v1.x' } };
@@ -272,10 +330,32 @@ describe('the rendered view', () => {
     b.schedule.first_open_sprint = 2;
     const view = render(b, schedule(b));
     expect(view).toContain('| S1 | entregado | antes del 2026-09-28 | 1 |');
-    expect(view).toContain('## Decisiones del dueño: S2');
+    expect(view).toMatch(/## Decisiones del dueño\n[^]*\| MNE-001-002 \| [^\n]* \| S2 \| — \|/);
     expect(view).toContain('### S2 · desde el 2026-09-28');
     expect(view).toContain('## S1 · lo entregado');
     expect(view).not.toMatch(/S0|S3/);
+  });
+
+  it('does not call a requirement done while a decision of it is open', () => {
+    const b = backlog([
+      task('001', { status: 'done' }),
+      task('002', { type: 'decision', lane: 'DEC', owner: '@o', wave: undefined }),
+    ]);
+    expect(render(b, schedule(b))).toContain('| RF-01 | 001, 002 | S1 | S1 |');
+  });
+
+  // The summary counted only the tasks, so it could say the Must was done, or name an earlier sprint, over an open review.
+  it('the summary and the traceability give the same sprint for the Must, with a decision left open or falling later', () => {
+    const review = (deps: string[]) => task('002', { type: 'decision', lane: 'DEC', owner: '@o', wave: undefined, priority: 'Must', depends_on: deps });
+    const alone = backlog([task('001', { status: 'done', priority: 'Must' }), review([])]);
+    const view = render(alone, schedule(alone));
+    expect(view).toContain('**lo Must termina en S1** y lo último, decisiones incluidas, cae en S1,');
+    expect(view).toContain('| RF-01 | 001, 002 | S1 | S1 |');
+
+    const later = backlog([task('001', { priority: 'Must' }), review(['MNE-001-001'])]);
+    const next = render(later, schedule(later));
+    expect(next).toContain('**lo Must termina en S2** y lo último, decisiones incluidas, cae en S2,');
+    expect(next).toContain('| RF-01 | 001, 002 | S2 | S2 |');
   });
 
   it('escapes backslashes and pipes so a title cannot break the table', () => {
@@ -299,6 +379,21 @@ describe('the suggested sprint', () => {
     const s = schedule(backlog(tasks));
     expect(s.get('MNE-001-001')).toBe(1);
     expect(s.get('MNE-001-002')).toBe(2);
+  });
+
+  it('starts a decision after everything it waits on, and gives it no room of the sprint', () => {
+    const tasks = [
+      task('001'),
+      task('002', { type: 'decision', lane: 'DEC', owner: '@o', depends_on: ['MNE-001-001'] }),
+      task('003', { lane: 'B', depends_on: ['MNE-001-001'] }),
+      task('004', { depends_on: ['MNE-001-002'] }),
+    ];
+    const b = backlog(tasks, { perSprint: 1, perLane: 1 });
+    const s = schedule(b);
+    expect(['001', '002', '003', '004'].map((id) => s.get(`MNE-001-${id}`))).toEqual([1, 2, 2, 3]);
+    // The view says that sprint, not the first one.
+    const decision = render(b, s).split('\n').filter((l) => l.startsWith('| MNE-001-002 |'));
+    expect(decision).toEqual([expect.stringMatching(/ \| S2 \| MNE-001-001 \| MNE-001-004 \|$/)]);
   });
 
   it('keeps done work out of the plan', () => {
@@ -411,6 +506,31 @@ describe('the suggested sprint', () => {
     expect(s.get('MNE-001-003')).toBe(1);
     expect(s.get('MNE-001-005')).toBe(3);
     expect([s.get('MNE-001-001'), s.get('MNE-001-002')]).toEqual([2, 3]);
+  });
+
+  it('keeps the chain through a decision: its head goes first in either order of the rows', () => {
+    const loose = task('001');
+    const head = task('002');
+    const rest = [
+      task('003', { type: 'decision', lane: 'DEC', owner: '@o', wave: undefined, depends_on: ['MNE-001-002'] }),
+      task('004', { depends_on: ['MNE-001-003'] }),
+    ];
+    for (const tasks of [[loose, head, ...rest], [head, loose, ...rest]]) {
+      const chain = chainLengths(tasks);
+      expect([chain.get('MNE-001-001'), chain.get('MNE-001-002')]).toEqual([1, 3]);
+      const s = schedule(backlog(tasks, { perLane: 1 }));
+      expect(['001', '002', '003', '004'].map((id) => s.get(`MNE-001-${id}`))).toEqual([2, 1, 2, 3]);
+    }
+  });
+
+  it('a decision with no work behind it gives nobody the first place', () => {
+    const tasks = [
+      task('001'),
+      task('002'),
+      task('003', { type: 'decision', lane: 'DEC', owner: '@o', wave: undefined, depends_on: ['MNE-001-002'] }),
+    ];
+    expect(chainLengths(tasks).get('MNE-001-002')).toBe(1);
+    expect(schedule(backlog(tasks, { perLane: 1 })).get('MNE-001-001')).toBe(1);
   });
 
   it('respects the sprint capacity, Must before Could', () => {
