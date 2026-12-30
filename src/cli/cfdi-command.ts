@@ -1,3 +1,4 @@
+import { closeSync, constants, openSync, writeFileSync } from 'node:fs';
 import type { Command } from 'commander';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
@@ -42,6 +43,7 @@ import {
   type Row,
 } from './kernel/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
+import { maskIdentifier } from './employee-show-command.js';
 
 // ============================================================
 // mnemosine cfdi
@@ -57,6 +59,36 @@ import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirma
 // PAC. `cfdi post` books a CFDI the entity issued to receivables, with no
 // model (MNE-001-418). Stamping and cancelling do not live here yet.
 // ============================================================
+
+/**
+ * CONTRACT (MNE-001-1438): the receiver of a payroll receipt is a person: the terminal prints their RFC
+ * as `employee show` does (docs/SCOPE.md).
+ */
+const isPayrollReceipt = (doc: { document_type?: string }): boolean => doc.document_type === 'cfdi_nomina';
+const asPrinted = <T extends { document_type?: string; receptor_rfc: string }>(doc: T): T =>
+  isPayrollReceipt(doc) ? { ...doc, receptor_rfc: maskIdentifier(doc.receptor_rfc, false) } : doc;
+
+/**
+ * The bytes of a payroll receipt go only to a file this call creates, readable by its owner. O_EXCL
+ * refuses whatever is already there, a link, a pipe or the terminal's device among them, so neither
+ * its destination nor its permissions are ever inherited. A path that ends in a slash names a folder,
+ * and the system says so with another code.
+ */
+const NOT_A_NEW_FILE = new Set(['EEXIST', 'EISDIR', 'ENOTDIR']);
+function writeNewPrivateFile(file: string, content: string): void {
+  let fd: number;
+  try {
+    fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+  } catch (err) {
+    if (!NOT_A_NEW_FILE.has((err as NodeJS.ErrnoException).code ?? '')) throw err;
+    throw usageError({ key: 'cfdi.show.payroll_xml_new_file', params: { path: file } });
+  }
+  try {
+    writeFileSync(fd, content, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
 
 export interface CfdiCommandDeps {
   palette: Palette;
@@ -195,7 +227,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
         limit: opts.all ? undefined : (opts.limit ?? 50),
         offset: opts.offset,
       });
-      render(rows as unknown as Row[], { ...opts, total, idField: 'cfdi_uuid' });
+      render(rows.map(asPrinted) as unknown as Row[], { ...opts, total, idField: 'cfdi_uuid' });
     })
   );
 
@@ -218,6 +250,12 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
       const ctx = await entityOf(opts);
       const doc = await getCfdiByUuid(ctx.entityId, uuid);
       if (opts.format === 'xml') {
+        // The exact bytes cannot be masked, so a payroll receipt goes to the file somebody asks for and never to the screen.
+        if (isPayrollReceipt(doc)) {
+          if (!opts.output) throw usageError({ key: 'cfdi.show.payroll_xml_to_file', params: { uuid: doc.cfdi_uuid } });
+          writeNewPrivateFile(opts.output, doc.xml_content);
+          return;
+        }
         // Los bytes EXACTOS como llegaron: para verificar sellos o
         // re-procesar afuera, cualquier re-serialización es una mentira.
         // Por `emit` y no por stdout: es un DATO, y con `-o` el archivo
@@ -226,7 +264,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
         emit(doc.xml_content, opts);
         return;
       }
-      const { xml_content, lineas, ...cabecera } = doc;
+      const { xml_content, lineas, ...cabecera } = asPrinted(doc);
 
       // DOS TABLAS PARA UN HUMANO, UN SOLO DOCUMENTO PARA UNA MÁQUINA (#90).
       //
@@ -400,7 +438,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
       );
       const { dryRun } = gateMutation(post, opts as unknown as Record<string, unknown>);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-      const doc = await getCfdiByUuid(ctx.entityId, uuid);
+      const doc = asPrinted(await getCfdiByUuid(ctx.entityId, uuid));
       const revenueAccountId = opts.account ? (await resolveAccount(ctx.entityId, opts.account)).id : undefined;
       const method = doc.metodo_pago === 'PPD' ? 'PPD' : 'PUE';
 

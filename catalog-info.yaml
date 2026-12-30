@@ -555,6 +555,12 @@ provides:
     # entries, `inputs.customer_advances` carries the key, its value and the amount added, the
     # warning ISR-WP-ADVANCES-ADDED names it, and ISR-WP-ADVANCES keeps only what was not added,
     # by key. Under warn_only the paper is as before. No migration; the ledger does not change.
+    # CONTRACT (MNE-001-1438): `cfdi show` and `cfdi list` print `receptor_rfc` of a payroll
+    # receipt as `employee show` prints that person, also as JSON and CSV; before, as recorded.
+    # `cfdi show --format xml` of one needs `--output <file>`, a file that does not exist yet:
+    # it is created for its owner only and gets the exact bytes. Without it, or over anything
+    # already there, it exits 2 and writes nothing. Any other CFDI and the REST API are
+    # unchanged. Rollback: revert the commit; nothing is stored differently.
     # CONTRACT: each entity has a language (MNE-001-467, #651): `entity create` and `entity
     # edit` take `--language <tag>` (es-MX, en-US, es, en; `auto` goes back to its
     # jurisdiction's), any other tag exits 2, and `entity show` (json and csv included) gains
