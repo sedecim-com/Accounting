@@ -215,6 +215,11 @@ describe('I8.7 · cfdi speaks by key (MNE-001-226)', () => {
   });
 });
 
+/** What the read answers when the page is the whole list. */
+const listed = (rows: Array<Record<string, string>>) => ({
+  rows, total: rows.length, unknownMethod: rows.filter((r) => r.metodo === 'desconocido').length,
+});
+
 describe('I8.7 · rep speaks by key (MNE-001-226)', () => {
   beforeEach(() => {
     receipts.missing.mockReset();
@@ -223,23 +228,23 @@ describe('I8.7 · rep speaks by key (MNE-001-226)', () => {
   });
 
   it('rep missing list --direction issued: our collections without a REP', async () => {
-    receipts.missing.mockResolvedValue([{ payment_number: 'PAY-1', metodo: 'PPD' }]);
+    receipts.missing.mockResolvedValue(listed([{ payment_number: 'PAY-1', metodo: 'PPD' }]));
     await run('rep', 'missing', 'list', '--direction', 'issued');
     expect(err).toContain('1 collection without an issued REP: our own tax obligation, with a SAT deadline.\n');
     setLanguage('es');
-    receipts.missing.mockResolvedValue([{ payment_number: 'PAY-1', metodo: 'PPD' }, { payment_number: 'PAY-2', metodo: 'PPD' }]);
+    receipts.missing.mockResolvedValue(listed([{ payment_number: 'PAY-1', metodo: 'PPD' }, { payment_number: 'PAY-2', metodo: 'PPD' }]));
     await run('rep', 'missing', 'list', '--direction', 'issued');
     expect(err).toContain('2 cobros sin REP emitido: obligación fiscal propia con plazo del SAT.\n');
   });
 
   it('rep missing list, received: the payments whose IVA credit lacks its support', async () => {
-    receipts.missing.mockResolvedValue([{ payment_number: 'PAY-1', metodo: 'PPD' }, { payment_number: 'PAY-2', metodo: 'PPD' }]);
+    receipts.missing.mockResolvedValue(listed([{ payment_number: 'PAY-1', metodo: 'PPD' }, { payment_number: 'PAY-2', metodo: 'PPD' }]));
     await run('rep', 'missing', 'list');
     expect(err).toContain(
       '2 payments without the supplier REP: the receipt that supports crediting the IVA of those payments is missing.\n'
     );
     setLanguage('es');
-    receipts.missing.mockResolvedValue([{ payment_number: 'PAY-1', metodo: 'PPD' }]);
+    receipts.missing.mockResolvedValue(listed([{ payment_number: 'PAY-1', metodo: 'PPD' }]));
     await run('rep', 'missing', 'list');
     expect(err).toContain(
       '1 pago sin REP del proveedor: falta el comprobante que respalda el acreditamiento del IVA de ese pago.\n'
@@ -247,19 +252,28 @@ describe('I8.7 · rep speaks by key (MNE-001-226)', () => {
   });
 
   it('rep missing list: an unknown payment method is said with its doubt', async () => {
-    receipts.missing.mockResolvedValue([{ payment_number: 'PAY-1', metodo: 'desconocido' }]);
+    receipts.missing.mockResolvedValue(listed([{ payment_number: 'PAY-1', metodo: 'desconocido' }]));
     await run('rep', 'missing', 'list');
     expect(err).toContain(
       '1 with an unknown payment method (the CFDI is not in the mirror): the ledger treated it as PPD; ' +
         'it is listed with the doubt stated — a PUE needs no REP.\n'
     );
     setLanguage('es');
-    receipts.missing.mockResolvedValue([{ payment_number: 'PAY-1', metodo: 'desconocido' }, { payment_number: 'PAY-2', metodo: 'desconocido' }]);
+    receipts.missing.mockResolvedValue(listed([{ payment_number: 'PAY-1', metodo: 'desconocido' }, { payment_number: 'PAY-2', metodo: 'desconocido' }]));
     await run('rep', 'missing', 'list', '--direction', 'issued');
     expect(err).toContain(
       '2 con método de pago desconocido (el CFDI no está en el espejo): el mayor los trató como PUE; ' +
         'se listan con la duda dicha — un PUE no exige REP.\n'
     );
+  });
+
+  it('rep missing list: a page says how many there are, and its two notes count them all (MNE-001-1331)', async () => {
+    receipts.missing.mockResolvedValue({ rows: [{ payment_number: 'PAY-1', metodo: 'PPD' }], total: 3, unknownMethod: 2 });
+    await run('rep', 'missing', 'list', '--limit', '1', '--offset', '1');
+    expect(receipts.missing).toHaveBeenLastCalledWith('E1', { direction: 'received', minAmount: undefined, limit: 1, offset: 1 });
+    expect(err).toContain('Showing 1 of 3 rows.');
+    expect(err).toContain('3 payments without the supplier REP');
+    expect(err).toContain('2 with an unknown payment method');
   });
 
   it('rep missing list --min-amount that is not a number', async () => {

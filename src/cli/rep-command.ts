@@ -14,9 +14,9 @@ import {
   render,
   withContext,
   withOutput,
-  withSelection,
   resolveActiveEntity,
   usageError,
+  parsePositiveInt,
   exitCodeFor,
   type Row,
   optionByKey,
@@ -99,7 +99,14 @@ export function registerRepCommand(program: Command, deps: RepCommandDeps): void
   // ---- rep missing list --------------------------------------------
   const missing = describeCommand(rep.command('missing').alias('faltante'), 'help.rep.missing.description');
   const missingList = describeCommand(missing.command('list').alias('listar'), 'help.rep.missing.list.description');
-  withOutput(withSelection(withContext(missingList)));
+  withContext(missingList);
+  // NOTE: the three flags this list honours, by hand and not with
+  // `withSelection`: that group brings `--status`, and a payment that waits
+  // for its REP has no lifecycle state to filter by (MNE-001-1331).
+  optionByKey(missingList, '-n, --limit <n>', 'cli.flag.limit', { parser: parsePositiveInt('--limit'), defaultValue: 50 });
+  optionByKey(missingList, '--offset <n>', 'cli.flag.offset', { parser: parsePositiveInt('--offset') });
+  optionByKey(missingList, '-a, --all', 'help.rep.missing.list.option.all');
+  withOutput(missingList);
   optionByKey(missingList, '--direction <d>', 'help.rep.missing.list.option.direction', { defaultValue: 'received' });
   optionByKey(missingList, '--min-amount <n>', 'help.rep.missing.list.option.min_amount');
   declareRisk(missingList, { risk: 'lectura', agent: true });
@@ -110,24 +117,26 @@ export function registerRepCommand(program: Command, deps: RepCommandDeps): void
       if (minAmount !== undefined && !Number.isFinite(minAmount)) {
         throw usageError({ key: 'fiscal_mx.rep.missing.min_amount_unreadable', params: { value: String(opts.minAmount) } });
       }
-      const rows = await receipts.missing(ctx.entityId, {
+      const { rows, total, unknownMethod } = await receipts.missing(ctx.entityId, {
         direction: opts.direction as 'received' | 'issued',
         minAmount,
-        limit: opts.all ? undefined : (opts.limit ?? 50),
+        limit: opts.all ? undefined : opts.limit,
+        offset: opts.offset,
       });
-      render(rows as unknown as Row[], { ...opts, idField: 'payment_number' });
-      if (rows.length > 0) {
+      // CONTRACT: `total` and `truncated` of --json tell a script the page is not the whole list (MNE-001-1331).
+      render(rows as unknown as Row[], { ...opts, idField: 'payment_number', total });
+      // The two notes count the whole list: a page of 50 does not mean that 50 are missing.
+      if (total > 0) {
         note(
           t(opts.direction === 'issued' ? 'fiscal_mx.rep.missing.issued' : 'fiscal_mx.rep.missing.received', {
-            count: rows.length,
+            count: total,
           })
         );
       }
-      const desconocidos = rows.filter((r) => r.metodo === 'desconocido').length;
-      if (desconocidos > 0) {
+      if (unknownMethod > 0) {
         note(
           t('fiscal_mx.rep.missing.unknown_method', {
-            count: desconocidos,
+            count: unknownMethod,
             method: opts.direction === 'issued' ? 'PUE' : 'PPD',
           })
         );

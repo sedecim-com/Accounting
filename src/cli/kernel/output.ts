@@ -342,8 +342,9 @@ function toTable(
       ? formatMoney(raw, { jurisdiction, display: 'plain', fractionDigits: 2 })
       : raw;
   };
+  // Row by row: spread into `Math.max`, a list of some 125,000 rows is more arguments than the engine takes.
   const widths = cols.map((c) =>
-    Math.max(c.length, ...rows.map((r) => display(c, r[c], r).length), 0)
+    rows.reduce((width, r) => Math.max(width, display(c, r[c], r).length), c.length)
   );
   // Numbers right-align so digits stack; everything else left-aligns.
   const padded = (v: string, w: number, right: boolean) =>
@@ -587,6 +588,44 @@ export function emit(text: string, opts: RenderOptions, out?: NodeJS.WriteStream
     return;
   }
   (out ?? opts.stdout ?? process.stdout).write(text);
+}
+
+/**
+ * A reader that closes the pipe before the end (`| head`) is not a failure of
+ * the command: without a listener its EPIPE would end the process with a stack
+ * trace. Any other error of the stream still does.
+ */
+export function toleratesAReaderThatLeaves(
+  streams: readonly NodeJS.WriteStream[] = [process.stdout, process.stderr]
+): void {
+  for (const stream of streams) {
+    stream.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EPIPE') throw error;
+    });
+  }
+}
+
+/**
+ * Waits until what was written to `streams` has been handed over (MNE-001-1456).
+ *
+ * On a pipe `write` returns before the reader took the bytes, and
+ * `process.exit` drops what is still queued: past the buffer of the pipe, a
+ * complete list reached a slow reader cut, with exit code 0. The end of the
+ * process waits here first, for as long as the reader takes, as any program
+ * at the head of a pipe does.
+ *
+ * A reader that left (`| head`) takes nothing more: its EPIPE ends the wait.
+ */
+export async function outputDelivered(
+  streams: readonly NodeJS.WriteStream[] = [process.stdout, process.stderr]
+): Promise<void> {
+  await Promise.all(
+    streams.map((stream) => new Promise<void>((resolve) => {
+      if (stream.destroyed || stream.writableLength === 0) return resolve();
+      stream.once('error', () => resolve());
+      stream.write('', () => resolve());
+    }))
+  );
 }
 
 /**

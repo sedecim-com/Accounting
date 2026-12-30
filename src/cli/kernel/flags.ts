@@ -643,7 +643,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // delante al envolverlo (`command.js:605`): ese prefijo sigue en inglés y no
 // pasa por ninguna clave — ver la tabla de `kernel/help.ts`.
 
-function parsePositiveInt(name: string) {
+export function parsePositiveInt(name: string) {
   return (value: string): number => {
     const n = Number(value);
     if (!Number.isSafeInteger(n) || n < 0) {

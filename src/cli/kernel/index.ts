@@ -41,6 +41,7 @@ export {
   withOutput,
   withSelection,
   withLimit,
+  parsePositiveInt,
   withTime,
   withStrict,
   withForce,
