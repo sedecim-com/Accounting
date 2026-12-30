@@ -2000,7 +2000,9 @@ export const EN = {
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
     '{count} employer contribution row(s) this run had booked on its own were removed: `provision_cuotas_patronales` now says «mensual_al_cierre» and the month\'s row already includes them. Leaving them would have doubled the employer IMSS of the month.',
   'payroll.finding.run_quotas_kept_beside_the_month':
-    '{count, plural, one {# employer contribution row this run booked on its own stays, although} other {# employer contribution rows this run booked on its own stay, although}} `provision_cuotas_patronales` says «mensual_al_cierre»: {count, plural, one {it has} other {they have}} more than the workers of this entity today owe for the run, because a worker of it is of another entity now. The month\'s row does not add the run for those days, so nothing is counted twice and no contribution is lost.',
+    '{count, plural, one {# employer contribution row this run booked on its own stays, although} other {# employer contribution rows this run booked on its own stay, although}} `provision_cuotas_patronales` says «mensual_al_cierre»: {count, plural, one {it is} other {they are}} not what the workers of this entity today owe for the run, because a worker of it is of another entity now. The month\'s row does not add the run for those days, so nothing is counted twice and no contribution is lost.',
+  'payroll.finding.run_quotas_undetermined':
+    'Run {run} was not booked again: what is already booked or paid of its employer contributions cannot be told ({rows}), and writing it could owe them twice or lose them. The row of a month does not say which runs or which workers it counted: this run may be in it, also if it is already deposited, or a worker of the month is of another entity now. Compare the rows of those months, paid and pending, with the payslips and settle the difference by hand. Nothing was written.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
     'There are {count} employer contribution row(s) provisioned AT MONTH END in the months this run touches ({rows}), and this run is also booking them PER RUN because `provision_cuotas_patronales` changed to «por_corrida». The provision is counted twice. The monthly row adds up several runs and this close cannot remove it without taking the liability of the others with it: resolve it by hand before filing.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} of the month starting {monthStart}',
@@ -13552,7 +13554,7 @@ WHAT IS RECORDED
   'ptu.void.no_terminal': 'There is no terminal to confirm on: pass --yes to void the run. Nothing was written.',
   'ptu.void.confirm': 'Void run {run}, which pays {amount} of PTU of {year} to {workers} workers, and reverse {entries} posted entries?',
   'ptu.void.dry_run': 'Dry run: this is what voiding would undo; nothing was written.',
-  'ptu.void.done': 'Run voided. The PTU of {year} it paid can be paid again with `mnemosine ptu run <pay-run> --year {year}`.',
+  'ptu.void.done': 'Run voided. The PTU of {year} it paid can be paid again in a new run: `mnemosine pay-run create --period <id> --type bonus`, and then `mnemosine ptu run <pay-run> --year {year}`.',
   'error.VALIDATION_ERROR.ptu.void.not_a_ptu_run': 'Pay run {run} was not calculated by `ptu run`: this leaf voids only PTU runs. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.void.status': 'Pay run {run} is {status}: only a calculated or approved PTU run is voided here. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.void.paycheck_out': 'Pay run {run} has a paycheck with a live payroll CFDI or in a deposit file: cancel the CFDI or take it out of the file first. Nothing was written.',
@@ -17074,9 +17076,9 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Pay run {run} changed after it was shown: its status, its pay or its posted entries are no longer the ones confirmed. Nothing was written. Look at it again and confirm again.',
   'payrun.void.aborted': 'Nothing changed: the run was not voided. Without a terminal to answer on, pass --yes.',
   'payrun.void.dry_run': 'Dry run: run {id} was voided and rolled back; nothing was written.',
-  'payrun.void.done': 'Run {id} voided. Its period takes a new run: `mnemosine pay-run create --period <id>`.',
+  'payrun.void.done': 'Run {id} voided. Its period takes a new run of the same type: `mnemosine pay-run create --period {period} --type {type}`.',
   'payrun.void.sua_generated':
-    'The SUA of {months} was already generated: its file still has the days of this run. Generate it again before it is filed; if it was, correct it with the IMSS.',
+    'The SUA of {months} of this company was already generated: its file may still have the days of this run. Generate it again before it is filed; if it was, correct it with the IMSS.',
   'payrun.void.later_calculated':
     'These calculated runs pay the same workers and may have counted this one (yearly caps, subsidy of the month, same period): calculate them again: {runs}',
   'payrun.void.later_approved':

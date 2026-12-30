@@ -108,7 +108,7 @@ export function registerPayRunVoidCommand(payRun: Command, h: PayRunPostHelpers)
       if (again.length > 0) warn(t('payrun.void.later_calculated', { runs: again.join(', ') }));
       if (kept.length > 0) warn(t('payrun.void.later_approved', { runs: kept.join(', ') }));
       if (done.federalDatesKept) warn(t('payrun.void.federal_dates_kept'));
-      process.stderr.write(p.dim(`  ${t(dryRun ? 'payrun.void.dry_run' : 'payrun.void.done', { id })}\n`));
+      process.stderr.write(p.dim(`  ${dryRun ? t('payrun.void.dry_run', { id }) : t('payrun.void.done', { id, period: done.period, type: done.type })}\n`));
     })
   );
 }

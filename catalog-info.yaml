@@ -661,11 +661,17 @@ provides:
     # A run is out of the month's row only for the months its own rows cover, and
     # `provision_cuotas_patronales` = mensual_al_cierre no longer deletes a row of a run whose
     # month is already settled: with one month of a run deposited, the other used to be lost.
-    # Nor does it delete a row with more than the month would add for the run, because a worker
+    # Nor does it delete a row that is not what the month would add for the run, because a worker
     # of it is of another company now: booking an approved run again (`npm run
     # backfill:straddling-liabilities`) finds `run_quotas_kept_beside_the_month`, and the month
     # leaves the run out for those days. That script names such a run every time, with the
     # outcome `kept` and no row removed or added; it used to list only runs whose rows change.
+    # Booking a run again leaves the quotas booked and paid of each month as they were: it no
+    # longer lowers a row by the quota of a worker who is of another company now (nor does the
+    # approval of another run of the month), and it no longer writes the run beside a row of
+    # the month, pending or paid, that may have it: that script names the run with the new
+    # outcome `undetermined` (finding `run_quotas_undetermined`), writes nothing of it, with or
+    # without --apply, and ends with exit code 1. It used to write it and say `resplit`.
     # An entry of the run reversed by hand, and its mirror too, stands again: the void reverses
     # the last mirror, so nothing of the run stays in the books.
     # A void also answers with exit code 5 (payrun.void.month_undetermined) when a worker has

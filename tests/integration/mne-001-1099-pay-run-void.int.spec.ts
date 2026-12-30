@@ -16,6 +16,8 @@ import { emptyReading, loadCensus } from '../../src/services/sat-census/census.j
 import { reconcileCensus } from '../../src/services/sat-census/reconcile.js';
 import { voidPayRun, type VoidShown } from '../../src/services/payroll/common/pay-run-void.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
+import { PAY_RUN_TYPES } from '../../src/database/enums.js';
+import { LANGUAGES, resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import { encrypt } from '../../src/utils/encryption.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
@@ -76,7 +78,7 @@ async function period(start: string, end: string, paid = end, scheduleId = sched
 }
 
 type State = 'draft' | 'calculated' | 'approved';
-async function runIn(periodId: string, state: State = 'approved', employees = worker, wage = 5000, runType: 'regular' | 'bonus' = 'regular'): Promise<string> {
+async function runIn(periodId: string, state: State = 'approved', employees = worker, wage = 5000, runType: (typeof PAY_RUN_TYPES)[number] = 'regular'): Promise<string> {
   const input = {
     tenant_id: f.tenantId, pay_period_id: periodId, run_type: runType, created_by: f.userId,
     employee_inputs: employees.map((employee_id) => ({ employee_id, earnings: [{ earning_type: 'salary', amount: wage, cfdi_clave_sat: '001' }] })),
@@ -580,7 +582,16 @@ describe('pay-run void', () => {
     await expect(undo(id)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.stamped' } });
     await query(`UPDATE paychecks SET cfdi_status = NULL WHERE pay_run_id = $1 AND employee_id = $2`, [id, worker[1]]);
     await move(worker, sister.entityId);
-    expect(await named()).toEqual({ runs: [], sua: [] });
+    // The file of the company had them when it was generated, and nothing says whether they left before or after.
+    expect(await named()).toEqual({ runs: [], sua: ['2026-04'] });
+    const warned = await cli(['void', id, '--dry-run', '--format', 'table']);
+    expect(warned.err).toContain('The SUA of 2026-04 of this company was already generated: its file may still have the days of this run.');
+    for (const w of worker) expect(warned.err + warned.out).not.toContain(w);
+    // A file of the other company, or of another month, is not this run's.
+    await query(`UPDATE tax_form_filings SET entity_id = $2 WHERE tenant_id = $1 AND form_type = 'sua'`, [f.tenantId, sister.entityId]);
+    expect((await named()).sua).toEqual([]);
+    await query(`UPDATE tax_form_filings SET entity_id = $2, period = '05' WHERE tenant_id = $1 AND form_type = 'sua'`, [f.tenantId, f.entityId]);
+    expect((await named()).sua).toEqual([]);
     // Whoever its workers are of today, the run is voided whole.
     const whole = await undo(id, { dryRun: true });
     expect([whole.workers, whole.shown.employees, whole.shown.others]).toEqual([2, [], 2]);
@@ -692,10 +703,34 @@ describe('pay-run void', () => {
     const r = await cli(['void', first, '--dry-run', '--json']);
     expect(rowOf(r)).toMatchObject({ sua_months: ['2026-04'], later_runs: [`${april} calculated 2026-04-30`] });
     const said = await cli(['void', first, '--dry-run', '--format', 'table']);
-    expect(said.err).toContain('The SUA of 2026-04 was already generated');
+    expect(said.err).toContain('The SUA of 2026-04 of this company was already generated');
     expect(said.err).toContain(`calculate them again: ${april}`);
     for (const id of [first, may, april]) await undo(id);
     await query(`DELETE FROM tax_form_filings WHERE tenant_id = $1 AND form_type = 'sua'`, [f.tenantId]);
+  });
+});
+
+// A period takes any number of runs of these types, and one regular run: without `--type` the advice asked for a regular one.
+describe.each(PAY_RUN_TYPES)('the advice after voiding a run of type %s', (type) => {
+  it('creates another of that type in its period, in both languages, also beside a regular one', async () => {
+    const calendar = uuidv4();
+    await query(
+      `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)
+       VALUES ($1, $2, $3, 'Of the advice', 'quincenal', 'MX', '2026-01-01', true)`, [calendar, f.tenantId, f.entityId]);
+    const inPeriod = await period('2026-04-01', '2026-04-15', '2026-04-15', calendar);
+    if (type !== 'regular') await runIn(inPeriod, 'draft');
+    let run = await runIn(inPeriod, 'draft', worker, 5000, type);
+    for (const language of LANGUAGES) {
+      setLanguage(language);
+      const done = await cli(['void', run, '--reason', 'Wrong wages', '--yes', '--format', 'table']);
+      resetLanguage();
+      const advice = /`mnemosine pay-run ([^`]+)`/.exec(done.err)?.[1];
+      expect(advice, done.err).toBe(`create --period ${inPeriod} --type ${type}`);
+      const made = await cli([...advice!.split(' '), '--json']);
+      expect(made.exitCode, made.err).toBe(0);
+      expect(rowOf(made)).toMatchObject({ type, status: 'draft' });
+      run = String(rowOf(made).id);
+    }
   });
 });
 

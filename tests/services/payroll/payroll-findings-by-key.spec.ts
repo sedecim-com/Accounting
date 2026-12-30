@@ -135,9 +135,15 @@ const LIABILITY: readonly Case[] = [
       'Dejarlos habría duplicado el IMSS patronal del mes.'],
   ['payroll.finding.run_quotas_kept_beside_the_month', { count: 2 },
     '2 renglones de cuotas patronales que esta corrida apuntó por su cuenta se conservan, aunque ' +
-      '`provision_cuotas_patronales` dice «mensual_al_cierre»: llevan más de lo que deben por la corrida los ' +
+      '`provision_cuotas_patronales` dice «mensual_al_cierre»: no son lo que deben por la corrida los ' +
       'trabajadores que hoy son de esta entidad, porque alguno de ella es ahora de otra. El renglón del mes no ' +
       'suma la corrida por esos días, así que nada se cuenta dos veces ni se pierde ninguna cuota.'],
+  ['payroll.finding.run_quotas_undetermined', { run: 'run-815', rows: 'imss_employer MX 2026-02' },
+    'La corrida run-815 no se volvió a apuntar: no se puede saber qué está ya apuntado o pagado de sus cuotas ' +
+      'patronales (imss_employer MX 2026-02), y escribirlo podría deberlas dos veces o perderlas. El renglón de un ' +
+      'mes no dice qué corridas ni qué trabajadores contó: ésta puede estar en él, también si ya se depositó, o ' +
+      'alguien del mes es ahora de otra entidad. Compara los renglones de esos meses, pagados y pendientes, con ' +
+      'los recibos y resuelve la diferencia a mano. No se escribió nada.'],
   ['payroll.finding.share_in_already_settled_month',
     { days: 4, start: '2026-02-25', end: '2026-02-28', monthStart: '2026-02-01', closedRows: 2, settled: 'both' },
     'La corrida cruza el cambio de mes: 4 día(s) cotizados, del 2026-02-25 al 2026-02-28, caen en el mes ' +

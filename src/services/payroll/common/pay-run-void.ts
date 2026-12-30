@@ -17,6 +17,7 @@ import {
   PAYROLL_DRAFT_PRODUCER, PAY_RUN_PAYMENT_SOURCE, payRunPaymentReference, payRunReference, referenceKey, referenceKeySql,
 } from './pay-run-entry-link.js';
 import type { PayRunStatus } from './pay-run-release.js';
+import type { PAY_RUN_TYPES } from '../../../database/enums.js';
 
 // ============================================================
 // A PAY RUN NOT YET PAID IS VOIDED WHOLE — MNE-001-1099 (#1416)
@@ -50,6 +51,8 @@ import type { PayRunStatus } from './pay-run-release.js';
 // is not found before any of its paychecks is locked.
 // ============================================================
 
+type PayRunType = (typeof PAY_RUN_TYPES)[number];
+
 /** The states a run is voided from. A paid one is not: the money left. */
 const VOIDABLE: readonly string[] = ['draft', 'calculated', 'approved'] satisfies PayRunStatus[];
 /** A PTU run is born calculated by `ptu run`; it is a draft only before that. */
@@ -76,6 +79,9 @@ export const VOID_CHANGED = 'payrun.void.changed' satisfies TranslationKey;
 
 export interface PayRunVoided {
   from: string;
+  /** Its type and its period: what a run in its place is created with. */
+  type: PayRunType;
+  period: string;
   shown: VoidShown;
   workers: number;
   /** The PTU year and the PTU of the whole run, when `ptu run` calculated it. */
@@ -86,7 +92,7 @@ export interface PayRunVoided {
   taxRows: number;
   /** Month-end rows of the employer's quotas recomputed without the run. */
   quotas: QuotaOfMonth[];
-  /** The months ('YYYY-MM') of the run whose SUA was already generated: its file still has these days. */
+  /** The months ('YYYY-MM') of the run whose SUA was already generated for the company: its file may still have these days. */
   suaMonths: string[];
   laterRuns: LaterRun[];
   /** Other runs hold pending federal deposits, whose date this one may have brought forward. */
@@ -146,9 +152,9 @@ async function voidOn(
   const payRunId = held.rows[0].id;
   await client.query('SELECT 1 FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2 ORDER BY id FOR UPDATE', [payRunId, tenantId]);
   const { rows: [run] } = await client.query<{
-    status: PayRunStatus; net: string; journal_entry_id: string | null; pay_period_id: string; period_start: string; period_end: string;
+    status: PayRunStatus; type: PayRunType; net: string; journal_entry_id: string | null; pay_period_id: string; period_start: string; period_end: string;
   }>(
-    `SELECT status, total_net_pay::text AS net, journal_entry_id, pay_period_id,
+    `SELECT status, run_type AS type, total_net_pay::text AS net, journal_entry_id, pay_period_id,
             (SELECT period_start::text FROM pay_periods WHERE id = pay_runs.pay_period_id) AS period_start,
             (SELECT period_end::text FROM pay_periods WHERE id = pay_runs.pay_period_id) AS period_end
        FROM pay_runs WHERE id = $1 AND ${inScope.sql} FOR UPDATE`,
@@ -276,6 +282,8 @@ async function voidOn(
     mirrors: mirrors.map((m) => m.id),
     result: {
       from: run.status,
+      type: run.type,
+      period: run.pay_period_id,
       shown: now,
       workers: paychecks.workers,
       ptu,
@@ -374,7 +382,13 @@ function taxRefusal(door: Door, run: string, rows: string[]): ConflictError {
   });
 }
 
-/** The months the run's quotas fall in whose SUA was already generated. */
+/**
+ * The months the run's quotas fall in whose SUA was already generated. The file
+ * is of the company, and keeps whom it had: a worker of the run who is of
+ * another company today was in it if they left afterwards, and neither the file
+ * nor the record says when. So who they are of now is not asked, and nobody is
+ * named (MNE-001-1099).
+ */
 async function suaMonthsOf(
   client: pg.PoolClient, scope: EntityScope, payRunId: string, period: { period_start: string; period_end: string }
 ): Promise<string[]> {
@@ -384,7 +398,6 @@ async function suaMonthsOf(
       WHERE f.tenant_id = $1 AND f.entity_id = $2 AND f.form_type = 'sua'
         AND f.tax_year || '-' || f.period BETWEEN $3 AND $4
         AND EXISTS (SELECT 1 FROM paychecks p
-                      JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id AND e.entity_id = $2
                      WHERE p.pay_run_id = $5 AND p.tenant_id = $1
                        AND COALESCE(p.imss_employer, 0) + COALESCE(p.imss_employee, 0) + COALESCE(p.infonavit_employer, 0) > 0)
       ORDER BY 1`,

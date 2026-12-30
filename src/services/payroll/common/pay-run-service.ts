@@ -444,7 +444,7 @@ export async function approvePayRun(
         `UPDATE pay_runs SET status = 'approved', approved_by = $1, approved_at = NOW() WHERE id = $2`,
         [approvedBy, payRunId]
       );
-      pasivo = await acumularPasivoPatronal({ tenantId, payRunId }, client);
+      pasivo = await acumularPasivoPatronal({ tenantId, payRunId, first: true }, client);
       // The rehearsal (MNE-001-068) is the real approval, rolled back: the
       // liability rows and the blocking findings it shows are the ones the
       // approval would write, not a second calculation of them.

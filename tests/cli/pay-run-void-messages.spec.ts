@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PAY_RUN_TYPES } from '../../src/database/enums.js';
 import { program, SalidaDeCommander } from '../../src/cli/mnemosine.js';
 import { CATALOGS, LANGUAGES, messageParameters, resetLanguage, setLanguage, t, type TranslationKey as Key } from '../../src/i18n/index.js';
 
@@ -54,11 +55,11 @@ afterAll(() => {
   resetLanguage();
 });
 
-/** The text as a person reads it: an id where it names an id, a year where it names one. */
-function said(key: Key, language: (typeof LANGUAGES)[number]): string {
+/** The text as a person reads it: an id where it names an id, a year where it names one, and the type of run asked for. */
+function said(key: Key, language: (typeof LANGUAGES)[number], type: (typeof PAY_RUN_TYPES)[number] = 'regular'): string {
   setLanguage(language);
   const params = Object.fromEntries(messageParameters(CATALOGS[language][key], key).map(({ name }) =>
-    [name, name === 'year' ? 2025 : ['count', 'others', 'employees', 'entries'].includes(name) ? 1 : ID]));
+    [name, name === 'year' ? 2025 : name === 'type' ? type : ['count', 'others', 'employees', 'entries'].includes(name) ? 1 : ID]));
   return t(key, params);
 }
 
@@ -74,7 +75,7 @@ const wordsOf = (command: string): string[] =>
     .map((word) => /^<(path|ruta|\w+\.json)>$/.test(word) ? sheet : /^<(why|motivo)>$/.test(word) ? 'Wrong wages' : /^<[^>]+>$/.test(word) ? ID : word);
 
 /** Types it at a terminal, where the firm and the company are already chosen. */
-async function type(command: string): Promise<{ reached: boolean; said: string }> {
+async function typeIn(command: string): Promise<{ reached: boolean; said: string }> {
   database.asked = 0;
   const lines: string[] = [];
   const listen = (chunk: unknown): boolean => lines.push(String(chunk)) > 0;
@@ -112,8 +113,21 @@ describe.each(LANGUAGES)('the texts of a void in %s', (language) => {
   });
 
   it.each(named.filter(([, command]) => !command.endsWith(' review')))('%s: `%s` is accepted as it is written', async (_key, command) => {
-    const typed = await type(command);
+    const typed = await typeIn(command);
     expect(typed.reached, typed.said).toBe(true);
+  });
+
+  it.each(PAY_RUN_TYPES)('after a run of type %s is voided, the command says that type and is accepted', async (type) => {
+    const [command] = commandsOf(said('payrun.void.done', language, type));
+    expect(command).toBe(`${NAME} pay-run create --period ${ID} --type ${type}`);
+    const typed = await typeIn(command);
+    expect(typed.reached, typed.said).toBe(true);
+  });
+
+  it('after a PTU run is voided, the run that takes its place is created as a bonus one', () => {
+    expect(commandsOf(said('ptu.void.done', language))).toEqual([
+      `${NAME} pay-run create --period <id> --type bonus`, `${NAME} ptu run <pay-run> --year 2025`,
+    ]);
   });
 
   it('leave no parameter unfilled in a command', () => {
@@ -125,6 +139,6 @@ describe.each(LANGUAGES)('the texts of a void in %s', (language) => {
 
 it('a command that lacks its required option does not reach the database, so the cases above can fail', async () => {
   for (const short of [`${NAME} pay-run create --type correction`, `${NAME} pay-run calculate ${ID}`, `${NAME} pay-run void ${ID}`, `${NAME} pay-run void ${ID} --because x`]) {
-    expect((await type(short)).reached, short).toBe(false);
+    expect((await typeIn(short)).reached, short).toBe(false);
   }
 });
