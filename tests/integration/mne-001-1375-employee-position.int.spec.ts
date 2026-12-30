@@ -596,12 +596,15 @@ describe('MNE-001-1375 · the PTU distribution takes it from the employee file',
     await admin.connect();
     const here = new URL(process.env.DATABASE_URL as string).pathname.slice(1);
     const byByte = `mnem_1375_c_${randomBytes(4).toString('hex')}`;
-    const copy = path.join(dir, 'books.dump');
+    const copy = path.join(dir, 'books.sql');
     const clients: pg.Client[] = [];
     try {
       await admin.query(`CREATE DATABASE ${byByte} TEMPLATE template0 LOCALE_PROVIDER libc LOCALE 'C'`);
-      execFileSync('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', '--file', copy, '--dbname', at(here)]);
-      execFileSync('pg_restore', ['--no-owner', '--no-privileges', '--exit-on-error', '--dbname', at(byByte), copy]);
+      // A client newer than the server, as in CI, sets a time limit the server does not know. That line alone is left out;
+      // any other error still stops the copy.
+      execFileSync('pg_dump', ['--no-owner', '--no-privileges', '--file', copy, '--dbname', at(here)]);
+      fs.writeFileSync(copy, fs.readFileSync(copy, 'utf8').replace(/^SET transaction_timeout = 0;$/m, ''));
+      execFileSync('psql', ['--no-psqlrc', '--quiet', '--set', 'ON_ERROR_STOP=1', '--dbname', at(byByte), '--file', copy], { stdio: ['ignore', 'ignore', 'pipe'] });
       const seen: Array<{ order: unknown; missing: unknown; served: unknown }> = [];
       for (const database of [here, byByte]) {
         const client = new pg.Client({ connectionString: at(database) });
