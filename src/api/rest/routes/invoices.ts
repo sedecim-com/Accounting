@@ -477,7 +477,7 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
 
 // POST /v1/invoices/:id/cfdi/cancel (Mexico)
 const CFDI_CANCELLATION_REFUSAL = { key: 'error.NOT_IMPLEMENTED.cfdi_cancellation' } as const;
-router.post('/:id/cfdi/cancel', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nothing: it answers 501. The act it names is cancelling the CFDI at the PAC and the SAT.' }), requirePermission('invoices:void'), requireEntityAccess, declareNotAvailable(CFDI_CANCELLATION_REFUSAL), asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/cfdi/cancel', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nothing: it answers 501. The act it names is cancelling the CFDI at the PAC and the SAT.' }), requirePermission('invoices:void'), requireEntityAccess, declareNotAvailable(CFDI_CANCELLATION_REFUSAL), asyncHandler(async (req: Request) => {
   const { cancellation_reason, replacement_uuid } = req.body;
 
   if (!cancellation_reason) {
