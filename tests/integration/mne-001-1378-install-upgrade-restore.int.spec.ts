@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -125,6 +125,32 @@ describe('MNE-001-1378 · installing', () => {
     expect(r.out).toContain('Migration failed:');
     expect(r.out).not.toContain('SAT grouping codes');
     expect((await listIn(COPY)).n).toBe(0);
+  }, 120_000);
+
+  it('while the command loads the list it holds the lock of the migrations, so no other run can enter', async () => {
+    await copy(`
+      DELETE FROM ${LIST};
+      CREATE FUNCTION wait() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(1378); RETURN NULL; END $$;
+      CREATE TRIGGER wait BEFORE INSERT ON ${LIST} FOR EACH STATEMENT EXECUTE FUNCTION wait();`);
+    const other = new pg.Client({ connectionString: at(COPY) });
+    await other.connect();
+    try {
+      await other.query('SELECT pg_advisory_lock(1378)');
+      const run = spawn('npx', ['tsx', 'src/database/migrate.ts'], {
+        env: { ...process.env, DATABASE_URL: at(COPY, OWNER), MIGRATION_DATABASE_URL: at(COPY, OWNER) }, stdio: 'ignore',
+      });
+      const ended = new Promise<number | null>((resolve) => run.on('close', resolve));
+      const loading = async () =>
+        (await other.query(`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = 1378 AND NOT granted`)).rowCount === 1;
+      while (run.exitCode === null && !(await loading())) await new Promise((r) => setTimeout(r, 50));
+      expect((await listIn(COPY)).n).toBe(0);
+      expect((await other.query(`SELECT pg_try_advisory_lock(hashtextextended('mnemosine:migrate', 0)) AS ok`)).rows).toEqual([{ ok: false }]);
+      await other.query('SELECT pg_advisory_unlock(1378)');
+      expect(await ended).toBe(0);
+      expect((await listIn(COPY)).n).toBe(1080);
+    } finally {
+      await other.end();
+    }
   }, 120_000);
 
   it('a load that fails is a red run that says so, and does not say that the isolation policies are missing', async () => {

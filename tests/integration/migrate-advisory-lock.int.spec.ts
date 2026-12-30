@@ -220,7 +220,7 @@ describe('the grouping codes are loaded under the same lock', () => {
     expect(await free(watcher)).toBe(true);
   }, 60_000);
 
-  it('a load that fails is a red run, and frees the lock at once', async () => {
+  it('a load that fails is a red run and frees the lock at once, and a run that is red before it loads nothing', async () => {
     const dir = migrationsDir('list-fails', { '007_seen.sql': 'SELECT 1;', '008_list.sql': table(`RAISE EXCEPTION 'no room';`) });
     const runner = await connect();
     expect(await applyMigrations(runner, { migrationsDir: dir, ...LOAD })).toBe(false);
@@ -228,10 +228,8 @@ describe('the grouping codes are loaded under the same lock', () => {
     const other = await connect();
     expect(await free(other)).toBe(true);
     expect(await count(other)).toBe(0);
-  });
 
-  it('a run that is refused for its version, or that failed before, loads nothing', async () => {
-    const other = await connect();
+    // Refused for its version, and a migration that fails: the table would take the list now.
     await other.query('DROP TRIGGER at_load ON sat_codigos_agrupadores');
     const old = migrationsDir('list-old', { '006_list.sql': 'SELECT 1;' });
     expect(await applyMigrations(await connect(), { migrationsDir: old, ...LOAD })).toBe(false);

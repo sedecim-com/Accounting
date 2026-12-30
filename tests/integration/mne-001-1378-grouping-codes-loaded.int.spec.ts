@@ -160,13 +160,7 @@ describe('MNE-001-1378 · a list that is there and does not match', () => {
       { name: 'Corrected by hand', since: '2026-07-01', until: '2026-12-31' },
       { name: 'Of 2027', since: '2027-01-01', until: null },
     ]);
-  });
-
-  it('a code that ended and goes on in a row of its own is in force: there is nothing to say', async () => {
-    await query(`DELETE FROM ${T}`);
-    await sembrarCatalogoAgrupadores();
-    await query(`UPDATE ${T} SET vigente_hasta = '2026-06-30' WHERE codigo = '102.01'`);
-    await query(`INSERT INTO ${T} (codigo, nombre, nivel, vigente_desde) VALUES ('102.01', 'New name', 2, '2026-07-01')`);
+    // It ended and goes on in a row of its own, so there is nothing to say of it.
     expect(await check()).toMatchObject({ level: 'ok' });
   });
 });
