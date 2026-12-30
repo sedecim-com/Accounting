@@ -93,7 +93,7 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'income_tax.exempt_cap.social_welfare_annual_uma',
   ]),
   ...MX('src/services/payroll/mx/separation-isr.ts', ['income_tax.exempt_cap.separation_uma_per_year_of_service']),
-  // The employment subsidy of the 2026 decree and its excess over the ISR.
+  // The employment subsidy of the decrees of 2026 and 2027 and its excess over the ISR.
   ...MX('src/services/payroll/mx/isr-calculator.ts', [
     'employment_subsidy.monthly_income_cap',
     'uma.monthly',
@@ -149,7 +149,7 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'income_tax.provisional_2027.deduction_test_share',
     'income_tax.deduction_control.income_threshold',
   ]).map((r) => ({ ...r, readFrom: '2027-01-01' })),
-  // The 8 % of the border-region incentive decrees, read on a CFDI's date; they end on a date (migration 376).
+  // The 8 % of the border-region incentive decrees, read on a CFDI's date; they end on a date (migrations 376 and 430).
   ...MX('src/services/jurisdiction/border-region.ts', ['vat.border_rate.northern', 'vat.border_rate.southern']).map(
     (r): LegalParameterReaderKey => ({ ...r, endsByLaw: true })
   ),
