@@ -11803,7 +11803,7 @@ Options:
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
   --period <expr>                          month of the archived file: YYYY-MM (the fiscal year with --closing)
-  --type <N|C>                             envelope type of the archived balance: N normal, C amended
+  --type <N|C>                             envelope type of the archived balance: N normal, C amended (without it, the one generated last)
   --closing                                the year-end balance, archived as month 13
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
@@ -11816,6 +11816,8 @@ Options:
 Examples:
   # Seal the archived July balance. Nothing is filed: upload it in the SAT portal.
   mnemosine e-accounting balance seal --period 2026-07
+  # The amended one, when a normal balance was generated after it.
+  mnemosine e-accounting balance seal --period 2026-07 --type C
   # The year-end balance (month 13) of fiscal year 2026.
   mnemosine e-accounting balance seal --period 2026 --closing
 ```
@@ -12939,7 +12941,7 @@ Options:
   -h, --help                               display help for command
 
 Half of the PTU goes by the days each worker was paid salary in the year, half by the salary earned (LFT arts. 123 and 124: overtime, bonuses and premiums are not salary here).
-Each share is capped at 90 days of the worker's daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); with less than three years of service, the average of their position counts too: the sheet names who lacks it, and --position-average gives it. What the caps take off is shown as undistributed, not shared out again.
+Each share is capped at 90 days of the worker's daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); with less than three years of service, the average of their position counts too: the position they hold today, and in `ptu run` the one they hold on the pay date of the run. The sheet names who lacks it, and --position-average gives it. What the caps take off is shown as undistributed, not shared out again.
 The last row is the sheet: the PTU, what is distributed and what is left. Give the distributed total to `ptu close --capped-amount`.
 
 Examples:
@@ -12976,7 +12978,7 @@ Options:
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-No amount is typed: each paycheck is the worker's share on the distribution sheet, former workers included. Name the same workers in --excluded, --eventual and --confidence as in `ptu allocate`.
+No amount is typed: each paycheck is the worker's share on the distribution sheet, former workers included. Name the same workers in --excluded, --eventual and --confidence as in `ptu allocate`. Who has less than three years of service is capped with the average of the position held on the pay date of the run.
 The first 15 UMA of the PTU are exempt from ISR (LISR art. 93 fr. XIV), and the rest is withheld as the panel key separate_payment_isr says, like the year-end bonus. The PTU is no part of the IMSS wage base (LSS art. 27 fr. IV).
 A worker is paid the PTU of a year once. Run it again and it recalculates; approve, post, stamp and pay the run with `pay-run`. Its entry debits the PTU provision, never expense.
 
@@ -13715,10 +13717,10 @@ Commands:
   edit|editar [options] <employee>  Correct what the payroll CFDI states of one
                                     employee: fiscal postal code, risk class,
                                     work state, integrated daily wage, SAT
-                                    contract and regime, employee number, RFC,
-                                    CURP, NSS; declare a Mexican employee's
-                                    minimum-wage zone; or record a US employee's
-                                    new Form W-4
+                                    contract and regime, employee number,
+                                    position, RFC, CURP, NSS; declare a Mexican
+                                    employee's minimum-wage zone; or record a US
+                                    employee's new Form W-4
   opening-ytd|acumulado-inicial     What a worker was paid in a year before
                                     payroll ran here: it counts toward the US
                                     yearly caps and the Mexican annual ISR
@@ -13756,7 +13758,7 @@ Examples:
   # The record lives in a file so RFC, CURP and NSS never reach shell history:
   #   {"employee_number":"E-0042","first_name":"Ana","last_name":"Ruiz",
   #    "rfc":"RUAA900101AB1","curp":"RUAA900101MDFZNN09","nss":"12345678901",
-  #    "sbc":450.25,"salary_type":"salary","annual_salary":180000}
+  #    "position":"Cajera","sbc":450.25,"salary_type":"salary","annual_salary":180000}
   mnemosine employee create --file ana.json --country MX --hire-date 2026-10-01
   # Rehearse it: the real writer runs and is rolled back. Nothing is saved.
   mnemosine employee create --file ana.json --country MX --hire-date 2026-10-01 --dry-run
@@ -13835,8 +13837,8 @@ Usage: mnemosine employee edit|editar [options] <employee>
 
 Correct what the payroll CFDI states of one employee: fiscal postal code, risk
 class, work state, integrated daily wage, SAT contract and regime, employee
-number, RFC, CURP, NSS; declare a Mexican employee's minimum-wage zone; or
-record a US employee's new Form W-4
+number, position, RFC, CURP, NSS; declare a Mexican employee's minimum-wage
+zone; or record a US employee's new Form W-4
 
 Arguments:
   employee                                 employee number or id
@@ -13858,6 +13860,8 @@ Options:
   --sat-contract <key>                     SAT contract type (c_TipoContrato), 01 to 10 or 99; from the next run it also decides the IMSS quotas and the employment subsidy (01 to 08 have them)
   --sat-regime <key>                       SAT regime (c_TipoRegimen), 02 to 13 or 99: 02, 03 or 04 with a contract 01 to 08, 05 to 99 with the others; from the next run, only 02 has the employment subsidy
   --number <number>                        a new employee number, unique in the firm; the payroll CFDI takes 15 characters with no vertical bar
+  --position <text>                        the position they hold, such as "Cajera": the Puesto of the payroll CFDI, and the one whose average PTU caps a worker with less than three years; needs --position-from
+  --position-from <date>                   the day they hold it from (YYYY-MM-DD), between their hire date and today, or their leaving date; a day before a position already on file adds to the history and leaves the one on file
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --w4 <path>                              JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one
   --reason <text>                          justification recorded in the audit trail
@@ -13871,6 +13875,8 @@ Examples:
     mnemosine employee edit E-0042 --risk-class 2 --work-state QUE
   A worker of a border entity who works in the general zone:
     mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Works at the Querétaro plant"
+  A new position, from the day they hold it; the one before stays in the history:
+    mnemosine employee edit E-0042 --position "Cajera" --position-from 2026-03-01
   An asimilado recorded with the regime of a wage earner:
     mnemosine employee edit E-0042 --sat-contract 09 --sat-regime 09
   RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:

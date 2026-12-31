@@ -2,9 +2,10 @@ import type { Command } from 'commander';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { entityScope } from '../database/scope.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
 import { accruePtuMonth, proposePtuAtClose, type PtuCap, type PtuFigures } from '../services/accruals/ptu.js';
 import { readPtuDistribution, type PtuRole } from '../services/payroll/mx/ptu-distribution.js';
+import { textIn } from '../utils/errors.js';
 import type { Palette } from './palette.js';
 import { registerPtuRun } from './ptu-run-command.js';
 import {
@@ -234,7 +235,8 @@ export function registerPtuCommand(program: Command, deps: PtuDeps): void {
           distributed: s.distributed, undistributed: s.undistributed, provisioned: s.provisioned,
         }));
         if (s.confidence_reference) say(t('ptu.allocate.confidence_reference', { worker: s.confidence_reference.employee_number, max: s.confidence_reference.max_daily_salary }));
-        for (const f of s.findings) process.stderr.write(deps.palette.yellow(`  ${t(f.text.key, f.text.params)}\n`));
+        // A finding may carry lists (the workers the sheet lacks a figure for): each item reads in the reader's language.
+        for (const f of s.findings) process.stderr.write(deps.palette.yellow(`  ${textIn(f.text, getLanguage())}\n`));
       }
       await deps.shutdown(0);
     } catch (err) {

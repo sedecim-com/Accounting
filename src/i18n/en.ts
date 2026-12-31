@@ -317,9 +317,9 @@ export const EN = {
     'The account {code} is archived: a role that points to a retired account breaks automatic posting.',
   // the SAT grouping codes
   'accounting.grouping_code.catalog_not_seeded':
-    'The SAT catalog is not seeded for {date}: the code "{code}" is saved WITHOUT VALIDATION. Seed the c_CodAgrup of the Anexo 24 of that year so that this check is of use.',
+    'The SAT catalog is not seeded for {date}: the code "{code}" is saved WITHOUT VALIDATION. `npm run migrate` loads the list this version carries, the one of the Anexo 24 of the RMF 2026 (DOF 13 January 2026), against which codes are checked from {since}; `doctor` says whether it is loaded.',
   'accounting.grouping_code.not_in_catalog':
-    'The grouping code "{code}" is not in the c_CodAgrup catalog in force on {date}. The SAT revises that catalog by fiscal year: a code that was valid some years ago may not be valid today.',
+    'The grouping code "{code}" is not in the c_CodAgrup catalog loaded in this installation and in force on {date}. If the SAT lists it, it is missing or ended here on that day, and `doctor` says how the list is; if the SAT does not, choose another.',
   'accounting.grouping_code.invalid': 'Invalid grouping code: {code}',
   'accounting.grouping_code.heading':
     'The grouping code {code} "{name}" is accepted, and it is a heading: RMF 2026 rule 2.8.1.5 fr. I asks for the value of the first-level subaccount closest to the account. It has {subaccounts}{more, plural, =0 {} one {, and one more: {last}} other {, and # more, up to {last}}}.',
@@ -2201,6 +2201,7 @@ export const EN = {
   // The refusal of `employee edit` for a datum the payroll CFDI's schemas would not take. `field` is the column.
   'error.VALIDATION_ERROR.employee.fiscal_datum_invalid':
     '{field, select, rfc {The RFC "{value}" is not the 13 characters of a natural person\'s RFC} ' +
+    'position {The position "{value}" does not fit: it has 1 to 100 characters with no vertical bar, as the payroll CFDI takes its Puesto} ' +
     'curp {The CURP "{value}" is not a CURP of 18 characters} ' +
     'nss {The social security number "{value}" is not 11 digits} ' +
     'riesgo_puesto {The work risk class "{value}" is not 1 to 5 or 99} ' +
@@ -10223,6 +10224,13 @@ WHAT IS RECORDED
   'ledger.account.map.import.repeated': ' [repeated: the result of the first run]',
   'ledger.account.map.import.no_account': '  · {code}: does not exist in the chart',
   'ledger.account.map.import.empty_value': '  · {code}: empty value, skipped',
+  /**
+   * MNE-001-1378: rows whose grouping code the catalogue in force here did not admit. It does not say that the SAT
+   * does not list it: a code of the list may be missing or ended here. `reason` is the validator's text, which names the code.
+   */
+  'ledger.account.map.import.refused':
+    '; {refused, plural, one {1 row refused} other {{refused} rows refused}}: the grouping catalog in force in this installation did not admit the code',
+  'ledger.account.map.import.outside_catalog': '  · {code}: this row was not applied. {reason}',
   /** `account map check`. `chosen` is `panel` when someone answered the scope key. */
   'ledger.account.map.check.available': 'Available checks: {checks}',
   'ledger.account.map.check.unknown': 'Unknown check: {unknown}. Available: {checks}.',
@@ -10783,6 +10791,31 @@ WHAT IS RECORDED
   'root.tenant.missing_remedy': 'check the id `mnemosine init` printed, or MNEMOSINE_TENANT in .env',
   'root.tenant.inherited_from': 'from {source}',
   'root.tenant.inactive': 'Tenant {tenant} exists but is not active. Its data stays where it is; reactivate it before operating on it.',
+  // MNE-001-1391: an older copy on a database a newer version migrated. `last` is the file of its last migration.
+  'database.newer.refused':
+    'A newer version of mnemosine migrated this database: it has {count, plural, one {# migration} other {# migrations}} this copy does not know, the last {last}. This copy stops here and leaves it as it was.',
+  'database.newer.way_out':
+    'Upgrade this copy to the version that migrated the database, or restore the backup made before that upgrade: docs/wiki/Production-upgrade.md, «Go back».',
+  // MNE-001-1378: `npm run --silent migrate -- --back-in-force`, which `doctor` prints. None repeats what was typed: `actual` and `database` come from the server, and `code` from the list.
+  'database.back_in_force.usage':
+    'npm run migrate does not know what it was asked for, and did nothing. Without arguments it migrates. It also takes --show-row, and what `doctor` prints to put a grouping code back in force: npm run --silent migrate -- --back-in-force <code>=<first day>/<last day>[,...] --database=<name>@<identifier of its server>.',
+  'database.back_in_force.not_an_identity':
+    'npm run migrate did nothing: what it was given in --database is not the identity of a database, which is its name, an @ and the identifier of its server. Copy the whole command `doctor` prints.',
+  'database.back_in_force.unproven':
+    'the role {role} cannot read the identifier of the server, and the name {database} alone does not tell this database from another one with the same name. Whoever administers the server can allow it, connected to this database: GRANT EXECUTE ON FUNCTION pg_control_system() TO {role}. The role of DATABASE_URL and the one of MIGRATION_DATABASE_URL both need it. Then run `doctor` again. Where the provider does not allow that grant, no command of mnemosine puts these codes back: that person adds the rows by hand, connected to this database',
+  'database.back_in_force.no_proof': 'Nothing was written: {why}.',
+  'database.back_in_force.other_database':
+    'Nothing was written: this was asked for another database, and npm run migrate connects to {actual}. Check DATABASE_URL and MIGRATION_DATABASE_URL, and run `doctor` again.',
+  'database.back_in_force.refused': 'Nothing was written in {database}. Run `doctor` again to see how the codes are now.',
+  'database.back_in_force.reason':
+    '  {code}: {reason, select, changed {its dates changed: now it would go back in force from {since} {until, select, none {with no end} other {to {until}}}} missing {nobody ended it, and npm run migrate loads it} voided {its last row starts on {day} and is voided, so no row can put it in force that day} other {it is in force already}}',
+  'database.back_in_force.not_listed':
+    '  {count, plural, one {# of the codes is} other {# of the codes are}} not on the list of the SAT this version carries.',
+  'database.back_in_force.done':
+    '{count, plural, one {# grouping code is} other {# grouping codes are}} back in force in {database} on the days each row says, first and last included:',
+  'database.back_in_force.still_uncovered': '  {code}: no row covers {day} yet. Run `doctor` again.',
+  'error.MIGRATIONS_MISSING':
+    'This copy of mnemosine has no migrations it can read in {dir}, so it cannot tell whether a newer version migrated the database, and it stops here. Install it or build it again (npm run build), and check that this account can read that folder.',
   'root.entities.renamed': '`mnemosine entities` is now `mnemosine entity list`; the old name still works.',
   'root.entities.none_active': 'No active entities in this tenant.',
   'root.entities.none_visible': 'No entities visible. If the database enforces tenant isolation, specify one with --tenant <uuid> or MNEMOSINE_TENANT.',
@@ -13495,7 +13528,7 @@ WHAT IS RECORDED
   'help.ptu.allocate.option.position_average': 'employee=amount pairs, comma-separated, for workers with less than three years of service: the average PTU of the last three years of the position each one holds, which their cap also counts (LFT art. 127 fr. VIII); 0 when nobody in that position was paid PTU',
   'help.ptu.allocate.footer':
     'Half of the PTU goes by the days each worker was paid salary in the year, half by the salary earned (LFT arts. 123 and 124: overtime, bonuses and premiums are not salary here).\n' +
-    'Each share is capped at 90 days of the worker\'s daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); with less than three years of service, the average of their position counts too: the sheet names who lacks it, and --position-average gives it. What the caps take off is shown as undistributed, not shared out again.\n' +
+    'Each share is capped at 90 days of the worker\'s daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); with less than three years of service, the average of their position counts too: the position they hold today, and in `ptu run` the one they hold on the pay date of the run. The sheet names who lacks it, and --position-average gives it. What the caps take off is shown as undistributed, not shared out again.\n' +
     'The last row is the sheet: the PTU, what is distributed and what is left. Give the distributed total to `ptu close --capped-amount`.\n' +
     '\nExamples:\n' +
     '  The split of 2026, with the general manager out and two eventual workers:\n' +
@@ -13506,7 +13539,9 @@ WHAT IS RECORDED
   'ptu.allocate.confidence_reference': 'Confidence wages are counted up to {max} a day: the best-paid ordinary worker, {worker}, plus 20 % (LFT art. 127 fr. II).',
   'ptu.allocate.finding.provision_differs': 'The PTU provision holds {provisioned} at the end of {year} and the sheet distributes {distributed}. If the sheet is right, give that figure to `ptu close --capped-amount` (LFT art. 127 fr. VIII).',
   'ptu.allocate.finding.history_incomplete': 'The ledger holds no paid run from {from}: the three-year average of LFT art. 127 fr. VIII reads only the PTU paid through this system, so a worker\'s cap may be higher than shown.',
-  'ptu.allocate.finding.position_average_missing': 'With less than three years of service, the cap also counts the average PTU of the last three years of the position (LFT art. 127 fr. VIII), and the program does not have it for {workers}. They may be due more than shown: give it with --position-average <number>=<amount>, or =0 when nobody in that position was paid PTU.',
+  'ptu.allocate.finding.position_average_missing': 'With less than three years of service, the cap also counts the average PTU of the last three years of the position (LFT art. 127 fr. VIII), and the program does not have it for {workers}. {paid_positions, plural, =0 {No position on file was paid PTU from {from} to {to}.} other {Positions with PTU on file from {from} to {to}: {positions}.}}{unplaced_workers, plural, =0 {} other { Paid PTU in those years with no position on file on the pay date: {unplaced}. An average would leave them out, so the ledger gives none until their position is recorded.}} Those the cap cuts may be due more than shown: give the average with --position-average <number>=<amount>, or =0 when nobody in that position was paid PTU. If a position is missing or written differently in the employee file, record it from the day it was held with `mnemosine employee edit <number> --position <text> --position-from <date>`: a ledger that covers those years then gives the average.',
+  'ptu.allocate.finding.position_average_missing.worker': '{number} {name} ({share} > {cap}), whose position on {day} is "{position}"',
+  'ptu.allocate.finding.position_average_missing.worker_no_position': '{number} {name} ({share} > {cap}), with no position on file on {day}',
   'error.VALIDATION_ERROR.ptu.allocate.no_close': 'The PTU of {year} has no live entry: run `mnemosine ptu close --year {year}` first, and the sheet splits the PTU it proposes. Nothing was read.',
   'error.VALIDATION_ERROR.ptu.allocate.position_average_three_years': '--position-average names {workers}, who already had three years of service in {year}: their cap uses the PTU they received themselves (LFT art. 127 fr. VIII). Take them out. Nothing was read.',
   'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: no worker with that number was paid salary in {year} by an approved run of this entity. Nothing was read.',
@@ -13516,7 +13551,7 @@ WHAT IS RECORDED
   'help.ptu.run.option.year': 'fiscal year whose PTU is paid (YYYY); the run is paid after it ends',
   'help.ptu.run.option.unclaimed': 'employee numbers, comma-separated, who have not collected: their share stays in the PTU provision and a later run pays it',
   'help.ptu.run.footer':
-    'No amount is typed: each paycheck is the worker\'s share on the distribution sheet, former workers included. Name the same workers in --excluded, --eventual and --confidence as in `ptu allocate`.\n' +
+    'No amount is typed: each paycheck is the worker\'s share on the distribution sheet, former workers included. Name the same workers in --excluded, --eventual and --confidence as in `ptu allocate`. Who has less than three years of service is capped with the average of the position held on the pay date of the run.\n' +
     'The first 15 UMA of the PTU are exempt from ISR (LISR art. 93 fr. XIV), and the rest is withheld as the panel key separate_payment_isr says, like the year-end bonus. The PTU is no part of the IMSS wage base (LSS art. 27 fr. IV).\n' +
     'A worker is paid the PTU of a year once. Run it again and it recalculates; approve, post, stamp and pay the run with `pay-run`. Its entry debits the PTU provision, never expense.\n' +
     '\nExamples:\n' +
@@ -13526,12 +13561,13 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.ptu.run.not_a_bonus_run': 'Pay run {run} is of type {type}: the PTU is paid in a run of its own, of type bonus (`mnemosine pay-run create --type bonus`). Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.paid_within_the_year': 'The run is paid on {date}: the PTU of {year} is paid after 31 December {year}, once the year\'s profit is known. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.other_roles': 'Run {run} already pays the PTU of {year} from a sheet with other workers in --excluded, --eventual or --confidence. Name the same ones, or void that run (`mnemosine ptu void {run}`). Nothing was written.',
-  'error.VALIDATION_ERROR.ptu.run.position_average_missing': 'The PTU of {year} would be cut without a figure the law counts: {workers}. With less than three years of service, the cap also counts the average PTU of the last three years of their position (LFT art. 127 fr. VIII), and the program does not have it. Give it with --position-average <number>=<amount>, or =0 when nobody in that position was paid PTU; or leave them for a later run with --unclaimed. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.run.position_average_missing': 'The PTU of {year} would be cut without a figure the law counts: {workers}. {paid_positions, plural, =0 {No position on file was paid PTU from {from} to {to}.} other {Positions with PTU on file from {from} to {to}: {positions}.}}{unplaced_workers, plural, =0 {} other { Paid PTU in those years with no position on file on the pay date: {unplaced}. An average would leave them out, so the ledger gives none until their position is recorded.}} With less than three years of service, the cap also counts the average PTU of the last three years of their position (LFT art. 127 fr. VIII), and the program does not have it. Give it with --position-average <number>=<amount>, or =0 when nobody in that position was paid PTU; or, if a position is missing or written differently in the employee file, record it from the day it was held with `mnemosine employee edit <number> --position <text> --position-from <date>`, and a ledger that covers those years gives it; or leave them for a later run with --unclaimed. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.run.position_average_lost': 'Pay run {run} pays the PTU of {year} cut by a cap that is now short of a figure the law counts: {workers}. {paid_positions, plural, =0 {No position on file was paid PTU from {from} to {to}.} other {Positions with PTU on file from {from} to {to}: {positions}.}}{unplaced_workers, plural, =0 {} other { Paid PTU in those years with no position on file on the pay date: {unplaced}. An average would leave them out, so the ledger gives none until their position is recorded.}} With less than three years of service, the cap also counts the average PTU of the last three years of their position (LFT art. 127 fr. VIII). If the run is not approved, calculate it again with `mnemosine ptu run`, giving the average with --position-average <number>=<amount>, or =0 when nobody in that position was paid PTU. If it is approved and its money has not left, void it first (`mnemosine ptu void {run}`). If its money has already left, mark it as paid (`POST /v1/payroll/pay-runs/{run}/mark-paid`): its entry then records what was paid. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.unclaimed_without_share': '--unclaimed names {workers}: no worker with that number has a share to pay in the PTU of {year}. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.nobody_left': 'No worker is left to pay in the PTU of {year}: each one with a share is in another run or in --unclaimed. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.typed_line': 'The PTU of {year} has its `ptu close`, so its amounts come from the distribution sheet and are not typed. Take the `ptu` lines out and pay it with `mnemosine ptu run <pay-run> --year {year}`, in a bonus run. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.paid_twice': 'Pay run {run} pays the PTU of {year} to workers another run already pays: {workers}. Calculate it again with `mnemosine ptu run {run} --year {year}`, or void one of the two. Nothing was written.',
-  'error.VALIDATION_ERROR.ptu.run.not_the_sheet': 'Pay run {run} no longer ties to the PTU sheet of {year} (paid ≠ sheet): {workers}. If it is not approved, calculate it again with `mnemosine ptu run`; if it is, void it first (`mnemosine ptu void {run}`). Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.run.not_the_sheet': 'Pay run {run} no longer ties to the PTU sheet of {year} (paid ≠ sheet): {workers}. If it is not approved, calculate it again with `mnemosine ptu run`. If it is approved and its money has not left, void it first (`mnemosine ptu void {run}`). If its money has already left, mark it as paid (`POST /v1/payroll/pay-runs/{run}/mark-paid`): its entry then records what was paid. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.provision_short': 'Pay run {run} pays {amount} of PTU of {year} and the provision {account} holds {held} for that year. Post the `ptu close` of {year} for what the sheet distributes and try again: the difference is never charged to expense here. Nothing was written.',
   'help.ptu.void.description': 'Void an unpaid PTU run: its entries are reversed and the PTU provision comes back',
   'help.ptu.void.argument.pay_run': 'id of the run that `ptu run` calculated',
@@ -14072,7 +14108,7 @@ WHAT IS RECORDED
   'help.payroll.accrue.option.period': 'period to accrue: 2026-03, or any unambiguous part of its name',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data: employee edit and entity edit --imss-registration (issue #92) ----
   'help.employee.edit.description':
-    'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, integrated daily wage, SAT contract and regime, employee number, RFC, CURP, NSS; declare a Mexican employee\'s minimum-wage zone; or record a US employee\'s new Form W-4',
+    'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, integrated daily wage, SAT contract and regime, employee number, position, RFC, CURP, NSS; declare a Mexican employee\'s minimum-wage zone; or record a US employee\'s new Form W-4',
   'help.employee.edit.argument.employee': 'employee number or id',
   'help.employee.edit.option.postal_code': 'postal code of the fiscal address, as on the tax status certificate (5 digits)',
   'help.employee.edit.option.reason': 'justification recorded in the audit trail',
@@ -14084,6 +14120,8 @@ WHAT IS RECORDED
     '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
     "  A worker of a border entity who works in the general zone:\n" +
     '    mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Works at the Querétaro plant"\n' +
+    '  A new position, from the day they hold it; the one before stays in the history:\n' +
+    '    mnemosine employee edit E-0042 --position "Cajera" --position-from 2026-03-01\n' +
     '  An asimilado recorded with the regime of a wage earner:\n' +
     '    mnemosine employee edit E-0042 --sat-contract 09 --sat-regime 09\n' +
     '  RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:\n' +
@@ -14098,12 +14136,35 @@ WHAT IS RECORDED
   'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
   'help.employee.edit.option.work_state': "the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)",
   'payroll.employee.edit.nothing_to_set':
-    'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone, --sat-contract, --sat-regime, --number or --file (RFC, CURP, NSS), or --w4 (the Form W-4).',
+    'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone, --sat-contract, --sat-regime, --number, --position with --position-from, or --file (RFC, CURP, NSS), or --w4 (the Form W-4).',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · employee edit --sbc (issue #92) ----
   'help.employee.edit.option.sbc':
     'integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI',
   // ---- end of MNE-001-1029 ----
+  // ---- MNE-001-1375 · employee edit --position (issue #1379) ----
+  'help.employee.edit.option.position':
+    'the position they hold, such as "Cajera": the Puesto of the payroll CFDI, and the one whose average PTU caps a worker with less than three years; needs --position-from',
+  'help.employee.edit.option.position_from':
+    'the day they hold it from (YYYY-MM-DD), between their hire date and today, or their leaving date; a day before a position already on file adds to the history and leaves the one on file',
+  'payroll.employee.edit.position_needs_its_date':
+    'A position goes with the day it is held from: give --position <text> and --position-from <YYYY-MM-DD> together. Nothing was written.',
+  'payroll.employee.edit.position_from_not_a_date': '--position-from "{value}" is not a date: use YYYY-MM-DD. Nothing was written.',
+  'payroll.employee.edit.position_from_out_of_range':
+    '--position-from {value} is out of range: a position is held from the hire date ({hired}) at the earliest, and is recorded once it has begun ({today} at the latest). Nothing was written.',
+  'payroll.employee.edit.position_from_after_leaving':
+    '--position-from {value} is after the leaving date of the employee ({left}): a position is held while the job lasts. Nothing was written.',
+  /** POST /employees: a body that names the position as the column does was a 201 that dropped it. */
+  'error.VALIDATION_ERROR.employee.position_text':
+    'The position of an employee has 1 to 100 characters with no vertical bar, once its spaces are single. Nothing was written.',
+  'error.VALIDATION_ERROR.employee.position_type':
+    'The field "position" is a text of 1 to 100 characters, and what came is {got, select, null {null} array {a list} object {an object} number {a number} boolean {true or false} other {something else}}. Leave the field out when there is no position to record. Nothing was written.',
+  'error.VALIDATION_ERROR.employee.position_field':
+    'The position of an employee travels in the field "position"; "puesto" is not a field of this request. Nothing was written.',
+  /** POST /employees: a body that said since when was a 201 that recorded the position from the hire date. */
+  'error.VALIDATION_ERROR.employee.position_from_field':
+    'A hire holds its position from "hire_date"; "position_from" is not a field of this request. Record a position that begins later with `mnemosine employee edit <number> --position <text> --position-from <date>`. Nothing was written.',
+  // ---- end of MNE-001-1375 ----
   // ---- decision review #1509 · employee edit --minimum-wage-zone ----
   'help.employee.edit.option.minimum_wage_zone':
     "{zones}: the minimum-wage area where a Mexican employee works, when it is not the entity's; it measures their IMSS old-age band (LSS art. 28, LFT art. 92)",
@@ -16673,6 +16734,22 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.legal_parameters.fix':
     'mnemosine legal-parameter import <file.json> --source <official URL>  (each row with its date of entry; see what is loaded with mnemosine legal-parameter list)',
   // ---- end of MNE-001-328 ----
+  'doctor.grouping_codes.ok':
+    '{count, plural, other {the # codes of the Anexo 24 are in force on every day running now in some time zone, {first} to {last}: a code outside them is refused or warned about}}',
+  /** `checked` says on which of those days some code is in force, on the list or not: on the others nothing is checked. */
+  'doctor.grouping_codes.in_force':
+    '{loaded} of the {listed, plural, other {#}} codes of the Anexo 24 are in force on every day running now in some time zone, {first} to {last}: {checked, select, none {any code is saved without being checked} some {on one of those days any code is saved without being checked, and on the others a valid one can be refused or warned about} other {a valid one can be refused or warned about}}',
+  'doctor.grouping_codes.missing': '{count, plural, one {# is not loaded} other {# are not loaded}}',
+  'doctor.grouping_codes.ended':
+    '{count, plural, one {# is loaded with an end that leaves out one of those days} other {# are loaded with an end that leaves out one of those days}}: {codes}{more, plural, =0 {} other {, and # more}}',
+  'doctor.grouping_codes.others':
+    '{count, plural, one {# code that is not on the list is in force too} other {# codes that are not on the list are in force too}}, and accepted: {codes}{more, plural, =0 {} other {, and # more}}',
+  'doctor.grouping_codes.ended_fix':
+    'somebody gave those codes their end, and npm run migrate leaves it. Find out why: one the SAT withdrew stays as it is. For the ones it still lists, this adds a row with the days it says and changes none, in the database it names and only if nothing changed since (take the others out of it): {command}',
+  'doctor.grouping_codes.ended_unproven':
+    'somebody gave those codes their end, and npm run migrate leaves it. Find out why: one the SAT withdrew stays as it is. To put back the ones it still lists, a proof of which database this is is missing: {why}',
+  'doctor.grouping_codes.ended_voided':
+    '{count, plural, one {the last row of # code starts on the day shown and is voided, so no row can put it in force that day} other {the last rows of # codes start on the day shown and are voided, so no row can put them in force that day}}: {codes}{more, plural, =0 {} other {, and # more}}. Run `doctor` again once that day is over in every time zone, at 12:00 UTC of the next one',
   // ==== doctor and init name each check by a key of its id (MNE-001-813, issue #153, part 1) ====
   //
   // `doctor.check.<id>` is the label of the check whose id is <id>, hyphens
@@ -16715,6 +16792,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   /** The program's own name; the Spanish label says what it is. */
   'doctor.check.anexo24_xsd_validator_on_path': 'xmllint',
   'doctor.check.legal_parameters_in_force_today': 'Legal parameters',
+  'doctor.check.sat_grouping_codes_loaded': 'SAT grouping codes',
   'doctor.check.payroll_account_mapping': 'Payroll GL mapping',
   'doctor.check.sat_code_mappings': 'SAT product-code mapping',
   'doctor.check.employer_tax_liabilities': 'Employer tax liabilities (USA)',
@@ -17317,6 +17395,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'anexo24.seal.done':
     'Sealed with the e.firma (certificate {certificate}): Sello, noCertificado and Certificado are set, ' +
     'and the file validates against the SAT XSD.',
+  'anexo24.seal.envelope_type':
+    'The balance sealed is the {type, select, C {amended one (C)} other {normal one (N)}}{chosen, select, given {} other {: the one generated last for this period, since no --type was given}}.',
   'anexo24.seal.nothing_filed':
     'NOTHING WAS FILED WITH THE SAT. The SAT has no web service to receive this file: upload it ' +
     'yourself in the SAT portal (Contabilidad electrónica) and keep the acknowledgement of receipt.',
@@ -17443,7 +17523,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'e_accounting.subledger.blocked':
     'No deliverable file was produced: {blocking, plural, one {# blocking finding} other {# blocking findings}} above. Fix what they name and generate again.',
   // --- end of MNE-001-667 ---
-  'help.e_accounting.seal.option.type': 'envelope type of the archived balance: N normal, C amended',
+  'help.e_accounting.seal.option.type': 'envelope type of the archived balance: N normal, C amended (without it, the one generated last)',
   'help.e_accounting.seal.option.closing': 'the year-end balance, archived as month 13',
   'help.e_accounting.seal.option.output': 'also write the sealed XML to this path, or the ZIP the SAT asks for if it ends in .zip',
 

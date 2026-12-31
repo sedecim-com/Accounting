@@ -397,7 +397,7 @@ describe('employee edit', () => {
   it('with nothing to set it refuses by key before touching the database', async () => {
     await run(['employee', 'edit', 'E-0042']);
     expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
-    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone, --sat-contract, --sat-regime, --number or --file/);
+    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone, --sat-contract, --sat-regime, --number, --position with --position-from, or --file/);
     expect(setEmployeeFiscalData).not.toHaveBeenCalled();
   });
 
@@ -411,6 +411,20 @@ describe('employee edit', () => {
       'E-0042', { tipo_contrato_sat: '09', tipo_regimen_sat: '09', employee_number: 'E-43' }, SCOPE, { userId: 'U1', reason: undefined }
     );
     expect(rowsOf()[0]).toMatchObject({ number: 'E-43', tipo_contrato_sat: '09', tipo_regimen_sat: '09' });
+  });
+
+  it('MNE-001-1375: --position and --position-from reach the writer together, and hiring takes the position in its file', async () => {
+    setEmployeeFiscalData.mockResolvedValueOnce({
+      id: RECORD.id, employee_number: 'E-0042', values: { position: 'Cajera', position_from: '2026-03-01' },
+    });
+    await run(['employee', 'edit', 'E-0042', '--position', 'Cajera', '--position-from', '2026-03-01', '--json']);
+    expect(errors).toEqual([]);
+    expect(rowsOf()[0]).toEqual({ number: 'E-0042', position: 'Cajera', position_from: '2026-03-01', id: RECORD.id });
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith(
+      'E-0042', { position: 'Cajera', position_from: '2026-03-01' }, SCOPE, { userId: 'U1', reason: undefined }
+    );
+    const hire = { employee_number: 'E-1', first_name: 'Ana', last_name: 'Ruiz', hire_date: '2026-03-01', country_code: 'MX', position: 'Cajera' };
+    expect(readEmployeeDraft(JSON.stringify(hire), {})).toMatchObject({ position: 'Cajera' });
   });
 
   // MNE-001-1029: the integrated daily wage the payroll CFDI states and the IMSS quotas are computed on.

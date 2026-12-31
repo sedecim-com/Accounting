@@ -300,7 +300,11 @@ describe('CtaCatalogo 1.3', () => {
       const r = construirCatalogoCuentas(
         entrada([cuenta({ code: '100', codigo_agrupador_sat: '101.01', estado_agrupador: 'fuera_de_catalogo' })])
       );
-      expect(r.hallazgos.find((h) => h.regla === 'CAT-AGRUPADOR-FUERA-DE-CATALOGO')?.severidad).toBe('bloquea');
+      const h = r.hallazgos.find((x) => x.regla === 'CAT-AGRUPADOR-FUERA-DE-CATALOGO');
+      expect(h?.severidad).toBe('bloquea');
+      // MNE-001-1378: 101.01 is on the SAT's list, so what refuses it is the catalogue loaded here.
+      expect(h?.mensaje).toContain('cargado en esta instalación');
+      expect(h?.mensaje).not.toContain('autoridad');
     });
 
     it('a code off the XSD list too is reported once, by CAT-CODAGRUP-ENUM', () => {

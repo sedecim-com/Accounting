@@ -58,6 +58,7 @@ export function employeeRecordRow(e: Record<string, unknown>, redacted: boolean)
     sbc: e.sbc ?? '',
     sat_regime: e.tipo_regimen_sat ?? '',
     risk_class: e.riesgo_puesto ?? '',
+    position: e.position ?? '',
     work_state: e.work_state ?? '',
     salary_type: e.salary_type,
     annual_salary: e.annual_salary ?? '',

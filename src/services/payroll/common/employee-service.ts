@@ -5,6 +5,7 @@ import { encrypt } from '../../../utils/encryption.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
 import { registrarAuditoria } from '../../audit/audit-log.js';
 import { todayFor } from '../../policy/today.js';
+import { isRealCalendarDate, toCalendarDate } from '../../../utils/calendar-date.js';
 import { parseW4, type FormW4 } from '../usa/federal/w4.js';
 import { individualTin } from '../../ap/individual-tin.js';
 import { MINIMUM_WAGE_ZONES } from '../../../database/enums.js';
@@ -46,6 +47,8 @@ export interface EmployeeInput {
   tipo_contrato_sat?: string;
   tipo_jornada_sat?: string;
   riesgo_puesto?: string;
+  /** The position they hold from `hire_date` on (MNE-001-1375). */
+  position?: string;
   infonavit_credit_number?: string;
   infonavit_credit_type?: 'factor' | 'vsm' | 'pesos';
   infonavit_credit_value?: number;
@@ -94,9 +97,10 @@ export async function createEmployee(
   const ssn = input.ssn ? parseEmployeeSsn(input.ssn) : null;
   // The W-4 as the form holds it, refused by key otherwise, before anything is written (MNE-001-976).
   const w4 = parseW4(input.w4_data);
+  const hire = { ...input, position: input.position === undefined ? undefined : parseEmployeePosition(input.position) };
   return opts.client
-    ? insertEmployee(opts.client, input, w4, ssn)
-    : withTransaction((client) => insertEmployee(client, input, w4, ssn));
+    ? insertEmployee(opts.client, hire, w4, ssn)
+    : withTransaction((client) => insertEmployee(client, hire, w4, ssn));
 }
 
 /**
@@ -140,7 +144,7 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: F
       infonavit_credit_number, infonavit_credit_type, infonavit_credit_value,
       ssn_encrypted, w4_data, work_state, residence_state, work_city,
       salary_type, annual_salary, hourly_rate, currency_code, pay_schedule_id,
-      bank_account_encrypted, bank_name, created_by, minimum_wage_zone, postal_code, is_exempt_fit
+      bank_account_encrypted, bank_name, created_by, minimum_wage_zone, postal_code, is_exempt_fit, puesto
     ) VALUES (
       $1, $2, $3, $4,
       $5, $6, $7, $8, $9,
@@ -149,7 +153,7 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: F
       $20, $21, $22,
       $23, $24::jsonb, $25, $26, $27,
       $28, $29, $30, $31, $32,
-      $33, $34, $35, $36, $37, $38
+      $33, $34, $35, $36, $37, $38, $39
     )`,
     [
       id, input.tenant_id, input.entity_id, input.employee_number,
@@ -163,7 +167,7 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: F
       input.currency_code || (input.country_code === 'MX' ? 'MXN' : 'USD'), input.pay_schedule_id || null,
       bankEncrypted, input.bank_name || null, input.created_by, input.minimum_wage_zone ?? null,
       input.postal_code === undefined ? null : parseEmployeePostalCode(input.postal_code),
-      w4.exempt === true,
+      w4.exempt === true, input.position ?? null,
     ]
   );
 
@@ -173,6 +177,19 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: F
      VALUES ($1, $2, $3, $4, $5, 'initial', $6)`,
     [id, input.hire_date, input.salary_type || 'salary', input.annual_salary || null, input.hourly_rate || null, input.created_by]
   );
+
+  // The position starts its history where `employee edit --position` goes on with it.
+  if (input.position !== undefined) {
+    await registrarAuditoria(client, {
+      tenantId: input.tenant_id,
+      legalEntityId: input.entity_id,
+      userId: input.created_by,
+      action: 'create',
+      entityType: 'employees',
+      entityId: id,
+      newValues: { puesto: input.position, position_from: toCalendarDate(input.hire_date) },
+    });
+  }
 
   return id;
 }
@@ -201,7 +218,7 @@ export async function getEmployee(id: string, scope: Scope): Promise<Record<stri
     { idColumn: UUID_RE.test(id) ? 'id' : 'employee_number', columns: `id, tenant_id, entity_id, employee_number,
             first_name, last_name, second_last_name, email, phone,
             hire_date, termination_date, status, country_code,
-            rfc, curp, nss, sbc, tipo_regimen_sat, riesgo_puesto,
+            rfc, curp, nss, sbc, tipo_regimen_sat, riesgo_puesto, puesto AS position,
             infonavit_credit_number, infonavit_credit_type, infonavit_credit_value,
             w4_data, work_state, residence_state, work_city,
             salary_type, annual_salary, hourly_rate, currency_code, pay_schedule_id,
@@ -277,6 +294,26 @@ export function riskClassOf(value: string): string | null {
   return v === '99' ? '99' : null;
 }
 
+/**
+ * A position as it may be typed: 1 to 100 characters with no vertical bar once its spaces are single, as the payroll
+ * CFDI takes it. A run of spaces counts as one, so the REST schema, the file of `employee create` and `employee edit`
+ * measure the same. `u`: a character is a code point, as the XSD of the SAT and the column count it, not a UTF-16 unit.
+ */
+export const EMPLOYEE_POSITION = /^\s*[^|\s](?:[^|\s]|\s+(?=[^|\s])){0,99}\s*$/u;
+
+/** The name of a position, one space between words. */
+export function parseEmployeePosition(value: unknown): string {
+  // `employee create --file` hands over whatever the JSON holds. The refusal says the type and never the value: it may hold anything.
+  if (typeof value !== 'string') {
+    const got = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.position_type', params: { got } }, 'position');
+  }
+  if (!EMPLOYEE_POSITION.test(value)) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.fiscal_datum_invalid', params: { field: 'position', value } }, 'position');
+  }
+  return value.trim().replace(/\s+/g, ' ');
+}
+
 /** The data `employee edit` sets: the payroll CFDI's receiver, and the employee's minimum-wage zone. */
 export interface EmployeeFiscalPatch {
   postal_code?: string;
@@ -298,6 +335,14 @@ export interface EmployeeFiscalPatch {
   /** A Mexican employee's c_TipoContrato and c_TipoRegimen (MNE-001-1039); the contract also decides their IMSS quotas and subsidy in the next run. */
   tipo_contrato_sat?: string;
   tipo_regimen_sat?: string;
+  /**
+   * The position and the day they hold it from (MNE-001-1375), for the payroll
+   * CFDI and the average the PTU cap takes. Each needs the other. The column keeps
+   * the current one, so it is written only when no position on the trail begins
+   * later; the audit trail, each one with its day, which the PTU sheet reads.
+   */
+  position?: string;
+  position_from?: string;
   /** The employer's own number of the employee, unique in the tenant: the CFDI's NumEmpleado (MNE-001-1039). */
   employee_number?: string;
 }
@@ -344,6 +389,16 @@ export function parseEmployeeFiscalPatch(patch: Omit<EmployeeFiscalPatch, 'w4_da
     if (value === undefined) continue;
     out[field] = country === 'MX' && keys.includes(value.trim()) ? value.trim() : refuse(field, value);
   }
+  if (patch.position !== undefined || patch.position_from !== undefined) {
+    if (patch.position === undefined || patch.position_from === undefined) {
+      throw new ValidationError({ key: 'payroll.employee.edit.position_needs_its_date' }, 'position_from');
+    }
+    out.position = parseEmployeePosition(patch.position);
+    out.position_from = patch.position_from.trim();
+    if (!isRealCalendarDate(out.position_from)) {
+      throw new ValidationError({ key: 'payroll.employee.edit.position_from_not_a_date', params: { value: patch.position_from } }, 'position_from');
+    }
+  }
   if (patch.employee_number !== undefined) {
     // The column takes 30 characters; a Mexican employee's number goes on the payroll CFDI, whose schema takes 15.
     const v = patch.employee_number.trim();
@@ -353,11 +408,48 @@ export function parseEmployeeFiscalPatch(patch: Omit<EmployeeFiscalPatch, 'w4_da
   return out;
 }
 
-/** The columns `setEmployeeFiscalData` reads before it writes, besides the employee's number: one per field of `EmployeeFiscalPatch`, and the W-4's exemption. */
+/** The columns `setEmployeeFiscalData` reads before it writes, besides the employee's number: one per field of `EmployeeFiscalPatch` but the position's day, and the W-4's exemption. */
 const FISCAL_COLUMNS = [
   'postal_code', 'rfc', 'curp', 'nss', 'riesgo_puesto', 'work_state', 'sbc', 'w4_data', 'is_exempt_fit', 'minimum_wage_zone',
-  'tipo_contrato_sat', 'tipo_regimen_sat',
+  'tipo_contrato_sat', 'tipo_regimen_sat', 'puesto',
 ];
+
+/**
+ * THE POSITION HELD ON A DAY (MNE-001-1375). The employee file keeps the
+ * position on file today; each one recorded with its day stays on the audit
+ * trail, and who needs the position of another day reads it there with the two
+ * pieces below, so the rule is written once: the PTU sheet (ptu-distribution.ts)
+ * and the payroll receipt (its generator, under payroll/mx).
+ *
+ * `positionTrail` is the rows of the trail that record a position, for a
+ * statement that names them `held`: the employee, the position, the day it
+ * begins, the one the file held until then (on a record that replaced it) and
+ * when it was recorded. They are always read of one legal entity: the trail also
+ * keeps the body of every REST request, which names none, and what a body says
+ * of a position is not a record of it. `tenant`, `entity` and `employee` (to read
+ * one alone) are SQL.
+ */
+export const positionTrail = (bound: { tenant: string; entity: string; employee?: string }): string =>
+  `SELECT a.entity_id AS employee_id, a.new_values->>'puesto' AS position, (a.new_values->>'position_from')::date AS since,
+          a.old_values->>'puesto' AS before, a."timestamp" AS at
+     FROM audit_log a
+    WHERE a.tenant_id = ${bound.tenant} AND a.legal_entity_id = ${bound.entity}
+      AND a.entity_type = 'employees'${bound.employee === undefined ? '' : ` AND a.entity_id = ${bound.employee}`}
+      AND a.new_values ? 'position_from'`;
+
+/**
+ * The position employee `e` held on `day`, as recorded: of the ones the trail
+ * keeps with their day, the one that begins last among those that had begun,
+ * whenever it was recorded, and of two that begin the same day the one recorded
+ * last, so a correction wins over what it corrects; before the first, the one
+ * on file until then. A position with no trail is the one of the column. Reads
+ * `held` (`positionTrail`) and the alias `e` of `employees`.
+ */
+export const positionOn = (day: string): string => `(CASE
+  WHEN EXISTS (SELECT 1 FROM held h WHERE h.employee_id = e.id) THEN COALESCE(
+    (SELECT h.position FROM held h WHERE h.employee_id = e.id AND h.since <= ${day} ORDER BY h.since DESC, h.at DESC LIMIT 1),
+    (SELECT h.before FROM held h WHERE h.employee_id = e.id ORDER BY h.at LIMIT 1))
+  ELSE e.puesto END)`;
 
 /** An identifier keeps its last three characters in the audit trail and on the screen, as `employee show` does. */
 const MASKED: ReadonlySet<string> = new Set(['rfc', 'curp', 'nss']);
@@ -372,7 +464,9 @@ const shown = (field: string, value: unknown): unknown =>
  * run also takes for the IMSS quotas), which the stamp refuses to write as
  * zeros or a placeholder; the SAT contract and regime and the employee's
  * number, which it refuses when the SAT would (#1340, MNE-001-1039); a
- * Mexican employee's own minimum-wage zone (#1509); and a US employee's new
+ * Mexican employee's own minimum-wage zone (#1509); the position, from a day
+ * between the hire and the entity's today and never after the leaving date
+ * (MNE-001-1375); and a US employee's new
  * Form W-4 (MNE-001-976), which replaces the one on file with
  * `employees.is_exempt_fit` beside it, from its
  * `effective_from` (default: the entity's today; Pub 15 §9). Read
@@ -391,18 +485,46 @@ export async function setEmployeeFiscalData(
   // The W-4 is read before the database, as the other data are.
   const w4 = rawW4 === undefined ? undefined : parseW4(rawW4);
   return withTransaction(async (client) => {
-    const before = await requireByIdInScope<Record<string, unknown> & { id: string; employee_number: string; entity_id: string; country_code: string }>(
+    const before = await requireByIdInScope<Record<string, unknown> & {
+      id: string; employee_number: string; entity_id: string; country_code: string; hire_date: Date | string; termination_date: Date | string | null;
+    }>(
       'employees',
       ref,
       scope,
       {
         client,
         idColumn: UUID_RE.test(ref) ? 'id' : 'employee_number',
-        columns: ['id', 'employee_number', 'entity_id', 'country_code', ...FISCAL_COLUMNS].join(', '),
+        columns: ['id', 'employee_number', 'entity_id', 'country_code', 'hire_date', 'termination_date', ...FISCAL_COLUMNS].join(', '),
         forUpdate: true,
       }
     );
-    const changes: Record<string, unknown> = { ...parseEmployeeFiscalPatch(fiscal, before.country_code) };
+    const { position, position_from: since, ...parsed } = parseEmployeeFiscalPatch(fiscal, before.country_code);
+    const changes: Record<string, unknown> = { ...parsed };
+    if (since !== undefined) {
+      const hired = toCalendarDate(before.hire_date);
+      const today = await todayFor({ tenantId: scope.tenantId, entityId: before.entity_id }, { client });
+      if (since < hired || since > today) {
+        throw new ValidationError({ key: 'payroll.employee.edit.position_from_out_of_range', params: { value: since, hired, today } }, 'position_from');
+      }
+      const left = before.termination_date === null ? null : toCalendarDate(before.termination_date);
+      if (left !== null && since > left) {
+        throw new ValidationError({ key: 'payroll.employee.edit.position_from_after_leaving', params: { value: since, left } }, 'position_from');
+      }
+      // The column is the position on file today. A record that begins before one the
+      // trail already keeps is history: it goes to the trail and leaves the column alone.
+      // One that begins after the leaving, recorded before the leaving was, never began.
+      const { rows: later } = await client.query(
+        `SELECT 1 FROM audit_log a
+          WHERE a.tenant_id = $1 AND a.legal_entity_id = $2 AND a.entity_type = 'employees' AND a.entity_id = $3
+            AND a.new_values ? 'position_from' AND (a.new_values->>'position_from')::date > $4::date
+            AND ($5::date IS NULL OR (a.new_values->>'position_from')::date <= $5::date)
+          LIMIT 1`,
+        [scope.tenantId, before.entity_id, before.id, since, left]
+      );
+      if (later.length === 0) changes.puesto = position;
+    }
+    // What the trail keeps of a position, whether or not it is the one on file today.
+    const dated = since === undefined ? {} : { puesto: position, position_from: since };
     if (w4 !== undefined) {
       // A new W-4 replaces the one on file; paychecks already calculated keep their figures.
       w4.effective_from ??= await todayFor({ tenantId: scope.tenantId, entityId: before.entity_id }, { client });
@@ -411,17 +533,20 @@ export async function setEmployeeFiscalData(
     }
     // The column names come from the parsed patch's own keys, never from the caller.
     const columns = Object.keys(changes);
-    if (columns.length === 0) throw new ValidationError({ key: 'payroll.employee.edit.nothing_to_set' });
-    const updated = await client.query(
-      `UPDATE employees SET ${columns.map((c, i) => `${c} = $${i + 1}`).join(', ')}, updated_at = NOW()
-        WHERE id = $${columns.length + 1} AND tenant_id = $${columns.length + 2} AND entity_id = $${columns.length + 3}`,
-      [...columns.map((c) => changes[c]), before.id, scope.tenantId, before.entity_id]
-    ).catch((error: unknown) => {
-      // UNIQUE (tenant_id, employee_number), the only unique column this writes.
-      if ((error as { code?: string }).code !== '23505') throw error;
-      throw new ConflictError({ key: 'payroll.employee.edit.number_taken', params: { number: String(changes.employee_number) } });
-    });
-    if (updated.rowCount !== 1) throw new NotFoundError('Employee', ref);
+    if (columns.length === 0 && since === undefined) throw new ValidationError({ key: 'payroll.employee.edit.nothing_to_set' });
+    // A position of the past, given alone, changes no column: only the trail is written.
+    if (columns.length > 0) {
+      const updated = await client.query(
+        `UPDATE employees SET ${columns.map((c, i) => `${c} = $${i + 1}`).join(', ')}, updated_at = NOW()
+          WHERE id = $${columns.length + 1} AND tenant_id = $${columns.length + 2} AND entity_id = $${columns.length + 3}`,
+        [...columns.map((c) => changes[c]), before.id, scope.tenantId, before.entity_id]
+      ).catch((error: unknown) => {
+        // UNIQUE (tenant_id, employee_number), the only unique column this writes.
+        if ((error as { code?: string }).code !== '23505') throw error;
+        throw new ConflictError({ key: 'payroll.employee.edit.number_taken', params: { number: String(changes.employee_number) } });
+      });
+      if (updated.rowCount !== 1) throw new NotFoundError('Employee', ref);
+    }
     const masked = (values: Record<string, unknown>): Record<string, unknown> =>
       Object.fromEntries(columns.map((c) => [c, shown(c, values[c] ?? null)]));
     await registrarAuditoria(client, {
@@ -432,10 +557,13 @@ export async function setEmployeeFiscalData(
       entityType: 'employees',
       entityId: before.id,
       oldValues: masked(before),
-      newValues: masked(changes),
+      newValues: { ...masked(changes), ...dated },
       reason: audit.reason,
     });
-    return { id: before.id, employee_number: (changes.employee_number as string | undefined) ?? before.employee_number, values: masked(changes) };
+    // The answer names the datum `position`, as every JSON surface does; the column and the trail keep their name.
+    const answered = Object.fromEntries(Object.entries(masked(changes)).filter(([column]) => column !== 'puesto'));
+    const values = since === undefined ? answered : { ...answered, position, position_from: since };
+    return { id: before.id, employee_number: (changes.employee_number as string | undefined) ?? before.employee_number, values };
   });
 }
 
@@ -452,7 +580,7 @@ export async function listEmployees(
   const result = await query(
     `SELECT id, employee_number, first_name, last_name, email, hire_date,
             status, country_code, salary_type, annual_salary, hourly_rate,
-            currency_code, pay_schedule_id, work_state
+            currency_code, pay_schedule_id, work_state, puesto AS position
      FROM employees ${where}
      ORDER BY last_name, first_name, employee_number
      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -509,6 +637,12 @@ export async function updateSalary(
  * Mismo defecto y misma cura que `updateSalary`, y con más consecuencia: dar de
  * baja es lo que dispara el finiquito. Medido: la plantilla de la sociedad
  * hermana pasaba de `active` a `terminated` con un 200.
+ *
+ * The position on file becomes the one held on the day of leaving
+ * (MNE-001-1375), read from the trail: one recorded to begin after it never
+ * began. An employee with no position on the trail keeps the one of the column.
+ * The row is locked before the trail is read, as `setEmployeeFiscalData` locks
+ * it before it writes there, so a position being recorded at that moment counts.
  */
 export async function terminateEmployee(
   employeeId: string,
@@ -517,12 +651,20 @@ export async function terminateEmployee(
   scope: Scope
 ): Promise<void> {
   const alcance = await condicionDeAlcance('employees', scope, 4);
-  const r = await query(
-    `UPDATE employees SET status = 'terminated', termination_date = $1, termination_reason = $2, updated_at = NOW()
-      WHERE id = $3 AND ${alcance.sql}`,
-    [terminationDate, reason, employeeId, alcance.valor]
-  );
-  if (r.rowCount === 0) throw new NotFoundError('Employee', employeeId);
+  const trail = positionTrail({ tenant: '$5', entity: '$6', employee: '$3' });
+  await withTransaction(async (client) => {
+    const { entity_id: entityId } = await requireByIdInScope<{ entity_id: string }>(
+      'employees', employeeId, scope, { client, columns: 'entity_id', forUpdate: true });
+    // The trail is read by the next statement, which sees what the writer of a position committed while this one waited for the row.
+    const r = await client.query(
+      `WITH held AS (${trail})
+       UPDATE employees e SET status = 'terminated', termination_date = $1, termination_reason = $2, updated_at = NOW(),
+              puesto = ${positionOn('$1::date')}
+        WHERE e.id = $3 AND ${alcance.sql}`,
+      [terminationDate, reason, employeeId, alcance.valor, scope.tenantId, entityId]
+    );
+    if (r.rowCount === 0) throw new NotFoundError('Employee', employeeId);
+  });
 }
 
 /** The employee a user is, for the routes that answer about whoever asks. */

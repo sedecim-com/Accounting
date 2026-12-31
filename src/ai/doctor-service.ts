@@ -9,7 +9,7 @@ import { REQUIRED_BUCKETS } from '../services/payroll/common/payroll-account-map
 import { sqlFiscalJurisdiction, sqlKeepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 import { LEGAL_PARAMETER_READERS } from '../services/jurisdiction/legal-parameter-readers.js';
 import { isLegalFigure } from '../services/jurisdiction/legal-parameters.js';
-import { toCalendarDate } from '../utils/calendar-date.js';
+import { daysRunningAt, toCalendarDate } from '../utils/calendar-date.js';
 import { LocalFileVault, SecretVaultError, getVault, vaultBackendName } from '../services/vault/index.js';
 import { VaultKeyError, readKeyFile } from '../services/vault/key-file.js';
 import { locateSecret, type SecretLocation } from '../services/vault/local-file.js';
@@ -20,6 +20,8 @@ import {
   describeWithholdingPlan,
   needsSync,
 } from '../services/accounting/withholding-accounts.js';
+import { backInForceCommand, databaseIdentity, unprovenDatabase } from '../database/back-in-force.js';
+import { groupingCodesState } from '../services/accounting/sat-agrupadores.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
 import { getPolicy } from '../services/policy/policy-service.js';
 import { isUnknownPolicyValue } from '../services/policy/policy-hint.js';
@@ -136,6 +138,7 @@ export const CHECK_IDENTITIES = {
   memoryVisibility: { id: 'precedents-outside-digest', get name(): string { return t('doctor.check.precedents_outside_digest'); } },
   memoryVsPolicies: { id: 'precedent-contradicts-policy', get name(): string { return t('doctor.check.precedent_contradicts_policy'); } },
   xsdValidator: { id: 'anexo24-xsd-validator-on-path', get name(): string { return t('doctor.check.anexo24_xsd_validator_on_path'); } },
+  groupingCodes: { id: 'sat-grouping-codes-loaded', get name(): string { return t('doctor.check.sat_grouping_codes_loaded'); } },
   legalParameters: { id: 'legal-parameters-in-force-today', get name(): string { return t('doctor.check.legal_parameters_in_force_today'); } },
 } as const satisfies Record<string, CheckIdentity>;
 
@@ -178,6 +181,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     checks.push(await overThePanel(CHECK_IDENTITIES.vatWithoutDocument, () => checkVatWithoutDocument()));
     checks.push(...(await checkLookupTables()));
     checks.push(await checkLegalParametersInForce(toCalendarDate(deps.now ?? new Date())));
+    checks.push(await checkGroupingCodes(deps.now ?? new Date()));
     checks.push(checkOrphanedCapability(deps));
     checks.push(checkConnectionTransport());
     checks.push(deps.cliConsistency ?? (await checkConsistenciaCli()));
@@ -815,6 +819,51 @@ export async function checkLegalParametersInForce(today: string): Promise<CheckR
     }),
     fix: t('doctor.legal_parameters.fix'),
   };
+}
+
+/**
+ * MNE-001-1378 (#1428) · the SAT's list of grouping codes is loaded. Without it
+ * `account map` saves any code with a warning, and the error shows up in the
+ * Anexo 24 file. `npm run migrate` loads what is missing; a code somebody ended it
+ * leaves alone, and only a person can say whether that end is right.
+ */
+export async function checkGroupingCodes(now: Date): Promise<CheckResult> {
+  // One list for every entity, each with its own day: it is looked at on all the days running now.
+  const days = daysRunningAt(now);
+  const { listed, loaded, missing, ended, others, checked } = await groupingCodesState(days);
+  const few = (codes: string[]) => ({ codes: codes.slice(0, 5).join(', '), more: Math.max(0, codes.length - 5) });
+  const foreign = others.length > 0 ? [t('doctor.grouping_codes.others', { count: others.length, ...few(others) })] : [];
+  if (loaded === listed) {
+    return {
+      ...CHECK_IDENTITIES.groupingCodes,
+      level: 'ok',
+      detail: [t('doctor.grouping_codes.ok', { count: loaded, ...days }), ...foreign].join('; '),
+    };
+  }
+  const detail = [
+    // What is in force decides whether a code is checked at all, not how many of the list are there.
+    t('doctor.grouping_codes.in_force', { loaded, listed, checked, ...days }),
+    ...(missing.length > 0 ? [t('doctor.grouping_codes.missing', { count: missing.length })] : []),
+    ...(ended.length > 0
+      ? [t('doctor.grouping_codes.ended', { count: ended.length, ...few(ended.map((e) => `${e.code} (${e.until})`)) })]
+      : []),
+    ...foreign,
+  ].join('; ');
+  const back = ended.flatMap((e) => (e.back === null ? [] : [{ code: e.code, back: e.back }]));
+  const voided = ended.filter((e) => e.back === null).map((e) => `${e.code} (${e.uncovered})`);
+  const fixes = missing.length > 0 ? ['npm run migrate'] : [];
+  if (back.length > 0) {
+    // The command names the database it is for: where that cannot be told, there is none to give.
+    const here = await databaseIdentity(query);
+    fixes.push(
+      here.identity === null
+        ? t('doctor.grouping_codes.ended_unproven', { why: unprovenDatabase(here) })
+        : t('doctor.grouping_codes.ended_fix', { command: backInForceCommand(back, here.identity) })
+    );
+  }
+  if (voided.length > 0) fixes.push(t('doctor.grouping_codes.ended_voided', { count: voided.length, ...few(voided) }));
+  const fix = fixes.join('; ');
+  return { ...CHECK_IDENTITIES.groupingCodes, level: 'warn', detail, ...(fix && { fix }) };
 }
 
 export async function checkLookupTables(): Promise<CheckResult[]> {

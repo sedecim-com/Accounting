@@ -110,9 +110,11 @@ printf '\nBACKUP_KEY_FILE=%s\n' "$HOME/mnemosine-keys/backup.key" >> .env
 npm run migrate
 ```
 
-It applies only the migrations your database does not have yet, and ends with `All migrations complete.` and `Applying isolation policies...`. It takes a lock first, so two runs at once never mix: the second one says that it is waiting, and goes on when the first ends.
+It applies only the migrations your database does not have yet, and ends with `All migrations complete.`, `Applying isolation policies...` and the SAT's grouping codes it added. From then on, an account cannot be given a code that is not among them, unless the panel says to warn only; one given before stays on its account until you change it. It takes a lock first, so two runs at once never mix: the second one says that it is waiting, and goes on when the first ends. If the last step but one, the policies, crosses with other work of PostgreSQL on the same tables, as its own cleaning, it says so and applies them again, up to three times.
 
-**If it ends in any other way, do not start the program**: it may say `Migration failed:` or `Hardening failed:`, or just stop with an error, as when it loses its connection. Go to [If a migration fails halfway](#if-a-migration-fails-halfway).
+**If it ends in any other way, do not start the program**: it may say `Migration failed:` or `Hardening failed:`, or just stop with an error, as when it loses its connection. Go to [If a migration fails halfway](#if-a-migration-fails-halfway). One case is simpler: with `Loading the SAT grouping codes failed:` every migration is in, and it is enough to run it again.
+
+**The grouping codes your accounts already have do not change.** If one of them is not on the list, `e-accounting catalog generate` names its account when you make the Anexo 24 file, as it did before. Correct it with `account map set <account> --scheme sat-agrupador --value <code>`.
 
 ## 6. Check it, and start again
 

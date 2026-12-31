@@ -1,6 +1,6 @@
 # Instalar una versión en producción
 
-> Gemela en español de [[Production-install]] · source_sha: 8837a0cd17fceea215bc59441b3faf78a10830b3
+> Gemela en español de [[Production-install]] · source_sha: 9ba013f32a9d39be749caa2f27e53b6180298d08
 
 Esta página instala una versión etiquetada de mnemosine en el equipo de un despacho, con `NODE_ENV=production`. Síguela de arriba abajo en **una sola terminal**: los pasos de adelante usan las variables que fijan los de atrás. Para un checkout de desarrollo, usa [[Puesta-en-marcha]].
 
@@ -143,7 +143,7 @@ TENANT=$(node dist/cli/mnemosine.js tenant list --quiet)
 node dist/cli/mnemosine.js init --yes --tenant "$TENANT" --entity "$ENTITY" --rfc "$RFC" --country MX --currency MXN
 ```
 
-`npm run migrate` termina con `All migrations complete.` y `Applying isolation policies...`. El despacho se crea antes de `init` para que tenga su propio nombre: sin él, `init` crea los dos y el despacho toma el nombre de la empresa.
+`npm run migrate` termina con `All migrations complete.`, `Applying isolation policies...` y los códigos agrupadores del SAT que cargó (los 1080 del Anexo 24 de la RMF 2026, DOF del 13 de enero de 2026; los códigos se comprueban contra ellos desde el 2026-01-01). El despacho se crea antes de `init` para que tenga su propio nombre: sin él, `init` crea los dos y el despacho toma el nombre de la empresa.
 
 `init` crea la empresa con su catálogo de cuentas y su ejercicio fiscal, y escribe `MNEMOSINE_TENANT` en `.env`. Termina con las mismas comprobaciones del paso 7.
 

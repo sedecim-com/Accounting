@@ -3,11 +3,15 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { Command } from 'commander';
+import express from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
+import { auditLogMiddleware } from '../../src/api/rest/middleware/audit.js';
+import payrollRouter from '../../src/api/rest/routes/payroll.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { setEmployeeFiscalData } from '../../src/services/payroll/common/employee-service.js';
@@ -52,6 +56,7 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
   let wageEarner: { id: string; paycheck: string };
   let asimilado: { id: string; paycheck: string };
   let noWage: { id: string; paycheck: string };
+  let november: { schedule: string; period: string };
   const pac = vi.spyOn(pacRouter, 'stamp');
 
   async function stamp(paycheckId: string): Promise<string> {
@@ -98,6 +103,11 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
          'XOJI740919U48', 'XOJI740919MQTDMN01', $8, $5, $6, $7, 'salary', 'MXN', '76028')`,
       [id, f.tenantId, f.entityId, number, contract, regime, scheduleId, sbc]
     );
+    return { id, paycheck: await paycheckOf(id, periodId) };
+  }
+
+  /** One paycheck of 6,000.00 of the employee, calculated by the service, in an approved run. */
+  async function paycheckOf(employee: string, periodId: string): Promise<string> {
     const runId = uuidv4();
     await query(
       `INSERT INTO pay_runs (id, tenant_id, pay_period_id, run_type, status, tax_year_used, created_by)
@@ -105,11 +115,11 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
       [runId, f.tenantId, periodId, f.userId]
     );
     const paycheck = (await calculatePaycheck({
-      tenant_id: f.tenantId, pay_run_id: runId, employee_id: id,
+      tenant_id: f.tenantId, pay_run_id: runId, employee_id: employee,
       earnings: [{ earning_type: 'salary', amount: 6000, cfdi_clave_sat: '001' }],
     })).paycheck_id;
     await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1 AND tenant_id = $2`, [runId, f.tenantId]);
-    return { id, paycheck };
+    return paycheck;
   }
 
   beforeAll(async () => {
@@ -136,6 +146,7 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
        VALUES ($1, $2, $3, '2026-11-16', '2026-11-30', '2026-11-30', 2026, 'draft')`,
       [periodId, f.tenantId, scheduleId]
     );
+    november = { schedule: scheduleId, period: periodId };
     wageEarner = await employeeWithPaycheck('E-928', '01', '02', scheduleId, periodId);
     asimilado = await employeeWithPaycheck('A-928', '09', '09', scheduleId, periodId);
     await query(`UPDATE employees SET work_state = 'QUE' WHERE id = $1 AND tenant_id = $2`, [asimilado.id, f.tenantId]);
@@ -288,4 +299,86 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
     expect(xml).toMatch(/TipoContrato="09"[^>]*TipoRegimen="09"/);
     expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
   }, 120_000);
+
+  // MNE-001-1375. SAT, filling guide of the payroll complement, attribute Puesto: «En caso de que durante el periodo
+  // que ampara el comprobante el trabajador haya cambiado de puesto se deberá consignar el último puesto ocupado».
+  // The receipts below cover 16 to 30 November 2026, and each position is read on the day it was held.
+  describe('MNE-001-1375 · Puesto is the last position held in the period the receipt covers', () => {
+    /** A wage earner with every receiver datum and a paycheck of the November period. */
+    async function worker(number: string, nss: string): Promise<{ id: string; paycheck: string }> {
+      const made = await employeeWithPaycheck(number, '01', '02', november.schedule, november.period);
+      await query(
+        `UPDATE employees SET nss = $3, riesgo_puesto = '02', work_state = 'QUE' WHERE id = $1 AND tenant_id = $2`,
+        [made.id, f.tenantId, nss]
+      );
+      return made;
+    }
+    const record = (number: string, position: string, from: string) =>
+      setEmployeeFiscalData(number, { position, position_from: from }, entityScope(f.tenantId, f.entityId), { userId: f.userId });
+
+    it('of three positions with their days, the receipt states the one held on the last day of the period, not the one on file today', async () => {
+      const w = await worker('P-1375', '12345678903');
+      await record('P-1375', 'Auxiliar contable', '2026-11-01');
+      await record('P-1375', 'Analista contable', '2026-11-20');
+      await record('P-1375', 'Contadora general', '2026-12-01');
+      expect((await query('SELECT puesto FROM employees WHERE id = $1', [w.id])).rows[0]).toEqual({ puesto: 'Contadora general' });
+      const xml = await stamp(w.paycheck);
+      expect(xml).toContain(' Puesto="Analista contable"');
+      expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
+    }, 120_000);
+
+    it('before the first position with a day, the receipt states the one that was on file until then', async () => {
+      const w = await worker('B-1375', '12345678904');
+      await query(`UPDATE employees SET puesto = 'Cajera' WHERE id = $1 AND tenant_id = $2`, [w.id, f.tenantId]);
+      await record('B-1375', 'Supervisora', '2026-12-01');
+      expect(await stamp(w.paycheck)).toContain(' Puesto="Cajera"');
+    }, 120_000);
+
+    it('a position with no day on the trail is the one of the employee file', async () => {
+      const w = await worker('C-1375', '12345678905');
+      await query(`UPDATE employees SET puesto = 'Almacenista' WHERE id = $1 AND tenant_id = $2`, [w.id, f.tenantId]);
+      expect(await stamp(w.paycheck)).toContain(' Puesto="Almacenista"');
+    }, 120_000);
+
+    it('who left during the period is stated in the position held on the day of leaving', async () => {
+      // Recorded as a manager from 25 November before anyone recorded the leaving of the 22nd.
+      const w = await worker('L-1375', '12345678906');
+      await record('L-1375', 'Cajera', '2026-11-01');
+      await record('L-1375', 'Gerente', '2026-11-25');
+      await query(`UPDATE employees SET termination_date = '2026-11-22' WHERE id = $1 AND tenant_id = $2`, [w.id, f.tenantId]);
+      expect(await stamp(w.paycheck)).toContain(' Puesto="Cajera"');
+    }, 120_000);
+
+    // The audit trail keeps the whole body of a request under the employee it names. POST /v1/payroll/employees/{id}/terminate
+    // takes the leaving and nothing else, and drops the rest: what its body says of a position is no record of one.
+    it.each([
+      ['a day', '2026-11-10', '12345678907'],
+      ['a text that is no day', 'next month', '12345678908'],
+    ])('a request is not a record of a position: its body names %s in position_from, and the receipt states the one recorded', async (_, from, nss) => {
+      const number = `R-${nss.slice(-3)}`;
+      const w = await worker(number, nss);
+      await record(number, 'Cajera', '2025-01-06');
+      const srv: Servidor = await levantar([['/v1/payroll', express.Router().use(auditLogMiddleware, payrollRouter)]], sesionDe(f));
+      try {
+        const leaving = () => pedir(srv, 'POST', `/v1/payroll/employees/${w.id}/terminate`, {
+          termination_date: '2026-12-15', termination_reason: 'Resignation', position: 'Gerente', position_from: from,
+        });
+        expect((await leaving()).status).toBe(200);
+        // The row of the request is written after its answer.
+        await vi.waitFor(async () => {
+          const { rows } = await query(
+            `SELECT new_values->>'position_from' AS said FROM audit_log WHERE entity_type = 'employees' AND entity_id = $1 AND legal_entity_id IS NULL`, [w.id]
+          );
+          expect(rows).toEqual([{ said: from }]);
+        }, { timeout: 10_000 });
+        // Nor does it stop `employee edit --position` or the leaving given again, which read the days on the trail before they write.
+        await record(number, 'Supervisora', '2026-12-01');
+        expect((await leaving()).status).toBe(200);
+        expect((await query('SELECT puesto FROM employees WHERE id = $1', [w.id])).rows[0]).toEqual({ puesto: 'Supervisora' });
+        expect(await stamp(w.paycheck)).toContain(' Puesto="Cajera"');
+      } finally {
+        await srv.cerrar();
+      }
+    }, 120_000);
+  });
 });

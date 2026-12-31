@@ -192,7 +192,9 @@ e.firma again changes on that row only the limits stated that time
 (`--unattended`, `--no-unattended`, `--max-diario`); the others stay, and the
 new consent goes to the audit log. Do not describe the
 e.firma as doing more than this. The seal is `e-accounting catalog seal |
-balance seal`, over the file already generated and archived; under any other
+balance seal`, over the file already generated and archived (without `--type`,
+the trial balance generated last, normal or complementary, and the receipt says
+which in `tipo_envio`); under any other
 policy value it refuses before touching the key. Each seal is a logged use
 with purpose `seal_anexo24`, the agent may not invoke either leaf, and nothing
 is filed: the SAT has no web service for these files.

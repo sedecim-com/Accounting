@@ -29,6 +29,8 @@ import {
   REGIME_TYPE_KEYS,
   SUBORDINATE_CONTRACTS,
   WAGES_REGIME,
+  positionOn,
+  positionTrail,
   riskClassOf,
 } from '../common/employee-service.js';
 import { rfcPersonType } from '../../entity/fiscal-identity.js';
@@ -209,7 +211,17 @@ async function stampHoldingThePaycheck(
     run_type: PayRunType;
     pay_frequency: Exclude<PayFrequency, 'annual'>;
   }>(
-    `SELECT p.id AS paycheck_id, p.tenant_id,
+    // CONTRACT: the position this reads is the LAST ONE HELD IN THE PERIOD the receipt covers, not the one on file
+    // today (MNE-001-1375; the SAT's filling guide of the complement, quoted in payroll.md): the one the
+    // trail gives on the last day of the period, or on the day of leaving for who left before it.
+    `WITH held AS (
+       ${positionTrail({
+         tenant: '$2',
+         entity: '(SELECT w.entity_id FROM employees w JOIN paychecks c ON c.employee_id = w.id WHERE c.id = $1 AND c.tenant_id = $2)',
+         employee: '(SELECT c.employee_id FROM paychecks c WHERE c.id = $1 AND c.tenant_id = $2)',
+       })}
+     )
+     SELECT p.id AS paycheck_id, p.tenant_id,
             p.cfdi_uuid, p.cfdi_status, p.cfdi_stamped_at,
             p.gross_earnings, p.net_pay,
             p.isr_withheld, p.subsidio_empleo, p.subsidio_entregado_efectivo,
@@ -222,7 +234,8 @@ async function stampHoldingThePaycheck(
             e.rfc AS emp_rfc, e.curp AS emp_curp, e.nss AS emp_nss, e.sbc AS emp_sbc,
             e.employee_number AS emp_number,
             e.tipo_regimen_sat, e.tipo_contrato_sat, e.tipo_jornada_sat,
-            e.riesgo_puesto, e.puesto, e.hire_date, e.postal_code AS emp_postal_code,
+            e.riesgo_puesto, ${positionOn('LEAST(e.termination_date, pp.period_end)')} AS puesto,
+            e.hire_date, e.postal_code AS emp_postal_code,
             ent.tax_id AS entity_tax_id, ent.name AS entity_name,
             ent.tax_regime AS entity_tax_regime, ent.tax_postal_code AS entity_postal_code,
             ent.imss_registro_patronal AS entity_imss_registration, ent.curp AS entity_curp,

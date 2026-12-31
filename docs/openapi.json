@@ -6322,6 +6322,10 @@
                       "general",
                       "northern_border"
                     ]
+                  },
+                  "position": {
+                    "type": "string",
+                    "pattern": "^\\s*[^|\\s](?:[^|\\s]|\\s+(?=[^|\\s])){0,99}\\s*$"
                   }
                 },
                 "required": [
@@ -6332,7 +6336,8 @@
                   "hire_date"
                 ],
                 "additionalProperties": true,
-                "x-claves-desconocidas": "conservadas"
+                "x-claves-desconocidas": "conservadas",
+                "x-validacion-adicional": true
               }
             }
           }
@@ -6793,7 +6798,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "employees.termination_date/status; ninguna poliza",
+        "x-escribe": "employees.termination_date/status, and employees.puesto: the position held on that day; no journal entry",
         "x-permisos-requeridos": [
           "payroll:update"
         ],

@@ -1,9 +1,11 @@
 import type pg from 'pg';
 import { query } from '../../database/connection.js';
+import type { DaysRunning } from '../../utils/calendar-date.js';
 import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import type { PolicyContext } from '../policy/policy-service.js';
 import { SAT_HEADING_GROUPING_CODES } from '../sat/anexo24/minimum-levels.js';
+import { groupingCodesStateIn, loadSatGroupingCodes, type GroupingCodesState } from './load-sat-grouping-codes.js';
 import { C_CODAGRUP, VIGENCIA_C_CODAGRUP, rubroDe } from './sat-agrupadores-catalogo.js';
 
 // ============================================================
@@ -35,14 +37,14 @@ export interface ResultadoSiembraAgrupadores {
   ofrecidos: number;
   /** Cuántos se insertaron de verdad en esta corrida. */
   insertados: number;
-  /** Los que ya estaban con esa misma vigencia: la siembra es idempotente. */
+  /** Los que ya tenían un renglón que respetar: la siembra es idempotente. */
   yaEstaban: number;
   vigencia: string;
 }
 
 /**
- * Siembra el c_CodAgrup oficial. Idempotente por (codigo, vigente_desde), que
- * es la llave primaria de la 063: correrla dos veces no duplica ni pisa.
+ * Siembra el c_CodAgrup oficial. Correrla dos veces no duplica ni pisa: la regla
+ * de qué código se agrega es de `loadSatGroupingCodes`.
  *
  * No borra lo que ya hubiera: si alguien cargó el catálogo de otro ejercicio,
  * ese sigue ahí con su propia vigencia, que es justo para lo que la 063 puso
@@ -51,43 +53,16 @@ export interface ResultadoSiembraAgrupadores {
 export async function sembrarCatalogoAgrupadores(
   opts: { vigencia?: string; client?: pg.PoolClient } = {}
 ): Promise<ResultadoSiembraAgrupadores> {
-  const vigencia = opts.vigencia ?? VIGENCIA_C_CODAGRUP;
-  const ejecutar = opts.client
-    ? <T extends pg.QueryResultRow>(sql: string, params: unknown[]) => opts.client!.query<T>(sql, params)
-    : query;
-
-  // En un solo INSERT con UNNEST y no mil doscientos round-trips: es una
-  // siembra de arranque, pero también corre en cada `db:seed` y en cada
-  // suite de integración que necesite el catálogo.
-  const codigos = C_CODAGRUP.map((a) => a.codigo);
-  const nombres = C_CODAGRUP.map((a) => a.nombre);
-  const niveles = C_CODAGRUP.map((a) => a.nivel);
-  const padres = C_CODAGRUP.map((a) => rubroDe(a.codigo));
-
-  const r = await ejecutar(
-    `INSERT INTO sat_codigos_agrupadores
-       (codigo, nombre, nivel, codigo_padre, naturaleza, vigente_desde, vigente_hasta)
-     SELECT * FROM UNNEST(
-       $1::varchar[], $2::varchar[], $3::smallint[], $4::varchar[]
-     ) AS t(codigo, nombre, nivel, codigo_padre)
-     -- naturaleza NULL: la tabla publicada por el SAT no la trae, y deducirla
-     -- del rango del rubro es falso (108 «Estimación de cuentas incobrables»
-     -- es 1xx y acreedora). Ver la cabecera del módulo de datos.
-     CROSS JOIN (SELECT NULL::char(1) AS naturaleza,
-                        $5::date AS vigente_desde,
-                        NULL::date AS vigente_hasta) v
-     ON CONFLICT (codigo, vigente_desde) DO NOTHING`,
-    [codigos, nombres, niveles, padres, vigencia]
+  const { client, vigencia = VIGENCIA_C_CODAGRUP } = opts;
+  const { listed, added } = await loadSatGroupingCodes(
+    (sql, params) => (client ? client.query(sql, params) : query(sql, params)),
+    vigencia
   );
-
-  const insertados = r.rowCount ?? 0;
-  return {
-    ofrecidos: C_CODAGRUP.length,
-    insertados,
-    yaEstaban: C_CODAGRUP.length - insertados,
-    vigencia,
-  };
+  return { ofrecidos: listed, insertados: added, yaEstaban: listed - added, vigencia };
 }
+
+/** What `doctor` says of the list, read with the application's connection (MNE-001-1378). */
+export const groupingCodesState = (days: DaysRunning): Promise<GroupingCodesState> => groupingCodesStateIn(query, days);
 
 /** ¿Hay catálogo cargado que cubra esta fecha? Distinto de «el código no está». */
 export async function hayCatalogoVigente(fecha: string): Promise<boolean> {
@@ -224,7 +199,7 @@ export async function validarCodigoAgrupador(
       veredicto: 'sin_catalogo',
       nombre: null,
       accion: 'aceptar_con_aviso',
-      aviso: { key: 'accounting.grouping_code.catalog_not_seeded', params: { date: ctxVal.fecha, code: codigo } },
+      aviso: { key: 'accounting.grouping_code.catalog_not_seeded', params: { date: ctxVal.fecha, code: codigo, since: VIGENCIA_C_CODAGRUP } },
     };
   }
 
