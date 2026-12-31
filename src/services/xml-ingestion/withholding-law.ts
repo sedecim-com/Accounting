@@ -170,8 +170,8 @@ const UNDER_ANOTHER_RATE = '0.05';
 /**
  * CONTRACT (MNE-001-1397) · Whether what the CFDI withholds is the law's figure, but for its rounding.
  *
- * Who rounds what is Anexo 20's (DOF 13-01-2022, Concepto, Impuestos, Retencion, Importe): each concept states Base ×
- * TasaOCuota cut, or rounded up, at the decimals it is written with, and the header the rounding of their sum. So the total
+ * Who rounds what is in the CFDI standard (Anexo 20, DOF 13-01-2022, a concept's withholdings): each concept states its base
+ * by the rate cut, or rounded up, at the decimals it is written with, and the header the rounding of their sum. So the total
  * is the law's within a cent, or each concept that is off by its own rounding is set aside and the rest is. A concept
  * that states none of a tax it owes has nothing rounded: it is short of all of it, however little, and so is a CFDI that
  * withholds nothing. What owes no tax excuses none, whatever number of lines it is billed in. And where the cents of many
@@ -339,10 +339,10 @@ const PROFESSIONAL_SERVICE_PREFIXES = [
   '8512', // medical practice
 ];
 /**
- * MNE-001-1397 · Keys under those families that say nothing of a fee, read in the catalogue of 18-12-2026. 84111506 («Servicios
- * de facturación») is the one the SAT has every advance use, whatever it is for (Anexo 20 filling guide, appendix 6). 81102401
+ * MNE-001-1397 · Keys under those families that say nothing of a fee, read in the catalogue of 18-12-2026. 84111506 (billing
+ * services) is the one the SAT has every advance use, whatever it is for (Anexo 20 filling guide, appendix 6). 81102401
  * builds power lines and 81101711 makes electronic components: a business and not a personal service (LIVA art. 14, last
- * paragraph; CFF art. 16 fr. I and II; Código de Comercio art. 75 fr. VI and VII).
+ * paragraph; CFF art. 16 fr. I and II; the commercial code, art. 75 fr. VI and VII).
  */
 const NOT_FEE_KEYS = ['84111506', '81102401', '81101711'];
 
@@ -356,7 +356,7 @@ export function isUnwithheldProfessionalFees(f: CfdiFacts): boolean {
   if (f.isrRetenido > 0) return false;
   return (
     f.clavesProdServ.length > 0 &&
-    f.clavesProdServ.every(isProfessionalService)
+    f.clavesProdServ.every((key) => isProfessionalService(key))
   );
 }
 

@@ -128,6 +128,16 @@ describe('MNE-001-1435 · a hotel bill with breakfast, on credit', () => {
       expect(paper.findings.map((h) => h.codigo)).not.toContain('IVA-WP-CREDITABLE-VS-LEDGER');
     }
   }, 180_000);
+
+  // Two yearly services of 500.004 less 500.00 leave 0.01 between them. A gift of 20,000.00 beside them brought back every
+  // amount given away, and the bill of a cent waited to be told whether it was an asset or a prepaid expense.
+  it.each(['PPD', 'PUE'] as const)('%s: a gift of 20,000.00 beside leftovers of a cent asks nothing and posts the cent', async (method) => {
+    const left: Sold[] = [['81112200', 'Poliza anual de soporte', 500.004, 500], ['81112200', 'Poliza anual', 500.004, 500]];
+    const gift: Sold = ['81112200', 'Poliza anual de cortesia', 20000, 20000];
+    for (const sold of [[...left, gift], [gift, ...left]]) {
+      expect((await run(await upload(uuidv4().toUpperCase(), 'HOT010101AB1', sold, method))).lines).toEqual(['2110 0.00/0.01', '6100 0.01/0.00']);
+    }
+  }, 120_000);
 });
 
 // Lodging 10,000.00 less 1,000.00 and breakfast 500.00 less 100.00 (9,400.00 + 1,504.00 = 10,904.00), each coded to an

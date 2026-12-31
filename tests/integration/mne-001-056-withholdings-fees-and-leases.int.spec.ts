@@ -156,4 +156,35 @@ describe('withholdings on an individual\'s fees and lease', () => {
       expect(Number((await roleBalance('iva_retenido_por_pagar')).balance) - Number(before.vat.balance)).toBeCloseTo(853.33, 2);
     }
   }, 120_000);
+
+  // Equipment of 10.00 + 1.60 owes 1.07 of VAT. The tolerance was a cent for each line of the CFDI, so 106.00 of maintenance in
+  // 106 lines excused all of it, and in one line none. 81101711 (making electronic components) read as a professional service.
+  it('MNE-001-1397 · 106 lines of maintenance excuse no more of the rent than one does, and what is no fee asks no withholding', async () => {
+    const concept = (key: string, amount: number, vat: string | null) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="Concepto ${key}" Cantidad="1" ValorUnitario="${amount.toFixed(2)}" Importe="${amount.toFixed(2)}" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${amount.toFixed(2)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${(amount * 0.16).toFixed(2)}"/></cfdi:Traslados>${vat && key === '80131506' ? `<cfdi:Retenciones><cfdi:Retencion Base="${amount.toFixed(2)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.106667" Importe="${vat}"/></cfdi:Retenciones>` : ''}</cfdi:Impuestos></cfdi:Concepto>`;
+    const bill = (sold: Array<[string, number]>, withheld: string | null) => {
+      const net = sold.reduce((sum, [, amount]) => sum + amount, 0);
+      const vat = Number((net * 0.16).toFixed(2));
+      return LEASE
+        .replace(/<cfdi:Conceptos>[\s\S]*<\/cfdi:Conceptos>\s*<cfdi:Impuestos [\s\S]*?<\/cfdi:Impuestos>/, `<cfdi:Conceptos>${sold.map(([key, amount]) => concept(key, amount, withheld)).join('')}</cfdi:Conceptos><cfdi:Impuestos ${withheld ? `TotalImpuestosRetenidos="${withheld}" ` : ''}TotalImpuestosTrasladados="${vat.toFixed(2)}">${withheld ? `<cfdi:Retenciones><cfdi:Retencion Impuesto="002" Importe="${withheld}"/></cfdi:Retenciones>` : ''}<cfdi:Traslados><cfdi:Traslado Base="${net.toFixed(2)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${vat.toFixed(2)}"/></cfdi:Traslados></cfdi:Impuestos>`)
+        .replace('SubTotal="8000.00"', `SubTotal="${net.toFixed(2)}"`).replace('Total="7626.67"', `Total="${(net + vat - Number(withheld ?? 0)).toFixed(2)}"`)
+        .replace('RegimenFiscal="606"', 'RegimenFiscal="612"');
+    };
+    const balances = async () => [await roleBalance('isr_retenido_por_pagar'), await roleBalance('iva_retenido_por_pagar')].map((b) => Number(b.balance));
+    const rent: [string, number] = ['80131506', 10];
+    const apart = Array.from({ length: 106 }, (): [string, number] => ['80131801', 1]);
+    for (const beside of [[['80131801', 106]] as Array<[string, number]>, apart]) for (const sold of [[rent, ...beside], [...beside, rent]]) {
+      const before = await balances();
+      await expect(post(bill(sold, null)), `${beside.length} lines`).rejects.toMatchObject({
+        code: 'CFDI_REQUIERE_DECISION', message: expect.stringMatching(/ISR 0\.00 and VAT 1\.07, but the CFDI declares ISR 0\.00 and VAT 0\.00/) as string,
+      });
+      expect(await balances()).toEqual(before);
+      await post(bill(sold, '1.07'));
+      expect((await balances()).map((b, i) => Number((b - before[i]).toFixed(2)))).toEqual([0, 1.07]);
+    }
+    for (const sold of [[['80131506', 10000], ['81101711', 1000]], [['81101711', 1000], ['80131506', 10000]]] as Array<Array<[string, number]>>) {
+      const before = await balances();
+      await post(bill(sold, '1066.67'));
+      expect((await balances()).map((b, i) => Number((b - before[i]).toFixed(2)))).toEqual([0, 1066.67]);
+    }
+  }, 240_000);
 });

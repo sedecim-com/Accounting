@@ -268,9 +268,10 @@ export function partOfConcepts(
 }
 
 /**
- * MNE-001-1435 · The VAT the CFDI transfers, as its total has it. Anexo 20 (DOF 13-01-2022, Traslados, Traslado, Importe) states
- * the VAT of each rate apart, each the rounding of its own sum: lodging of 100.03 at 8 % (8.0024) and a bar of 10.02 at 16 %
- * (1.6032) are 8.00 and 1.60, and the 9.61 of the two together left the entry a cent apart from the total.
+ * MNE-001-1435 · The VAT the CFDI transfers, as its total has it. The CFDI standard (Anexo 20, DOF 13-01-2022, the header's
+ * transferred taxes) states the VAT of each rate apart, each the rounding of its own sum: lodging of 100.03 at 8 % (8.0024)
+ * and a bar of 10.02 at 16 % (1.6032) are 8.00 and 1.60, and the 9.61 of the two together left the entry a cent apart from
+ * the total.
  */
 export function transferredVat(f: Pick<CfdiFacts, 'ivaTrasladado16' | 'ivaTrasladado8'>): Decimal {
   const rates = [f.ivaTrasladado16, f.ivaTrasladado8].filter((vat) => vat !== 0).map((vat) => new Decimal(vat));
