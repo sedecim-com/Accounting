@@ -263,20 +263,22 @@ function withMonthsBefore(company: Company, seed: number): { company: Company; m
 }
 
 describe('placeMonth: random companies whose answers change after a close', () => {
-  const COMPANIES = 3000;
+  // 3,000 companies, three hundred in each case: the CI measures the coverage of the whole sweep.
+  const HUNDREDS = Array.from({ length: 10 }, (_, i) => i * 300 + 1);
+  const LAST = 299;
 
-  it('no expense gives back more than the closes took to it, nor more than 1130 is short of', () => {
+  it.each(HUNDREDS)('from company %i: no expense gives back more than the closes took to it, nor more than 1130 is short of', (first) => {
     const wrong: string[] = [];
-    for (let seed = 1; seed <= COMPANIES; seed++) {
+    for (let seed = first; seed <= first + LAST; seed++) {
       closeAll(companyOf(seed)).forEach((m, i) => m.wrong.forEach((w) => wrong.push(`company ${seed}, month ${i + 1}: ${w}`)));
     }
     expect(wrong).toEqual([]);
-  }, 60_000);
+  });
 
-  it('months already tied before it change no cent of any draft', () => {
+  it.each(HUNDREDS)('from company %i: months already tied before it change no cent of any draft', (first) => {
     const wrong: string[] = [];
     let compared = 0;
-    for (let seed = 1; seed <= COMPANIES; seed++) {
+    for (let seed = first; seed <= first + LAST; seed++) {
       const alone = closeAll(companyOf(seed));
       const { company, months } = withMonthsBefore(companyOf(seed), seed);
       const after = closeAll(company);
@@ -285,9 +287,9 @@ describe('placeMonth: random companies whose answers change after a close', () =
       const [a, b] = [alone, after.slice(months)].map((all) => all.map((m) => m.moves).join(' | '));
       if (a !== b) wrong.push(`company ${seed}: ${a}, and after ${months} months ${b}`);
     }
-    expect(compared).toBeGreaterThan(COMPANIES / 2);
+    expect(compared).toBeGreaterThan(150);
     expect(wrong).toEqual([]);
-  }, 60_000);
+  });
 
   // The review's case: two roundings down of 6130 in tied months passed for a cent it had taken.
   it.each([0, 1, 2, 5])('after %i tied months, 6110 gives back the 0.02 its close took over and 6130 nothing', (tied) => {
