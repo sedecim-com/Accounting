@@ -13,7 +13,9 @@ import type { CFDIParsed } from '../xml-ingestion/cfdi-parser.js';
 import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { libroQueRige } from './asset-lookup.js';
-import { LIVE_ROW } from './depreciation.js';
+import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
+import { requireProvenCharges } from '../accruals/instalment-state.js';
+import { LIVE_ROW, inUsefulLifeSql, monthsOwed } from './depreciation.js';
 import { scheduleStartSql } from './tax-months.js';
 import { ASSET_DISPOSAL_PRODUCER, disposalFigures, disposalReference } from './asset-disposal-link.js';
 
@@ -265,6 +267,8 @@ export async function disposeAsset(
     const key = (await getPolicy({ tenantId, entityId }, ASSET_DISPOSAL_MONTH_DEPRECIATION_KEY, client)).value;
     const through = monthEnd(day, key !== 'through_disposal_month');
 
+    // CONTRACT (MNE-001-1433): what is accumulated is the sum of the rows, so an entry no row records would stay behind.
+    await requireProvenCharges(client, 'depreciation', entityId, fa.id);
     const live = await client.query<{ end_date: string; month: string; expense: string }>(
       `SELECT fp.end_date::text AS end_date, fp.period_name || ' (' || je.entry_number || ')' AS month,
               ds.depreciation_expense::text AS expense
@@ -279,30 +283,33 @@ export async function disposeAsset(
     const after = live.rows.filter((r) => r.end_date > through).map((r) => r.month);
     if (after.length > 0) refuse('dispose_months_after', { through, months: after.join(', ') });
 
-    // The months of its life up to `through` with no live row. Only an asset in
+    // The months from its start up to `through` with no live row. Only an asset in
     // use owes them: a retired one stopped on purpose. MNE-001-886 · With an
     // opening accumulated depreciation, the months before its first live row
     // (or before the month of `through`, with none) are the opening's, as the
     // run reads them (`rowToPost`).
     // MNE-001-1354 · From the first month of the book the panel posts.
+    // MNE-001-1433 · `monthsOwed` leaves the ones the run would post, on the
+    // calendar of that book: refused for any other, the asset could never be
+    // disposed of in it.
     const starts = scheduleStartSql('fa', (await libroQueRige(tenantId, entityId, client)).libro);
-    const unposted = fa.status !== 'active' ? [] : (await client.query<{ end_date: string; period_name: string }>(
-      `SELECT fp.end_date::text AS end_date, fp.period_name
+    const withoutRow = fa.status !== 'active' ? [] : (await client.query<{ id: string; start: string; end_date: string; period_name: string; in_useful_life: boolean }>(
+      `SELECT fp.id, fp.start_date::text AS start, fp.end_date::text AS end_date, fp.period_name, ${inUsefulLifeSql(starts)} AS in_useful_life
          FROM fiscal_periods fp
          JOIN fixed_assets fa ON fa.id = $1 AND fa.entity_id = fp.entity_id
         WHERE fp.entity_id = $2 AND fp.period_type = 'regular'
           AND fp.end_date >= ${starts} AND fp.end_date <= $3::date
-          AND fp.start_date < ${starts} + make_interval(months => fa.useful_life_months)
           AND (fa.opening_accumulated_depreciation = 0 OR fp.start_date >= COALESCE(
                 (SELECT MIN(fp2.start_date) FROM depreciation_schedules ds
                    JOIN fiscal_periods fp2 ON fp2.id = ds.fiscal_period_id AND fp2.entity_id = fa.entity_id
                   WHERE ds.asset_id = fa.id AND ${LIVE_ROW}),
                 date_trunc('month', $3::date)::date))
           AND NOT EXISTS (SELECT 1 FROM depreciation_schedules ds
-                           WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = fp.id AND ${LIVE_ROW})
+                           WHERE ds.asset_id = fa.id AND ${holdsMonthSql('ds.fiscal_period_id', 'fp.id')} AND ${LIVE_ROW})
         ORDER BY fp.start_date`,
       [fa.id, entityId, through]
     )).rows;
+    const unposted = await monthsOwed(tenantId, entityId, fa.id, withoutRow, client);
     if (key === 'through_disposal_month' && unposted.some((p) => p.end_date === through)) {
       refuse('dispose_month_unposted', { month: unposted[unposted.length - 1].period_name, date: day });
     }

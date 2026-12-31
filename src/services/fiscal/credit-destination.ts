@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { porcionDelDocumento, type PorcionPagada, type RangoDelMes } from '../sat/diot/index.js';
 import type { IvaCreditDestination } from '../../types/index.js';
 import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
+import { IVA_PRORATION_CLOSE_PRODUCER } from './iva-settlement-link.js';
 import { factorOfSaleLine } from './vat-regime.js';
 
 // ============================================================
@@ -168,9 +169,6 @@ export async function destinationLinesOfBills(
     return amount.isZero() ? [] : [{ billId: r.bill_id, accountCode: r.code, destination: 'mixed' as const, weight: new Decimal(r.amount).dividedBy(amount) }];
   });
 }
-
-/** Who writes the close draft of the proportion (`ai_drafts.ai_model`, persisted); see `iva-proration-close.ts`. */
-export const IVA_PRORATION_CLOSE_PRODUCER = 'mnemosine/iva-proration-close';
 
 /**
  * What the posted close drafts of the proportion dated in the range took out

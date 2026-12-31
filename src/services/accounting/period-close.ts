@@ -4,6 +4,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { createJournalEntry, attestEntryAsync, reverseWithinTransaction } from './posting.js';
 import { runLedgerChecks } from './ledger-checks.js';
+import { holdsMonthSql, monthIdSql, type SettledLater } from './periodo-de-corrida.js';
 import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
 import { FIXED_ASSET_ACCOUNT_SQL } from '../xml-ingestion/expense-line-account.js';
 import { checkMappingCoverageDetallada } from './account-service.js';
@@ -21,15 +22,14 @@ import {
   type RevisionDeCierre,
 } from '../accruals/prepaid-service.js';
 import {
-  LIVE_ROW, NAMED_IN_NOTE, assetsOutOfUseNote, metodoDeLaBase, unitsOfProductionNote, type BaseDepreciacion,
+  LIVE_ROW, NAMED_IN_NOTE, assetsOutOfUseNote, metodoDeLaBase, monthOfTheAssets, unitsOfProductionNote, type BaseDepreciacion,
 } from '../assets/depreciation.js';
-import { scheduleStartSql } from '../assets/tax-months.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import { reconcileAssetRegister, type RegisterTie } from '../assets/asset-reconcile.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY, atMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { functionalCurrencyOf } from './moneda-origen.js';
 import { unrevaluedBalancesAtClose, type UnrevaluedBalance } from './fx-revaluation.js';
-import { planMonthlyProvisions, type ProvisionPlan } from '../accruals/provisions-run.js';
+import { planMonthlyProvisions, provisionsSettledLater, type ProvisionPlan } from '../accruals/provisions-run.js';
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
 import { inventoryWithoutOutflow, type InventoryWithoutOutflow } from '../inventory/year-end-count-link.js';
 import { missingYearCloseAttestations, SOURCE_OF_ATTESTATION, type YearCloseAttestationKind } from './year-close-attestations.js';
@@ -158,6 +158,7 @@ export type ClosePart = string | KeyedText;
 
 /** The boxes whose finding opens with their title, and the key of that title. */
 const BOX_TITLES = {
+  'depreciation-posted': 'accounting.close.box.depreciation_posted',
   'prepaid-amortized': 'accounting.close.box.prepaid_amortized',
   'deferred-revenue-recognized': 'accounting.close.box.deferred_revenue_recognized',
   'benefits-accrued': 'accounting.close.box.benefits_accrued',
@@ -332,7 +333,8 @@ export function fxRevaluedParts(unrevalued: readonly UnrevaluedBalance[], period
 export function benefitsAccruedBox(
   plan: Pick<ProvisionPlan, 'rows' | 'errors' | 'total' | 'periodo'> | null,
   policyValue: string,
-  language: Language = 'es'
+  language: Language = 'es',
+  settled: ReadonlyArray<Pick<SettledLater, 'after'>> = []
 ): PeriodCloseChecklistItem {
   const severity = severityOfMissingCloseStep('benefit_accrual_missing_at_close', policyValue);
   if (plan === null) {
@@ -344,7 +346,7 @@ export function benefitsAccruedBox(
       details: 'the firm expenses these benefits when paid (benefit_payment_against_provision = expense_on_payment): nothing accrues',
     };
   }
-  const parts = benefitsAccruedParts(plan, language);
+  const parts = benefitsAccruedParts(plan, language, settled);
   return {
     codigo: 'benefits-accrued',
     item: CLOSE_CHECK_ITEMS['benefits-accrued'],
@@ -362,9 +364,10 @@ export function benefitsAccruedBox(
  */
 export function benefitsAccruedParts(
   plan: Pick<ProvisionPlan, 'rows' | 'errors' | 'total' | 'periodo'> | null,
-  listedIn?: Language
+  listedIn?: Language,
+  settled: ReadonlyArray<Pick<SettledLater, 'after'>> = []
 ): ClosePart[] {
-  const parts: ClosePart[] = [];
+  const parts: ClosePart[] = plan ? settledLaterParts(settled, plan.periodo.nombre) : [];
   if (plan && plan.rows.length > 0) {
     parts.push({
       key: 'accounting.close.part.benefits_to_accrue',
@@ -703,7 +706,7 @@ export async function yearMonthGaps(
     if (accrues && ['hard_close', 'locked'].includes(m.status)) accrual = m.accrued_at_seal === false;
     else if (accrues) {
       const plan = await planMonthlyProvisions(ctx.entityId, m.id);
-      accrual = plan.rows.length > 0 || plan.errors.length > 0;
+      accrual = plan.rows.length > 0 || plan.errors.length > 0 || (await provisionsSettledLater(ctx.entityId, m.id)).length > 0;
     }
     if (revaluation || accrual) gaps.push({ period_name: m.period_name, revaluation, accrual });
   }
@@ -906,6 +909,21 @@ export async function readSubledgerSide(
 }
 
 /**
+ * CONTRACT (MNE-001-1433): the parts of a box for what a later date settled: what the month
+ * lacks for good, and what it still has; and for what cannot be told. None asks for a run.
+ */
+export function settledLaterParts(settled: ReadonlyArray<Pick<SettledLater, 'after'>>, period: string): ClosePart[] {
+  const reversed = settled.filter((s) => s.after === 'reversed').length;
+  const unproven = settled.filter((s) => s.after === 'unproven').length;
+  const out = settled.length - reversed - unproven;
+  const parts: ClosePart[] = [];
+  if (out > 0) parts.push({ key: 'accounting.close.part.month_moved_out', params: { count: out, period } });
+  if (reversed > 0) parts.push({ key: 'accounting.close.part.month_reversed_later', params: { count: reversed, period } });
+  if (unproven > 0) parts.push({ key: 'accounting.close.part.month_unproven', params: { count: unproven, period } });
+  return parts;
+}
+
+/**
  * MNE-001-129 (#128). The prepaid box, separate from its reader like the
  * subledger one. The review comes from `revisionDeAmortizacionAlCierre`, the
  * SAME service `prepaid run` uses to pick what to accrue, so the close and
@@ -916,19 +934,21 @@ export async function readSubledgerSide(
  * "no schedule owes this month" is the fact the policy asks about.
  */
 export function prepaidAmortizedCheck(review: RevisionDeCierre): PeriodCloseChecklistItem {
-  const pending = review.pendientes.length;
+  const parts = prepaidAmortizedParts(review);
   return {
     codigo: 'prepaid-amortized',
     item: CLOSE_CHECK_ITEMS['prepaid-amortized'],
-    is_complete: pending === 0,
+    is_complete: parts.length === 0,
     severity: severityOfMissingAccrual(review.reaccion),
-    details: boxDetails(prepaidAmortizedParts(review)),
+    details: boxDetails(parts),
   };
 }
 
 export function prepaidAmortizedParts(review: RevisionDeCierre): ClosePart[] {
   const count = review.pendientes.length;
-  return count > 0 ? [{ key: 'accounting.close.part.prepaid_pending', params: { count, period: review.periodo } }] : [];
+  const pending: ClosePart[] =
+    count > 0 ? [{ key: 'accounting.close.part.prepaid_pending', params: { count, period: review.periodo } }] : [];
+  return [...pending, ...settledLaterParts(review.settledLater, review.periodo)];
 }
 
 /**
@@ -945,7 +965,7 @@ export function deferredRevenueCheck(
   backing: readonly DeferredRevenueBacking[],
   codeOf: (accountId: string) => string = (id) => id
 ): PeriodCloseChecklistItem {
-  const pending = review.pendientes.length;
+  const owed = review.pendientes.length + review.settledLater.length;
   const apart = backing.filter((b) => !new Decimal(b.ledger).equals(b.scheduled));
   const parts = deferredRevenueParts(review, backing, codeOf);
   return {
@@ -954,7 +974,7 @@ export function deferredRevenueCheck(
     is_complete: parts.length === 0,
     // Like the prepaid box, green still says with what weight it watches; a
     // balance apart from its schedules, alone, only warns.
-    severity: pending === 0 && apart.length > 0 ? 'warning' : severityOfMissingAccrual(review.reaccion),
+    severity: owed === 0 && apart.length > 0 ? 'warning' : severityOfMissingAccrual(review.reaccion),
     details: boxDetails(parts),
   };
 }
@@ -978,7 +998,7 @@ export function deferredRevenueParts(
         apart: new Decimal(b.ledger).minus(b.scheduled).toFixed(4),
       },
     }));
-  return [...pending, ...apart];
+  return [...pending, ...settledLaterParts(review.settledLater, review.periodo), ...apart];
 }
 
 /**
@@ -1205,16 +1225,18 @@ export async function getPeriodCloseStatus(
   // por pertenencia, como toda la serie TEN. La misma consulta resuelve el
   // inquilino, que varias casillas leen del panel de políticas (línea de
   // banco sin explicar, REP) y todas comparten.
-  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean; jurisdiction: string }>(
+  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean; jurisdiction: string; month_name: string }>(
     // `closes_year`: the definition the seal uses to decide that it sweeps,
     // the highest period_number of the fiscal year (MNE-001-661).
     `SELECT le.tenant_id, ${sqlFiscalJurisdiction('le')} AS jurisdiction, to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
             to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status, fp.period_type,
             NOT EXISTS (SELECT 1 FROM fiscal_periods later
                          WHERE later.entity_id = fp.entity_id AND later.fiscal_year_id = fp.fiscal_year_id
-                           AND later.period_number > fp.period_number) AS closes_year
+                           AND later.period_number > fp.period_number) AS closes_year,
+            owes.period_name AS month_name
        FROM fiscal_periods fp
        JOIN legal_entities le ON le.id = fp.entity_id
+       JOIN fiscal_periods owes ON owes.id = COALESCE(${monthIdSql('fp')}, fp.id) AND owes.entity_id = fp.entity_id
       WHERE fp.id = $2 AND fp.entity_id = $1`,
     [entityId, periodId]
   );
@@ -1547,18 +1569,26 @@ export async function getPeriodCloseStatus(
   // MNE-001-881 · The same read brings the owing assets that carry units of
   // production on either book, so the box can name them. `owes` is computed
   // once per asset; the order is written into the SQL (COLLATE "C").
+  //
+  // CONTRACT (MNE-001-1433): period 13 asks about its month: December's row is what is
+  // owed, and the run refuses period 13. A row booked in period 13 before
+  // that refusal already holds the month, so either one counts, asked from
+  // December too (`holdsMonthSql`). What the run would post nothing for (its
+  // schedule not started, its life over, a share of 0.00) is not missing:
+  // `monthOfTheAssets` asks the rule of the run itself, on the book the
+  // panel posts, and what became of the month's entry.
+  const owingMonth = dueno.rows[0].period_type === 'regular' ? null : dueno.rows[0].month_name;
+  const { owingNothing, settled: settledAssets } = await monthOfTheAssets(ctxPanel.tenantId, entityId, periodId, client);
   const undepreciatedAssets = await q<{
     total: string;
     registered: string;
     sin_depreciar: string;
-    before_tax_start: string;
     por_unidades: UnitsCandidate[];
     out_of_use: Array<{ asset_number: string; status: string }>;
   }>(
     `SELECT COUNT(*) FILTER (WHERE a.active) as total,
             COUNT(*) as registered,
             COUNT(*) FILTER (WHERE a.owes) as sin_depreciar,
-            COUNT(*) FILTER (WHERE a.owes AND a.before_tax_start) as before_tax_start,
             COALESCE(json_agg(json_build_object(
               'asset_number', a.asset_number, 'asset_name', a.asset_name,
               'depreciation_method', a.depreciation_method,
@@ -1575,20 +1605,18 @@ export async function getPeriodCloseStatus(
               fa.status,
               fa.status = 'active' AND NOT fa.non_depreciable AND NOT EXISTS (
                 SELECT 1 FROM depreciation_schedules ds
-                WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ${LIVE_ROW}
-              ) AS owes,
-              ${scheduleStartSql('fa', 'tax')} > (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1) AS before_tax_start
+                WHERE ds.asset_id = fa.id AND ${holdsMonthSql('ds.fiscal_period_id', '$2')} AND ${LIVE_ROW}
+              ) AND fa.id <> ALL($3::uuid[]) AS owes
          FROM fixed_assets fa
         WHERE fa.entity_id = $1
      ) a`,
-    [entityId, periodId]
+    [entityId, periodId, [...owingNothing, ...settledAssets.keys()]]
   );
   const totalActivos = parseInt(undepreciatedAssets.rows[0].total, 10);
   const registeredAssets = parseInt(undepreciatedAssets.rows[0].registered, 10);
-  let undepCount = parseInt(undepreciatedAssets.rows[0].sin_depreciar, 10);
-  // MNE-001-1354 · When the panel posts the tax book, an asset owes nothing before the first month used whole.
-  const beforeTaxStart = Number(undepreciatedAssets.rows[0].before_tax_start ?? 0);
-  if (beforeTaxStart > 0 && (await getPolicy(ctxPanel, 'base_depreciacion')).value === 'tasa_lisr') undepCount -= beforeTaxStart;
+  const undepCount = parseInt(undepreciatedAssets.rows[0].sin_depreciar, 10);
+  // MNE-001-1433 · settled by a later date: the month lacks it for good, or still has it. Neither is run again.
+  const settledParts = settledLaterParts([...settledAssets.values()], dueno.rows[0].month_name);
   // Which of the two methods governs is the panel's answer, read only when
   // there is a candidate: a firm without such an asset pays no extra query.
   let byUnits = undepreciatedAssets.rows[0].por_unidades;
@@ -1606,10 +1634,11 @@ export async function getPeriodCloseStatus(
   const noneInUse = totalActivos === 0 && registeredAssets > 0;
   const depreciationDetail = [
     undepCount > 0
-      ? `${undepCount} assets without depreciation${unitsNote ? `; ${unitsNote}` : ''}`
+      ? `${undepCount} assets without depreciation${owingMonth ? ` in ${owingMonth}` : ''}${unitsNote ? `; ${unitsNote}` : ''}`
       : noneInUse
         ? '0 fixed assets in use: nothing to depreciate'
         : null,
+    boxDetails(settledParts) ?? null,
     assetsOutOfUseNote(undepreciatedAssets.rows[0].out_of_use),
   ].filter((part) => part !== null);
   // ACT-2 (#322): an empty register is only "nothing to check" when the
@@ -1634,7 +1663,7 @@ export async function getPeriodCloseStatus(
     // `totalActivos > 0` no es adorno: sin él, cero activos fijos firmaba
     // «completo» por vacuidad. Revisado-y-bien y nada-que-revisar no son
     // lo mismo, y en un checklist de cierre esa diferencia es el punto.
-    is_complete: (totalActivos > 0 && undepCount === 0) || noneInUse,
+    is_complete: (totalActivos > 0 && undepCount === 0 && settledParts.length === 0) || noneInUse,
     severity: depreciationSeverity,
     details: unregistered
       ? `0 fixed assets registered, but the fixed-asset accounts carry ${unregistered} at ${finDelPeriodo}: ` +
@@ -1644,9 +1673,15 @@ export async function getPeriodCloseStatus(
         : depreciationDetail.join('; ') || undefined,
   });
   if (undepCount > 0) {
-    found(depreciationSeverity, { key: 'accounting.close.finding.assets_undepreciated', params: { count: undepCount } });
+    found(
+      depreciationSeverity,
+      owingMonth
+        ? { key: 'accounting.close.finding.assets_undepreciated_in_month', params: { count: undepCount, period: owingMonth } }
+        : { key: 'accounting.close.finding.assets_undepreciated', params: { count: undepCount } }
+    );
     if (byUnits.length > 0) found(depreciationSeverity, unitsOfProductionFinding(byUnits));
   }
+  if (settledParts.length > 0) found(depreciationSeverity, boxFinding('depreciation-posted', settledParts));
   if (unregistered) {
     warnings.push(
       `Fixed-asset accounts carry ${unregistered} and no fixed asset is registered: nothing was depreciated`
@@ -1685,15 +1720,16 @@ export async function getPeriodCloseStatus(
     const fxPolicy = await getPolicy(ctxPanel, 'fx_revaluation_missing_at_close', client);
     const accrues = (await getPolicy(ctxPanel, BENEFIT_PAYMENT_POLICY, client)).value !== 'expense_on_payment';
     // Through the pool, like the prepaid box: the plan reads committed data.
+    const settled = accrues ? await provisionsSettledLater(entityId, periodId) : [];
     const accrual = accrues ? await planMonthlyProvisions(entityId, periodId) : null;
-    const benefitsBox = benefitsAccruedBox(accrual, benefitsPolicy.value, language);
+    const benefitsBox = benefitsAccruedBox(accrual, benefitsPolicy.value, language, settled);
     const unrevalued = await unrevaluedBalancesAtClose(ctxPanel, { id: periodId, end: finDelPeriodo }, client);
     const fxBox = fxRevaluedBox(unrevalued, fxPolicy.value, finDelPeriodo);
     checklist.push(benefitsBox, fxBox);
     if (!benefitsBox.is_complete) {
       found(
-        benefitsBox.severity, boxFinding('benefits-accrued', benefitsAccruedParts(accrual)),
-        'en', boxFinding('benefits-accrued', benefitsAccruedParts(accrual, language))
+        benefitsBox.severity, boxFinding('benefits-accrued', benefitsAccruedParts(accrual, undefined, settled)),
+        'en', boxFinding('benefits-accrued', benefitsAccruedParts(accrual, language, settled))
       );
     }
     if (!fxBox.is_complete) found(fxBox.severity, boxFinding('fx-revalued', fxRevaluedParts(unrevalued, finDelPeriodo)));

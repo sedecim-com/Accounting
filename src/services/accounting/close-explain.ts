@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { NotFoundError, ValidationError, textIn } from '../../utils/errors.js';
 import { runLedgerChecks } from './ledger-checks.js';
+import { holdsMonthSql, monthIdSql } from './periodo-de-corrida.js';
 import {
   CLOSE_CHECK_CODES,
   CLOSE_CHECK_ITEMS,
@@ -20,10 +21,8 @@ import { MAPPING_SCHEMES } from './account-service.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
 import { censusRiskPremiumOfNextPeriod } from '../payroll/mx/risk-premium-of-next-period.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
-import { deferredRevenueBacking, revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
-import { LIVE_ROW, inquilinoDeLaEntidad } from '../assets/depreciation.js';
-import { libroQueRige } from '../assets/asset-lookup.js';
-import { scheduleStartSql } from '../assets/tax-months.js';
+import { deferredRevenueBacking, revisionDeAmortizacionAlCierre, type RevisionDeCierre } from '../accruals/prepaid-service.js';
+import { LIVE_ROW, inquilinoDeLaEntidad, monthOfTheAssets } from '../assets/depreciation.js';
 import { reconcileInventory } from '../inventory/reconcile.js';
 import { reconcileAssetRegister } from '../assets/asset-reconcile.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -31,7 +30,7 @@ import { reconcileCensus } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
 import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
 import { unrevaluedBalancesAtClose } from './fx-revaluation.js';
-import { planMonthlyProvisions } from '../accruals/provisions-run.js';
+import { planMonthlyProvisions, provisionsSettledLater } from '../accruals/provisions-run.js';
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
 import type { Language, MessageParams, TranslationKey } from '../../i18n/index.js';
 
@@ -169,6 +168,23 @@ async function filas(
  * the reconcile command the remedy names; repeating that list here would be
  * a second copy to drift.
  */
+/** MNE-001-1433 · the month a period that is not one stands for, for the rows of its monthly boxes. Empty on a month. */
+async function monthAskedAbout(entityId: string, periodId: string): Promise<{ month?: string }> {
+  const r = await query<{ month: string }>(
+    `SELECT m.period_name AS month
+       FROM fiscal_periods fp
+       JOIN fiscal_periods m ON m.id = ${monthIdSql('fp')} AND m.entity_id = fp.entity_id
+      WHERE fp.id = $2 AND fp.entity_id = $1 AND fp.period_type <> 'regular'`,
+    [entityId, periodId]
+  );
+  return r.rows[0] ? { month: r.rows[0].month } : {};
+}
+
+/** The schedules of a box, as it counts them: those the month owes, then those a later date settled, with its entry (MNE-001-1433). */
+function scheduleRows(review: RevisionDeCierre): RenglonOfensor[] {
+  return [...review.pendientes, ...review.settledLater].map((s) => ({ ...s }));
+}
+
 /**
  * MNE-001-957 · The month the two engine boxes look at: its tenant and last
  * day, or null where the checklist has no such box (period 13, a sealed one).
@@ -363,38 +379,42 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     filas(FEES_WITHOUT_WITHHOLDING_ROWS, [entityId, periodId, limit]),
 
   // The same predicate the checklist box counts with (`LIVE_ROW`); land owes no month (MNE-001-887),
-  // nor does an asset before its tax schedule starts when the panel posts it (MNE-001-1354).
+  // nor does an asset the run would post nothing for (`monthOfTheAssets`). Period 13 asks about
+  // its month, like the box, and its rows name it (MNE-001-1433).
   'depreciation-posted': async (entityId, periodId, limit) => {
-    const book = (await libroQueRige(await inquilinoDeLaEntidad(entityId), entityId)).libro;
-    return filas(
-      `SELECT fa.asset_number, fa.asset_name,
+    const { owingNothing, settled } = await monthOfTheAssets(await inquilinoDeLaEntidad(entityId), entityId, periodId);
+    const found = await filas(
+      `SELECT fa.id, fa.asset_number, fa.asset_name,
               to_char(fa.acquisition_date, 'YYYY-MM-DD') AS acquisition_date,
               fa.acquisition_cost::text AS acquisition_cost,
               COUNT(*) OVER()::text AS total_ofensores
          FROM fixed_assets fa
         WHERE fa.entity_id = $1 AND fa.status = 'active' AND NOT fa.non_depreciable
-          AND NOT EXISTS (
+          AND (fa.id = ANY($5::uuid[]) OR (NOT EXISTS (
             SELECT 1 FROM depreciation_schedules ds
-             WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ${LIVE_ROW})
-          AND ($4 = 'book' OR ${scheduleStartSql('fa', 'tax')} <= (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1))
-        ORDER BY fa.asset_number
+             WHERE ds.asset_id = fa.id AND ${LIVE_ROW}
+               AND ${holdsMonthSql('ds.fiscal_period_id', '$2')})
+          AND fa.id <> ALL($4::uuid[])))
+        ORDER BY fa.asset_number COLLATE "C"
         LIMIT $3`,
-      [entityId, periodId, limit, book]
+      [entityId, periodId, limit, owingNothing, [...settled.keys()]]
     );
+    const month = await monthAskedAbout(entityId, periodId);
+    return { ...found, renglones: found.renglones.map(({ id, ...r }) => ({ ...month, ...r, ...settled.get(String(id)) })) };
   },
 
   // The same review the checklist box reads (`prepaidAmortizedCheck`), so
   // the list and the count cannot drift apart.
   'prepaid-amortized': async (entityId, periodId, limit) => {
     const review = await revisionDeAmortizacionAlCierre(entityId, periodId);
-    return {
-      total: review.pendientes.length,
-      renglones: review.pendientes.slice(0, limit).map((p) => ({ ...p })),
-    };
+    const month = await monthAskedAbout(entityId, periodId);
+    const rows = scheduleRows(review).map((p) => ({ ...month, ...p }));
+    return { total: rows.length, renglones: rows.slice(0, limit) };
   },
 
   // MNE-001-299 · the same two reads the box makes: the schedules that owe
   // the period, then each liability whose balance is apart from its schedules.
+  // CONTRACT (MNE-001-1433): in period 13 every row carries its `month`, of either kind.
   'deferred-revenue-recognized': async (entityId, periodId, limit) => {
     const review = await revisionDeAmortizacionAlCierre(entityId, periodId, 'deferred_revenue');
     const end = await query<{ end: string }>(
@@ -406,9 +426,10 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
           (b) => !new Decimal(b.ledger).equals(b.scheduled)
         )
       : [];
+    const month = await monthAskedAbout(entityId, periodId);
     const rows: RenglonOfensor[] = [
-      ...review.pendientes.map((p) => ({ ...p })),
-      ...apart.map((b) => ({ account_id: b.accountId, ledger: b.ledger, scheduled: b.scheduled })),
+      ...scheduleRows(review).map((p) => ({ ...month, ...p })),
+      ...apart.map((b) => ({ ...month, account_id: b.accountId, ledger: b.ledger, scheduled: b.scheduled })),
     ];
     return { total: rows.length, renglones: rows.slice(0, limit) };
   },
@@ -420,6 +441,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     if (!month) return { total: 0, renglones: [] };
     const treatment = await getPolicy({ tenantId: month.tenantId, entityId }, BENEFIT_PAYMENT_POLICY);
     if (treatment.value === 'expense_on_payment') return { total: 0, renglones: [] };
+    const settled = await provisionsSettledLater(entityId, periodId);
     const plan = await planMonthlyProvisions(entityId, periodId);
     const rows: RenglonOfensor[] = [
       ...plan.rows.map((r) => ({
@@ -430,6 +452,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
         prima_vacacional: r.provision.prima_vacacional,
         total: r.provision.total,
       })),
+      ...settled.map(({ employee_id: _id, ...s }) => ({ ...s })),
       ...plan.errors.map((finding) => ({ finding: textIn(finding, language) })),
     ];
     return { total: rows.length, renglones: rows.slice(0, limit) };

@@ -3027,7 +3027,7 @@ export const E1_2: Criterio[] = [
       // MNE-001-646 · and a posted row counts only while the ledger backs it:
       // the run, the plan, the card and the close box read the same predicate.
       const live = /export const LIVE_ROW = `ds\.is_posted = true AND \$\{backedBy\('fa'\)\}`;/.test(svc) &&
-        /AND je_v\.status = 'posted'\s+AND je_v\.reversed_by_entry_id IS NULL/.test(svc) &&
+        /const backedBy = [^\n]+ => ledgerHoldsEntrySql\('ds\.journal_entry_id', `\$\{asset\}\.entity_id`\);/.test(svc) &&
         /SELECT ds\.id, NOT \(\$\{DEAD_ROW\}\) AS stands/.test(svc) &&
         /AND \$\{LIVE_ROW\}/.test(codigoDe('src/services/accounting/period-close.ts'));
       if (!live) {

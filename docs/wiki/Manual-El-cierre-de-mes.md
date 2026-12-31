@@ -135,7 +135,16 @@ mnemosine depreciation post --period 2026-08
 
 `--capitalized yes` dice que el costo **ya** está cargado en la cuenta de activo —porque el CFDI se capitalizó al ingerirlo— y entonces `asset create` no escribe póliza: una segunda duplicaría el activo. Si `asset create` te dice que la entidad no tiene clases de activo, siémbralas una vez con `asset category seed`. Una clase que la siembra no trae —una licencia de software, una mejora a un local arrendado— se da de alta con `asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150`, y la corrida la amortiza como a las demás. Un terreno no se deprecia: su clase se crea con `--non-depreciable` y sin vida (`asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140`), y la corrida y esta partida lo dejan fuera. La severidad de esta partida la fija la política `depreciacion_faltante_al_cierre`.
 
-Una póliza de depreciación reversada o anulada (`entry reverse`, `entry void`) deja de contar: la ficha del activo baja en ese momento, esta partida vuelve a señalar al activo y `depreciation post` contabiliza otra vez el mes de ese activo, una sola vez. La reversa lleva la fecha que tú le des (`--date`) y la anulación la de hoy: si cae en otro mes, el espejo queda en ese mes y el cargo nuevo en el mes original.
+Una póliza de depreciación reversada o anulada (`entry reverse`, `entry void`) deja de contar: la ficha del activo baja en ese momento y esta partida vuelve a señalar al activo. Si la reversa tiene fecha de ese mes, `depreciation post` contabiliza otra vez el mes de ese activo, una sola vez. Si lo que reversas es esa reversa, el mes vuelve a contar y nada lo contabiliza de nuevo. Pero si entre tanto corriste el mes otra vez, la primera póliza ya no se puede devolver: `entry reverse` se niega antes de escribir (`MONTH_NOT_PUT_BACK`) y lo que se devuelve es la póliza de la última corrida.
+
+La reversa lleva la fecha que tú le des (`--date`) y la anulación la de hoy. Esta partida y las de pagos anticipados, ingresos diferidos y prestaciones leen el mes a su último día, así que una reversa con fecha de otro mes no lo corrige:
+
+- **Reversada en julio, la depreciación de junio sigue en junio.** Correrla otra vez la cargaría dos veces en junio y la restaría en julio, así que ni la vista previa la ofrece ni la corrida la contabiliza. Si el cargo de junio estaba bien, reversa esa reversa. Si estaba mal, haz lo mismo y reversa después la póliza con fecha de junio (`--date`); entonces la corrida sí la contabiliza, una vez.
+- **Devuelta en julio, a junio le falta.** La corrida no la pide porque el cargo ya está en julio. Para tenerla en junio, reversa antes la póliza de julio y corre junio.
+
+- **No se puede comprobar qué se cargó.** Una versión anterior dejaba devolver la primera póliza de un mes ya corrido otra vez: queda vigente en el mayor y ningún renglón del calendario la recuerda. La corrida se detiene en ese activo o calendario, en cualquier mes, y no contabiliza nada; tampoco se puede dar de baja el activo ni cancelar el calendario, ni aprobar la baja o la cancelación que ya esperaba en `mnemosine review`. El error y `closing explain` dicen qué póliza reversar y con qué fecha (`reverse_on`). Después, corre el mes.
+
+La partida lo dice y `closing explain` nombra la póliza y su fecha. Un calendario que se canceló en julio sin haber corrido junio cuenta igual: lo de junio salió con la cancelación.
 
 Un activo mal capturado se corrige con `asset edit` mientras no tenga depreciación contabilizada: costo, desecho, vida, métodos, fechas y cuentas, siempre con `--reason`, y la bitácora guarda el valor anterior, el nuevo y el motivo.
 
@@ -356,7 +365,52 @@ Es un segundo acto deliberado, y exige que el periodo ya esté en `soft_close`. 
 mnemosine close --period "Year-end adjustments 2026" --hard --reason "Cierre anual 2026" --dry-run
 ```
 
-Cuatro advertencias sobre el cierre anual:
+Cinco advertencias sobre el cierre anual:
+
+**La depreciación, los pagos anticipados y los ingresos diferidos se corren en diciembre, no en el periodo 13.** El 13 es el último día de diciembre, no otro mes: `depreciation run`, `prepaid run` y `deferred-revenue run` se niegan ahí antes de escribir y nombran su mes. El checklist del periodo 13 pregunta por ese mismo mes. Un activo cuya cuota del mes redondea a 0.00, o cuya vida ya terminó, no debe nada: la corrida no lo contabiliza y ninguna casilla lo pide. Con diciembre en cierre duro y una cuota pendiente, la corrida de diciembre también se niega, igual en el ensayo: no la contabiliza en el periodo 13 aunque esté abierto. Si diciembre ya se cerró sin su corrida, reábrelo, córrela y vuelve a cerrarlo:
+
+```bash
+mnemosine period reopen "December 2026" --force --reason "Faltaba la depreciación de diciembre"
+mnemosine depreciation post --period 2026-12
+mnemosine close --period "December 2026"
+mnemosine close --period "December 2026" --hard
+```
+
+**Si diciembre está `locked`, no se reabre, y la corrida que le falte ya no se hace.** Una póliza a mano (`mnemosine entry create`) nace como borrador; cuando una persona la contabiliza, el gasto queda en el ejercicio, en el periodo 13, pero no hay renglón de la corrida y la casilla del 13 sigue pidiendo diciembre. Con `depreciacion_faltante_al_cierre` (o `amortizacion_faltante_al_cierre`) en `avisar`, el 13 cierra con ese aviso. En `bloquear` no cierra, por más pólizas que se capturen. No registres otro cargo porque la casilla siga abierta: una persona revisa la póliza que ya existe y decide esa respuesta del panel.
+
+Una versión anterior sí dejaba correrlas en el periodo 13. Un diciembre contabilizado ahí cuenta como corrido: ni el checklist ni las corridas de diciembre lo piden otra vez. Lo que el sistema no deshace, ni avisa, es un diciembre que ya quedó contabilizado dos veces. La descripción de cada póliza empieza con el nombre de la corrida y el periodo que se corrió, así que las candidatas se encuentran por ese principio, completo:
+
+```bash
+mnemosine entry list "Monthly depreciation Year-end adjustments 2026 -" --source depreciation --all
+mnemosine entry list "Monthly depreciation December 2026 -" --source depreciation --all
+```
+
+Para los pagos anticipados el principio es `Prepaid amortization` con `--source prepaid_amortization`, y para los ingresos diferidos, `Deferred revenue recognized` con `--source deferred_revenue_recognition`. No busques sólo «December 2026»: un anticipo que lleve esas palabras en su nombre traería también la póliza de noviembre. Si la primera lista sale vacía, no hay nada que corregir. Que un activo o un calendario esté en las dos **no demuestra** que diciembre esté dos veces: una póliza ya reversada sigue en `posted`, y la lista no lo dice. Antes de reversar, abre las dos pólizas, la de cada lista:
+
+```bash
+mnemosine entry show JE-2026-00041 --no-lines --json
+mnemosine entry show JE-2026-00042 --no-lines --json
+```
+
+Diciembre está dos veces sólo si las dos cumplen todo esto:
+
+- **Son dos pólizas:** `entry_number` es distinto. Si las dos listas traen la misma, no hay duplicado.
+- **Son de diciembre:** `entry_date` es el último día del ejercicio en las dos, 2026-12-31.
+- **Las generó cada corrida:** la `description` de la primera **empieza** con el texto de la primera búsqueda, y la de la segunda con el de la segunda. Lo que sigue al guion es el nombre del activo o del calendario, y ahí puede decir cualquier cosa.
+- **Son de lo mismo:** `source_id` es igual en las dos. Es el activo o el calendario; el nombre no basta, porque dos activos pueden llamarse igual.
+- **Son del mismo importe:** `total_debits` es igual. Si no lo es, no reverses con esta instrucción: revisa antes por qué difieren.
+- **Ninguna está reversada:** `reversed_by` está vacío en las dos. Si una trae ahí un número, no reverses nada con esta instrucción: abre también esa reversa. Si su `reversed_by` está vacío, la otra es el único cargo vigente de diciembre; si trae un número, el cargo volvió y hay que revisarlo.
+
+Si un activo tiene varias pólizas en una lista, ábrelas todas y cuenta sólo las que tengan `reversed_by` vacío. Si después de eso queda más de una por lista, o dudas de alguna de estas condiciones, no reverses: revísalo primero. Cuando las dos cumplen todo, reversa la póliza de la primera lista:
+
+```bash
+mnemosine entry reverse JE-2026-00042 --date 2026-12-31 --reason "Depreciación de diciembre contabilizada dos veces"
+```
+
+La reversa debe caer en el mismo periodo que esa póliza, y con esa fecha cae en el primero de los dos que no esté en cierre duro. Agrega `--period "December 2026"` a la primera lista para saber dónde está la póliza:
+
+- **Está en diciembre:** diciembre no puede estar en cierre duro. Si lo está, reábrelo antes.
+- **Está en el periodo 13:** diciembre tiene que estar en cierre duro y el periodo 13 no.
 
 **El sello anual espera a los meses.** Sellar el último periodo barre el resultado con lo que esté contabilizado en ese momento, y un mes que no está en cierre duro todavía recibe pólizas: un ingreso o un gasto que llegue después quedaría fuera del resultado ya barrido. Por eso, por omisión, el cierre duro del periodo 13 **se niega** mientras otro periodo del ejercicio esté en cierre suave, abierto o futuro, y nombra cada uno con su estado. El cierre suave del periodo 13 no se detiene: ahí la casilla `year-months-sealed` sólo avisa que el sello se va a negar. Para verlos:
 

@@ -16,6 +16,7 @@ import { blockchainOrchestrator } from '../blockchain/orchestrator.js';
 import { writeDraftOpeningDocuments } from './opening-draft-documents.js';
 import { documentEntryRefusal } from './document-entry-door.js';
 import { importedBatchOf } from './batch-entry-door.js';
+import { ROWS_OF_A_RUN } from '../accruals/month-lock.js';
 import { JournalEntryStatus } from '../../types/index.js';
 import type {
   JournalEntry,
@@ -946,6 +947,14 @@ export async function reverseWithinTransaction(
     }
   }
 
+  // CONTRACT (MNE-001-1433): nor is a mirror, when the month it would put back
+  // was run again since, or its schedule was cancelled. Any entry of a run's
+  // chain waits here for the run of its month, and that run for it.
+  if (entry.reverses_entry_id || (entry.source_type && ROWS_OF_A_RUN[entry.source_type])) {
+    const { refuseReturnOfReplacedInstalment } = await import('../accruals/instalment-return.js');
+    await refuseReturnOfReplacedInstalment(client, entry);
+  }
+
   const linesResult = await client.query<JournalEntryLine>(
     'SELECT * FROM journal_entry_lines WHERE journal_entry_id = $1 ORDER BY line_number',
     [entry.id]
@@ -1094,6 +1103,9 @@ export async function mirrorDay(client: pg.PoolClient, entityId: string): Promis
  * is a stored sum of the rows the ledger backs, so it is refreshed here:
  * the mirror and the card commit together. Loaded on demand for the same
  * reason (assets/depreciation.ts imports this module).
+ * MNE-001-1433 · So does the reversal of a mirror: it puts the instalment back,
+ * or takes it out again. A mirror carries no source, so the entry its chain
+ * starts at is the one that says which card.
  */
 async function reversalFollowUps(
   client: pg.PoolClient,
@@ -1101,9 +1113,10 @@ async function reversalFollowUps(
   mirror: JournalEntry,
   userId: string
 ): Promise<JournalEntry[]> {
-  if (entry.source_type === 'depreciation') {
+  const first = entry.reverses_entry_id ? await firstOfChain(client, entry) : entry;
+  if (first.source_type === 'depreciation') {
     const { refreshAssetCard } = await import('../assets/depreciation.js');
-    const refreshed = entry.source_id ? await refreshAssetCard(client, entry.entity_id, entry.source_id) : 0;
+    const refreshed = first.source_id ? await refreshAssetCard(client, entry.entity_id, first.source_id) : 0;
     if (refreshed !== 1) {
       throw new AccountingError(
         'ASSET_CARD_NOT_REFRESHED',
@@ -1116,6 +1129,22 @@ async function reversalFollowUps(
   const { followNoteReversal } = await import('./ar-ap-posting.js');
   const { reverseNoteReturns } = await import('../inventory/sale-returns.js');
   return [...await followNoteReversal(client, entry, mirror, userId), ...await reverseNoteReturns(client, entry, mirror, userId)];
+}
+
+/** The entry a chain of reversals starts at, read from one of its mirrors: what it was posted for. */
+async function firstOfChain(client: pg.PoolClient, mirror: JournalEntry): Promise<Pick<JournalEntry, 'source_type' | 'source_id'>> {
+  const { rows } = await client.query<Pick<JournalEntry, 'source_type' | 'source_id'>>(
+    `WITH RECURSIVE chain AS (
+       SELECT $1::uuid AS id
+       UNION ALL
+       SELECT m.reverses_entry_id FROM chain JOIN journal_entries m ON m.id = chain.id AND m.entity_id = $2
+        WHERE m.reverses_entry_id IS NOT NULL
+     )
+     SELECT je.source_type, je.source_id FROM chain JOIN journal_entries je ON je.id = chain.id AND je.entity_id = $2
+      WHERE je.reverses_entry_id IS NULL`,
+    [mirror.id, mirror.entity_id]
+  );
+  return rows[0];
 }
 
 /**

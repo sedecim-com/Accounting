@@ -6,6 +6,7 @@ import { confirmarConReintento, yesNoPrompt } from './kernel/confirmacion.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { resolvePeriod } from '../services/accounting/fiscal-calendar-service.js';
+import { monthOfTheRun } from '../services/accounting/periodo-de-corrida.js';
 import { getLanguage, t } from '../i18n/index.js';
 import { textIn } from '../utils/errors.js';
 import { calcularAmortizacion } from '../services/accruals/amortization-math.js';
@@ -15,9 +16,10 @@ import {
   registrarPagoAnticipado,
   revisionDeAmortizacionAlCierre,
 } from '../services/accruals/prepaid-service.js';
-import { runMonthlyDeferredRevenue } from '../services/accruals/amortization-run.js';
+import { accrualMonthRefusal, runMonthlyDeferredRevenue } from '../services/accruals/amortization-run.js';
 import { exigirFecha, exigirImporte, exigirOrigen, exigirPeriodo } from './prepaid-command.js';
 import { registerCancelLeaf } from './schedule-cancel-leaf.js';
+import { sayNotPosted } from './not-posted-lines.js';
 import type { Palette } from './palette.js';
 import {
   ExitCode,
@@ -230,19 +232,26 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
       const ctx = await entityForWrite(opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const period = await resolvePeriod(ctx.entityId, exigirPeriodo(opts.period));
+      // The engine's own guard, before the preview: a dry run must not show a period the run refuses (MNE-001-1433).
+      const month = await monthOfTheRun(ctx.entityId, period.id, 'deferred_revenue');
       const review = await revisionDeAmortizacionAlCierre(ctx.entityId, period.id, 'deferred_revenue');
+      if (review.pendientes.length > 0) {
+        const refused = await accrualMonthRefusal(ctx.entityId, month, 'deferred_revenue');
+        if (refused !== null) throw refused;
+      }
       const err = process.stderr;
       render(
         review.pendientes.map((p) => ({ id: p.id, description: p.description, liability_left: p.remaining_amount })),
         { ...opts, idField: 'id', numeric: ['liability_left'] }
       );
+      const done = sayNotPosted(review, deps.palette) ? ExitCode.VALIDATION : ExitCode.OK;
       if (review.pendientes.length === 0) {
         err.write(deps.palette.dim(`${t('deferred_revenue.run.nothing', { period: review.periodo })}\n`));
-        return ExitCode.OK;
+        return done;
       }
       if (dryRun) {
         err.write(deps.palette.dim(`${t('deferred_revenue.run.dry_run_done', { count: review.pendientes.length, period: review.periodo })}\n`));
-        return ExitCode.OK;
+        return done;
       }
       if (opts.yes !== true) {
         const ok = await ask(t('deferred_revenue.run.confirm', { count: review.pendientes.length, period: review.periodo }));
@@ -255,7 +264,7 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
           `✔ ${t('deferred_revenue.run.done', { count: result.processed, period: review.periodo, total: result.total })}\n`
         )
       );
-      return result.errors.length > 0 ? ExitCode.VALIDATION : ExitCode.OK;
+      return result.errors.length > 0 ? ExitCode.VALIDATION : done;
     })
   );
 

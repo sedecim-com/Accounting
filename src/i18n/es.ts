@@ -202,6 +202,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'La póliza {entry} es de un documento ({source}): reversarla o anularla sola regresaría el mayor con el documento intacto, y la DIOT y el papel del IVA lo seguirían contando. Corrígela desde el documento con mnemosine {command}, que reversa esta póliza junto con él. No se escribió nada.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'La póliza {entry} es de depreciación y su activo no está en esta entidad: la reversión no se aplicó',
+  // MNE-001-1433 (instalment-return.ts)
+  'error.MONTH_NOT_PUT_BACK.posted_again':
+    'La póliza {entry} no se reversa: devolvería la {original}, cuyo mes se corrió otra vez después de reversarla. El calendario sólo recuerda la póliza posterior, así que el mes podría quedar contabilizado dos veces. Devuelve esa póliza posterior (reversa su reversa) o corre el mes otra vez. No se escribió nada.',
+  'error.MONTH_NOT_PUT_BACK.cancelled':
+    'La póliza {entry} no se reversa: devolvería la {original}, una cuota de un calendario que se canceló después, y lo que al calendario le quedaba, incluido ese mes, ya salió con la cancelación. No se escribió nada.',
+  'error.MONTH_NOT_PUT_BACK.disposed':
+    'La póliza {entry} no se reversa: devolvería la {original}, la depreciación de un activo que se dio de baja después, y la baja sólo canceló lo acumulado hasta entonces. Primero devuelve el activo (mnemosine asset restore). No se escribió nada.',
   'error.ALREADY_VOID': 'La póliza ya está anulada',
   'error.POLICY_VALUE_UNKNOWN': '{policy} = "{value}" no es un valor que este sistema conozca ({known}); no se aplicó nada.',
   // MNE-001-956; see en.ts
@@ -299,6 +306,12 @@ export const ES: Record<keyof typeof EN, string> = {
   // the period of a run: `run` is the engine that asked for it
   'error.VALIDATION_ERROR.run_period_not_of_entity':
     'El periodo fiscal {period} no existe o no es de esta entidad. La corrida de {run, select, depreciation {depreciación} prepaid_amortization {amortización de pagos anticipados} deferred_revenue {reconocimiento de ingresos diferidos} benefit_accruals {provisiones de prestaciones} other {{run}}} no cruza entidades.',
+  'error.VALIDATION_ERROR.run_period_not_a_month':
+    '"{period}" no es un mes, y la corrida de {run, select, depreciation {depreciación} prepaid_amortization {amortización de pagos anticipados} other {reconocimiento de ingresos diferidos}} contabiliza un mes a la vez. No se contabilizó nada. {state, select, none {Nombra un mes del ejercicio.} other {Su mes es {month}, y correrla aquí podría contabilizarlo dos veces. mnemosine closing check --period "{month}" dice si esa corrida falta. {state, select, hard_close {Si falta, reábrelo (mnemosine period reopen "{month}" --force --reason ...), corre mnemosine {run, select, depreciation {depreciation post} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}" y vuelve a cerrarlo.} locked {{month} está bloqueado y no se reabre, así que la corrida que le falte ya no se hace. Una póliza a mano (mnemosine entry create) es un borrador hasta que una persona la contabiliza, y ya contabilizada carga el mes pero no deja el renglón de la corrida: la casilla lo sigue pidiendo, y con `{run, select, depreciation {depreciacion_faltante_al_cierre} other {amortizacion_faltante_al_cierre}}` en «bloquear» el periodo de ajustes no cierra con esa póliza. Una persona revisa las dos cosas antes de contabilizar un cargo, y no contabiliza ninguno dos veces.} soft_close {Si falta, corre mnemosine {run, select, depreciation {depreciation post} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}". Si el panel no deja contabilizar nada después de un cierre suave (soft_close_posting), antes reábrelo (mnemosine period reopen "{month}" --reason ...), y vuelve a cerrarlo después de la corrida.} other {Si falta, corre mnemosine {run, select, depreciation {depreciation post} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}".}}}}',
+  'error.VALIDATION_ERROR.instalment_unproven':
+    'No se puede comprobar qué se cargó en su mes: el calendario no registra lo que la póliza {entry} dejó en el mayor. No se contabilizó nada. Reversa la {entry} con fecha {date} (mnemosine entry reverse {entry} --date {date} --reason ...) y corre ese mes otra vez.',
+  'error.VALIDATION_ERROR.run_month_closed':
+    '{month} está {state, select, locked {bloqueado} other {en cierre duro}} y no recibe pólizas: su {run, select, depreciation {depreciación} prepaid_amortization {amortización de pagos anticipados} other {reconocimiento de ingresos diferidos}} no se contabilizó, y tampoco se contabiliza en otro periodo que comparta su último día. {state, select, locked {Un mes bloqueado no se reabre. Una póliza a mano (mnemosine entry create) es un borrador hasta que una persona la contabiliza, y ya contabilizada carga el mes pero no deja el renglón de la corrida: la casilla lo sigue pidiendo, y con `{run, select, depreciation {depreciacion_faltante_al_cierre} other {amortizacion_faltante_al_cierre}}` en «bloquear» el periodo de ajustes no cierra con esa póliza. Una persona revisa las dos cosas antes de contabilizar un cargo, y no contabiliza ninguno dos veces.} other {Reábrelo (mnemosine period reopen "{month}" --force --reason ...), corre mnemosine {run, select, depreciation {depreciation post} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}" y vuelve a cerrarlo.}}',
   // ---- end of MNE-001-1226 ----
   // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
   'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
@@ -365,6 +378,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} movimiento(s) del extracto sin explicar al cierre: ni cotejo vivo ni partida conciliatoria los reclama',
   'accounting.close.finding.assets_undepreciated':
     '{count, plural, one {# activo sin depreciación contabilizada} other {# activos sin depreciación contabilizada}}',
+  'accounting.close.finding.assets_undepreciated_in_month':
+    '{count, plural, one {# activo sin depreciación contabilizada} other {# activos sin depreciación contabilizada}} en {period}',
   'accounting.close.finding.units_of_production':
     '{count, plural, one {# activo se omitió} other {# activos se omitieron}} por depreciarse por unidades de producción (unidades_de_produccion), sin contabilizar nada por ellos: {assets}{more, select, 0 {} other { (+{more} más)}}. La producción del periodo todavía no se puede capturar: registra a mano el cargo del mes (entry create), o dale otro método al activo (asset edit --method)',
   'accounting.close.finding.trial_balance_off': 'La balanza de comprobación está descuadrada por {amount}',
@@ -402,6 +417,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.close.warning.rep_parked': '{count} REP(s) aparcados en needs_review',
   'accounting.close.warning.payment_method_unknown':
     '{count} cobro(s) de facturas timbradas sin método de pago conocido: el mayor las trató como PUE; si alguna fue PPD, su REP es obligación propia (rep missing list --direction issued)',
+  'accounting.close.box.depreciation_posted': 'Depreciación calculada y contabilizada',
   'accounting.close.box.prepaid_amortized': 'Gastos anticipados amortizados en el periodo',
   'accounting.close.box.deferred_revenue_recognized': 'Ingreso diferido reconocido y respaldado en el periodo',
   'accounting.close.box.benefits_accrued': 'Prestaciones a los empleados devengadas en el periodo',
@@ -413,6 +429,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.close.box.year_attestations_signed': 'Negocio en marcha, hechos posteriores y entorno inflacionario atestados',
   'accounting.close.part.prepaid_pending':
     '{count, plural, one {# calendario de gasto anticipado} other {# calendarios de gasto anticipado}} sin amortizar en {period} (prepaid run)',
+  'accounting.close.part.month_moved_out':
+    '{count} con su póliza de {period} en una fecha posterior: {period} no la tiene, y correr otra vez el mes la contaría dos veces. Para tenerla en {period}, reversa antes esa póliza posterior (closing explain la nombra)',
+  'accounting.close.part.month_reversed_later':
+    '{count, plural, one {# reversado} other {# reversados}} después de {period}, que todavía lo tiene: correr otra vez el mes lo contabilizaría ahí dos veces. Si el mes estaba bien, reversa esa reversa posterior, con fecha de su reverse_on (closing explain la nombra)',
+  'accounting.close.part.month_unproven':
+    '{count} cuyo cargo de {period} no se puede comprobar: el calendario no registra lo que el mayor tiene, así que ninguna corrida lo contabiliza. Reversa la póliza que nombra closing explain, con fecha de su reverse_on, y corre el mes otra vez',
   'accounting.close.part.deferred_pending':
     '{count, plural, one {# calendario de ingreso diferido} other {# calendarios de ingreso diferido}} sin reconocer en {period} (deferred-revenue run)',
   'accounting.close.part.deferred_apart': '{account}: {ledger} en el mayor, {scheduled} en calendarios ({apart} de diferencia)',
@@ -685,6 +707,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'El periodo "{period}" es de tipo "{type}", no un mes de operación. La provisión de prestaciones se devenga por días trabajados, y correrla sobre un periodo de ajuste volvería a contar los días que su mes de calendario ya provisionó.',
   'error.VALIDATION_ERROR.provisions.period_closed':
     'El periodo "{period}" está en "{status}" y el mayor no admite asientos ahí, así que la provisión no se puede escribir. Reabre el periodo si el devengo de ese mes falta de verdad; si ya se devengó antes de cerrarlo, no hay nada que hacer.',
+  'error.VALIDATION_ERROR.provisions.month_changed':
+    'Otro acto cambió el devengo de {period} mientras esta corrida lo esperaba. No se contabilizó nada. Córrela otra vez.',
   'error.VALIDATION_ERROR.provisions.worker_left_without_date':
     'su ficha dice «terminated» y no tiene fecha de baja: no hay manera de saber hasta qué día devengó, y suponer el mes entero le carga al patrón un pasivo por alguien que ya no está.',
   'error.VALIDATION_ERROR.provisions.worker_without_salary':
@@ -2252,6 +2276,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'El arranque se fijó en {start} por la convención {convention}, que es el defecto de `convencion_primer_mes` y no una elección del despacho.',
   'assets.depreciation.skip.posted_on_other_book': 'su gasto de {period} ya está en el mayor por el libro {book}',
   'assets.depreciation.skip.already_run': 'ya tiene renglón {book} de {period}',
+  'accounting.instalment.returned_later':
+    'la póliza {entry} devolvió su cargo después de {period}, que todavía lo tiene: no se contabiliza otra vez. Si el mes estaba bien, reversa la {entry} con fecha {date}',
   'assets.depreciation.skip.units_of_production':
     'se deprecia por unidades y la corrida mensual no tiene de dónde leer la producción del periodo',
   'assets.depreciation.skip.not_in_service': 'entra en servicio el {date}, después de {period}',
@@ -7672,6 +7698,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.accrue.period_required':
     'Falta --period. El devengo de prestaciones es de un mes concreto y no se adivina del reloj: correr «el periodo actual» un día 1 a las 00:05 devengaría el mes que acaba de empezar, y el asiento no se puede borrar después (mnemosine period list enumera los periodos de la entidad).',
   'payroll.accrue.skip_already_accrued': 'ya tiene renglón vigente de este mes',
+  'payroll.accrue.skip_returned_later': 'reversado con fecha posterior: el mes todavía lo tiene y no se devenga otra vez',
   'payroll.accrue.skip_zero_month': 'su devengo del mes es cero',
   'payroll.accrue.summary':
     '{period} ({start}..{end}) · asiento con fecha {entryDate} · {accruing, plural, one {# trabajador devenga} other {# trabajadores devengan}}, {skipped, plural, one {# se omite} other {# se omiten}} · aguinaldo {aguinaldo} · vacaciones {vacation} · prima {premium} · total {total}',

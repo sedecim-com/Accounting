@@ -122,6 +122,8 @@ vi.mock('../../src/services/accruals/prepaid-service.js', async (original) => ({
     reaccion: 'avisar',
     reaccionDefinida: false,
     pendientes: [{ id: 'p1', description: 'Póliza de seguro 2026', remaining_amount: '12000.0000' }],
+    nothingToPost: [],
+    settledLater: [],
     bloquea: false,
     mensaje: null,
   })),

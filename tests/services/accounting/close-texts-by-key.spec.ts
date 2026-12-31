@@ -36,14 +36,14 @@ vi.mock('../../../src/services/payroll/mx/risk-premium-of-next-period.js', () =>
   censusRiskPremiumOfNextPeriod: vi.fn(() => Promise.resolve({ entities: 0, missing: [] })),
 }));
 vi.mock('../../../src/services/accruals/prepaid-service.js', () => ({
-  revisionDeAmortizacionAlCierre: vi.fn(() => Promise.resolve({ periodo: 'July 2026', pendientes: [], reaccion: 'avisar' })),
+  revisionDeAmortizacionAlCierre: vi.fn(() => Promise.resolve({ periodo: 'July 2026', pendientes: [], settledLater: [], reaccion: 'avisar' })),
   deferredRevenueBacking: vi.fn(() => Promise.resolve([])),
 }));
 vi.mock('../../../src/services/assets/asset-reconcile.js', () => ({
   reconcileAssetRegister: vi.fn(() => Promise.resolve({ rows: [], as_of: '2026-07-31' })),
 }));
 vi.mock('../../../src/services/accounting/fx-revaluation.js', () => ({ unrevaluedBalancesAtClose: vi.fn(() => Promise.resolve([])) }));
-vi.mock('../../../src/services/accruals/provisions-run.js', () => ({ planMonthlyProvisions: vi.fn() }));
+vi.mock('../../../src/services/accruals/provisions-run.js', () => ({ planMonthlyProvisions: vi.fn(), provisionsSettledLater: vi.fn(() => Promise.resolve([])) }));
 
 import { query } from '../../../src/database/connection.js';
 import type { Language } from '../../../src/i18n/index.js';
@@ -95,7 +95,7 @@ function july(over: ReadonlyArray<readonly [fragment: string, rows: Rows]> = [])
     ]],
     ['FROM reconciling_items ri\n      WHERE ri.entity_id', [{ count: '2', importe: '150.0000' }]],
     ['FROM bank_transactions bt', [{ count: '3', importe: '90.0000' }]],
-    ['por_unidades', [{ total: '0', registered: '0', sin_depreciar: '0', por_unidades: [], out_of_use: [] }]],
+    ['por_unidades', [{ total: '0', registered: '0', sin_depreciar: '0', settled_later: [], por_unidades: [], out_of_use: [] }]],
     ['FROM pre_registrations', [{ count: '4' }]],
     ['COUNT(*) as count', [{ count: '0' }]],
     ['AS start_date FROM fiscal_periods', [{ start_date: '2026-07-01' }]],

@@ -139,9 +139,13 @@ describe('Decision review #1502 — the settlement subtracts the aguinaldo the p
     const { journalEntryId } = await postPayRunEntry(runId, reversed.f.userId, reversed.f.tenantId, reversed.f.entityId);
     expect((await settle(reversed)).aguinaldo_amount).toBe('0.0000');
 
-    await reverseJournalEntry(journalEntryId, reversed.f.userId, { reason: '#1502 spec' });
+    const mirror = await reverseJournalEntry(journalEntryId, reversed.f.userId, { reason: '#1502 spec' });
     const r = await settle(reversed);
     expect(r.aguinaldo_amount).toBe(PROPORTIONAL);
     expect(r.aguinaldo_paid.posted_amount).toBe('0.0000');
+
+    // MNE-001-1433: the reversal reversed in its turn, the bonus is paid and is not paid again.
+    await reverseJournalEntry(mirror.id, reversed.f.userId, { reason: 'MNE-001-1433 spec' });
+    expect(await settle(reversed)).toMatchObject({ aguinaldo_amount: '0.0000', aguinaldo_paid: { posted_amount: '7500.0000' } });
   }, 120_000);
 });

@@ -161,6 +161,8 @@ const BLOCKED_CODES = new Set([
   // MNE-001-645: `year carry-forward run` is refused by the state of a period,
   // the one it carries from (not sealed) or the one it writes (sealed).
   'CARRY_SOURCE_NOT_SEALED', 'CARRY_TARGET_SEALED',
+  // MNE-001-1433: the month this reversal would put back was run again since.
+  'MONTH_NOT_PUT_BACK',
   // MNE-001-952: a document's entry is corrected by its document's command.
   'DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
 ]);
@@ -587,6 +589,8 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       const detail = await getJournalEntryDetail(ctx.entityId, number);
       const header = {
         ...summarize(detail),
+        // CONTRACT (MNE-001-1433): what the entry was posted for; two assets can share a name.
+        source_id: detail.source_id ?? '',
         // posted_date es TIMESTAMPTZ (001_core_schema.sql): un instante de bitacora, no
         // una fecha contable — se conserva como instante, a diferencia de entry_date.
         posted_date: detail.posted_date ? new Date(detail.posted_date).toISOString() : '',

@@ -4,6 +4,7 @@ import { AccountingError } from '../../../utils/errors.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { query } from '../../../database/connection.js';
 import { queryAccumulatedBalances } from '../../reporting/report-service.js';
+import { entryStands } from '../../accruals/prepaid-service.js';
 import { PAYROLL_DRAFT_PRODUCER, payRunReference } from './pay-run-entry-link.js';
 
 // ============================================================
@@ -266,7 +267,7 @@ export interface BenefitFactsOfRun {
  * (`paycheck_earnings`) and what its entry debited to the account of the
  * benefit's provision, net of any credit. A run counts through
  * `pay_runs.journal_entry_id`, the link both roads of `pay-run post` write,
- * and only while its entry is posted and not reversed. Never from the text
+ * and only while its entry stands (`entryStands`: posted, and not taken back). Never from the text
  * of a line. The accrual of a period and the census of past payments read
  * the same rows, so they cannot disagree on what a run did.
  *
@@ -289,7 +290,7 @@ export async function benefitFactsOfRuns(
          FROM journal_entries je
          JOIN pay_runs pr ON pr.journal_entry_id = je.id AND pr.tenant_id = $2
          JOIN fiscal_periods fp ON fp.id = je.fiscal_period_id
-        WHERE je.entity_id = $1 AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
+        WHERE je.entity_id = $1 AND ${entryStands('je')}
           AND ($5::date IS NULL OR je.entry_date BETWEEN $5::date AND $6::date)
      )
      SELECT runs.run_id, runs.entry_id, runs.entry_number, runs.entry_date, runs.period_end,

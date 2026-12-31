@@ -361,6 +361,8 @@ describe('prepaidAmortizedCheck (MNE-001-129, #128)', () => {
     reaccion: reaction,
     reaccionDefinida: true,
     pendientes: rows,
+    nothingToPost: [],
+    settledLater: [],
     bloquea: reaction === 'bloquear' && rows.length > 0,
     mensaje: rows.length > 0 ? 'x' : null,
   });
@@ -380,6 +382,21 @@ describe('prepaidAmortizedCheck (MNE-001-129, #128)', () => {
     const c = prepaidAmortizedCheck(review('bloquear', []));
     expect(c).toMatchObject({ is_complete: true, severity: 'blocking' });
     expect(c.details).toBeUndefined();
+  });
+
+  it('settled by a later date, the box is red and asks for no run, each case with its own way out (MNE-001-1433)', () => {
+    const settled = (after: 'put_back' | 'cancelled' | 'reversed' | 'unproven') => ({ ...pending[0], id: after, after, entry: 'JE-9', entry_date: '2026-03-01' });
+    const c = prepaidAmortizedCheck({
+      ...review('bloquear', pending),
+      settledLater: [settled('put_back'), settled('cancelled'), settled('reversed'), settled('unproven')],
+    });
+    expect(c).toMatchObject({ is_complete: false, severity: 'blocking' });
+    expect(c.details).toBe(
+      '1 prepaid schedule(s) not amortized in Enero 2026 (prepaid run); ' +
+      '2 whose entry of Enero 2026 is held by a later date: Enero 2026 does not have it, and running the month again would count it twice. To have it in Enero 2026, reverse that later entry first (closing explain names it); ' +
+      '1 reversed after Enero 2026, which still holds it: running the month again would post it there twice. If the month was right, reverse that later reversal, dated its reverse_on (closing explain names it); ' +
+      '1 whose charge of Enero 2026 cannot be proven: the schedule does not record what the ledger holds, so no run posts it. Reverse the entry closing explain names, dated its reverse_on, and run the month again'
+    );
   });
 
   it('the code is in the registry and its remedy is the prepaid run', () => {

@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { ConflictError, NotFoundError } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { amountToPost } from './amortization-math.js';
+import { requireProvenCharges } from './instalment-state.js';
 import { DEVENGADO_VIGENTE, type PrepaidKind } from './prepaid-service.js';
 
 // ============================================================
@@ -17,7 +18,9 @@ import { DEVENGADO_VIGENTE, type PrepaidKind } from './prepaid-service.js';
 // `cancelled`, and every reader of the register already leaves a cancelled
 // schedule out (the run's list and its INSERT, the close box, the backing,
 // the gap). This module holds what both sides agree on, so the draft service
-// needs no import of the proposing service that imports it.
+// needs no import of the proposing service that imports it. That includes the
+// proof of what was charged (MNE-001-1433): it is asked when the cancellation
+// is proposed, and again when it is approved.
 // ============================================================
 
 /** What `ai_drafts.ai_model` says produced a cancellation draft. The agent cannot set it. */
@@ -64,12 +67,21 @@ export interface LockedSchedule {
  * The schedule, locked, in its entity, with what the ledger backs and its two
  * account codes. The id is compared as text, so a reference that is no uuid
  * finds nothing instead of failing the cast.
+ *
+ * MNE-001-1433 · Locked by one statement and read by the next: one that waits
+ * for a lock goes on with what it saw before the wait, so the reversal it
+ * waited for would be missing from `posted`.
  */
 export async function lockSchedule(
   client: pg.PoolClient,
   entityId: string,
   scheduleId: string
 ): Promise<LockedSchedule | null> {
+  const locked = await client.query<{ id: string }>(
+    'SELECT id FROM prepaid_expenses WHERE id::text = lower($1) AND entity_id = $2 FOR UPDATE',
+    [scheduleId.trim(), entityId]
+  );
+  if (!locked.rows[0]) return null;
   const r = await client.query<LockedSchedule>(
     `SELECT pe.id, pe.kind, pe.description, pe.status, pe.total_amount::text AS total,
             (${DEVENGADO_VIGENTE})::text AS posted,
@@ -77,11 +89,20 @@ export async function lockSchedule(
        FROM prepaid_expenses pe
        JOIN accounts ba ON ba.id = pe.prepaid_account_id AND ba.entity_id = pe.entity_id
        JOIN accounts ra ON ra.id = pe.expense_account_id AND ra.entity_id = pe.entity_id
-      WHERE pe.id::text = lower($1) AND pe.entity_id = $2
-        FOR UPDATE OF pe`,
-    [scheduleId.trim(), entityId]
+      WHERE pe.id = $1 AND pe.entity_id = $2`,
+    [locked.rows[0].id, entityId]
   );
   return r.rows[0] ?? null;
+}
+
+/**
+ * CONTRACT (MNE-001-1433): refuses to end a schedule while an entry stands that
+ * no row of it records. The remainder is the total less the rows, so what that
+ * entry took would leave the balance account twice. Asked under the lock of
+ * `lockSchedule`, by the proposal and by its approval.
+ */
+export async function requireProvenSchedule(client: pg.PoolClient, entityId: string, s: Pick<LockedSchedule, 'id' | 'kind'>): Promise<void> {
+  await requireProvenCharges(client, s.kind === 'deferred_revenue' ? 'deferred_revenue_recognition' : 'prepaid_amortization', entityId, s.id);
 }
 
 interface ApprovedCancellation {
@@ -107,11 +128,15 @@ interface ApprovedCancellation {
  * approval rolls back: reject it and cancel again. A correction may change
  * where the remainder goes; not how much leaves the balance account, nor the
  * day.
+ *
+ * An entry put back meanwhile that no row records leaves the remainder as it
+ * was, so the amount does not tell: the proof is asked again (MNE-001-1433).
  */
 export async function closeCancelledSchedule(client: pg.PoolClient, c: ApprovedCancellation): Promise<void> {
   const s = await lockSchedule(client, c.entityId, c.scheduleId);
   if (!s) throw new NotFoundError('Schedule', c.scheduleId);
 
+  await requireProvenSchedule(client, c.entityId, s);
   const remainder = cancellationRemainder(s.total, s.posted);
   // A prepaid's asset leaves by its credit; a contract liability by its debit.
   const leaves = c.approved.lines

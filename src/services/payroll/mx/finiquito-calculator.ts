@@ -19,6 +19,7 @@ import {
 import { getTaxParameters, requiredParameter } from '../tax-engine/tax-tables.js';
 import { dailyMinimumWageFor, minimumWageZoneOf, type MinimumWageZone } from './minimum-wage-zone.js';
 import { calculateSeparationIsr, type SeparationIsr } from './separation-isr.js';
+import { entryStands } from '../../accruals/prepaid-service.js';
 import { ACCRUED_BENEFITS } from '../common/benefit-payment.js';
 import { readDailySalaryDivisor, readVacationDaysSchedule } from './benefit-policies.js';
 import { benefitTermsInForce, resolveBenefitTerms, type EmployeeBenefitTerms } from './employee-benefit-terms.js';
@@ -264,7 +265,7 @@ async function yearEndBonusPostedInYear(
        JOIN paycheck_earnings pe ON pe.paycheck_id = p.id AND pe.earning_type = ANY($3)
       WHERE p.tenant_id = $1 AND p.employee_id = $2
         AND pr.status <> 'voided'
-        AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
+        AND ${entryStands('je')}
         AND pp.pay_date BETWEEN make_date($4, 1, 1) AND make_date($4, 12, 31)${byEntity ? ' AND je.entity_id = $5' : ''}`,
     byEntity
       ? [scope.tenantId, employeeId, YEAR_END_BONUS_EARNING_TYPES, year, scope.entityId]

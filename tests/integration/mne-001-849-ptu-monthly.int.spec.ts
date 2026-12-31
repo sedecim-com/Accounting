@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Command } from 'commander';
 import { v4 as uuidv4 } from 'uuid';
-import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
+import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
 import { registerPtuCommand } from '../../src/cli/ptu-command.js';
 import { postJournalEntry, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { liveClose } from '../../src/services/payroll/mx/ptu-distribution.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
@@ -183,5 +184,30 @@ describe('the close after the months (the case of the plan)', () => {
     const r = await cli(close(), fx);
     expect(r.exitCode, r.err).toBe(0);
     expect(rowOf(r)).toMatchObject({ provisioned: '88000.0000', adjustment: '22600.00' });
+  }, 300_000);
+
+  it('that reversal reversed too, the month counts again: neither command drafts it a second time (MNE-001-1433)', async () => {
+    const fx = await crearEntidadHermana(f, 'MNE-001-849 · one month put back');
+    await monthlyOn(fx);
+    await withPeriod13(fx);
+    const months = await twelveMonthsPosted(fx);
+    /** The entry reversed and put back, which leaves the ledger as it was. */
+    const andBack = async (id: string, day: string) => {
+      const mirror = await reverseJournalEntry(id, fx.userId, { reason: 'taken for a duplicate', reversalDate: day });
+      await reverseJournalEntry(mirror.id, fx.userId, { reason: 'it was not one', reversalDate: day });
+    };
+    await andBack(months[5].id, '2026-06-30');
+    const june = await cli(accrue(6), fx);
+    expect(rowOf(june)).toMatchObject({ outcome: 'exists', entry_number: months[5].entry_number });
+    const first = rowOf(await cli(close(), fx));
+    expect(first).toMatchObject({ outcome: 'proposed', provisioned: '96000.0000', adjustment: '14600.00' });
+
+    const { rows: [trueUp] } = await query<{ id: string }>(
+      'SELECT id FROM journal_entries WHERE entity_id = $1 AND entry_number = $2', [fx.entityId, first.entry_number]
+    );
+    await postJournalEntry(trueUp.id, fx.userId);
+    await andBack(trueUp.id, '2026-12-31');
+    expect(rowOf(await cli(close(), fx))).toMatchObject({ outcome: 'exists', entry_number: first.entry_number });
+    expect(await withTransaction((client) => liveClose(client, fx.entityId, 2026))).toMatchObject({ entry_number: first.entry_number, status: 'posted' });
   }, 300_000);
 });

@@ -2,16 +2,13 @@ import { createHash } from 'node:crypto';
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
+import { instalmentsOfMonth, whyNotPosted } from '../accruals/instalment-state.js';
 import { ValidationError, reasonOf, type ErrorMessageKey, type KeyedText } from '../../utils/errors.js';
 import { DepreciationMethod } from '../../types/index.js';
 import type { FixedAsset } from '../../types/index.js';
 import {
   TIPO_DE_CALENDARIO,
-  baseDeLaVida,
-  calculateDepreciation,
-  esImporteCero,
-  indiceDeCalendario,
-  rowToPost,
   type BaseDepreciacion,
   type ConvencionPrimerMes,
 } from './depreciation-math.js';
@@ -19,16 +16,14 @@ import {
   LIVE_ROW,
   basisLock,
   booksOf,
-  criteriosDeLaCorrida,
+  depreciationFacts,
+  depreciationMonthRefusal,
   fechaDelAsiento,
-  postedMonthsOf,
-  postedRows,
-  inputOnBase,
-  taxBasesStarted,
   inquilinoDeLaEntidad,
   metodoDeLaBase,
+  monthInstalment,
   periodoDeLaEntidad,
-  taxYearStartMonth,
+  type MonthInstalment,
 } from './depreciation.js';
 
 // ============================================================
@@ -41,21 +36,19 @@ import {
 //
 // LO QUE NO HACE, A PROPÓSITO: no recalcula el periodo, ni relee las
 // políticas por su cuenta, ni decide qué método rige. Las cuatro puertas
-// —`periodoDeLaEntidad`, `criteriosDeLaCorrida`, `metodoDeLaBase`,
+// —`periodoDeLaEntidad`, `depreciationFacts`, `monthInstalment`,
 // `fechaDelAsiento`— son las de `depreciation.ts`, exportadas para esto. Un
 // plan que dedujera esas cosas por su cuenta sería una SEGUNDA implementación
 // del acto viviendo en la capa de presentación, y el día que las dos
 // divergieran la que miente sería justo la que el operador leyó antes de decir
 // que sí.
 //
-// LO QUE SÍ DUPLICA, Y CÓMO SE CONTIENE. La lista de motivos por los que un
-// activo no produce renglón —ya corrido, aún no en servicio, vida terminada,
-// importe cero, unidades de producción— vive en el bucle de la corrida y no se
-// puede llamar sin correrla. Se repite aquí, con los mismos predicados y en el
-// mismo orden. La red que impide que se separen no es la disciplina: es que
-// `depreciation post` COMPARA el plan que enseñó contra lo que la corrida hizo
-// de verdad y acusa la diferencia. Una divergencia deja de ser silenciosa el
-// primer mes que ocurra.
+// WHAT IT STILL REPEATS, AND WHAT HOLDS IT. The row of the month, and whether
+// there is none (not in service yet, life over, 0.00), come from the run's own
+// rule, `monthInstalment`. The reasons the run's loop checks before it (already
+// run, locked on the other book, units of production) are repeated here, in the
+// same order; `depreciation post` compares the plan it showed with what the run
+// did and reports any difference.
 //
 // TODA LECTURA ACOTADA POR ENTIDAD DENTRO DEL SQL. `depreciation_schedules` no
 // tiene `entity_id`, así que el alcance entra por el JOIN contra
@@ -81,6 +74,8 @@ export const MOTIVOS_DE_OMISION = [
   'sin_calendario',
   /** It posted rows on the other book: its basis is locked (#322). */
   'base_bloqueada',
+  /** What was charged for the month cannot be told: the run stops on it (MNE-001-1433). */
+  'unproven_charge',
 ] as const;
 export type MotivoDeOmision = (typeof MOTIVOS_DE_OMISION)[number];
 
@@ -97,6 +92,7 @@ const MOTIVOS_PENDIENTES: ReadonlySet<string> = new Set<MotivoDeOmision>([
   'unidades_de_produccion',
   'sin_calendario',
   'base_bloqueada',
+  'unproven_charge',
 ]);
 
 export interface RenglonDelPlan {
@@ -213,6 +209,18 @@ function unresolvedAccount(asset: string, role: 'expense' | 'accumulated', code:
     : { key: 'error.VALIDATION_ERROR.depreciation.account_is_header', params: { asset, role, code } };
 }
 
+/** Why the month takes no row of the asset, for a person. */
+function nothingToPost(month: MonthInstalment, period: string): KeyedText {
+  switch (month.none) {
+    case 'aun_no_en_servicio':
+      return { key: 'assets.depreciation.skip.not_in_service', params: { date: iso(month.input.depreciation_start_date), period } };
+    case 'vida_terminada':
+      return { key: 'assets.depreciation.skip.life_ended', params: { month: month.index + 1, life: month.calendar.length } };
+    default:
+      return { key: 'assets.depreciation.skip.zero_amount' };
+  }
+}
+
 /**
  * Lo que la corrida haría en este periodo, sin tocar una sola fila.
  *
@@ -231,7 +239,8 @@ export async function planDeDepreciacion(
 ): Promise<PlanDeDepreciacion> {
   const periodo = await periodoDeLaEntidad(entityId, fiscalPeriodId);
   const tenantId = await inquilinoDeLaEntidad(entityId);
-  const criterios = await criteriosDeLaCorrida(tenantId, entityId);
+  const facts = await depreciationFacts(tenantId, entityId, periodo.id);
+  const { criteria: criterios, posted } = facts;
   const tipoDeCalendario = TIPO_DE_CALENDARIO[criterios.base];
 
   // LA TERCERA POLÍTICA DE F06a. Su casilla natural es el checklist de cierre
@@ -241,9 +250,6 @@ export async function planDeDepreciacion(
   // plan y no en cada hoja para que `run` y `post` no puedan contestarla
   // distinto.
   const faltante = await getPolicy({ tenantId, entityId }, 'depreciacion_faltante_al_cierre');
-  const taxYearStart = await taxYearStartMonth(entityId, periodo.id);
-  const posted = await postedRows(entityId);
-  const startedBases = await taxBasesStarted(entityId);
 
   const assets = await query<FilaDeActivo>(
     `SELECT fa.*,
@@ -278,12 +284,13 @@ export async function planDeDepreciacion(
   // whose entry was reversed is owed again, and the plan must say so.
   // MNE-001-885 · and the unposted row, of either book: the run writes the
   // other base's row without posting it, and replaces one of its own book.
-  // What stops the month is a LIVE row, the same predicate as the run.
+  // What stops the month is a LIVE row, the same predicate as the run, in the
+  // month or in the adjustment period that closes it (MNE-001-1433).
   const corridos = await query<{ asset_id: string; schedule_type: string; is_posted: boolean }>(
     `SELECT ds.asset_id, ds.schedule_type, ds.is_posted
        FROM depreciation_schedules ds
        JOIN fixed_assets fa ON fa.id = ds.asset_id
-      WHERE ds.fiscal_period_id = $1 AND fa.entity_id = $2
+      WHERE ${holdsMonthSql('ds.fiscal_period_id', '$1')} AND fa.entity_id = $2
         AND ${LIVE_ROW}`,
     [periodo.id, entityId]
   );
@@ -295,6 +302,9 @@ export async function planDeDepreciacion(
         : { key: 'assets.depreciation.skip.already_run', params: { period: periodo.nombre, book: tipoDeCalendario } },
     ])
   );
+
+  // CONTRACT (MNE-001-1433): what the run asks before it posts: a month a later date returned is out as well.
+  const instalments = await instalmentsOfMonth('depreciation', entityId, periodo.id);
 
   const renglones: RenglonDelPlan[] = [];
   const omitidos: OmisionDelPlan[] = [];
@@ -313,9 +323,15 @@ export async function planDeDepreciacion(
   };
 
   for (const asset of assets.rows) {
-    const yaHecho = yaCorridos.get(asset.id);
-    if (yaHecho !== undefined) {
-      omitir(asset, 'ya_corrido', yaHecho);
+    const instalment = instalments.get(asset.id);
+    if (instalment && instalment.state !== 'unproven') {
+      if (instalment.settled?.after === 'unproven') {
+        omitir(asset, 'unproven_charge', whyNotPosted(instalment.settled, periodo.nombre));
+        continue;
+      }
+      const returned = instalment.state === 'returned' && instalment.settled ? whyNotPosted(instalment.settled, periodo.nombre) : undefined;
+      omitir(asset, 'ya_corrido', returned ?? yaCorridos.get(asset.id) ??
+        { key: 'assets.depreciation.skip.already_run', params: { period: periodo.nombre, book: tipoDeCalendario } });
       continue;
     }
     const lock = basisLock(booksOf(posted.get(asset.id)), tipoDeCalendario);
@@ -330,47 +346,24 @@ export async function planDeDepreciacion(
       continue;
     }
 
-    // The run's own input (MNE-001-916: a car's capped tax base among it), so
-    // the plan never promises a figure the run would not post.
-    const entrada = inputOnBase(asset, criterios.base, criterios, taxYearStart, startedBases.get(asset.id));
-    const inicioServicio = entrada.depreciation_start_date;
-
-    let calendario;
+    // The run's own row, from the run's own rule, so the plan never promises
+    // a figure the run would not post.
+    let month: MonthInstalment;
     try {
-      calendario = calculateDepreciation(entrada);
+      month = monthInstalment(asset, facts, periodo.inicio);
     } catch (err) {
       omitir(asset, 'sin_calendario', reasonOf(err));
       continue;
     }
-
-    const indice = indiceDeCalendario(inicioServicio, periodo.inicio);
-    if (indice < 0) {
-      omitir(asset, 'aun_no_en_servicio', {
-        key: 'assets.depreciation.skip.not_in_service',
-        params: { date: iso(inicioServicio), period: periodo.nombre },
-      });
+    if (month.none !== null) {
+      omitir(asset, month.none, nothingToPost(month, periodo.nombre));
       continue;
     }
-    // MNE-001-862 part 2c · the same reading of the ledger as the run.
-    const fila = rowToPost({
-      cost: asset.acquisition_cost,
-      base: baseDeLaVida(entrada),
-      calendar: calendario,
-      index: indice,
-      posted: postedMonthsOf(posted.get(asset.id), tipoDeCalendario, inicioServicio),
-      opening: asset.opening_accumulated_depreciation,
-    });
-    if (!fila) {
-      omitir(asset, 'vida_terminada', {
-        key: 'assets.depreciation.skip.life_ended',
-        params: { month: indice + 1, life: calendario.length },
-      });
+    if (instalment?.settled) {
+      omitir(asset, 'unproven_charge', whyNotPosted(instalment.settled, periodo.nombre));
       continue;
     }
-    if (esImporteCero(fila.depreciation_expense)) {
-      omitir(asset, 'importe_cero', { key: 'assets.depreciation.skip.zero_amount' });
-      continue;
-    }
+    const { calendar: calendario, index: indice, row: fila } = month;
 
     // Las cuentas se juzgan aquí y no antes: un activo cuya vida terminó hace
     // tres años no debe bloquear la corrida por una cuenta que ya nadie usa.
@@ -402,6 +395,12 @@ export async function planDeDepreciacion(
       cuenta_acumulada: asset.cuenta_acumulada,
       cuenta_acumulada_id: asset.accumulated_depreciation_account_id,
     });
+  }
+
+  // CONTRACT (MNE-001-1433): the plan is refused where the run posts nothing: the month owes and takes no entry.
+  if (renglones.length + sinCuenta.length > 0) {
+    const refused = await depreciationMonthRefusal(tenantId, entityId, periodo);
+    if (refused !== null) throw refused;
   }
 
   if (sinCuenta.length > 0) {

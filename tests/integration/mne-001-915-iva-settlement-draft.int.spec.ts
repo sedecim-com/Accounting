@@ -169,9 +169,34 @@ describe('filing post --form iva proposes March as a draft, and a person posts i
     const { rows } = await query<{ id: string }>(
       `SELECT id FROM journal_entries WHERE entity_id = $1 AND source_type = $2`, [f.entityId, IVA_SETTLEMENT_SOURCE]
     );
-    await reverseJournalEntry(rows[0].id, f.userId, { reason: 'spec', reversalDate: '2026-03-31' });
-    expect(await tieOuts(3)).toEqual([]);
-    expect((await planIvaSettlement(scope(), '2026-03')).resultCents).toBe('6400.00');
+    let last = rows[0].id;
+    // MNE-001-1433: with 1 and 3 reversals the month is owed; with 2 it is in the ledger, and is not proposed a second time.
+    for (const reversals of [1, 2, 3]) {
+      last = (await reverseJournalEntry(last, f.userId, { reason: 'spec', reversalDate: '2026-03-31' })).id;
+      expect(await tieOuts(3), `${reversals} reversals`).toEqual([]);
+      expect(await balance('2122', '2026-03-31')).toBe(reversals === 2 ? '-6400.00' : '0.00');
+      if (reversals === 2) {
+        expect((await refused(planIvaSettlement(scope(), '2026-03'))).messageKey?.key).toBe('fiscal.iva_settlement.already_posted');
+      } else {
+        expect((await planIvaSettlement(scope(), '2026-03')).resultCents).toBe('6400.00');
+      }
+    }
+  });
+
+  it('proposed again and its first entry put back before the approval, the month is not settled twice (MNE-001-1433)', async () => {
+    const { draftId } = await draftIvaSettlement(scope(), '2026-03');
+    const { rows: [{ id: last }] } = await query<{ id: string }>(
+      `SELECT id FROM journal_entries WHERE entity_id = $1 AND entry_date = '2026-03-31' AND reverses_entry_id IS NOT NULL AND reversed_by_entry_id IS NULL
+        ORDER BY entry_number COLLATE "C" DESC LIMIT 1`, [f.entityId]
+    );
+    const back = await reverseJournalEntry(last, f.userId, { reason: 'spec', reversalDate: '2026-03-31' });
+    const approve = async () => approveDraft(await resolveEntity(f.entityId), draftId, await resolveReviewer(f.tenantId, email), 'spec');
+    expect((await refused(approve())).messageKey).toMatchObject({ key: 'fiscal.iva_settlement.already_posted', params: { month: '2026-03' } });
+    expect(await balance('2122', '2026-03-31')).toBe('-6400.00');
+    // Taken out again, the same draft settles it once.
+    await reverseJournalEntry(back.id, f.userId, { reason: 'spec', reversalDate: '2026-03-31' });
+    await approve();
+    expect([await balance('2120', '2026-03-31'), await balance('1130', '2026-03-31'), await balance('2122', '2026-03-31')]).toEqual(['0.00', '0.00', '-6400.00']);
   });
 });
 

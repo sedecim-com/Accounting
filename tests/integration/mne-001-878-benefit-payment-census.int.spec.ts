@@ -239,11 +239,14 @@ describe('two runs booked whole to wages while 2204 held the premium', () => {
     ]);
   }, 120_000);
 
-  it('a reversed run is as if it had not paid: August takes the 323.29', async () => {
-    await reverseJournalEntry(july.entryId, past.f.userId, { reason: 'MNE-001-878 spec' });
-    expect(await named(past)).toEqual([
-      '2026-08 prima_vacacional 2204 paid 1000.00 debited 0.00 expensed while held 323.29',
-    ]);
+  it('a reversed run is as if it had not paid: August takes the 323.29; its reversal reversed, July is named again', async () => {
+    const mirror = await reverseJournalEntry(july.entryId, past.f.userId, { reason: 'MNE-001-878 spec' });
+    const withoutJuly = ['2026-08 prima_vacacional 2204 paid 1000.00 debited 0.00 expensed while held 323.29'];
+    expect(await named(past)).toEqual(withoutJuly);
+    const second = await reverseJournalEntry(mirror.id, past.f.userId, { reason: 'MNE-001-1433 spec' });
+    expect(await named(past)).toEqual(['2026-07 prima_vacacional 2204 paid 1500.00 debited 0.00 expensed while held 323.29']);
+    await reverseJournalEntry(second.id, past.f.userId, { reason: 'MNE-001-1433 spec' });
+    expect(await named(past)).toEqual(withoutJuly);
   });
 });
 

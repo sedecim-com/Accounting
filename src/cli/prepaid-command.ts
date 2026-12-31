@@ -33,10 +33,12 @@ import {
   registrarPagoAnticipado,
   revisionDeAmortizacionAlCierre,
   RENGLON_VIGENTE,
+  entryStands,
   type CriteriosDeAnticipo,
   type PrepaidExpenseRow,
 } from '../services/accruals/prepaid-service.js';
 import {
+  accrualMonthRefusal,
   fechaDelAsiento,
   periodoDeLaCorrida,
   runMonthlyAmortization,
@@ -75,6 +77,7 @@ import { textIn, type KeyedText } from '../utils/errors.js';
 import { changePolicyHint } from '../services/policy/policy-hint.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 import { registerCancelLeaf } from './schedule-cancel-leaf.js';
+import { sayNotPosted } from './not-posted-lines.js';
 
 // ============================================================
 // mnemosine prepaid · pago-anticipado
@@ -665,14 +668,14 @@ const KEY_LOCK_KEEPALIVE_MS = 5_000;
 
 /**
  * Of the recorded entries, those that no longer stand: not posted, or
- * reversed. Same predicate as `RENGLON_VIGENTE`, scoped by entity.
+ * reversed for good. Same predicate as `RENGLON_VIGENTE`, scoped by entity.
  */
 async function reversedEntries(entityId: string, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const r = await query<{ id: string }>(
     `SELECT je.id FROM journal_entries je
       WHERE je.entity_id = $1 AND je.id = ANY($2::uuid[])
-        AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL`,
+        AND ${entryStands('je')}`,
     [entityId, ids]
   );
   const standing = new Set(r.rows.map((row) => row.id));
@@ -1094,8 +1097,8 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
       // LA TABLA ES EL CALENDARIO, NO LO POSTEADO, y la diferencia importa: el
       // motor no expone hoy un lector de `prepaid_amortization_schedules`, así
       // que no se puede marcar qué renglones ya tienen asiento. Lo que sí sale
-      // del mayor es el devengado de arriba, que la corrida reescribe con la
-      // SUMA de lo posteado. Decirlo evita leer esta tabla como un extracto.
+      // del mayor es el devengado de arriba: la SUMA de los
+      // renglones vigentes, leída al momento (MNE-001-1433). Decirlo evita leer esta tabla como un extracto.
       err.write(
         deps.palette.dim(
           `${t('ap.prepaid.show.rows_are_schedule')}\n`
@@ -1147,10 +1150,13 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
       // porque hay pendientes sería negarse a arreglarlos—.
       const corrida = await periodoDeLaCorrida(ctx.entityId, periodo.id);
       const revision = await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id);
-      const pendientes = new Set(revision.pendientes.map((p) => p.id));
+      const pendientes = new Set([...revision.pendientes, ...revision.nothingToPost].map((p) => p.id));
       const vivos = await anticiposActivos(ctx.entityId);
       const candidatos = vivos.filter((a) => pendientes.has(a.id));
-      const yaCorridos = vivos.length - candidatos.length;
+      // MNE-001-1433 · left out though not run as they should: they are said apart, and are not «already run».
+      const apart = new Set(revision.settledLater.filter((s) => s.after !== 'put_back').map((s) => s.id));
+      const skippedApart = vivos.filter((a) => apart.has(a.id)).length;
+      const yaCorridos = vivos.length - candidatos.length - skippedApart;
 
       const previsiones = candidatos.map((a) => renglonDelPeriodo(a, corrida.inicio));
       const entran = previsiones.filter((p): p is RenglonPrevisto => p.estado === 'entra');
@@ -1166,7 +1172,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
             to: dateOnly(corrida.fin),
             date: dateOnly(fecha),
             entering: entran.length,
-            skipped: previsiones.length - entran.length,
+            skipped: previsiones.length - entran.length + skippedApart,
             already: yaCorridos,
             total: total.toFixed(4),
           })}\n`
@@ -1211,7 +1217,8 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
         // nothing is pending (fixed and run by other means), the recorded
         // failure is history and is replayed as it was, errors included.
         if (recorded.errors.length > 0) {
-          const pending = (await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id)).pendientes;
+          const left = await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id);
+          const pending = [...left.pendientes, ...left.settledLater.filter((s) => s.after === 'unproven')];
           if (pending.length > 0) {
             throw usageError({
               key: 'prepaid.run.key_partial',
@@ -1238,12 +1245,17 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
 
       const recorded = await mirarLlave<RecordedRun>({ tenantId: ctx.tenantId }, keyAct);
       if (recorded !== undefined) return replay(recorded);
+      const done = sayNotPosted(revision, deps.palette) ? ExitCode.VALIDATION : ExitCode.OK;
 
       if (entran.length === 0) {
         render(filasPrevistas(previsiones), { ...opts, idField: 'id', labelled: { motivo: reasonLabel(previsiones) } });
         err.write(deps.palette.dim(`${t('ap.prepaid.run.nothing', { period: corrida.nombre })}\n`));
-        return ExitCode.OK;
+        return done;
       }
+
+      // CONTRACT (MNE-001-1433): what the run would answer, before the entries are shown.
+      const refused = await accrualMonthRefusal(ctx.entityId, corrida, 'prepaid_expense');
+      if (refused !== null) throw refused;
 
       // Las cuentas se resuelven a CÓDIGO para la vista previa —un asiento que
       // enseña UUIDs no se puede revisar—, memoizadas: dos consultas y no dos
@@ -1290,7 +1302,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
 
       if (dryRun) {
         err.write(deps.palette.dim(`${t('ap.prepaid.run.dry_run_done')}\n`));
-        return ExitCode.OK;
+        return done;
       }
 
       if (opts.yes !== true) {
@@ -1367,7 +1379,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
         )
       );
 
-      return result.errors.length > 0 ? ExitCode.VALIDATION : ExitCode.OK;
+      return result.errors.length > 0 ? ExitCode.VALIDATION : done;
     })
   );
 

@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction, currentTenant } from '../../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { NotFoundError, ValidationError, reasonOf, type KeyedText } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, reasonOf, type AppError, type KeyedText } from '../../utils/errors.js';
 import type { FixedAsset } from '../../types/index.js';
 import { AssetStatus, DepreciationMethod, JournalEntryType } from '../../types/index.js';
 import {
@@ -20,13 +20,22 @@ import {
   type BaseDepreciacion,
   type ConvencionPrimerMes,
   type DepreciationInput,
+  type DepreciationResult,
   type InvestmentBase,
   type PostedMonth,
+  type RowToPost,
 } from './depreciation-math.js';
 import {
-  periodoDeLaCorrida,
+  holdsMonthSql,
+  ledgerHoldsEntrySql,
+  monthIdSql,
+  monthOfTheRun,
+  monthRefusal,
   type PeriodoDeCorrida,
+  type SettledLater,
 } from '../accounting/periodo-de-corrida.js';
+import { instalmentsOfMonth, mayBePosted } from '../accruals/instalment-state.js';
+import { lockMonthOf } from '../accruals/month-lock.js';
 import { taxStartOf } from './tax-months.js';
 
 // ============================================================
@@ -133,8 +142,14 @@ export async function periodoDeLaEntidad(
   entityId: string,
   fiscalPeriodId: string
 ): Promise<PeriodoDeCorrida> {
-  return periodoDeLaCorrida(entityId, fiscalPeriodId, 'depreciation');
+  // MNE-001-1433 · The run and its plan ask here, so both refuse a period that is not a month.
+  return monthOfTheRun(entityId, fiscalPeriodId, 'depreciation');
 }
+
+/** Reads on the caller's connection when it has one, so nobody inside a transaction asks the pool for a second. */
+const reading = (client?: pg.PoolClient) =>
+  <T extends pg.QueryResultRow>(sql: string, params: unknown[]): Promise<pg.QueryResult<T>> =>
+    client ? client.query<T>(sql, params) : query<T>(sql, params);
 
 /**
  * MNE-001-989 · The month (1..12) the entity's tax year starts in, read from
@@ -142,8 +157,8 @@ export async function periodoDeLaEntidad(
  * (IRS Pub. 946, Table A-1), and a United States entity picks its own (IRC
  * §441). One query per run, by primary key, scoped by entity in the SQL.
  */
-export async function taxYearStartMonth(entityId: string, fiscalPeriodId: string): Promise<number> {
-  const r = await query<{ month: number }>(
+export async function taxYearStartMonth(entityId: string, fiscalPeriodId: string, client?: pg.PoolClient): Promise<number> {
+  const r = await reading(client)<{ month: number }>(
     `SELECT EXTRACT(MONTH FROM fy.start_date)::int AS month
        FROM fiscal_periods fp
        JOIN fiscal_years fy ON fy.id = fp.fiscal_year_id AND fy.entity_id = fp.entity_id
@@ -198,9 +213,13 @@ function esConvencion(valor: string): valor is ConvencionPrimerMes {
  * cálculo, y el silencio es lo que hace que un importe equivocado se descubra
  * un año después.
  */
-export async function criteriosDeLaCorrida(tenantId: string, entityId: string): Promise<CriteriosDeCorrida> {
-  const base = await getPolicy({ tenantId, entityId }, 'base_depreciacion');
-  const convencion = await getPolicy({ tenantId, entityId }, 'convencion_primer_mes');
+export async function criteriosDeLaCorrida(
+  tenantId: string,
+  entityId: string,
+  client?: pg.PoolClient
+): Promise<CriteriosDeCorrida> {
+  const base = await getPolicy({ tenantId, entityId }, 'base_depreciacion', client);
+  const convencion = await getPolicy({ tenantId, entityId }, 'convencion_primer_mes', client);
 
   if (!esBase(base.value)) {
     // The key spells out the two commands of changePolicyHint (policy-hint.ts).
@@ -347,16 +366,12 @@ export function inputOnBase(
  * `RENGLON_VIGENTE` (accruals/prepaid-service.ts).
  *
  * A voided entry is the same case: posted, it gets a mirror; a draft becomes
- * 'void'. `asset` is the alias of the row's fixed asset, which the caller
+ * 'void'. A mirror reversed in its turn puts the row back (MNE-001-1433): it
+ * went on asking for the month, and the run posted it a second time.
+ * `asset` is the alias of the row's fixed asset, which the caller
  * scopes by entity; the row's alias is `ds`.
  */
-const backedBy = (asset: string): string => `EXISTS (
-        SELECT 1 FROM journal_entries je_v
-         WHERE je_v.id = ds.journal_entry_id
-           AND je_v.entity_id = ${asset}.entity_id
-           AND je_v.status = 'posted'
-           AND je_v.reversed_by_entry_id IS NULL
-      )`;
+const backedBy = (asset: string): string => ledgerHoldsEntrySql('ds.journal_entry_id', `${asset}.entity_id`);
 export const LIVE_ROW = `ds.is_posted = true AND ${backedBy('fa')}`;
 /** A posted row whose entry was reversed or voided. Aliases `ds` and `fa`. */
 export const DEAD_ROW = `ds.is_posted = true AND NOT ${backedBy('fa')}`;
@@ -408,15 +423,15 @@ export async function refreshAssetCard(
  * such row was computed on cost less salvage (MACRS ran on the cost, where the
  * two bases give the same schedule). Read once per run and once per plan.
  */
-export async function taxBasesStarted(entityId: string): Promise<Map<string, InvestmentBase>> {
-  const r = await query<{ asset_id: string; investment_base: string | null }>(
+export async function taxBasesStarted(entityId: string, client?: pg.PoolClient, assetId: string | null = null): Promise<Map<string, InvestmentBase>> {
+  const r = await reading(client)<{ asset_id: string; investment_base: string | null }>(
     `SELECT DISTINCT ON (ds.asset_id)
             ds.asset_id, ds.calculation_metadata->>'investment_base' AS investment_base
        FROM depreciation_schedules ds
        JOIN fixed_assets fa ON fa.id = ds.asset_id
-      WHERE fa.entity_id = $1 AND ds.schedule_type = 'tax' AND ${LIVE_ROW}
+      WHERE fa.entity_id = $1 AND ds.schedule_type = 'tax' AND ($2::uuid IS NULL OR fa.id = $2) AND ${LIVE_ROW}
       ORDER BY ds.asset_id, ds.depreciation_date, ds.created_at`,
-    [entityId]
+    [entityId, assetId]
   );
   return new Map(
     r.rows.map((row) => [
@@ -439,22 +454,30 @@ export interface PostedRow {
  * Read once per run (and once per plan, which must say what the run does), in
  * ONE statement scoped by entity: the books give the lock (`booksOf`), and
  * the amounts are what the month is read against (`postedMonthsOf`,
- * MNE-001-862 part 2c).
+ * MNE-001-862 part 2c). MNE-001-1433 · And once more under the lock, of the
+ * asset about to be posted.
  */
-export async function postedRows(entityId: string): Promise<Map<string, PostedRow[]>> {
-  const r = await query<{ asset_id: string; book: string; start: string; expense: string }>(
+export async function postedRows(entityId: string, client?: pg.PoolClient, assetId: string | null = null): Promise<Map<string, PostedRow[]>> {
+  const r = await reading(client)<{ asset_id: string; book: string; start: string; expense: string }>(
     `SELECT ds.asset_id, ds.schedule_type AS book, fp.start_date::text AS start,
             ds.depreciation_expense::text AS expense
        FROM depreciation_schedules ds
        JOIN fixed_assets fa ON fa.id = ds.asset_id
        JOIN fiscal_periods fp ON fp.id = ds.fiscal_period_id AND fp.entity_id = fa.entity_id
-      WHERE fa.entity_id = $1 AND ${LIVE_ROW}`,
-    [entityId]
+      WHERE fa.entity_id = $1 AND ($2::uuid IS NULL OR fa.id = $2) AND ${LIVE_ROW}`,
+    [entityId, assetId]
   );
   const byAsset = new Map<string, PostedRow[]>();
   for (const { asset_id, ...row } of r.rows) byAsset.set(asset_id, [...(byAsset.get(asset_id) ?? []), row]);
   return byAsset;
 }
+
+/** MNE-001-1433 · Why the month takes no depreciation entry, or null. The plan and the run ask it in the same words. */
+export const depreciationMonthRefusal = (tenantId: string, entityId: string, month: PeriodoDeCorrida): Promise<AppError | null> =>
+  monthRefusal({ tenantId, entityId }, month, 'depreciation', {
+    entry_type: JournalEntryType.AUTO_DEPRECIATION,
+    source_type: 'depreciation',
+  });
 
 /** The books an asset has live rows under. */
 export function booksOf(rows: readonly PostedRow[] | undefined): Set<string> {
@@ -488,6 +511,176 @@ export function basisLock(
   const other = [...(posted ?? [])].find((t) => t !== book);
   if (other === undefined) return null;
   return { key: 'assets.depreciation.skip.basis_locked', params: { posted: other, book } };
+}
+
+/** What the instalment of any asset of the entity is worked out from: read once per run, per plan and per box. */
+export interface DepreciationFacts {
+  criteria: CriteriosDeCorrida;
+  taxYearStart: number;
+  posted: ReadonlyMap<string, PostedRow[]>;
+  startedBases: ReadonlyMap<string, InvestmentBase>;
+}
+
+export async function depreciationFacts(
+  tenantId: string,
+  entityId: string,
+  fiscalPeriodId: string,
+  client?: pg.PoolClient
+): Promise<DepreciationFacts> {
+  return {
+    criteria: await criteriosDeLaCorrida(tenantId, entityId, client),
+    taxYearStart: await taxYearStartMonth(entityId, fiscalPeriodId, client),
+    posted: await postedRows(entityId, client),
+    startedBases: await taxBasesStarted(entityId, client),
+  };
+}
+
+/** Why a month takes no instalment of an asset, in the words of the plan. The month does not owe any of the three. */
+export type NoInstalment = 'aun_no_en_servicio' | 'vida_terminada' | 'importe_cero';
+
+/** The month of an asset on the book the panel posts: its row, or why there is none. */
+export type MonthInstalment = { input: DepreciationInput; calendar: DepreciationResult[]; index: number } & (
+  | { row: RowToPost; none: null }
+  | { row: null; none: NoInstalment }
+);
+
+/**
+ * CONTRACT (MNE-001-1433): THE ONE RULE OF WHAT A MONTH POSTS FOR AN ASSET.
+ *
+ * The run and its plan take their row from here, and whoever asks whether a
+ * month is missing (the close box, its explanation, `asset dispose`, `asset
+ * restore`, `asset retire --undo`) asks here too. Those readers had a rule of
+ * their own, written in SQL over dates: they went on asking for a month whose
+ * share rounds to 0.00, which the run never posts, and under `bloquear` that
+ * month could not close.
+ *
+ * Throws what the calendar throws: an asset with its data incomplete, or by
+ * units of production.
+ */
+export function monthInstalment(asset: FixedAsset, facts: DepreciationFacts, monthStart: Date): MonthInstalment {
+  const { criteria, taxYearStart, posted, startedBases } = facts;
+  // MNE-001-916: a car's capped tax base among it.
+  const input = inputOnBase(asset, criteria.base, criteria, taxYearStart, startedBases.get(asset.id));
+  const calendar = calculateDepreciation(input);
+  // The index counts CALENDAR MONTHS from the month the asset entered service.
+  // Negative, it was not in service yet; past the array, its life is over.
+  const index = indiceDeCalendario(input.depreciation_start_date, monthStart);
+  if (index < 0) return { input, calendar, index, row: null, none: 'aun_no_en_servicio' };
+  // MNE-001-862 part 2c · what the month posts is read against the ledger.
+  const row = rowToPost({
+    cost: asset.acquisition_cost,
+    base: baseDeLaVida(input),
+    calendar,
+    index,
+    posted: postedMonthsOf(posted.get(asset.id), TIPO_DE_CALENDARIO[criteria.base], input.depreciation_start_date),
+    opening: asset.opening_accumulated_depreciation,
+  });
+  if (!row) return { input, calendar, index, row: null, none: 'vida_terminada' };
+  // A row of zero is not posted: an entry of no amount says nothing. It happens
+  // at the tail of a spent asset, and in the months of a base of a few cents.
+  if (esImporteCero(row.depreciation_expense)) return { input, calendar, index, row: null, none: 'importe_cero' };
+  return { input, calendar, index, row, none: null };
+}
+
+/** The facts, or null when the panel holds an answer the run stops on: nothing can be told apart, and every month stays owed. */
+const factsIfItRuns = (...of: Parameters<typeof depreciationFacts>): Promise<DepreciationFacts | null> =>
+  depreciationFacts(...of).catch((err: unknown) => {
+    if (err instanceof ValidationError) return null;
+    throw err;
+  });
+
+/**
+ * Whether the month owes the asset a row. False: the run posts nothing for it
+ * there, and never will. Null: the run cannot do it and its rule cannot say (the
+ * other book posted before, units of production, a calendar that cannot be
+ * built); the plan counts those as owed (`MOTIVOS_PENDIENTES`).
+ */
+function owesRow(asset: FixedAsset, facts: DepreciationFacts, monthStart: Date): boolean | null {
+  const { base } = facts.criteria;
+  const starts = medianocheLocal((base === 'tasa_lisr' ? taxStartOf(asset) : null) ?? asset.depreciation_start_date);
+  if (indiceDeCalendario(starts, monthStart) < 0) return false;
+  if (basisLock(booksOf(facts.posted.get(asset.id)), TIPO_DE_CALENDARIO[base]) !== null) return null;
+  if (metodoDeLaBase(asset, base) === DepreciationMethod.UNITS_OF_PRODUCTION) return null;
+  try {
+    return monthInstalment(asset, facts, monthStart).none === null;
+  } catch {
+    return null;
+  }
+}
+
+/** The assets of a month that it does not owe a run, for the close box and its explanation. */
+export interface MonthOfAssets {
+  /** In use, with nothing charged in the month and nothing to post in it. */
+  owingNothing: string[];
+  /** What a later date settled, or what cannot be told, by asset. */
+  settled: Map<string, SettledLater>;
+}
+
+/**
+ * MNE-001-1433 · What the month `fiscalPeriodId` stands for asks of the assets
+ * in use, both from the rule of the run: what became of the month's entry
+ * (`instalmentsOfMonth`) and what it would post (`owesRow`). In the adjustment
+ * period the month is the one it closes.
+ */
+export async function monthOfTheAssets(
+  tenantId: string,
+  entityId: string,
+  fiscalPeriodId: string,
+  client?: pg.PoolClient
+): Promise<MonthOfAssets> {
+  const { rows } = await reading(client)<FixedAsset & { month_start: Date }>(
+    `SELECT fa.*, owes.start_date AS month_start
+       FROM fixed_assets fa
+       JOIN fiscal_periods fp ON fp.id = $2 AND fp.entity_id = fa.entity_id
+       JOIN fiscal_periods owes ON owes.id = COALESCE(${monthIdSql('fp')}, fp.id) AND owes.entity_id = fp.entity_id
+      WHERE fa.entity_id = $1 AND fa.status = 'active' AND NOT fa.non_depreciable`,
+    [entityId, fiscalPeriodId]
+  );
+  const said: MonthOfAssets = { owingNothing: [], settled: new Map() };
+  if (rows.length === 0) return said;
+  const instalments = await instalmentsOfMonth('depreciation', entityId, fiscalPeriodId, { client });
+  const open = rows.filter((a) => instalments.get(a.id)?.state !== 'charged');
+  const facts = open.length === 0 ? null : await factsIfItRuns(tenantId, entityId, fiscalPeriodId, client);
+  const nothing = new Set(facts ? open.filter((a) => owesRow(a, facts, medianocheLocal(a.month_start)) === false).map((a) => a.id) : []);
+  for (const { id } of rows) {
+    const instalment = instalments.get(id);
+    // A month returned later was owed once, whatever is left of the asset now.
+    if (instalment?.settled && (instalment.state !== 'unproven' || !nothing.has(id))) said.settled.set(id, instalment.settled);
+    else if (nothing.has(id)) said.owingNothing.push(id);
+  }
+  return said;
+}
+
+/**
+ * MNE-001-1433 · Whether a month `fp` starts within the useful life of the asset
+ * `fa`, whose calendar starts on `starts`. It is only what is left to ask when
+ * the rule of the run cannot say (`monthsOwed`): the book the panel posts may
+ * last longer, as the tax one does at the maximum rate, or less.
+ */
+export const inUsefulLifeSql = (starts: string): string =>
+  `(fp.start_date < ${starts} + make_interval(months => fa.useful_life_months))`;
+
+/**
+ * MNE-001-1433 · Of the months of an asset with no live row, the ones a run would post, oldest first as given. Not
+ * one whose charge a later date returned: no run posts it, and what is accumulated is without it.
+ */
+export async function monthsOwed<M extends { id: string; start: string; in_useful_life: boolean }>(
+  tenantId: string,
+  entityId: string,
+  assetId: string,
+  months: readonly M[],
+  client: pg.PoolClient
+): Promise<M[]> {
+  if (months.length === 0) return [];
+  const { rows } = await client.query<FixedAsset>('SELECT * FROM fixed_assets WHERE id = $1 AND entity_id = $2', [assetId, entityId]);
+  const facts = await factsIfItRuns(tenantId, entityId, months[months.length - 1].id, client);
+  const owed: M[] = [];
+  for (const m of months) {
+    if (!((facts && owesRow(rows[0], facts, medianocheLocal(m.start))) ?? m.in_useful_life)) continue;
+    const instalment = (await instalmentsOfMonth('depreciation', entityId, m.id, { client, subject: assetId })).get(assetId);
+    if (instalment?.state !== 'returned') owed.push(m);
+  }
+  return owed;
 }
 
 /**
@@ -613,6 +806,12 @@ export interface UnpostedBook {
  * A row holding the same figures is left alone, so a run that finds them all
  * is a no-op.
  *
+ * MNE-001-1433 · ONE ROW A MONTH. December can be held by the adjustment
+ * period, by itself, or by both when an earlier version booked it twice: the
+ * row goes to December when December holds it, and the one the other of the two
+ * was left with goes. It never had an entry, so no history of the ledger goes
+ * with it.
+ *
  * One statement for the whole entity, scoped by entity in its joins. Its
  * UPDATE only touches a row that is still unposted: a posted row of the
  * other book is never rewritten.
@@ -623,7 +822,9 @@ async function writeUnpostedBook(
   criteria: CriteriosDeCorrida,
   taxYearStart: number,
   startedBases: ReadonlyMap<string, InvestmentBase>,
-  postedBefore: ReadonlyMap<string, PostedRow[]>
+  postedBefore: ReadonlyMap<string, PostedRow[]>,
+  /** The month takes no entry (`monthRefusal`): it gets no new row either (MNE-001-1433). */
+  monthRefused: boolean
 ): Promise<UnpostedBook> {
   const governing = TIPO_DE_CALENDARIO[criteria.base];
   const other = OTHER_BASE[criteria.base];
@@ -631,14 +832,20 @@ async function writeUnpostedBook(
 
   // MNE-001-887 · Land has no schedule on either book.
   const assets = await query<FixedAsset>('SELECT * FROM fixed_assets WHERE entity_id = $1 AND NOT non_depreciable', [entityId]);
-  const months = await query<{ asset_id: string; period_id: string; start: string }>(
-    `SELECT ds.asset_id, fp.id AS period_id, fp.start_date::text AS start
+  // DISTINCT ON: of the periods that hold one month, the month itself before the one that closes it.
+  const months = await query<{ asset_id: string; period_id: string; start: string; of_the_run: boolean }>(
+    `SELECT DISTINCT ON (ds.asset_id, COALESCE(${monthIdSql('fp')}, fp.id))
+            ds.asset_id, fp.id AS period_id, fp.start_date::text AS start,
+            ${holdsMonthSql('fp.id', '$3')} AS of_the_run
        FROM depreciation_schedules ds
        JOIN fixed_assets fa ON fa.id = ds.asset_id
        JOIN fiscal_periods fp ON fp.id = ds.fiscal_period_id AND fp.entity_id = fa.entity_id
-      WHERE fa.entity_id = $1 AND ds.schedule_type = $2 AND ${LIVE_ROW}`,
-    [entityId, governing]
+      WHERE fa.entity_id = $1 AND ds.schedule_type = $2 AND ${LIVE_ROW}
+      ORDER BY ds.asset_id, COALESCE(${monthIdSql('fp')}, fp.id), fp.period_number`,
+    [entityId, governing, period.id]
   );
+  // MNE-001-1433 · the month run may be held by the adjustment period: its other-book row goes there, once.
+  const held = new Set(months.rows.filter((m) => m.of_the_run).map((m) => m.asset_id));
   const monthsOf = new Map<string, Map<string, Date>>();
   for (const m of months.rows) {
     monthsOf.set(m.asset_id, (monthsOf.get(m.asset_id) ?? new Map<string, Date>()).set(m.period_id, medianocheLocal(m.start)));
@@ -651,7 +858,7 @@ async function writeUnpostedBook(
   const metas: string[] = [];
   for (const asset of assets.rows) {
     const toWrite = new Map(monthsOf.get(asset.id) ?? []);
-    if (asset.status === AssetStatus.ACTIVE) toWrite.set(period.id, period.inicio);
+    if (asset.status === AssetStatus.ACTIVE && !monthRefused && !held.has(asset.id)) toWrite.set(period.id, period.inicio);
     if (toWrite.size === 0) continue;
     // Not for an asset the run refuses or skips: locked on the other book, or
     // by units of production on either one (nothing captures its production).
@@ -704,7 +911,14 @@ async function writeUnpostedBook(
   // of its period like a posted row. The figures of the month the ledger
   // holds are the posted book's; these are the other book's, from day one.
   const r = await query(
-    `INSERT INTO depreciation_schedules (
+    `WITH elsewhere AS (
+       DELETE FROM depreciation_schedules ds
+        USING unnest($4::text[], $5::text[]) AS w(asset_id, period_id), fixed_assets fa
+        WHERE ds.asset_id = w.asset_id::uuid AND fa.id = ds.asset_id AND fa.entity_id = $1
+          AND ds.schedule_type = $2 AND ds.is_posted = false AND ds.journal_entry_id IS NULL
+          AND ds.fiscal_period_id <> w.period_id::uuid AND ${holdsMonthSql('ds.fiscal_period_id', 'w.period_id::uuid')}
+     )
+     INSERT INTO depreciation_schedules (
        id, asset_id, fiscal_period_id, depreciation_date,
        depreciation_expense, accumulated_depreciation, book_value,
        schedule_type, is_posted, journal_entry_id, calculation_metadata
@@ -765,11 +979,11 @@ export async function runMonthlyDepreciation(
 
   const periodo = await periodoDeLaEntidad(entityId, fiscalPeriodId);
   const tenantId = await inquilinoDeLaEntidad(entityId);
-  const criterios = await criteriosDeLaCorrida(tenantId, entityId);
+  const facts = await depreciationFacts(tenantId, entityId, periodo.id);
+  const { criteria: criterios, taxYearStart, posted, startedBases } = facts;
   const tipoDeCalendario = TIPO_DE_CALENDARIO[criterios.base];
-  const taxYearStart = await taxYearStartMonth(entityId, periodo.id);
-  const posted = await postedRows(entityId);
-  const startedBases = await taxBasesStarted(entityId);
+  const refused = await depreciationMonthRefusal(tenantId, entityId, periodo);
+  const instalments = await instalmentsOfMonth('depreciation', entityId, periodo.id);
 
   // MNE-001-887 · Land is not depreciated (IAS 16; 401): not an error, not a
   // skip to report every month, simply not an asset this run reads.
@@ -808,17 +1022,17 @@ export async function runMonthlyDepreciation(
       // MNE-001-885 · Nor does an unposted row of this book: it is the one a
       // run wrote while the panel said the other base, and it charged
       // nothing. It is replaced by the posted row, like a dead one.
-      const existente = await query<{ id: string; stands: boolean; is_posted: boolean }>(
-        `SELECT ds.id, NOT (${DEAD_ROW}) AS stands, ds.is_posted
-           FROM depreciation_schedules ds
-           JOIN fixed_assets fa ON fa.id = ds.asset_id
-          WHERE ds.asset_id = $1 AND ds.fiscal_period_id = $2
-            AND fa.entity_id = $4
-            AND (ds.is_posted = true OR ds.schedule_type = $3)`,
-        [asset.id, periodo.id, tipoDeCalendario, entityId]
-      );
-      if (existente.rows.some((r) => r.stands && r.is_posted)) continue;
-      const replacesRow = existente.rows.length > 0;
+      //
+      // CONTRACT (MNE-001-1433): a live row in the adjustment period that
+      // closes this month stops it too. Only this period's own rows are
+      // replaced.
+      //
+      // MNE-001-1433 · What stops it is read here for all the assets, and
+      // again under the lock of each: a reversal the run waited for may have
+      // put the month back. A month returned by a later date is not posted
+      // either: it still holds its charge.
+      const instalment = instalments.get(asset.id);
+      if (instalment && instalment.state !== 'unproven' && !mayBePosted(instalment)) continue;
 
       const lock = basisLock(booksOf(posted.get(asset.id)), tipoDeCalendario);
       if (lock !== null) {
@@ -839,47 +1053,57 @@ export async function runMonthlyDepreciation(
         continue;
       }
 
-      const entrada = inputOnBase(asset, criterios.base, criterios, taxYearStart, startedBases.get(asset.id));
-      const inicioServicio = entrada.depreciation_start_date;
-      const calendario = calculateDepreciation(entrada);
-
-      // DEFECTO A, visto desde el llamador: el índice es la diferencia de
-      // MESES DE CALENDARIO entre el periodo que se corre y el mes de entrada
-      // en servicio. Negativo = el activo aún no estaba en servicio; fuera del
-      // arreglo = su vida ya terminó. Antes ninguna de las dos cosas se
-      // distinguía porque el índice derivaba.
-      const indice = indiceDeCalendario(inicioServicio, periodo.inicio);
-      if (indice < 0) continue;
-      // MNE-001-862 part 2c · what the month posts is read against the ledger.
-      const fila = rowToPost({
-        cost: asset.acquisition_cost,
-        base: baseDeLaVida(entrada),
-        calendar: calendario,
-        index: indice,
-        posted: postedMonthsOf(posted.get(asset.id), tipoDeCalendario, inicioServicio),
-        opening: asset.opening_accumulated_depreciation,
-      });
-      if (!fila) continue;
-
-      // Un renglón de cero no se postea: un asiento de importe nulo no dice
-      // nada y ensucia el mayor. Ocurre en la cola de un activo ya agotado.
-      if (esImporteCero(fila.depreciation_expense)) continue;
-
-      const metadatos = metadatosDeCalculo({
-        metodo,
-        base: criterios.base,
-        convencion: entrada.convencion ?? criterios.convencion,
-        panelConvention: criterios.convencion,
-        indice,
-        periodos: calendario.length,
-        vidaUtilMeses: entrada.useful_life_months,
-        baseDepreciable: baseDeLaVida(entrada),
-        investmentBase: effectiveInvestmentBase(entrada),
-        baseDefinida: criterios.baseDefinida,
-        convencionDefinida: criterios.convencionDefinida,
-      });
+      // Not in service yet, its life over, or a share of zero: nothing to post.
+      if (monthInstalment(asset, facts, periodo.inicio).row === null) continue;
+      // MNE-001-1433 · it owes the month, and what was charged for it cannot be told, or the month takes no entry.
+      mayBePosted(instalment);
+      if (refused !== null) throw refused;
 
       const entryId = await withTransaction(async (client) => {
+        // CONTRACT (MNE-001-1433): the reversal that would put an earlier entry of this month back waits for this, or
+        // this for it. What it left is read once the lock is held: whether the month is posted, and how much of it.
+        await lockMonthOf(client, 'depreciation', asset.id, entityId);
+        // MNE-001-880 · THE ASSET IS LOCKED, AND IT IS STILL THE ONE THIS RUN
+        // COMPUTED FROM. `asset edit` holds this same lock while it checks
+        // that no live row exists: without it, an edit committed between the
+        // read above and this write would leave a month posted from the old
+        // figures.
+        const current = await client.query<FixedAsset>('SELECT * FROM fixed_assets WHERE id = $1 AND entity_id = $2', [asset.id, entityId]);
+        if (current.rows.length !== 1 || asTheRunReadIt(current.rows[0]) !== asTheRunReadIt(asset)) {
+          throw new ValidationError({ key: 'error.VALIDATION_ERROR.depreciation.asset_changed' });
+        }
+        const now = await instalmentsOfMonth('depreciation', entityId, periodo.id, { client, subject: asset.id });
+        if (!mayBePosted(now.get(asset.id))) return null;
+        const { input: entrada, calendar: calendario, index: indice, row: fila } = monthInstalment(asset, {
+          ...facts,
+          posted: await postedRows(entityId, client, asset.id),
+          startedBases: await taxBasesStarted(entityId, client, asset.id),
+        }, periodo.inicio);
+        if (fila === null) return null;
+        const metadatos = metadatosDeCalculo({
+          metodo,
+          base: criterios.base,
+          convencion: entrada.convencion ?? criterios.convencion,
+          panelConvention: criterios.convencion,
+          indice,
+          periodos: calendario.length,
+          vidaUtilMeses: entrada.useful_life_months,
+          baseDepreciable: baseDeLaVida(entrada),
+          investmentBase: effectiveInvestmentBase(entrada),
+          baseDefinida: criterios.baseDefinida,
+          convencionDefinida: criterios.convencionDefinida,
+        });
+        const existente = await client.query<{ id: string; stands: boolean; is_posted: boolean; own: boolean }>(
+          `SELECT ds.id, NOT (${DEAD_ROW}) AS stands, ds.is_posted, ds.fiscal_period_id = $2 AS own
+             FROM depreciation_schedules ds
+             JOIN fixed_assets fa ON fa.id = ds.asset_id
+            WHERE ds.asset_id = $1 AND ${holdsMonthSql('ds.fiscal_period_id', '$2')}
+              AND fa.entity_id = $4
+              AND (ds.is_posted = true OR ds.schedule_type = $3)`,
+          [asset.id, periodo.id, tipoDeCalendario, entityId]
+        );
+        if (existente.rows.some((r) => r.stands && r.is_posted)) return null;
+        const replacesRow = existente.rows.some((r) => r.own);
         // El asiento PRIMERO, y la fila después con su id: es el orden que
         // impone el CHECK `depreciacion_posteada_con_asiento` de la 056, y es
         // el correcto —una fila que dice estar posteada sin poder decir dónde
@@ -906,22 +1130,9 @@ export async function runMonthlyDepreciation(
           userId,
           // Mismo client: la fila del calendario, el asiento y el activo
           // confirman (o abortan) juntos y no en conexiones distintas.
-          { sourceType: 'depreciation', sourceId: asset.id, autoPost: true, client }
+          // CONTRACT (MNE-001-1433): the month run, never another period that shares its last day.
+          { sourceType: 'depreciation', sourceId: asset.id, autoPost: true, client, fiscalPeriodId: periodo.id }
         );
-
-        // MNE-001-880 · THE ASSET IS LOCKED, AND IT IS STILL THE ONE THIS RUN
-        // COMPUTED FROM. `asset edit` holds this same lock while it checks
-        // that no live row exists: without it, an edit committed between the
-        // read above and this write would leave a month posted from the old
-        // figures. After the entry, so the order of locks stays the one a
-        // reversal takes (the entry number first, the asset after).
-        const current = await client.query<FixedAsset>(
-          'SELECT * FROM fixed_assets WHERE id = $1 AND entity_id = $2 FOR UPDATE',
-          [asset.id, entityId]
-        );
-        if (current.rows.length !== 1 || asTheRunReadIt(current.rows[0]) !== asTheRunReadIt(asset)) {
-          throw new ValidationError({ key: 'error.VALIDATION_ERROR.depreciation.asset_changed' });
-        }
 
         // MNE-001-646 · THE DEAD ROW GOES BEFORE THE NEW ONE IS WRITTEN, of
         // either book: UNIQUE(asset, period, book) says a month is one row,
@@ -995,6 +1206,7 @@ export async function runMonthlyDepreciation(
 
         return je.id;
       });
+      if (entryId === null) continue;
 
       // Client del llamador significa atestiguación del llamador, DESPUÉS del
       // commit: la cadena tiene que ver datos confirmados.
@@ -1010,7 +1222,7 @@ export async function runMonthlyDepreciation(
   // pass sees. Its failure posts or unposts nothing: it is reported apart.
   let unposted: UnpostedBook;
   try {
-    unposted = await writeUnpostedBook(entityId, periodo, criterios, taxYearStart, startedBases, posted);
+    unposted = await writeUnpostedBook(entityId, periodo, criterios, taxYearStart, startedBases, posted, refused !== null);
   } catch (err) {
     unposted = { written: 0, errors: [reasonOf(err)] };
   }

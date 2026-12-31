@@ -26,6 +26,7 @@ vi.mock('../../../src/services/accounting/posting.js', () => ({
 }));
 
 import { query, withTransaction } from '../../../src/database/connection.js';
+import { createJournalEntry } from '../../../src/services/accounting/posting.js';
 import { runMonthlyAmortization } from '../../../src/services/accruals/amortization-run.js';
 import {
   calcularProvisionMensual,
@@ -64,7 +65,7 @@ const WORKER = {
 const SCHEDULE = {
   id: 'pe-1', description: 'Policy 77', total_amount: '1200', coverage_start_date: new Date(2026, 6, 1),
   coverage_end_date: new Date(2026, 6, 31), amortization_convention: 'meses_completos', posted_to_date: '0',
-  ran_in_period: false, expense_account_id: 'a-6100', prepaid_account_id: 'a-1160',
+  expense_account_id: 'a-6100', prepaid_account_id: 'a-1160',
 };
 const ROLES = ['provision_prestaciones_gasto', 'provision_aguinaldo', 'provision_vacaciones', 'provision_prima_vacacional'];
 
@@ -80,10 +81,12 @@ interface Books {
 
 function books(b: Books = {}): void {
   const answers: ReadonlyArray<readonly [fragment: string, rows: Rows]> = [
+    // Before the periods: this query names them too (MNE-001-1433).
+    ['WITH RECURSIVE own', []],
+    ['AS posted_to_date', b.schedules ?? []],
     ['FROM fiscal_periods', [{ ...PERIOD, ...b.period }]],
     ['FROM account_roles', (b.roles ?? []).map((role) => ({ role, account_id: `a-${role}` }))],
     ['FROM employees e', b.workers ?? []],
-    ['ran_in_period', b.schedules ?? []],
   ];
   const answer = (sql: string) => {
     const rows = answers.find(([fragment]) => sql.includes(fragment))?.[1] ?? [];
@@ -110,7 +113,7 @@ const workerError = async (worker: Record<string, unknown>): Promise<Said> => {
   return said((await planMonthlyProvisions('ent-1', 'p-7')).errors);
 };
 const scheduleError = async (b: Books, kind: PrepaidKind = 'prepaid_expense'): Promise<Said> => {
-  books({ schedules: [SCHEDULE], ...b });
+  books({ schedules: [{ ...SCHEDULE, kind }], ...b });
   return said((await runMonthlyAmortization('ent-1', 'p-7', 'usr-1', kind)).errors);
 };
 
@@ -185,5 +188,23 @@ describe('MNE-001-733 · an error the run did not write itself', () => {
       en: 'Prepaid expense Policy 77: connection lost',
       es: 'Anticipo Policy 77: connection lost',
     });
+  });
+});
+
+describe('MNE-001-1433 · the period each run books its entry into', () => {
+  it('is the month it was asked for, by its id: the date alone picks any open period that shares the day', async () => {
+    const booked = vi.mocked(createJournalEntry);
+    booked.mockClear();
+    books({ workers: [WORKER], roles: ROLES });
+    await runMonthlyProvisions('ent-1', 'p-7', 'usr-1');
+    for (const kind of ['prepaid_expense', 'deferred_revenue'] as const) {
+      books({ schedules: [{ ...SCHEDULE, kind }] });
+      await runMonthlyAmortization('ent-1', 'p-7', 'usr-1', kind);
+    }
+    expect(booked.mock.calls.map((call) => call[6])).toMatchObject([
+      { sourceType: 'benefit_provision', fiscalPeriodId: 'p-7' },
+      { sourceType: 'prepaid_amortization', fiscalPeriodId: 'p-7' },
+      { sourceType: 'deferred_revenue_recognition', fiscalPeriodId: 'p-7' },
+    ]);
   });
 });

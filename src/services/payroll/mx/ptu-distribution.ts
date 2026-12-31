@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { withTransaction } from '../../../database/connection.js';
 import type { EntityScope } from '../../../database/scope.js';
 import { NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
+import { entryStands } from '../../accruals/prepaid-service.js';
 import { PTU_SOURCE_TYPE } from '../../accruals/ptu.js';
 import { YEAR_END_PERIOD_NUMBER } from '../../accounting/fiscal-calendar-service.js';
 import { queryAccumulatedBalances } from '../../reporting/report-service.js';
@@ -243,7 +244,7 @@ export async function liveClose(
        FROM journal_entries je
        JOIN fiscal_periods fp ON fp.id = je.source_id AND fp.entity_id = je.entity_id
       WHERE je.entity_id = $1 AND je.source_type = $2 AND fp.period_number = $3 AND fp.end_date = $4::date
-        AND je.status <> 'void' AND je.reversed_by_entry_id IS NULL AND NOT je.is_reversal
+        AND je.status <> 'void' AND NOT je.is_reversal AND (je.status <> 'posted' OR ${entryStands('je')})
       ORDER BY je.created_at DESC LIMIT 1`,
     [entityId, PTU_SOURCE_TYPE, YEAR_END_PERIOD_NUMBER, `${year}-12-31`]
   );

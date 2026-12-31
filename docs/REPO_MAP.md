@@ -113,6 +113,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/accounting/period-close.ts`
 - `src/services/accounting/posting.ts`
 - `src/services/accounting/sat-agrupadores-catalogo.ts`
+- `src/services/accruals/prepaid-service.ts`
 - `src/services/accruals/provisions-run.ts`
 - `src/services/ap/bill-service.ts`
 - `src/services/ar/customer-service.ts`
@@ -161,6 +162,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `tests/integration/f07d-polizas-y-su-rastro.int.spec.ts`
 - `tests/integration/g1b-ataque.int.spec.ts`
 - `tests/integration/ing3-issued-cfdi-to-ar.int.spec.ts`
+- `tests/integration/mne-001-1433-period-13-is-not-a-month.int.spec.ts`
 - `tests/integration/mvp-month-end-to-end.int.spec.ts`
 - `tests/integration/o1-balanza-de-apertura.int.spec.ts`
 - `tests/integration/rep-ligadura.int.spec.ts`

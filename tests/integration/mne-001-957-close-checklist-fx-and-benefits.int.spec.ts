@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { crearInquilino, closeOverEarlierOpenPeriods, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
-import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { getPeriodCloseStatus, hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { explainCloseCheck } from '../../src/services/accounting/close-explain.js';
 import { revalueForeignBalances } from '../../src/services/accounting/fx-revaluation.js';
@@ -238,5 +238,61 @@ describe('MNE-001-957 · an entity with neither sees both boxes green', () => {
     await seedPolicies({ tenantId: p.tenantId, entityId: p.entityId });
     expect(await box(p, 'benefits-accrued')).toMatchObject({ is_complete: true, details: undefined });
     expect(await box(p, 'fx-revalued')).toMatchObject({ is_complete: true, details: undefined });
+  });
+});
+
+describe('MNE-001-1433 · benefits-accrued reads October at its end', () => {
+  const undo = async (f: Fixture, id: string, day: string) =>
+    (await reverseJournalEntry(id, f.userId, { reason: 'x', reversalDate: day })).id;
+  const accrue = async (f: Fixture) => (await runMonthlyProvisions(f.entityId, f.periodos[OCTOBER], f.userId)).journalEntryId;
+  const books = async (name: string): Promise<Fixture> => {
+    const f = await crearInquilino(name);
+    await closeOverEarlierOpenPeriods(f);
+    await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+    await hire(f);
+    return f;
+  };
+  /** What the ledger owes of October, over the three provisions. */
+  const owed = async (f: Fixture) => (await query<{ owed: string }>(
+    `SELECT COALESCE(SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)), 0)::numeric(20,4)::text AS owed
+       FROM journal_entries je JOIN journal_entry_lines l ON l.journal_entry_id = je.id JOIN accounts a ON a.id = l.account_id
+      WHERE je.entity_id = $1 AND je.status = 'posted' AND a.account_type = 'liability'`, [f.entityId])).rows[0].owed;
+
+  it('an accrual whose month was run again is not put back; the later one is, and October is accrued once', async () => {
+    const f = await books('MNE-001-1433 accrued again');
+    const first = await accrue(f) as string;
+    const once = await owed(f);
+    const mirror = await undo(f, first, '2026-10-31');
+    const second = await accrue(f) as string;
+    expect(await refusal(undo(f, mirror, '2026-10-31'))).toMatchObject({ code: 'MONTH_NOT_PUT_BACK' });
+    const mirrorOfSecond = await undo(f, second, '2026-10-31');
+    expect(await refusal(undo(f, mirror, '2026-10-31'))).toMatchObject({ code: 'MONTH_NOT_PUT_BACK' });
+    await undo(f, mirrorOfSecond, '2026-10-31');
+    expect(await accrue(f)).toBeNull();
+    expect(await owed(f)).toBe(once);
+    expect(await box(f, 'benefits-accrued')).toMatchObject({ is_complete: true });
+  });
+
+  it('put back in November, October does not have it; reversed in November, it does: neither asks for a run', async () => {
+    const f = await books('MNE-001-1433 settled later');
+    const mirror = await undo(f, await accrue(f) as string, '2026-10-31');
+    const back = await undo(f, mirror, '2026-11-15');
+    const lacks = await box(f, 'benefits-accrued');
+    expect(lacks).toMatchObject({ is_complete: false, severity: 'blocking' });
+    expect(lacks?.details).toContain('running the month again would count it twice');
+    expect(lacks?.details).not.toContain('payroll accrue');
+    expect((await explainCloseCheck(f.entityId, f.periodos[OCTOBER], 'benefits-accrued')).renglones)
+      .toMatchObject([{ employee_number: 'E-957', after: 'put_back', entry_date: '2026-11-15' }]);
+    expect((await refusal(softClosePeriod(f.periodos[OCTOBER], f.entityId, f.userId))).code).toBe('CANNOT_CLOSE_PERIOD');
+    await undo(f, back, '2026-11-16');
+
+    const g = await books('MNE-001-1433 reversed later');
+    await undo(g, await accrue(g) as string, '2026-11-15');
+    const has = await box(g, 'benefits-accrued');
+    expect(has?.is_complete).toBe(false);
+    expect(has?.details).toContain('which still holds it');
+    expect(has?.details).not.toContain('payroll accrue');
+    expect((await explainCloseCheck(g.entityId, g.periodos[OCTOBER], 'benefits-accrued')).renglones)
+      .toMatchObject([{ employee_number: 'E-957', after: 'reversed', entry_date: '2026-11-15' }]);
   });
 });

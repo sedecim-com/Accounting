@@ -75,6 +75,8 @@ describe('deferredRevenueCheck: the balance against the calendar', () => {
     reaccion: reaction,
     reaccionDefinida: true,
     pendientes: Array.from({ length: pending }, (_, i) => ({ id: `d${i}`, description: 'x', remaining_amount: '1' })),
+    nothingToPost: [],
+    settledLater: [],
     bloquea: false,
     mensaje: null,
   });

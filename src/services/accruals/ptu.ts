@@ -10,6 +10,7 @@ import { createJournalEntry } from '../accounting/posting.js';
 import { LegalParameterUnavailableError, legalParameterAt, notInForce } from '../jurisdiction/legal-parameters.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { queryTrialBalanceRows } from '../reporting/report-service.js';
+import { entryStands } from './prepaid-service.js';
 
 // ============================================================
 // THE PTU OF THE YEAR, PROPOSED AT CLOSE — MNE-001-298 (#111, option (b))
@@ -34,8 +35,9 @@ import { queryTrialBalanceRows } from '../reporting/report-service.js';
 // roles (below): the PTU less what the year already credited to the
 // provision; a negative one reverses the excess. Nothing posts.
 // What the year credited is read net of reversals (MNE-001-849): the posted
-// credits to the provision role, leaving out every reversed entry and every
-// reversal, so a monthly accrual undone by reversal does not count. A monthly
+// credits to the provision role, leaving out every entry its reversal undid and
+// every reversal, so a monthly accrual undone by reversal does not count, and
+// one put back by reversing that reversal does (`entryStands`, MNE-001-1433). A monthly
 // accrual still unposted is not in the ledger either, so the close refuses
 // while one of the year is open: posting it after the true-up would charge
 // its twelfth twice. The figures,
@@ -239,7 +241,7 @@ export async function proposePtuAtClose(
                 WHERE jel.journal_entry_id = je.id ORDER BY jel.line_number LIMIT 1) AS metadata
          FROM journal_entries je
         WHERE je.entity_id = $1 AND je.source_type = $2 AND je.source_id = $3
-          AND je.status <> 'void' AND je.reversed_by_entry_id IS NULL AND NOT je.is_reversal
+          AND je.status <> 'void' AND NOT je.is_reversal AND (je.status <> 'posted' OR ${entryStands('je')})
         ORDER BY je.created_at DESC LIMIT 1`,
       [entityId, PTU_SOURCE_TYPE, periodId]
     );
@@ -404,7 +406,7 @@ export async function accruePtuMonth(
                 WHERE jel.journal_entry_id = je.id ORDER BY jel.line_number LIMIT 1) AS metadata
          FROM journal_entries je
         WHERE je.entity_id = $1 AND je.source_type = $2 AND je.source_id = $3
-          AND je.status <> 'void' AND je.reversed_by_entry_id IS NULL AND NOT je.is_reversal
+          AND je.status <> 'void' AND NOT je.is_reversal AND (je.status <> 'posted' OR ${entryStands('je')})
         ORDER BY je.created_at DESC LIMIT 1`,
       [entityId, PTU_MONTHLY_SOURCE_TYPE, periodId]
     );

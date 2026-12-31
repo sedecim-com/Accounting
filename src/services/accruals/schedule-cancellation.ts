@@ -11,6 +11,7 @@ import {
   cancellationReference,
   cancellationRemainder,
   lockSchedule,
+  requireProvenSchedule,
 } from './schedule-cancellation-link.js';
 
 // ============================================================
@@ -134,6 +135,7 @@ export async function cancelSchedule(
     }
     const name = { schedule: s.description };
     if (s.status === 'cancelled') refuse('cancel_already_cancelled', name);
+    await requireProvenSchedule(client, entityId, s);
     const remainder = cancellationRemainder(s.total, s.posted);
     if (remainder.isZero()) refuse('cancel_nothing_left', { ...name, total: new Decimal(s.total).toFixed(2) });
 

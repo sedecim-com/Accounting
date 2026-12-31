@@ -1,5 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
+import { ConflictError } from '../../utils/errors.js';
+import { entryStands } from '../accruals/prepaid-service.js';
 import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
 import type { RangoDelMes } from '../sat/diot/index.js';
 
@@ -24,6 +26,12 @@ import type { RangoDelMes } from '../sat/diot/index.js';
 /** What `ai_drafts.ai_model` says produced the draft. The agent cannot set it. */
 export const IVA_SETTLEMENT_PRODUCER = 'mnemosine/iva-settlement';
 
+/**
+ * Who writes the close draft of the proportion (`ai_drafts.ai_model`, persisted); see `iva-proration-close.ts`.
+ * Here because the approval reads it, and what reads the VAT of each document cannot load before `draft-service`.
+ */
+export const IVA_PRORATION_CLOSE_PRODUCER = 'mnemosine/iva-proration-close';
+
 /** CONTRACT: the `journal_entries.source_type` of an approved IVA determination. Persisted: never rename it. */
 export const IVA_SETTLEMENT_SOURCE = 'iva_settlement';
 
@@ -41,8 +49,33 @@ export function isIvaSettlementDraft(draft: { ai_model: string; payload: { refer
 }
 
 /**
- * What the IVA determinations dated in the range, and the reversals of any,
- * left on one account, debits and credits apart: the IVA workpaper takes it
+ * CONTRACT (MNE-001-1433): the approval of a VAT draft of a month, its
+ * determination or the close of its proportion, asks again what the proposal
+ * asked: whether an earlier one of the same month stands. Its reversal may have
+ * been reversed since, and the two would settle the month twice.
+ */
+export async function refuseMonthInLedger(
+  client: pg.PoolClient,
+  scope: { tenantId: string; entityId: string },
+  draft: { id: string; ai_model: string; payload: { reference?: string } }
+): Promise<void> {
+  const key = draft.ai_model === IVA_SETTLEMENT_PRODUCER ? 'fiscal.iva_settlement.already_posted'
+    : draft.ai_model === IVA_PRORATION_CLOSE_PRODUCER ? 'fiscal.iva_proration_close.already_posted' : null;
+  if (!key || !draft.payload.reference) return;
+  const { rows } = await client.query<{ entry: string }>(
+    `SELECT je.entry_number AS entry
+       FROM ai_drafts d JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = d.entity_id
+      WHERE d.tenant_id = $1 AND d.entity_id = $2 AND d.ai_model = $3 AND d.payload->>'reference' = $4
+        AND d.status = 'approved' AND d.id <> $5 AND ${entryStands('je')}
+      ORDER BY d.created_at LIMIT 1`,
+    [scope.tenantId, scope.entityId, draft.ai_model, draft.payload.reference, draft.id]
+  );
+  if (rows[0]) throw new ConflictError({ key, params: { entry: rows[0].entry, month: draft.payload.reference.slice(-7) } });
+}
+
+/**
+ * What the IVA determinations, and the reversals of any (and of those), dated
+ * in the range left on one account, debits and credits apart: the IVA workpaper takes it
  * out of the month's movement of its role accounts. Entity-scoped in the SQL;
  * the movement is read from report-service, the one layer that sums ledger
  * lines (E4.2).
@@ -56,11 +89,12 @@ export async function settlementMovementOnAccounts(
   const out = new Map<string, { debit: Decimal; credit: Decimal }>();
   if (accountIds.length === 0) return out;
   const { rows } = await client.query<{ id: string }>(
-    `SELECT je.id FROM journal_entries je
-      WHERE je.entity_id = $1 AND je.status = 'posted' AND je.entry_date BETWEEN $2::date AND $3::date
-        AND (je.source_type = $4
-             OR EXISTS (SELECT 1 FROM journal_entries o
-                         WHERE o.id = je.reverses_entry_id AND o.entity_id = je.entity_id AND o.source_type = $4))`,
+    `WITH RECURSIVE own AS (
+       SELECT id, reversed_by_entry_id, status, entry_date FROM journal_entries WHERE entity_id = $1 AND source_type = $4
+       UNION ALL
+       SELECT m.id, m.reversed_by_entry_id, m.status, m.entry_date
+         FROM own JOIN journal_entries m ON m.id = own.reversed_by_entry_id AND m.entity_id = $1
+     ) SELECT id FROM own WHERE status = 'posted' AND entry_date BETWEEN $2::date AND $3::date`,
     [entityId, range.desde, range.hasta, IVA_SETTLEMENT_SOURCE]
   );
   if (rows.length === 0) return out;

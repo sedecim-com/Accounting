@@ -77,7 +77,7 @@ vi.mock('../../src/services/accruals/prepaid-service.js', async (original) => ({
   })),
   anticiposActivos: vi.fn(async () => [POLICY]),
   huecoDeAnticipados: vi.fn(async () => ({ hayHueco: false, hueco: '0', asientos: [] })),
-  revisionDeAmortizacionAlCierre: vi.fn(async () => ({ pendientes: [{ id: 'p1' }] })),
+  revisionDeAmortizacionAlCierre: vi.fn(async () => ({ pendientes: [{ id: 'p1' }], nothingToPost: [], settledLater: [] })),
 }));
 vi.mock('../../src/services/accruals/amortization-run.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -275,7 +275,7 @@ describe('I8.8 · prepaid run speaks by key', () => {
   it('the same dry run in es-MX, with plurals instead of «(s)»', async () => {
     setLanguage('es');
     vi.mocked(anticiposActivos).mockResolvedValueOnce([POLICY, { ...POLICY, id: 'p2' }]);
-    vi.mocked(revisionDeAmortizacionAlCierre).mockResolvedValueOnce({ pendientes: [{ id: 'p1' }, { id: 'p2' }] } as never);
+    vi.mocked(revisionDeAmortizacionAlCierre).mockResolvedValueOnce({ pendientes: [{ id: 'p1' }, { id: 'p2' }], nothingToPost: [], settledLater: [] } as never);
     await run(['run', '--period', '2026-01', '--dry-run']);
     expect(err).toContain('· 2 calendarios entran, 0 se omiten, 0 ya tienen renglón de este mes · total 2038.3600\n');
     expect(err).toContain('2 asientos de ajuste de dos líneas, uno por calendario — no uno de la corrida. Reversar esta corrida son 2 reversas.\n');
@@ -338,7 +338,7 @@ describe('I8.8 · prepaid run speaks by key', () => {
       { ...POLICY, remaining_amount: '500.0000' },
       { ...POLICY, id: 'p2', description: 'Old lease', coverage_end_date: new Date(2025, 11, 31), coverage_start_date: new Date(2025, 0, 1) },
     ]);
-    vi.mocked(revisionDeAmortizacionAlCierre).mockResolvedValueOnce({ pendientes: [{ id: 'p1' }, { id: 'p2' }] } as never);
+    vi.mocked(revisionDeAmortizacionAlCierre).mockResolvedValueOnce({ pendientes: [{ id: 'p1' }, { id: 'p2' }], nothingToPost: [], settledLater: [] } as never);
     await run(['run', '--period', '2026-01', '--dry-run']);
     expect(err).toContain('· Old lease skipped: the coverage has already ended\n');
     expect(err).toContain(
@@ -350,7 +350,7 @@ describe('I8.8 · prepaid run speaks by key', () => {
       { ...POLICY, id: 'p2', description: 'Old lease', coverage_end_date: new Date(2025, 11, 31), coverage_start_date: new Date(2025, 0, 1) },
       POLICY,
     ]);
-    vi.mocked(revisionDeAmortizacionAlCierre).mockResolvedValueOnce({ pendientes: [{ id: 'p1' }, { id: 'p2' }] } as never);
+    vi.mocked(revisionDeAmortizacionAlCierre).mockResolvedValueOnce({ pendientes: [{ id: 'p1' }, { id: 'p2' }], nothingToPost: [], settledLater: [] } as never);
     await run(['run', '--period', '2026-01', '--dry-run']);
     expect(err).toContain('· omitido Old lease: la cobertura ya terminó\n');
   });
