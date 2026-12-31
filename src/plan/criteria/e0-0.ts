@@ -515,9 +515,6 @@ export const E0_0: Criterio[] = [
       // `#`, que es lo que un comentario de YAML es.
       const withoutComments = job.replace(/^[ \t]*#.*$/gm, '');
       const invocation = `npx tsx ${scriptPath} --range "origin/$BASE_REF..$HEAD_SHA"`;
-      if (!withoutComments.includes(invocation)) {
-        return falla('el job de asuntos de commit ya no invoca al lint sobre el rango del PR: queda un job verde que no juzga nada');
-      }
       if (!withoutComments.includes('fetch-depth: 0')) {
         return falla('el job de asuntos de commit clona a profundidad 1: vería un commit y el rango ni se resuelve');
       }
@@ -529,11 +526,29 @@ export const E0_0: Criterio[] = [
       // o cambiando la condición. Las tres dejan el job en su sitio, con su
       // nombre y su verde. Si el criterio no las nombra, el espejo vigila la
       // única variante que nadie usa.
-      if (/\|\|\s*true/.test(withoutComments) || /continue-on-error/.test(withoutComments)) {
-        return falla('el job de asuntos de commit se traga su propio fallo (`|| true` o `continue-on-error`): corre, informa y no detiene nada');
+      // A green job is not enough: the selected step must run on that event.
+      const flow = sectionOf(ci, '  branch-flow:', /^ {2}[a-z][a-z-]*:$/m);
+      if (!/^  pull_request:$/m.test(ci) || !/^  merge_group:\n    types: \[checks_requested\]$/m.test(ci) || !flow) {
+        return falla('CI must trigger branch and subject checks for pull requests and merge groups');
       }
-      if (!/^    if: github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'$/m.test(withoutComments)) {
-        return falla('el job de asuntos de commit perdió su condición: o no corre nunca, o corre sobre `main`, donde el rojo no se puede arreglar sin reescribir el registro');
+      const queuedLint = './node_modules/.bin/tsx scripts/language/commit-subjects.ts --range "origin/${BASE_REF}..${HEAD_SHA}"';
+      for (const [source, prCommand, queueCommand] of [
+        [withoutComments, invocation, queuedLint],
+        [flow.replace(/^[ \t]*#.*$/gm, ''), 'bash scripts/branch-flow.sh', 'bash scripts/branch-flow.sh'],
+      ] as const) {
+        const [header, ...steps] = source.split(/^      - /m);
+        if (!header?.includes("\n    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'\n") ||
+            /\|\|\s*true|continue-on-error/.test(source)) {
+          return falla('Both jobs must enforce both events without suppressing failures');
+        }
+        const index = (event: string, command: string) => steps.findIndex(step => {
+          const lines = step.split('\n').map(line => line.trim());
+          return lines.includes(`if: github.event_name == '${event}'`) && lines.includes(`run: ${command}`);
+        });
+        const entry = index('merge_group', 'python3 .github/workflows/queue_entry.py');
+        if (entry < 0 || index('merge_group', queueCommand) <= entry || index('pull_request', prCommand) < 0) {
+          return falla('Require the PR check and a verified queue entry before the corresponding queue check');
+        }
       }
       // EL TÍTULO ES LA ÚNICA CADENA QUE EL SQUASH ESCRIBE EN `main`.
       // Sin estas dos variables el lint no lo juzga —y desde la revisión, se
@@ -599,6 +614,42 @@ export const E0_0: Criterio[] = [
         porque:
           'el gesto de «desactivar un momento» un job rojo deja el job en su sitio, con su nombre y su ' +
           'verde, y sin nadie juzgando un solo asunto',
+      },
+      {
+        archivo: '.github/workflows/ci.yml',
+        de: "      - name: Verify queue entry and integration tree\n        if: github.event_name == 'merge_group'\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: python3 .github/workflows/queue_entry.py",
+        a: '',
+        porque: 'the queue loses the verified metadata and tree before checking subjects',
+      },
+      {
+        archivo: '.github/workflows/ci.yml',
+        de: "      - name: Validate queued PR commits and title\n        if: github.event_name == 'merge_group'\n        run: ./node_modules/.bin/tsx scripts/language/commit-subjects.ts --range \"origin/${BASE_REF}..${HEAD_SHA}\"",
+        a: '',
+        porque: 'the queue never checks the commit range or the squash title',
+      },
+      {
+        archivo: '.github/workflows/ci.yml',
+        de: "          fetch-depth: 0\n      - name: Verify queue entry and integration tree\n        if: github.event_name == 'merge_group'\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: python3 .github/workflows/queue_entry.py",
+        a: '          fetch-depth: 0',
+        porque: 'branch flow no longer verifies the queue entry',
+      },
+      {
+        archivo: '.github/workflows/ci.yml',
+        de: "      - name: Validate queued branch\n        if: github.event_name == 'merge_group'\n        run: bash scripts/branch-flow.sh",
+        a: '',
+        porque: 'the queued branch is never checked',
+      },
+      {
+        archivo: '.github/workflows/ci.yml',
+        de: "      - run: bash scripts/branch-flow.sh\n        if: github.event_name == 'pull_request'\n        env:\n          BASE_REF: ${{ github.event.pull_request.base.ref }}\n          HEAD_REF: ${{ github.event.pull_request.head.ref }}\n          BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}\n          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}",
+        a: '',
+        porque: 'the pull request no longer checks branch flow',
+      },
+      {
+        archivo: '.github/workflows/ci.yml',
+        de: "  merge_group:\n    types: [checks_requested]",
+        a: '',
+        porque: 'queue builds no longer trigger CI',
       },
       // LOS TRES ESPEJOS QUE FALTABAN, y que una revisión adversaria encontró
       // vivos: el mutante de arriba describe «desactivar un momento», pero
