@@ -102,7 +102,7 @@ Lo que no es del comando va en cabeceras:
 | `Authorization` | El token de la persona (S8) | 401 |
 | `x-entity-id` | El `id` de la entidad (S10) | Vale la única que la persona alcanza. Si son varias, 400, salvo en los comandos que no trabajan con una |
 | `Idempotency-Key` | La llave de una escritura (S12) | Corre sin llave. La terminal manda siempre una |
-| `Idempotency-Replay-Only` | Pregunta por la respuesta guardada bajo la llave, sin correr nada (S13) | Es un envío como cualquiera |
+| `Idempotency-Replay-Only` | Pregunta por la respuesta de esa llave, sin correr el acto (S12, regla 9) | Es un envío como cualquiera |
 | `Approval-Proof` | La prueba de que la persona aprobó ese acto (S17) | 403 en los actos que la piden |
 | `Accept-Language` | El idioma que la persona eligió | El comando habla el de la entidad de la petición y, sin entidad, el español de México, como en la terminal |
 | `X-Request-Id` | Un UUID que identifica la petición hasta la bitácora (MNE-001-288) | El servidor pone uno. También cambia el que no sea un UUID, y la respuesta dice cuál puso |
@@ -172,7 +172,7 @@ Una corrida que ocurrió contesta con `data`, haya terminado como haya terminado
 - **`stdout` y `stderr`** son lo que el comando escribió, sin tocar.
 - **`files`** es lo que quedó en `out/`, con sus bytes en base64 y el nombre que se pidió. Sólo `sat package download` escribe una carpeta, y los suyos llevan dos partes: la carpeta y el archivo.
 - **`result`** es la salida estándar cuando es un solo documento JSON; si no, `null`.
-- **`resolved`** es lo que el comando escogió y nadie tecleó: la entidad (`entity`), la credencial (`credential`, una huella de su identificador), la cuenta bancaria (`account`), el día (`date`), el periodo (`period`) y los documentos (`documents`, una huella de sus identificadores). En los 75 actos de S17 trae además `content`, una huella de lo que el acto escribiría o mandaría (S13). Trae la entidad siempre que la corrida tiene una, y lo demás, sólo si lo escogió.
+- **`resolved`** es lo que el comando escogió y nadie tecleó: la entidad (`entity`), la credencial (`credential`, una huella de su identificador), la cuenta bancaria (`account`), el día (`date`), el periodo (`period`) y los documentos (`documents`, una huella de sus identificadores). En los 75 actos de S17 trae además `content`, una huella de lo que el acto escribiría o mandaría, sin los identificadores provisionales de lo que todavía no existe (S13). Trae la entidad siempre que la corrida tiene una, y lo demás, sólo si lo escogió.
 - **`approval`** viene en el ensayo de un acto que aprueba una persona: el número que se aprueba (`nonce`) y hasta cuándo vale (`expires_at`). En lo demás es `null`, y también en un ensayo que no terminó con 0 o que no cupo entero (S17).
 - **`truncated`** es `true` cuando lo que volvía pasó de 20 MB. El texto se corta ahí. Un archivo nunca se corta: el que no cabe viene sin `content`. La terminal lo dice, y sale con 1 si el código era 0. Lo decide el servidor, que cuenta los bytes: un ensayo con `truncated` no se puede aprobar (S17).
 
@@ -314,6 +314,8 @@ Los 65 comandos irreversibles o externos que corre el servidor tienen `--dry-run
 **El contenido se fija donde se escribe.** El identificador de una póliza no dice qué lleva: sus renglones pueden pasar de 100 por lado a 200 sin que cambie ni una palabra de lo que hoy imprime `entry post --dry-run`, que no enseña importes. Por eso, en los 75:
 
 - **El ensayo enseña el contenido entero y da su huella** en `resolved.content`. En un acto que deja asientos, es cada asiento con su fecha, su periodo, su moneda y su tipo de cambio, y cada renglón, en su orden, con su cuenta, su cargo, su abono, su tercero y su concepto. En uno que sale al mundo, lo que se mandaría y a quién. En uno que autoriza por adelantado o que firma, la regla entera o los bytes que se firman.
+- **Lo que todavía no existe entra por su lugar, no por su identificador.** Muchos ensayos hacen el acto completo y deshacen la transacción, así que enseñan el identificador, el folio y la hora de renglones que nunca quedaron. Dos `batch post --dry-run --json` seguidos, sin que nada cambie, dan otros `posteadas[].entry_id`, y dos `batch reverse --dry-run --json`, otros `espejos[].espejo_id`. Esos datos son provisionales: el comando los declara, y en la huella los cambia por su lugar en el acto, «la póliza nueva 2», también donde otro renglón los nombra. Lo que ya existe entra con su identificador de verdad: el lote y sus filas, la póliza que se reversa, la cuenta, el tercero.
+- **La huella lleva también los avisos del ensayo,** cada uno por su clave y con el documento del que habla. Un aviso nuevo es algo que la persona no vio.
 - **El acto la calcula otra vez en la misma transacción que escribe,** con los asientos y sus renglones ya bloqueados y a partir de las filas que va a postear, no de una lectura anterior. Si no es la aprobada, es un conflicto: la transacción se deshace, no se postea nada y sale con 6. Compararla antes y postear después dejaría un hueco entre las dos cosas.
 - **Lo que sale al mundo se compara antes de salir,** con el documento bloqueado, y se manda lo que se comparó: no se arma otra vez.
 - **La huella es un argumento de la función que escribe,** como lo es ya el usuario: `postJournalEntry` recibe hoy el identificador y nada más. Desde la terminal no se pasa y nada cambia.
@@ -324,7 +326,7 @@ Un comando de los 75 no tiene ruta hasta que su ensayo enseña ese contenido y s
 
 Un acto que admite varios documentos tiene dos casos más, con dos borradores en `draft approve`: si después del último ensayo cambia sólo el segundo, sale con 6, los dos siguen en borrador, y no hay ninguna póliza ni saldo movido; si no cambia ninguno, cada uno se postea una sola vez.
 
-En los 75, el servidor repite además el ensayo antes del acto, y si ya no dice lo mismo no se hace (S17). En las otras escrituras, lo demás que se enseñó no es una promesa: otra persona puede cambiar los libros mientras tanto; el acto lo revisa todo otra vez y puede negarse.
+En los 75, el servidor repite además el ensayo antes del acto, y si su `resolved` ya no es el mismo no se hace (S17). En las otras escrituras, lo demás que se enseñó no es una promesa: otra persona puede cambiar los libros mientras tanto; el acto lo revisa todo otra vez y puede negarse.
 
 Cuatro opciones convierten un comando irreversible en una consulta: `close --check`, `close --list`, `close --json` y `draft approve --query`. Con una de ellas la petición va como una lectura, sin ensayo, pregunta ni llave.
 
@@ -332,14 +334,14 @@ Cuatro opciones convierten un comando irreversible en una consulta: `close --che
 
 Dos comandos piden hoy escribir un nombre para confirmar: el del periodo en `close --hard` y el RFC en `sat cred revoke`. A distancia basta un sí, porque antes se vio el ensayo y el acto no puede caer en otro periodo ni en otra credencial.
 
-**Una respuesta perdida se pregunta; el acto no se repite solo.** Se pierde cuando la conexión se corta, o cuando contesta otro, como la página de un proxy. Entonces la terminal manda los mismos bytes con la misma llave y la cabecera `Idempotency-Replay-Only`, cada 2 segundos y durante 150 como mucho. Preguntar no arranca nada ni ocupa un lugar (S7). El servidor da la respuesta guardada; un 409, si la corrida sigue; o un 412, si no tiene ninguna.
+**Una respuesta perdida se pregunta; el acto no se repite solo.** Se pierde cuando la conexión se corta, o cuando contesta otro, como la página de un proxy. Entonces la terminal manda los mismos bytes con la misma llave y la cabecera `Idempotency-Replay-Only`, cada 2 segundos y durante 150 como mucho. Preguntar no repite el acto. El servidor da la respuesta guardada; un 409, si la corrida sigue; la que dejó el propio comando en su registro, si es uno de los 21 que contestan de ahí; o un 412, si no hay ninguna (S12, regla 9).
 
-- **Con la respuesta**, la terminal la enseña y sale con su código.
+- **Con la respuesta**, la terminal la enseña y sale con su código. Si viene del registro del comando, dice que el acto ya estaba hecho y no se repitió.
 - **Con un 412, o cuando se acaba el tiempo**, no se sabe cómo terminó el acto. La terminal lo dice, da la llave y dónde mirar, y sale con 8.
 - **Con un 401**, porque la sesión venció mientras tanto, dice lo mismo, pide `mnemosine login` y sale con 7.
 - **Con cualquier otra cosa**, como el 409 de una corrida que sigue, un 502, un 503 u otro corte, sigue preguntando. Sólo la primera respuesta a un envío puede decir que no corrió nada.
 
-**Dónde mirar** es una lectura que enseñe el resultado, casi siempre de la misma familia, como `entry show` o `pay-schedule list`; quien puede leer la bitácora tiene además `audit list`. **Para seguir a mano** se teclea el mismo comando con `--idempotency-key <llave>`. Con una llave tecleada, la terminal pregunta primero: si hay respuesta, la enseña y no corre nada; si la llave es de otra petición del mismo comando, lo dice y sale con 6; si no hay nada, sigue como la primera vez.
+**Dónde mirar** es una lectura que enseñe el resultado, casi siempre de la misma familia, como `entry show` o `pay-schedule list`; quien puede leer la bitácora tiene además `audit list`. **Para seguir a mano** se teclea el mismo comando con `--idempotency-key <llave>`. Con una llave tecleada, la terminal pregunta primero: si hay respuesta, la enseña y no corre nada; si la llave es de otra petición del mismo comando, lo dice y sale con 6; si no hay nada, sigue como la primera vez. En los 75 eso es un ensayo nuevo, que no lleva la llave: si el acto ya estaba hecho, el ensayo no termina con 0, dice en qué estado está el documento y no ofrece aprobación, y no se escribe nada. Por eso la pregunta va antes: el ensayo no puede contestar cómo terminó.
 
 Si la conexión nunca se abrió, no se mandó nada, y la terminal lo dice. Las lecturas y los ensayos no se vuelven a pedir solos.
 
@@ -366,7 +368,7 @@ La suite de conformidad (C10) recorre este camino con las 155 lecturas y compara
 2. Con un sí, abre el navegador: la persona entra otra vez en su proveedor de identidad, y esa entrada aprueba este acto y ningún otro (S17).
 3. La terminal manda el acto con `yes`, la aprobación y una llave nueva.
 4. El servidor busca la llave. Si ya tiene respuesta, la devuelve; si la corrida sigue, contesta 409; si no hay nada, sigue.
-5. Comprueba la aprobación y la gasta. Después repite el ensayo y lo compara con el que se enseñó. Si algo no es igual, contesta y no corre nada, y esa aprobación ya no sirve. Si todo lo es, anota quién aprobó qué, y corre.
+5. Comprueba la aprobación y la gasta. Después repite el ensayo y compara su `resolved` con el del que se enseñó. Si algo no es igual, contesta y no corre nada, y esa aprobación ya no sirve. Si todo lo es, anota quién aprobó qué, y corre.
 6. El hijo bloquea la póliza, compara sus renglones con los aprobados y la postea en la misma transacción (S13). Firma con la persona del token: es ella quien postea, en la póliza y en la bitácora.
 7. Al terminar, el servidor escribe el renglón de la corrida (S14), guarda la respuesta bajo la llave (S12) y contesta.
 8. Si la respuesta se pierde, la terminal pregunta por ella con la misma llave y recibe la misma. La póliza se posteó una vez.
@@ -412,7 +414,7 @@ Una respuesta repetida bajo la llave trae el nombre, el tamaño y el `sha256`, s
 |---|---|---|---|
 | Tiempo | 120 segundos por corrida | El doble de los 60 que la base da a una consulta | Se detiene al hijo y se contesta 504 (g) |
 | Salida | 20 MB entre texto y archivos | Cuatro respuestas llenas a la vez caben en la memoria de un servidor pequeño | El texto se corta y el archivo que no cabe viene sin `content` (S4). Nunca se detiene una corrida por lo que escribe, pero un ensayo así no se puede aprobar (S17) |
-| Corridas a la vez | 4 en todo el servidor | Con 5 conexiones cada una, más las 20 del servidor, son 40 de las 100 que PostgreSQL da de fábrica | 503: no hubo lugar y no arrancó nada |
+| Corridas a la vez | 4 en todo el servidor | Con 5 conexiones cada una, más las 20 del servidor, son 40 de las 100 que PostgreSQL da de fábrica | 503: no hubo lugar y no arrancó nada. Preguntar por una respuesta sólo ocupa uno cuando hay que mirar el registro del comando (S12, regla 9) |
 | Archivos | 50, que sumen 7 MB | En base64, 7 MB ocupan 9,786,712 bytes de los 10,485,760 que la API acepta | 422 por el número y 413 por el tamaño |
 | Texto | 100,000 bytes cada uno y 1 MB entre todos | Lo que cabe en la terminal: Linux no acepta un argumento de 131,072 bytes | 422 |
 
@@ -432,12 +434,13 @@ Una sola regla para las 196 escrituras que corre el servidor:
 
 1. **Entra sólo por su cabecera.** Hasta 200 caracteres, letras, números y `_ . : @ + / = -`.
 2. **Toda escritura la acepta:** las 60 irreversibles, las 5 externas y las 131 que se deshacen. Las lecturas no la miran.
-3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición del mismo comando, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir la misma persona, la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, ni la aprobación, porque no cambian el acto. Cada comando lleva sus propias llaves (S16): la de uno no choca con la de otro. Con `Idempotency-Replay-Only`, una llave sin respuesta es un 412 y no arranca nada. Antes de repetir una respuesta se vuelve a pedir el permiso.
+3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición del mismo comando, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir la misma persona, la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, ni la aprobación, porque no cambian el acto. Cada comando lleva sus propias llaves (S16): la de uno no choca con la de otro. Con `Idempotency-Replay-Only`, una llave sin respuesta nunca corre el acto (regla 9). Antes de repetir una respuesta se vuelve a pedir el permiso.
 4. **Se guardan tres finales:** la corrida que terminó con 0 o con 11, porque también con 11 quedó algo hecho, la pregunta o el borrador que espera a una persona; la que no terminó por sí misma (la detuvo el límite de tiempo, el apagado o una señal), porque no se sabe si escribió; y la que al terminar no tenía a quién contestar, con cualquier otro código. Dos finales no se guardan nunca, tampoco si no había a quién contestar: el 10, y el 6 de una corrida que escogió otra cosa que el `resolved` que se le mandó (S13). En los dos no se escribió nada, tampoco en un acto de varios documentos, que entra completo o no entra, y el sí que llega después con la misma llave es la misma petición: guardados, recibiría la respuesta vieja y el acto no se haría. Cualquier otro final deja libre la llave: la persona vio el motivo, lo corrige y repite, como en la terminal.
 5. **Se le pasa al comando sólo si la honra:** 31 lo hacen, bajo su propio alcance. Otros 27 no la necesitan, 10 la rechazan y 128 no la ofrecen: a ésos no les llega, y los protege lo que guarda el servidor.
 6. **Se guarda el sobre sin los bytes de los archivos:** quedan su nombre, su tamaño y su `sha256`. Se guarda en la base del propio despacho, y lo impreso, sólo 30 días (S16). Quien usa la misma llave más tarde recibe el código de salida y el aviso de que el texto ya no está, y no corre nada.
 7. **Un acto de los 75 pide `dryRun` o `yes`;** sin uno de los dos es un 400, y con `yes` y sin una aprobación que valga, un 403 (S17). Ninguno arranca nada. No los piden las cuatro consultas de S13, los seis comandos sin `--live`, ni quien sólo pregunta por una respuesta.
 8. **La llave es de quien firmó.** La persona entra en la huella de la petición por el `id` de su usuario en mnemosine, y no por su token: renovar la sesión no la cambia, y su reintento recibe la respuesta guardada. La misma llave en manos de otra persona es un 409, también si la primera corrida sigue o si sólo se pregunta con `Idempotency-Replay-Only`. Dice lo mismo que el de otra petición: ni de quién es la llave, ni si el acto terminó, ni cómo. No corre nada. Los 31 comandos que la llevan a su propio registro comparan ahí otra huella, y en una corrida de la pasarela también lleva a la persona: si no, después de una caída la segunda recibiría lo que hizo la primera. No hace falta una columna nueva.
+9. **Preguntar no es repetir.** Con `Idempotency-Replay-Only`, el servidor busca en dos lugares y en este orden. Primero, en lo que él guardó. Después, sólo si no tiene nada, si la corrida no sigue y si el comando es uno de los 21 que contestan de su propio registro, en ese registro, que está en la base y sobrevive a una caída. Para mirarlo arranca una **consulta**: el mismo comando con los mismos argumentos, el `resolved` que llegó y la llave, en una sesión de la base que no admite escrituras. Donde el comando busca su llave (`mirarLlave` y `conLlave`), si la encuentra contesta lo que tiene grabado, y si no la encuentra termina ahí: no ensaya ni hace el acto. La respuesta lleva `Idempotency-Replayed` y trae lo que el comando imprime hoy al repetirse con la misma llave; no son los mismos bytes de la primera vez, porque ésos se perdieron. Sin ningún registro, es un 412. La consulta no pide aprobación ni gasta ninguna (S17), no deja renglón en la bitácora (S14) y no guarda nada. Ocupa un lugar mientras corre; si no hay, es un 503 y la terminal vuelve a preguntar.
 
 Un ensayo va sin llave. Si alguien usa la misma llave para el ensayo y para el acto, el acto recibe 409, porque son dos peticiones distintas: nunca recibe el texto del ensayo.
 
@@ -465,15 +468,26 @@ La tabla habla de la primera respuesta a un envío. Mientras la terminal pregunt
 | La conexión se corta | La corrida sigue y su final queda bajo la llave, salvo los dos que no se guardan (S12) | Pregunta por la respuesta (S13) |
 | La respuesta se pierde después de salir del servidor | Para él está entregada. La tiene si la corrida terminó con 0 o con 11, o si no terminó por sí misma (S12) | Pregunta por la respuesta (S13). Con otro final recibe un 412: dice que el final no se conoce y dónde mirar |
 | El servidor se apaga a media corrida | Manda la señal al hijo y guarda su final | Pregunta por la respuesta (S13) |
-| El servidor cae de golpe, o no logra guardar la respuesta | Al volver, no tiene la llave | Pregunta por la respuesta y recibe un 412 (S13): dice que el final no se conoce y dónde mirar |
+| El servidor cae de golpe, o no logra guardar la respuesta | Al volver, no tiene la llave. En 21 comandos mira el registro del comando (S12, regla 9) | Pregunta por la respuesta (S13): recibe la de ese registro, o un 412, y entonces dice que el final no se conoce y dónde mirar |
 | El servidor es de otra versión y no tiene el comando | 404 sin `data` | Sale con 3 y dice la versión del servidor |
 | Contesta otro, como la página de un proxy | — | Si mandó una escritura, pregunta por la respuesta (S13); si no, sale con 8. En los dos casos nombra la dirección |
 
-**Después de una caída, primero se mira y después se repite:** el acto pudo quedar hecho sin que el servidor lo sepa. Repetido a mano con la misma llave,
+**Después de una caída, primero se pregunta, después se mira y sólo entonces se repite:** el acto pudo quedar hecho sin que el servidor lo sepa. Con la misma llave tecleada,
 
-- **21 de los 31 comandos que la honran** contestan de su propio registro, si alcanzaron a escribirlo;
-- **los otros diez** encuentran el acto hecho y lo dicen, o por eso se niegan: `bill inbox run`, `close`, `depreciation post`, `entry post`, `entry reverse`, `entry void`, `onboard`, `pay-run deposit generate`, `period lock` y `period reopen`;
+- **21 de los 31 comandos que la honran** contestan de su propio registro, si alcanzaron a escribirlo. Contestan a la pregunta (S12, regla 9), no al ensayo: el ensayo va sin llave, y `batch post` y `pay-run approve` se niegan en él porque encuentran el lote ya posteado y la corrida ya aprobada;
+- **los otros diez** encuentran el acto hecho y lo dicen, o por eso se niegan, y los de los 75 lo hacen ya en su ensayo: `bill inbox run`, `close`, `depreciation post`, `entry post`, `entry reverse`, `entry void`, `onboard`, `pay-run deposit generate`, `period lock` y `period reopen`;
 - **los demás** corren otra vez. Una póliza posteada no se postea dos veces, pero un alta sí se puede repetir.
+
+Lo que quedó escrito decide qué recibe la persona. Con un lote de dos filas en `batch post`, y lo mismo con `pay-run approve`:
+
+| Qué quedó de la corrida | Qué recibe quien pregunta con la llave | Cuántas veces se escribió |
+|---|---|---|
+| El acto y la respuesta que guardó el servidor | Esa respuesta, la misma de la primera vez | Una: no arranca nada |
+| El acto y sólo el registro del comando, porque el servidor cayó antes de guardar la suya | Lo que el comando grabó, con salida 0 y el aviso de que ya estaba hecho | Una: la consulta no puede escribir |
+| El acto y ningún registro, porque cayó entre la transacción y la llave del comando | Un 412, y la terminal sale con 8. Si la persona repite, el ensayo se niega y no hay aprobación | Una: ni la pregunta ni el ensayo escriben |
+| Nada | Un 412, y la terminal sale con 8. Si la persona repite, el ensayo termina con 0, lo aprueba y corre | Ninguna antes de repetir, y una después |
+
+Los cuatro son casos de prueba, y cada uno comprueba por separado lo que se contestó y cuántas pólizas o aprobaciones hay.
 
 `close` y `closing run` se repiten con su periodo escrito: sin él trabajan el que sigue.
 
@@ -623,13 +637,15 @@ No la piden los ensayos, las cuatro consultas de S13, los seis comandos sin `--l
 
 **Cómo se da:**
 
-1. **El ensayo la ofrece, si se enseñó entero.** Si termina con 0 y su respuesta no va cortada, trae en `approval` un número al azar que vale 10 minutos y una sola vez. Con `truncated` no hay número, y sin número no hay nada que aprobar: la huella estaría completa, pero la persona no habría visto los renglones que faltan. El servidor recuerda a qué está atado: la persona, la entidad, el comando con sus argumentos, opciones y archivos, lo que el ensayo dijo y su `resolved`, con la huella del contenido que enseñó.
+1. **El ensayo la ofrece, si se enseñó entero.** Si termina con 0 y su respuesta no va cortada, trae en `approval` un número al azar que vale 10 minutos y una sola vez. Con `truncated` no hay número, y sin número no hay nada que aprobar: la huella estaría completa, pero la persona no habría visto los renglones que faltan. El servidor recuerda a qué está atado: la persona, la entidad, el comando con sus argumentos, opciones y archivos, y el `resolved` del ensayo, con la huella del contenido que enseñó.
 2. **La persona entra otra vez.** Con su sí, la terminal abre el navegador en el proveedor de identidad y pide una entrada nueva (`prompt=login` y `max_age=0`), con ese número como `nonce`. El proveedor devuelve un *ID token* firmado que trae el `nonce` y la hora de la entrada (`auth_time`). Una sesión que ya estaba abierta en el navegador no sirve: su hora es anterior.
 3. **La terminal manda el acto** con `yes` y ese *ID token* en `Approval-Proof`.
 4. **El servidor lo comprueba:** la firma, el emisor, que se emitió para la terminal (`AUTH_OIDC_CLIENT_ID`), que la entrada no es anterior al ensayo, que es del mismo usuario de mnemosine que el token de acceso, por su `sub` o por su correo verificado, y que el número es el de esa petición. Si falta o no vale, es un 403 y no corre nada, diga lo que diga el cliente.
 5. **Gasta el número antes de repetir nada.** Ver que sigue vivo y quitarlo de la memoria es una sola operación, sin nada en medio: de dos envíos simultáneos con la misma aprobación, uno sigue y el otro recibe un 403. Desde ahí no vuelve, termine como termine lo que sigue: con un 409, con un error o con el servidor caído. Antes de gastarlo, el envío ya apartó su llave (S12) y su lugar entre las cuatro corridas (S7), así que un 409 de la llave o un 503 no se lo quitan a la persona.
-6. **Repite el ensayo** y lo compara con el que se enseñó, también en su huella. Si ya no es el mismo, o esta vez no cupo entero, es un 409 y no corre nada: así, una póliza que alguien editó entre la pregunta y el sí no se postea. El hijo recibe el `resolved` que el servidor recordó, no el que mande el cliente, y lo compara también (S13). El ensayo y el acto comparten los 120 segundos.
+6. **Repite el ensayo** y compara dos cosas con el que se enseñó: que también terminó con 0 y que su `resolved` es el mismo, con la huella del contenido. Si no, o si esta vez no cupo entero, es un 409 y no corre nada: así, una póliza que alguien editó entre la pregunta y el sí no se postea. El hijo recibe el `resolved` que el servidor recordó, no el que mande el cliente, y lo compara también (S13). El ensayo y el acto comparten los 120 segundos.
 7. **Lo anota y después corre.** El renglón de la aprobación entra a la bitácora, que sólo admite añadir, antes que el acto (S14). Si no se pudo escribir, el acto no corre.
+
+**No se compara lo impreso, letra por letra.** `stdout`, `stderr` y los archivos llevan identificadores, folios y horas de lo que el ensayo creó y deshizo, así que dos ensayos iguales nunca imprimen lo mismo y todo acto acabaría en un 409. Tampoco se deja fuera a escondidas: todo dato que el ensayo enseña está en la huella o está declarado provisional (S13). Una prueba recorre los 75: ensaya dos veces sobre los mismos datos, exige la misma huella, y se pone en rojo si cambia un dato que nadie declaró. La terminal avisa, junto al ensayo, que esos identificadores y folios son provisionales; los de verdad vienen en la respuesta del acto.
 
 **Un ensayo que no termina con 0 no se aprueba, aunque en la terminal el acto escribiría.** Ningún otro código la ofrece, ni el 4: quiere decir «hay algo que mirar», y no dice si queda algo escrito, ni qué. Así el acto no corre a distancia. Se corrige lo que el ensayo señaló y se ensaya otra vez; si no se puede corregir, se hace en la máquina del servidor. Además de `batch post --partial`, que se rechaza antes (S3), hay cinco que en la terminal escriben después de un ensayo así:
 
@@ -643,6 +659,7 @@ No la piden los ensayos, las cuatro consultas de S13, los seis comandos sin `--l
 **Los casos que lo cierran:**
 
 - **Un ensayo con 4.** Un mes con dos comisiones, una en un periodo cerrado: el ensayo de `bank fee post` termina con 4 y sin `approval`, y el acto recibe un 403 aunque la terminal lo mande. No hay póliza nueva. Con las dos en un periodo abierto termina con 0, se aprueba, y cada una se postea una sola vez.
+- **Un lote que no cambió.** Un lote revisado con dos filas válidas: los dos ensayos de `batch post` traen otros `entry_id` y la misma huella, se aprueba, y hay dos pólizas, cada una posteada una sola vez. En `batch reverse` pasa lo mismo con `espejo_id`, y cada póliza tiene un solo espejo. Si entre los dos ensayos cambia el importe o la cuenta de la segunda fila, es un 409 y no se postea ninguna; si cambia después del segundo, sale con 6 y tampoco.
 - **Una aprobación que ya se negó.** Una póliza de 100 se ensaya y se aprueba; pasa a 200, y el envío recibe un 409; vuelve a 100, y el mismo envío con esa aprobación recibe un 403. Sigue en borrador, y no hay saldo movido.
 - **Dos envíos a la vez** con la misma aprobación y llaves distintas: corre uno, el otro recibe un 403 y hay una sola póliza posteada. Con la misma llave, el segundo recibe el 409 de la llave (S12).
 - **Un ensayo en el límite.** Con 20 MB exactos trae `approval`; con un byte más, o con un archivo que no cupo, no la trae, y el acto recibe un 403 aunque la terminal lo mande.
@@ -697,7 +714,7 @@ Este diseño no cambia `src/services/vault/`. En `src/services/fiscal-credential
 
 **Y otro, antes, por cada aprobación (S17):** `entity_type` `cli_approval` y `action` `approve`, con el mismo identificador de petición. Lleva la persona, la hora de su entrada, la entidad, el comando, su `resolved` y las huellas `sha256` de la petición y del ensayo que se le enseñó. Nunca el token.
 
-Los renglones que escribe el propio comando llevan el mismo identificador de petición, así que `audit list` junta todo un acto: MNE-001-707 le da la columna de ese identificador y su filtro. Las lecturas y los ensayos no dejan renglón, porque no escriben nada. Si el servidor cae de golpe, quedan los que el comando alcanzó a escribir.
+Los renglones que escribe el propio comando llevan el mismo identificador de petición, así que `audit list` junta todo un acto: MNE-001-707 le da la columna de ese identificador y su filtro. Las lecturas, los ensayos y las consultas de una llave (S12, regla 9) no dejan renglón, porque no escriben nada. Si el servidor cae de golpe, quedan los que el comando alcanzó a escribir.
 
 **Un renglón en el registro del servidor por cada corrida**, también de las lecturas: identificador, persona, entidad, comando, código de salida y milisegundos. Nunca los argumentos, la salida, el token ni el entorno del hijo.
 

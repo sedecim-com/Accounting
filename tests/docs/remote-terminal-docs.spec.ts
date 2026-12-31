@@ -572,6 +572,54 @@ describe('SD-004 · how the remote terminal is built', () => {
     }
   });
 
+  it('compares what a rehearsal chose and would write, never the identifier of what does not exist yet', () => {
+    const provisional = passage(choice('S13'), 'Lo que todavía no existe');
+    const wanted = ['`batch post --dry-run --json`', '`posteadas[].entry_id`', '`batch reverse --dry-run --json`', '`espejos[].espejo_id`', 'el folio y la hora', 'provisionales', 'por su lugar en el acto', 'con su identificador de verdad'];
+    expect(lacks(provisional, wanted), 'S13').toEqual([]);
+    expect(passage(choice('S13'), 'los avisos del ensayo'), 'a new notice is seen').toContain('por su clave');
+    expect(passage(choice('S4'), '**`resolved`**')).toContain('sin los identificadores provisionales');
+    expect(lacks(rule(choice('S17'), 6), ['terminó con 0', 'su `resolved` es el mismo', 'huella', '409']), 'S17 step 6').toEqual([]);
+    for (const text of [rule(choice('S17'), 1), rule(part(SD, 'Flujo 2 · '), 5)]) {
+      expect(text).toContain('`resolved`');
+      expect(text, 'what was printed is not compared').not.toContain('lo que el ensayo dijo');
+    }
+    const printed = passage(choice('S17'), 'No se compara lo impreso');
+    expect(lacks(printed, ['`stdout`', 'está en la huella o está declarado provisional', 'los 75', 'dos veces sobre los mismos datos', 'la misma huella', 'los de verdad vienen en la respuesta del acto'])).toEqual([]);
+  });
+
+  it('closes a batch that did not change with one application, and one that changed with none', () => {
+    const batch = passage(choice('S17'), 'Un lote que no cambió');
+    const wanted = ['dos filas válidas', 'otros `entry_id` y la misma huella', 'cada una posteada una sola vez', '`batch reverse`', '`espejo_id`', 'un solo espejo', 'el importe o la cuenta de la segunda fila', '409', 'no se postea ninguna', 'sale con 6'];
+    expect(lacks(batch, wanted)).toEqual([]);
+    expect(owed('RF-13')).toMatch(/\(d\)[^(]*una sola vez, aunque el ensayo repetido dé otro identificador a lo que todavía no existe/);
+  });
+
+  it('asks the record of the command before a person repeats, without running the act', () => {
+    const asking = rule(choice('S12'), 9);
+    const wanted = ['`Idempotency-Replay-Only`', '21', 'en este orden', 'no admite escrituras', '`mirarLlave` y `conLlave`', 'no ensaya ni hace el acto', '412', 'no pide aprobación', 'no deja renglón en la bitácora', '503'];
+    expect(lacks(asking, wanted), 'S12 rule 9').toEqual([]);
+    expect(lacks(passage(choice('S13'), 'Una respuesta perdida'), ['los 21 que contestan de ahí', 'S12, regla 9'])).toEqual([]);
+    const byHand = passage(choice('S13'), '`--idempotency-key <llave>`');
+    expect(lacks(byHand, ['la terminal pregunta primero', 'un ensayo nuevo, que no lleva la llave', 'no ofrece aprobación', 'no se escribe nada'])).toEqual([]);
+    const own = passage(failing, '21 de los 31');
+    expect(lacks(own, ['Contestan a la pregunta', 'no al ensayo', '`batch post`', '`pay-run approve`']), 'their rehearsal refuses').toEqual([]);
+    expect(rows(failing, /^El servidor cae/).join(' ')).toContain('mira el registro del comando');
+    expect(passage(choice('S14'), 'no dejan renglón')).toContain('las consultas de una llave');
+    expect(owed('RF-05')).toMatch(/\(d\)[^(]*el comando dejó su resultado en su propio registro, sin correr el acto otra vez/);
+  });
+
+  it('says what a person receives and how many times it was written, for each thing a crash may leave', () => {
+    const left = rows(failing, /^(El acto y |Nada$)/);
+    expect(left.map(([what]) => what.split(',')[0])).toEqual([
+      'El acto y la respuesta que guardó el servidor', 'El acto y sólo el registro del comando', 'El acto y ningún registro', 'Nada',
+    ]);
+    for (const [what, answer, times] of left) {
+      expect(answer, what).toMatch(/Esa respuesta|salida 0|412/);
+      expect(times, what).toMatch(/^(Una|Ninguna)\b/);
+    }
+    expect(passage(failing, 'Los cuatro son casos de prueba')).toContain('por separado');
+  });
+
   it('keeps under its key the answer of an act that waits for a person, as that of one that is done', () => {
     expect(rule(choice('S12'), 4)).toContain('con 0 o con 11');
     expect(rows(failing, /^La respuesta se pierde/).join(' ')).toContain('con 0 o con 11');
