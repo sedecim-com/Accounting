@@ -530,7 +530,10 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     const employee = await hire();
     const period = await newPeriod('2026-12-01', '2026-12-15');
     const run = async (run_type: 'regular' | 'off_cycle', earnings: Line[]) => {
-      const input = { tenant_id: f.tenantId, pay_period_id: period, created_by: f.userId, run_type, employee_inputs: [{ employee_id: employee, earnings }] };
+      const input = {
+        tenant_id: f.tenantId, pay_period_id: period, created_by: f.userId, run_type,
+        employee_inputs: [{ employee_id: employee, earnings }] as unknown as PayRunInput['employee_inputs'],
+      };
       const id = await createPayRun(input, scope());
       return calculatePayRun(id, input, scope());
     };
