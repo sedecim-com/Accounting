@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import type { ErrorMessageKey } from '../../utils/errors.js';
 import type { CfdiFacts } from './cfdi-facts.js';
-import { TIPO_RELACION, relationsOf } from './cfdi-facts.js';
+import { TIPO_RELACION, relationsOf, transferredVat } from './cfdi-facts.js';
 
 // ============================================================
 // THE RECEIVED CREDIT NOTE (MNE-001-489, #692)
@@ -103,7 +103,7 @@ const CENT = new Decimal('0.01');
 
 /** The transferred VAT of the note, as the taxonomy reads it (`A.ivaTrasladado`). */
 export function noteVat(note: CfdiFacts): Decimal {
-  return new Decimal(note.ivaTrasladado16).plus(note.ivaTrasladado8);
+  return transferredVat(note);
 }
 
 /**

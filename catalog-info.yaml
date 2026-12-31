@@ -364,7 +364,14 @@ provides:
     # used to go whole to 2144); declared on one concept alone, or on none, it stays whole on 2144. The
     # ISR of a RESICO lease of movable goods goes to 2145, no longer to 2144. A concept whose Descuento is
     # its whole amount decides nothing here: neither the kind of withholding, nor its base, nor its
-    # account. /bulk, `bill inbox run` and a batch give the same refusal. Rollback: revert the commits;
+    # account. A CFDI is of the law's figure when it is a cent apart from it, or when what sets them apart
+    # is each withholding concept's own rounding (Anexo 20, Retencion, Importe), under 5 % in all. It used
+    # to be a cent for each concept, whatever it was: goods 10.00 with nothing withheld beside 106 lines of
+    # maintenance posted, and now answer 422 like beside one line; an amount two cents short does too; and
+    # the VAT written at 0.106667 posts at any amount (6,400.02 on 60,000.00), where it answered 422. The
+    # advance key 84111506, 81102401 and 81101711 are no professional services: goods 10,000.00 that
+    # withhold 1,066.67 beside an advance of 1,000.00 post, and no ISR of 100.00 is asked for it.
+    # /bulk, `bill inbox run` and a batch give the same refusal. Rollback: revert the commits;
     # nothing is migrated.
     # CONTRACT (MNE-001-1435): the same doors split the restaurant meal of a PPD CFDI as they
     # split a PUE's, by the panel key politica_restaurantes: of 2,000.00 + 320.00, 170.00 to the
@@ -397,7 +404,10 @@ provides:
     # 500.00), unless the leftovers of several come to a cent between them, which is theirs: eight bar
     # drinks of 500.004 less 500.00 beside an exempt service of 100.00 leave 0.03 and 0.01 of VAT on
     # 6900, and nothing on 1135. No courtesy counts in the thresholds, which are measured on the
-    # exact amounts of the other concepts, rounded once: a service of 19,999.99 beside a courtesy of 500.005 is no asset. The cents of the header go to the
+    # exact amounts of the other concepts, rounded once: a service of 19,999.99 beside a courtesy of 500.005 is no asset. A discount
+    # that leaves under a hundredth part of a concept is one: what counts of it is what it bills, 0.01 of a
+    # gift of 20,000.01 less 20,000.00, also when nothing else is billed. The VAT at 8 % and at 16 % of one
+    # CFDI are rounded apart, as its header states them: 8.00 and 1.60, where 9.61 answered 422. The cents of the header go to the
     # same concepts whatever place the file gives them, also those of a VAT that is cost; two that say
     # the same are told apart by the account and the cost centre the firm posts each to. An answer
     # about some concepts moves no other: merchandise 1,000.00 beside

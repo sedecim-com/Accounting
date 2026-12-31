@@ -1,4 +1,4 @@
-import { TIPO_RELACION, hasRelation, type CfdiFacts } from './cfdi-facts.js';
+import { TIPO_RELACION, hasRelation, transferredVat, type CfdiFacts } from './cfdi-facts.js';
 
 // ============================================================
 // CFDI TAXONOMY → ACCOUNTING TREATMENT
@@ -153,7 +153,7 @@ export interface CfdiCase {
 const A = {
   subtotalNeto: (f: CfdiFacts) => f.subtotal - f.descuento,
   total: (f: CfdiFacts) => f.total,
-  ivaTrasladado: (f: CfdiFacts) => f.ivaTrasladado16 + f.ivaTrasladado8,
+  ivaTrasladado: (f: CfdiFacts) => transferredVat(f).toNumber(),
   ieps: (f: CfdiFacts) => f.iepsTrasladado,
   isrRet: (f: CfdiFacts) => f.isrRetenido,
   ivaRet: (f: CfdiFacts) => f.ivaRetenido,

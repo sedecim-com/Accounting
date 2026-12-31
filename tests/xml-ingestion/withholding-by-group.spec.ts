@@ -299,3 +299,35 @@ describe('MNE-001-1397 · the key of an advance says nothing of a fee', () => {
     for (const key of ['81101500', '81102400', '81101700']) expect(isHeld(await run([lease(), other(key, 'Proyecto')], 'PPD')), key).toBe(true);
   });
 });
+
+// Anexo 20, Traslados > Traslado > Importe: the header states the VAT of each rate apart, each the rounding of its own sum.
+// Lodging 100.03 at 8 % is 8.0024 and a bar 10.02 at 16 % is 1.6032: 8.00 + 1.60, and not the 9.61 of the two together.
+describe('MNE-001-1435 · the VAT of two rates is rounded rate by rate, as the header states it', () => {
+  const entry = async (ls: Line[], form: Form) => {
+    const c = await run(ls, form, { regime: '601', rfc: 'PRO010101AB1' });
+    const side = (of: 'debit' | 'credit') => c.lines.reduce((s, l) => s.plus(l[of] ?? 0), D(0)).toFixed(2);
+    return { c, debits: side('debit'), credits: side('credit') };
+  };
+  it.each([['100.03', '10.02', '119.65', '8.00'], ['100.07', '10.04', '119.73', '8.01']])('lodging of %s at the border rate and a bar of %s at the general one: it balances at %s, with %s of VAT of the lodging', async (lodging, bar, total, vat) => {
+    for (const form of FORMS) for (const ls of orders([{ key: '90111800', amount: lodging, rate: '0.08' }], [{ key: '90101502', amount: bar }])) {
+      const { c, debits, credits } = await entry(ls, form);
+      expect(c.verdict, c.reason).toBe('ready');
+      expect([debits, credits]).toEqual([total, total]);
+      expect(c.lines.filter((l) => /VAT/.test(l.description ?? '') && l.role.startsWith('iva_')).map((l) => l.debit?.toFixed(2))).toEqual([vat]);
+    }
+  });
+
+  it('any two amounts at the two rates balance, a sale of ours too', async () => {
+    const random = seeded(1435);
+    for (let i = 0; i < 300; i += 1) {
+      const [a, b] = [0, 0].map(() => D(Math.floor(random() * 50000) + 1).div(100).toFixed(2));
+      const { c, debits, credits } = await entry([{ key: '90111800', amount: a, rate: '0.08' }, { key: '44121600', amount: b }], FORMS[i % 2]);
+      expect([c.verdict, debits], `${a} at 8 % and ${b} at 16 %: ${c.reason}`).toEqual(['ready', credits]);
+    }
+    const sale = await classifyXml(acceptedCfdi(xml([{ key: '90111800', amount: '100.03', rate: '0.08' }, { key: '44121600', amount: '10.02' }], '04', '601', 'PRO010101AB1')), {
+      entityId: 'e1', entityRfc: 'PRO010101AB1', roleMap: SEEDED, satStatus: 'vigente', vendorExists: true, periodOpen: true, readLegalParameter: read, readBorderRate, borderRegion: { region: 'northern', from: '2026-01-01' },
+    });
+    expect(sale.lines.find((l) => l.role === 'iva_trasladado')?.credit).toBe(9.6);
+    expect(sale.verdict, sale.reason).toBe('ready');
+  });
+});
