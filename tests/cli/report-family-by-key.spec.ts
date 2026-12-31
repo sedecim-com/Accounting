@@ -12,7 +12,7 @@ const CTX = { tenantId: 't1', entityId: 'e1', entityName: 'Entidad Sintetica SA'
 vi.mock('../../src/ai/context.js', () => ({ bootstrapTenant: vi.fn() }));
 vi.mock('../../src/cli/kernel/entity-context.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
   resolveActiveEntity: vi.fn(async () => ({ ctx: CTX })), requireExplicitEntity: vi.fn(async () => CTX) }));
-vi.mock('../../src/database/connection.js', async (o) => ({ ...(await o<Record<string, unknown>>()), query: vi.fn(async () => ({ rows: [], rowCount: 0 })) }));
+vi.mock('../../src/database/connection.js', async (o) => ({ ...(await o<Record<string, unknown>>()), query: vi.fn(async () => ({ rows: [], rowCount: 0 })), withReadSnapshot: (fn: () => Promise<unknown>) => fn() }));
 vi.mock('../../src/services/reporting/report-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
   resolvePeriodRange: vi.fn(), getTrialBalance: vi.fn(), getBalanceSheet: vi.fn(), getGeneralLedger: vi.fn(), getAgedPayables: vi.fn() }));
 vi.mock('../../src/services/reporting/materialized-view-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), refreshReportingViews: vi.fn(), getReportingViewStatus: vi.fn() }));
@@ -90,7 +90,7 @@ describe('under es-MX, cashflow and cashflow reconcile speak Spanish', () => {
   it('the residue under each answer of flujo_efectivo_descuadre, and a net that ties unclassified', async () => {
     m(rs.resolvePeriodRange).mockResolvedValue(range(true));
     m(cr.movimientoRealDeEfectivo).mockResolvedValue(cash('25000.0000'));
-    const untied = 'El estado no amarra con el efectivo: declara un neto de 28000.0000 y el efectivo y equivalentes se movieron 25000.0000 en el mayor. Residuo de 3000.0000, impreso arriba y sin absorberse en ningún renglón. Corre `mnemosine cashflow reconcile --show-candidates`.';
+    const untied = 'El estado no amarra con el efectivo: declara un neto de 28000.0000 y el efectivo y equivalentes se movieron 25000.0000 en el mayor. Residuo de 3000.0000, impreso arriba y sin absorberse en ningún renglón. Corre `mnemosine cashflow reconcile --entity e1 --since 2026-07-01 --until 2026-07-31 --method indirect --show-candidates`.';
     const said = async (answer: string) => {
       m(cf.getCashFlowStatement).mockResolvedValue(statement({ policies: { metodo: 'indirecto', cuentasDeEfectivo: 'rol', descuadre: answer, sinClasificar: 'avisar' } }));
       return es('cashflow', 'generate', '--period', '2026-07');

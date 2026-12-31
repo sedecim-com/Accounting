@@ -123,18 +123,27 @@ async function inquilinoDe(entityId: string, client?: pg.PoolClient): Promise<st
  * —que es actividad real y TIENE que bajar el ingreso— apunta a un asiento
  * 'standard' y sigue contando. Sólo se cae la que deshace un cierre.
  *
+ * THE WHOLE CHAIN (MNE-001-1301). A reversal can itself be reversed, and each
+ * link gives back or takes away what the close moved. So an entry is of the
+ * close when the first entry of its chain is one, however many reversals stand
+ * between them; the chain of a sale stays activity at every link. The walk goes
+ * up by primary key, only from an entry that reverses another, and never leaves
+ * the entity of the entry. UNION ends it if the links ever closed a circle.
+ *
  * EXPORTED SINCE X0 (#118). The publisher of public figures has to exclude the
  * close for some account types and not for others, following the panel's TWO
  * switches. Without this export it would have to rewrite the condition, which
  * is exactly how second versions that disagree with the first get born.
  */
 export function condicionDeCierre(alias: string): string {
-  return (
-    `(${alias}.entry_type = '${TIPO_ASIENTO_DE_CIERRE}'` +
-    ` OR EXISTS (SELECT 1 FROM journal_entries rev` +
-    ` WHERE rev.id = ${alias}.reverses_entry_id` +
-    ` AND rev.entry_type = '${TIPO_ASIENTO_DE_CIERRE}'))`
-  );
+  return `(${alias}.entry_type = '${TIPO_ASIENTO_DE_CIERRE}'
+    OR (${alias}.reverses_entry_id IS NOT NULL AND EXISTS (
+      WITH RECURSIVE reversed AS (
+        SELECT rev.id, rev.entry_type, rev.reverses_entry_id FROM journal_entries rev
+         WHERE rev.id = ${alias}.reverses_entry_id AND rev.entity_id = ${alias}.entity_id
+        UNION SELECT rev.id, rev.entry_type, rev.reverses_entry_id FROM reversed
+          JOIN journal_entries rev ON rev.id = reversed.reverses_entry_id AND rev.entity_id = ${alias}.entity_id)
+      SELECT 1 FROM reversed rev WHERE rev.entry_type = '${TIPO_ASIENTO_DE_CIERRE}')))`;
 }
 
 /**
@@ -208,15 +217,16 @@ export async function contarAsientosDeCierre(
 export async function avisoDeCierreEnRango(
   entityId: string,
   rango: RangoConsultado,
-  informe: 'trial-balance' | 'income-statement',
+  /** `cash-flow` never counts them and asks the panel nothing (MNE-001-1301). */
+  informe: 'trial-balance' | 'income-statement' | 'cash-flow',
   /** MNE-001-777: the criterion the report already read; without it, it is read here. */
   known?: CriterioDeCierre
 ): Promise<AvisoDeCierre | null> {
-  const criterio = known ?? (await criterioDeCierreEnInformes(entityId));
+  const criterio = informe === 'cash-flow' ? undefined : known ?? (await criterioDeCierreEnInformes(entityId));
   const entries = await contarAsientosDeCierre(entityId, rango);
   if (entries === 0) return null;
 
-  const included = informe === 'trial-balance' ? criterio.enBalanza : criterio.enEstadoDeResultados;
+  const included = criterio !== undefined && (informe === 'trial-balance' ? criterio.enBalanza : criterio.enEstadoDeResultados);
   const cuantos = `${entries} year-end closing ${entries === 1 ? 'entry' : 'entries'}`;
   return {
     entries,

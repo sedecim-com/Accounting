@@ -33,6 +33,20 @@ vi.mock('../../src/ai/context.js', () => ({
   listEntities: vi.fn(async () => [{ id: 'ent-1' }]),
 }));
 
+/** Whether the snapshot of the command is open: a read outside it may see another ledger. */
+const reads = vi.hoisted(() => ({ inside: false }));
+vi.mock('../../src/database/connection.js', async (o) => ({
+  ...(await o<Record<string, unknown>>()),
+  withReadSnapshot: vi.fn(async (fn: () => Promise<unknown>) => {
+    reads.inside = true;
+    try {
+      return await fn();
+    } finally {
+      reads.inside = false;
+    }
+  }),
+}));
+
 vi.mock('../../src/services/reporting/report-service.js', () => ({
   LEDGER_SCALE: 4,
   resolvePeriodRange: vi.fn(async () => ({
@@ -74,6 +88,7 @@ import type {
   SeccionDeFlujo,
 } from '../../src/services/reporting/cash-flow-service.js';
 import type { MovimientoRealDeEfectivo } from '../../src/services/reporting/cash-flow-reconcile.js';
+import { withReadSnapshot } from '../../src/database/connection.js';
 import * as motor from '../../src/services/reporting/cash-flow-service.js';
 import * as amarre from '../../src/services/reporting/cash-flow-reconcile.js';
 import * as informes from '../../src/services/reporting/report-service.js';
@@ -131,9 +146,14 @@ function estado(over: Partial<CashFlowStatement> = {}): CashFlowStatement {
     net_change_in_cash: '73000.0000',
     non_cash_transactions: [],
     cash_accounts: [{ id: 'a1', code: '1110', name: 'Caja y Bancos' }],
+    cash_basis: {
+      criterion: 'rol', criterion_defined: true, untied: 'avisar', untied_defined: true,
+      accounts: [{ id: 'a1', code: '1110', name: 'Caja y Bancos', via: 'rol' }],
+    },
     self_check: {
       unclassified_total: '0.0000',
       candidates: [],
+      closing_cash_movement: '0.0000',
       all_classified: true,
       ties: true,
       note: 'Every account that moved was classified into a section.',
@@ -597,6 +617,7 @@ describe('cashflow generate — el residuo y quién decide su gravedad', () => {
         self_check: {
           unclassified_total: '0.0000',
           candidates: [],
+          closing_cash_movement: '0.0000',
           all_classified: false,
           ties: true,
           note: '2 account(s) moved without falling into any section, and their amounts cancel out.',
@@ -794,15 +815,21 @@ describe('cashflow generate --compare', () => {
     vi.mocked(informes.comparedPeriodRange).mockResolvedValue({
       basis: 'prior-period', start_date: '2026-06-01', end_date: '2026-06-30', available: true,
     });
+    const asked = estado().cash_basis;
+    const compared = { ...asked, criterion: 'subtipo' as const };
     vi.mocked(motor.getCashFlowStatement)
-      .mockResolvedValueOnce(estado())
-      .mockResolvedValueOnce(estado({ net_income: '20000.0000', operating_activities: { ...estado().operating_activities, net_income: '20000.0000' } }));
+      .mockResolvedValueOnce(estado({ cash_basis: asked }))
+      .mockResolvedValueOnce(estado({ cash_basis: compared, net_income: '20000.0000', operating_activities: { ...estado().operating_activities, net_income: '20000.0000' } }));
     vi.mocked(amarre.movimientoRealDeEfectivo)
       .mockResolvedValueOnce(efectivo())
       .mockResolvedValueOnce(efectivo({ saldo_inicial: '90000.0000', saldo_final: '100000.0000', variacion: '10000.0000' }));
     const r = await correr(['cashflow', 'generate', '--period', '2026-07', '--compare', 'prior-period', '--json']);
     expect(vi.mocked(motor.getCashFlowStatement).mock.calls[1][1]).toEqual({ startDate: '2026-06-01', endDate: '2026-06-30', metodo: undefined });
-    expect(vi.mocked(amarre.movimientoRealDeEfectivo).mock.calls[1][1]).toEqual({ startDate: '2026-06-01', endDate: '2026-06-30' });
+    // Each tie measures the accounts of its own statement, and reads no panel (MNE-001-1301).
+    expect(vi.mocked(amarre.movimientoRealDeEfectivo).mock.calls.map((c) => c[1])).toEqual([
+      { startDate: '2026-07-01', endDate: '2026-07-31', basis: asked },
+      { startDate: '2026-06-01', endDate: '2026-06-30', basis: compared },
+    ]);
     const rows = (JSON.parse(r.out) as { rows: Array<Record<string, string>> }).rows;
     const byName = (name: string) => rows.find((x) => x.name === name)!;
     expect([byName('Net income').amount, byName('Net income').prior_amount, byName('Net income').change_amount]).toEqual([
@@ -816,5 +843,20 @@ describe('cashflow generate --compare', () => {
     const r = await correr(['cashflow', 'generate', '--period', '2026-07', '--compare', 'ytd']);
     expect(r.code).toBe(2);
     expect(motor.getCashFlowStatement).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [['generate', '--compare', 'prior-period']], [['reconcile']],
+  ])('%s reads the statement and the movement of cash inside one snapshot', async (args) => {
+    const at: boolean[] = [];
+    const inside = <T>(value: T) => async () => { at.push(reads.inside); return value as never; };
+    vi.mocked(informes.comparedPeriodRange).mockImplementation(inside({ basis: 'prior-period', start_date: '2026-06-01', end_date: '2026-06-30', available: true }));
+    vi.mocked(motor.getCashFlowStatement).mockImplementation(inside(estado()));
+    vi.mocked(amarre.movimientoRealDeEfectivo).mockImplementation(inside(efectivo()));
+    vi.mocked(amarre.conciliarFlujoDeEfectivo).mockImplementation(inside(null));
+    vi.mocked(withReadSnapshot).mockClear();
+    await correr(['cashflow', ...args, '--period', '2026-07', '--json']).catch(() => undefined);
+    expect(at).toEqual(Array(args[0] === 'generate' ? 5 : 2).fill(true));
+    expect(withReadSnapshot).toHaveBeenCalledTimes(1);
   });
 });

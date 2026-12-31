@@ -37,6 +37,17 @@ vi.mock('../../src/services/reporting/comprehensive-income.js', () => ({
     c !== null && c.other_comprehensive_income.accounts.length > 0,
 }));
 
+// MNE-001-1303: "today" is the real resolver over the zone the panel answers.
+const zone = vi.hoisted(() => ({ value: 'America/Mexico_City' }));
+vi.mock('../../src/services/policy/policy-service.js', async (o) => ({
+  ...(await o<Record<string, unknown>>()),
+  getPolicy: vi.fn(async () => ({ value: zone.value })),
+}));
+vi.mock('../../src/database/connection.js', async (o) => ({
+  ...(await o<Record<string, unknown>>()),
+  currentTenant: vi.fn(() => 'ten-1'),
+}));
+
 vi.mock('../../src/services/reporting/materialized-view-service.js', () => ({
   REPORTING_VIEWS: ['mv_trial_balance', 'mv_account_balance_summary'],
   refreshReportingViews: vi.fn(async () => []),
@@ -205,6 +216,41 @@ describe('the report family obeys the kernel rulebook', () => {
 });
 
 // ============================================================
+// NO DATE GIVEN: THE ENTITY'S DAY, NOT THE UTC ONE (MNE-001-1303)
+// ============================================================
+
+describe('a report asked with no date is as of the day in the entity\'s zone, and says which', () => {
+  beforeEach(() => {
+    // 17:30 of December 31 in Tijuana and 19:30 in Mexico City.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T01:30:00Z') });
+    const section = (key: string) => ({ key, total: '0.0000', subsections: [] });
+    vi.mocked(reportService.getBalanceSheet).mockResolvedValue({
+      assets: section('assets'), liabilities: section('liabilities'), equity: section('equity'), earned_capital: section('earned_capital'),
+      total_liabilities_and_equity: '0.0000', is_balanced: true, out_of_balance: '0.0000',
+    } as never);
+    const aging = { rows: [], total: 0, totals_by_currency: [], total_book_amount_due: '0.0000' };
+    vi.mocked(reportService.getAgedReceivables).mockResolvedValue(aging as never);
+    vi.mocked(reportService.getAgedPayables).mockResolvedValue({ ...aging, vendor_credits: [] } as never);
+  });
+  afterEach(() => { vi.useRealTimers(); zone.value = 'America/Mexico_City'; });
+
+  it.each([
+    ['America/Tijuana', '2026-12-31'],
+    ['America/Mexico_City', '2026-12-31'],
+    ['Europe/Madrid', '2027-01-01'],
+  ])('%s: %s', async (name, day) => {
+    zone.value = name;
+    const said = async (report: string) => (await runCli(['report', report, 'show', '--entity', 'Demo'])).err;
+    for (const report of ['balance-sheet', 'aged-receivable', 'aged-payable']) expect(await said(report)).toContain(`as of ${day}`);
+    expect(vi.mocked(reportService.getBalanceSheet).mock.calls[0][1]).toEqual({ asOfDate: day });
+    // The day was not stated, so the open balances are read and none is reconstructed.
+    for (const read of [reportService.getAgedReceivables, reportService.getAgedPayables]) {
+      expect(vi.mocked(read).mock.calls[0][1]).toMatchObject({ asOfDate: day, reconstruct: false });
+    }
+  });
+});
+
+// ============================================================
 // THE PROPERTY THAT MATTERS: A SHORT REPORT SAYS SO
 // ============================================================
 
@@ -232,15 +278,49 @@ describe('truncation is announced and the footing is not truncated with it', () 
     expect(out).toMatch(/-2,469\.12/);
   });
 
-  it('trial balance: an out-of-balance footing is a warning, not a rounding note', async () => {
+  // MNE-001-1303 (Código de Comercio art. 33 E): a cent is a difference, and the exit code says so.
+  const twoAccounts = (credit: string, balanced: boolean) =>
     vi.mocked(reportService.getTrialBalance).mockResolvedValue({
       entity_id: 'ent-1',
-      rows: [],
-      total: 0,
-      totals: { total_debits: '100.0000', total_credits: '90.0000', is_balanced: false },
+      rows: [
+        { account_id: 'a', account_code: '1111', account_name: 'Banco', account_type: 'asset', debit_total: '100.00', credit_total: '0', ending_balance: '100.00' },
+        { account_id: 'b', account_code: '4100', account_name: 'Ventas', account_type: 'revenue', debit_total: '0', credit_total: credit, ending_balance: `-${credit}` },
+      ],
+      total: 2,
+      totals: { total_debits: '100.0000', total_credits: `${credit}00`, is_balanced: balanced },
     });
-    const { err } = await runCli(['report', 'trial-balance', 'show', '--entity', 'Demo']);
-    expect(err).toMatch(/OUT OF BALANCE by 10\.0000/);
+
+  it('trial balance 100.00 / 99.99: the rows, the 0.0100 and exit 4', async () => {
+    twoAccounts('99.99', false);
+    const { code, out, err } = await runCli(['report', 'trial-balance', 'show', '--entity', 'Demo']);
+    expect(err).toMatch(/Debits 100\.0000\s+Credits 99\.9900\s+\(2 accounts\)\s+OUT OF BALANCE by 0\.0100/);
+    expect(out).toContain('Ventas');
+    expect(code).toBe(4);
+  });
+
+  it('trial balance 100.00 / 99.99 with --json and a page of one: the whole footing, is_balanced false, exit 4', async () => {
+    twoAccounts('99.99', false);
+    const { code, out } = await runCli(['report', 'trial-balance', 'show', '--entity', 'Demo', '--json', '--limit', '1']);
+    expect((JSON.parse(out) as { totals: unknown }).totals).toEqual({ total_debits: '100.0000', total_credits: '99.9900', is_balanced: false });
+    expect(code).toBe(4);
+  });
+
+  it('trial balance 100.00 / 100.00: is_balanced true and exit 0', async () => {
+    twoAccounts('100.00', true);
+    const { code, out, err } = await runCli(['report', 'trial-balance', 'show', '--entity', 'Demo', '--json']);
+    expect(JSON.parse(out)).toMatchObject({ totals: { is_balanced: true } });
+    expect(err).toMatch(/\s+balanced/);
+    expect(code).toBe(0);
+  });
+
+  it('trial balance: a range that ends before it starts is refused (2), not an empty balance that foots', async () => {
+    twoAccounts('100.00', true);
+    const range = (since: string, until: string) => ['report', 'trial-balance', 'show', '--entity', 'Demo', '--since', since, '--until', until];
+    const reversed = await runCli(range('2026-07-31', '2026-07-01'));
+    expect(reversed.code).toBe(2);
+    expect(reversed.err).not.toMatch(/\s+balanced/);
+    expect(reportService.getTrialBalance).not.toHaveBeenCalled();
+    expect((await runCli(range('2026-07-01', '2026-07-01'))).code).toBe(0);
   });
 
   it('trial balance: --json keeps every amount a string and never a JSON number', async () => {

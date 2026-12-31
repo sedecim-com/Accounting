@@ -91,6 +91,12 @@ export interface RenderOptions {
   output?: string;
   /** Total rows available upstream, when more exist than were fetched. */
   total?: number;
+  /**
+   * What the rows add up to as a whole, beside them in the JSON envelope and
+   * in no other format: a total row inside csv or ndjson is one more row to
+   * whoever sums the column (MNE-001-1303). Absent when the command states none.
+   */
+  totals?: Readonly<Record<string, string | boolean>>;
   /** Which column --quiet prints. Defaults to id, then code, then the first column. */
   idField?: string;
   /** Columns to right-align (numbers). Inferred when omitted. */
@@ -486,6 +492,7 @@ function compose(rows: Row[], opts: RenderOptions, p: Palette): Composed {
             schema: SCHEMA_VERSION,
             count: rows.length,
             ...(typeof opts.total === 'number' ? { total: opts.total, truncated } : {}),
+            ...(opts.totals ? { totals: opts.totals } : {}),
             rows: rows.map((r) => Object.fromEntries(cols.map((c) => [c, jsonCell(r[c])]))),
           },
           null,

@@ -260,6 +260,38 @@ provides:
     # leaves cash on account over a sale whose untaxed lines do not say their regime, with no
     # rate of its own, answers 422 (`receipt.advance.sale_regime_unstated`); the excess used
     # to be kept at 0 %.
+    # CONTRACT (MNE-001-1303, #1521): `data.totals.is_balanced` of GET /v1/reports/trial-balance is
+    # true only when debits equal credits exactly; a gap of up to 0.01 used to read true. The
+    # status, the rows and the other fields do not change. The totals of /v1/reports are exact at four
+    # decimals at any size: a sum past 10,000,000,000,000,000 used to be rounded to 20 digits, and
+    # depended on the order of the accounts. Rollback: revert the commit.
+    # CONTRACT (MNE-001-1301, #1521): GET /v1/reports/cash-flow adds `cash` {opening_balance,
+    # movement, closing_balance, statement_movement, difference, ties, policy {key, value,
+    # defined}}, the statement tied to the cash of the ledger, and the same in
+    # `comparative.statement`; each is measured on the `cash_accounts` and under the `policies` its
+    # own statement carries, and all of them are read from one snapshot of the ledger: an entry
+    # posted meanwhile is in every figure of the answer or in none. `self_check.ties` is now the
+    # same fact as `cash.ties`: it used to be true with every account classified even when a closing
+    # entry typed by hand against a bank left the statement untied; `self_check.closing_cash_movement`
+    # is new and says by how much. A reversal of a reversal of a closing entry is of the close too,
+    # in every statement that leaves the close out and in the count of its notice. When the
+    # statement does not tie and the panel key flujo_efectivo_descuadre answers `bloquear` it answers 422 VALIDATION_ERROR (key
+    # `error.VALIDATION_ERROR.cash_flow.untied_blocked`), where it used to answer 200 without a
+    # word; `avisar`, the default, and `silencio` keep the 200. The message prints the command that
+    # lists the entries, with the entity, the dates and the method of the report; for that
+    # `mnemosine cashflow reconcile` takes `--method`, as `cashflow generate` does (without it, the
+    # panel's answer, as before). A range that ends before it
+    # starts is a 422 too, also when a day or a month comes without its zero (`2026-7-31`); it used
+    # to be a 200 with no movements. `start_date` and `end_date` are read as year-month-day, with or
+    # without zeros and with or without one time after them, and the body answers them as YYYY-MM-DD;
+    # either of the two given more than once is a 422 that names it;
+    # any other form that Postgres happened to read (`20260701`, `2026/07/01`) is now a 422 (key
+    # `error.VALIDATION_ERROR.cash_flow.date_unreadable`), as is a day that does not exist, which was
+    # a 500. Under informes_asientos_de_cierre =
+    # incluir_siempre_y_advertir `non_cash_transactions` no longer lists the closing entries and
+    # `closing.included` is false; no figure of the sections moves, and the other two answers do
+    # not change. The 200 and the 422 are in docs/openapi.json. Rollback: revert the commit;
+    # nothing is migrated.
     # CONTRACT (MNE-001-1370): the DIOT and the IVA workpaper (SAT deliverables) count the IVA
     # withheld on a vendor advance in the month its cash left, no longer in the month it was
     # applied (LIVA arts. 1o.-A and 1o.-B). A supplier may have a DIOT record with only field 48.
@@ -672,6 +704,28 @@ provides:
     # idioma <tag> sets one for you (MNE-001-468, #655). A US entity's user who chose nothing
     # reads English. No key of json or csv changes. Rollback: revert the commit; the key
     # `entityLanguage` left in ~/.mnemosine/state.json is ignored.
+    # CONTRACT (MNE-001-1303, #1521): `report trial-balance show` exits 4 when debits and credits
+    # differ by any amount, after the rows are out; it used to warn and exit 0, and to call a gap
+    # of up to 0.01 balanced. No option keeps the exit 0. `--json` gains `totals` {total_debits,
+    # total_credits, is_balanced}, of the whole balance and not of the page, the level or
+    # what --exclude-zero omits, and so is the footing on stderr, which with --exclude-zero and
+    # no --level left those accounts out; the agent tool get_trial_balance likewise with
+    # only_with_balance, and there `rounding_residual` is the rounding of the accounts listed, never
+    # what the omitted ones moved. The totals of the statements are exact at any size, as over HTTP.
+    # Every row reaches a reader slower than the command before the exit code, 0 or 4; the end of
+    # the process used to cut them past what the pipe held. No key moves and `schema` stays 1.
+    # A --since later than its --until exits 2; it used to print an empty balance,
+    # call it balanced and exit 0. With no date, `report balance-sheet show`, `report aged-receivable show`
+    # and `report aged-payable show` are as of today in the entity's `zona_horaria`; it was the day
+    # of the machine's clock, UTC on a server set to UTC. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-1301, #1521): under informes_asientos_de_cierre =
+    # incluir_siempre_y_advertir, `cashflow generate` no longer names the closing entries among
+    # the transactions that moved no cash, and the tie `profit_cash_flow` of `tie-out check
+    # --scope statements` over a closed year is `not_applicable` (reason
+    # `closing_counted_in_income_statement`). It used to be `differs`, 0.00 against the year's
+    # profit, and to exit 4; now that row exits 4 only with --strict. `cashflow generate` with a
+    # --since later than its --until fails as `cashflow reconcile` does; it used to print an empty
+    # statement that ties and exit 0. Rollback: revert the commit.
   - file: sat-anexo24            # XML de catálogo, balanza, pólizas y auxiliares (a requerimiento, MNE-001-054); DIOT, SUA, CFDI de nómina (los presenta el contribuyente, en el portal).
     # CONTRACT: under efirma_sellado_contabilidad_electronica = sellar_con_custodia,
     # `e-accounting catalog seal` and `balance seal` hand over the archived CtaCatalogo and

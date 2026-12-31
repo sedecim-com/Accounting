@@ -1,7 +1,7 @@
 import { z } from 'zod/v4';
 import { envolverDatosDeTerceros } from '../untrusted.js';
 import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
-import Decimal from 'decimal.js';
+import { Decimal } from '../../services/reporting/ledger-decimal.js';
 import type { AgentContext } from '../context.js';
 import type { ToolObserver } from './observer.js';
 import {
@@ -17,7 +17,7 @@ import {
   queryLedgerRows,
 } from '../../services/reporting/report-service.js';
 import { queryVendorCredits, totalVendorCredits } from '../../services/ap/vendor-credit-balance.js';
-import { avisoDeCierreEnRango } from '../../services/reporting/criterio-cierre.js';
+import { avisoDeCierreEnRango, criterioDeCierreEnInformes } from '../../services/reporting/criterio-cierre.js';
 import { todayFor } from '../../services/policy/today.js';
 
 // ============================================================
@@ -77,7 +77,8 @@ const soloFecha = (v: Date | string | null | undefined): string | null => {
 };
 
 /**
- * Lo que le sobra a la suma de las filas publicadas frente al total publicado.
+ * What the sum of the published rows has over the total of those same rows,
+ * which is the published total unless the tool omits accounts.
  *
  * El total se calcula sobre las filas CRUDAS —es el redondeo de la suma, la
  * verdad del mayor— y las filas se publican redondeadas. Las dos cosas son
@@ -101,14 +102,18 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
     name: 'get_trial_balance',
     description:
       'Trial balance: per account, total debits, credits, and balance (positive = debit balance). ' +
-      'Only journal entries with posted status. Includes totals and whether the trial balance balances.',
+      'Only journal entries with posted status. Includes totals and whether the trial balance balances. ' +
+      'The totals are those of the whole balance: with only_with_balance they still count the accounts omitted, so the rows ' +
+      'may add up to less: those accounts moved too, and that is not the rounding that rounding_residual names. Never subtract ' +
+      'the rounded figures to say how much they moved: ask again without only_with_balance and read their rows.',
     inputSchema: z.object({
       as_of_date: dateInput('Cutoff YYYY-MM-DD; omit to include the full history').optional(),
       only_with_balance: z.boolean().optional().describe('true = omit zero-balance accounts'),
     }),
     run: async (input) => {
       observe?.('get_trial_balance', input);
-      const all = await queryTrialBalanceRows(ctx.entityId, { asOfDate: input.as_of_date });
+      const closingPolicy = await criterioDeCierreEnInformes(ctx.entityId);
+      const all = await queryTrialBalanceRows(ctx.entityId, { asOfDate: input.as_of_date }, undefined, closingPolicy);
 
       const kept = input.only_with_balance
         ? all.filter((r) => !new Decimal(r.ending_balance).isZero())
@@ -121,11 +126,14 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
         credit_total: aEscala(r.credit_total),
         ending_balance: aEscala(r.ending_balance),
       }));
-      // Los totales siguen calculándose sobre `kept`, que son las filas CRUDAS:
-      // el total es el del libro, no la suma de lo que se muestra.
-      const totales = totalTrialBalance(kept, AGENT_SCALE);
-      const residuoDebe = residuoDeRedondeo(rows.map((r) => r.debit_total), totales.total_debits);
-      const residuoHaber = residuoDeRedondeo(rows.map((r) => r.credit_total), totales.total_credits);
+      // The totals are the ledger's, over the raw rows and every account, as in
+      // `report trial-balance show`: an account left out for its zero balance
+      // moved too (MNE-001-1303). The rounding is measured on the ones listed,
+      // against their own total: what an omitted account moved is not a rounding.
+      const totales = totalTrialBalance(all, AGENT_SCALE);
+      const listed = totalTrialBalance(kept, AGENT_SCALE);
+      const residuoDebe = residuoDeRedondeo(rows.map((r) => r.debit_total), listed.total_debits);
+      const residuoHaber = residuoDeRedondeo(rows.map((r) => r.credit_total), listed.total_credits);
 
       // El agente ve la misma nota que la CLI y el REST: sin ella explicaría
       // como discrepancia la diferencia normal entre una balanza que cuenta el
@@ -133,7 +141,8 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
       const closing = await avisoDeCierreEnRango(
         ctx.entityId,
         { asOfDate: input.as_of_date },
-        'trial-balance'
+        'trial-balance',
+        closingPolicy
       );
 
       return JSON.stringify({
@@ -283,11 +292,12 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
       observe?.('get_income_statement', input);
       // 'any-activity': an account that moved and netted to zero is still a
       // fact the agent may need to explain, unlike in the REST statement.
+      const closingPolicy = await criterioDeCierreEnInformes(ctx.entityId);
       const rows = await queryIncomeStatementRows(ctx.entityId, {
         startDate: input.start_date,
         endDate: input.end_date,
         include: 'any-activity',
-      });
+      }, closingPolicy);
 
       // Revenue is credit-natural, expenses debit-natural — report both positive.
       // LOS TOTALES SE SUMAN EN CRUDO Y SE REDONDEAN AL FINAL.
@@ -327,7 +337,8 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
       const closing = await avisoDeCierreEnRango(
         ctx.entityId,
         { sinceDate: input.start_date, untilDate: input.end_date },
-        'income-statement'
+        'income-statement',
+        closingPolicy
       );
 
       return JSON.stringify({

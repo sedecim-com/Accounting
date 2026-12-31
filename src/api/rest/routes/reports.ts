@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { ValidationError } from '../../../utils/errors.js';
+import { withReadSnapshot } from '../../../database/connection.js';
 import {
   getTrialBalance,
   getBalanceSheet,
@@ -20,6 +21,7 @@ import {
   getCashFlowStatement,
   type MetodoDeFlujo,
 } from '../../../services/reporting/cash-flow-service.js';
+import { cashFlowRange, conciliarFlujoDeEfectivo, type FlujoDerivado } from '../../../services/reporting/cash-flow-reconcile.js';
 import { getComprehensiveIncome, type ComprehensiveIncome } from '../../../services/reporting/comprehensive-income.js';
 import { compareBasisOf, type CompareBasis } from '../../../services/reporting/comparative.js';
 import { toCsv, csvAttachment } from '../../../utils/csv.js';
@@ -406,12 +408,39 @@ router.get('/aged-payables', requirePermission('reports:read'), requireEntityAcc
  * «direct» y recibir el indirecto sin aviso es el defecto que G1b vino a
  * corregir, y pedir «dirceto» y recibirlo también lo sería.
  */
-function metodoPedido(valor: string): MetodoDeFlujo {
-  const v = valor.toLowerCase();
+function metodoPedido(valor: unknown): MetodoDeFlujo {
+  const v = String(valor).toLowerCase();
   if (v === 'direct' || v === 'directo') return 'directo';
   if (v === 'indirect' || v === 'indirecto') return 'indirecto';
-  throw new ValidationError(`method must be 'indirect' or 'direct', received '${valor}'`);
+  throw new ValidationError(`method must be 'indirect' or 'direct', received '${String(valor)}'`);
 }
+
+/** One end of the range: a query string that repeats it names no day (MNE-001-1301). */
+function oneDate(value: unknown, field: string): string {
+  if (typeof value === 'string') return value;
+  throw new ValidationError({ key: 'error.VALIDATION_ERROR.cash_flow.date_unreadable', params: { value: String(value) } }, field);
+}
+
+/**
+ * What cash moved in the ledger beside what the statement declares, from the
+ * same reader as `cashflow reconcile`. `difference` is the statement less the
+ * ledger, and `ties` is that it is exactly zero.
+ */
+async function cashOf(entityId: string, range: { startDate: string; endDate: string }, statement: FlujoDerivado) {
+  const c = await conciliarFlujoDeEfectivo(entityId, { ...range, derivado: statement });
+  return {
+    opening_balance: c.efectivo.saldo_inicial,
+    movement: c.residuo.real,
+    closing_balance: c.efectivo.saldo_final,
+    statement_movement: c.residuo.derivado,
+    difference: c.residuo.importe,
+    ties: c.residuo.cuadra,
+    policy: { key: 'flujo_efectivo_descuadre', value: c.politica_descuadre, defined: c.politica_descuadre_definida },
+  };
+}
+
+/** The panel answers that a statement that does not tie is not given. */
+const isRefused = (cash: Awaited<ReturnType<typeof cashOf>>): boolean => !cash.ties && cash.policy.value === 'bloquear';
 
 // GET /v1/reports/cash-flow
 //
@@ -429,36 +458,66 @@ function metodoPedido(valor: string): MetodoDeFlujo {
 // the ledger. Keeping the names over the corrected numbers would publish a
 // concept the sections no longer carry; the account-level `lines` now say
 // what moved, and `self_check` says whether every account that moved landed
-// in a section — which is what decides whether this document can tie to the
-// bank at all. The three section keys keep their published names.
+// in a section. The three section keys keep their published names.
 //
 // That sentence names `self_check.all_classified`, and until T13 there was no
 // such field: the only boolean was `ties`, computed from the SUM of the
 // unclassified section, so two imported accounts of +5,000 and −5,000 left it
 // true and the body claimed a classification nobody had made. The two facts
 // are published separately now because they are two facts: `ties` is the net
-// against cash, `all_classified` is the section-by-section claim, and only the
-// second one can be read as «this statement stands».
+// against cash, and is what `cash.ties` measures in the ledger;
+// `all_classified` is the section-by-section claim. This statement stands when
+// both are true: with every account classified, a close typed by hand against a
+// bank (`self_check.closing_cash_movement`) still leaves it untied.
 //
 // `method` is no longer echoed. Asking for the direct method used to return
 // the indirect one labelled as direct; now it fails with what is missing.
+//
+// CONTRACT (MNE-001-1301): the body carries `cash`, the statement tied to the
+// ledger, whatever the panel answers about a statement that does not tie. When
+// it does not and the answer is to refuse it, this is a 422, where the terminal
+// exits with 4. A compared statement that does not tie says so in its own
+// `cash` and refuses nothing: it is not the one asked for.
+// A range that ends before it starts is a 422 too, however its days are written
+// (`2026-7-31`); it used to be an empty 200. So is a date that is no day,
+// or an end of the range given twice.
+// The document describes both by hand: CASH_FLOW_PATH in openapi.ts.
 router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { entity_id, start_date, end_date, method } = req.query;
   const entityId = entity_id as string || req.entityId;
 
   if (!entityId || !start_date || !end_date) throw new ValidationError('entity_id, start_date, end_date are required');
   const basis = compareAsked(req.query.compare);
-  const chosenMethod = method ? { metodo: metodoPedido(method as string) } : {};
+  const chosenMethod = method ? { metodo: metodoPedido(method) } : {};
 
-  const statement = await getCashFlowStatement(entityId, {
-    startDate: start_date as string,
-    endDate: end_date as string,
-    ...chosenMethod,
+  const tied = async (range: { startDate: string; endDate: string }) => {
+    // Its basis is for the tie-out, which reads neither the panel nor the cash accounts again; it is not published.
+    const { cash_basis, ...statement } = await getCashFlowStatement(entityId, { ...range, ...chosenMethod });
+    return { ...statement, cash: await cashOf(entityId, range, { ...statement, cash_basis }) };
+  };
+
+  // The one range the statement, the tie, the compared dates and the refusal use.
+  const range = cashFlowRange({ startDate: oneDate(start_date, 'start_date'), endDate: oneDate(end_date, 'end_date') });
+  // One snapshot for the statement, its tie and the compared ones: an entry posted meanwhile is in both sides or in none.
+  const { statement, compared, prior } = await withReadSnapshot(async () => {
+    const asked = await tied(range);
+    const other = basis && !isRefused(asked.cash) && (await comparedPeriodRange(entityId, basis, range));
+    return {
+      statement: asked,
+      compared: other,
+      prior: other && other.available ? await tied({ startDate: other.start_date!, endDate: other.end_date! }) : null,
+    };
   });
-  const compared = basis && (await comparedPeriodRange(entityId, basis, { startDate: start_date as string, endDate: end_date as string }));
-  const prior = compared?.available
-    ? await getCashFlowStatement(entityId, { startDate: compared.start_date!, endDate: compared.end_date!, ...chosenMethod })
-    : null;
+  const { cash } = statement;
+  if (isRefused(cash)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.cash_flow.untied_blocked',
+      params: {
+        statement: cash.statement_movement, ledger: cash.movement, difference: cash.difference,
+        entity: entityId, start: range.startDate, end: range.endDate, method: statement.method,
+      },
+    });
+  }
 
   res.json({ data: { ...statement, ...(compared ? { comparative: { ...compared, statement: prior } } : {}) }, meta: meta(req) });
 }));

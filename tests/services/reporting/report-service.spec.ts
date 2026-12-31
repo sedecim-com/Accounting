@@ -95,6 +95,7 @@ import {
   queryIncomeStatementRows,
   queryPeriodMovementByAccount,
   queryEntryMovementsTouching,
+  queryClosingMovement,
   queryOpeningAndMovement,
   queryEntryEffectByCounterpart,
   queryAssetDisposalMovements,
@@ -336,9 +337,15 @@ describe('totalTrialBalance — the footing', () => {
     expect(typeof totals.total_credits).toBe('string');
   });
 
-  it('tolerates a cent and refuses two', () => {
-    expect(totalTrialBalance([{ debit_total: '100.01', credit_total: '100.00' }]).is_balanced).toBe(true);
-    expect(totalTrialBalance([{ debit_total: '100.02', credit_total: '100.00' }]).is_balanced).toBe(false);
+  it('balances only at an exact zero: one cent, and one ten-thousandth, are a difference (MNE-001-1303)', () => {
+    expect(totalTrialBalance([{ debit_total: '100.00', credit_total: '100.0000' }]).is_balanced).toBe(true);
+    expect(totalTrialBalance([{ debit_total: '100.00', credit_total: '99.99' }]).is_balanced).toBe(false);
+    expect(totalTrialBalance([{ debit_total: '100.0000', credit_total: '100.0001' }]).is_balanced).toBe(false);
+  });
+
+  it('judges the ledger figures, not the rounded ones the agent is shown', () => {
+    const totals = totalTrialBalance([{ debit_total: '100.0010', credit_total: '100.0000' }], 2);
+    expect([totals.total_debits, totals.total_credits, totals.is_balanced]).toEqual(['100.00', '100.00', false]);
   });
 
   it('honours the caller scale, so the agent can round without the API doing so', () => {
@@ -1290,15 +1297,6 @@ describe('income statement', () => {
 });
 
 describe('the cash-flow statement reads (MNE-001-052)', () => {
-  // The indirect method starts from net income, so both reads follow the
-  // income statement's closing switch, not the trial balance's.
-  const closingCounted = () =>
-    vi.mocked(criterioDeCierreEnInformes).mockResolvedValueOnce({
-      valor: 'incluir_siempre_y_advertir',
-      enEstadoDeResultados: true,
-      enBalanza: true,
-    });
-
   it('queryPeriodMovementByAccount: posted lines in the range, cash left out, only accounts that moved', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
     await queryPeriodMovementByAccount(ENTITY, {
@@ -1321,12 +1319,14 @@ describe('the cash-flow statement reads (MNE-001-052)', () => {
     expect(params(0)).toEqual([ENTITY, '2026-01-01', '2026-01-31', ['id-1111']]);
   });
 
-  it('queryPeriodMovementByAccount counts the closing entries when the income statement does', async () => {
-    closingCounted();
-    mockQuery.mockResolvedValueOnce({ rows: [] });
-    await queryPeriodMovementByAccount(ENTITY, { startDate: '2026-01-01', endDate: '2026-12-31', excludeAccountIds: [] });
-    expect(sql(0)).not.toContain("je.entry_type = 'closing'");
-    expect(sql(0)).toMatch(/je\.entry_date BETWEEN \$2 AND \$3 \) ON jel\.account_id = a\.id/);
+  it('neither read asks the panel about the closing entries: they are left out under every answer (MNE-001-1301)', async () => {
+    vi.mocked(criterioDeCierreEnInformes).mockClear();
+    mockQuery.mockResolvedValue({ rows: [] });
+    const range = { startDate: '2026-01-01', endDate: '2026-12-31' };
+    await queryPeriodMovementByAccount(ENTITY, { ...range, excludeAccountIds: [] });
+    await queryEntryMovementsTouching(ENTITY, { ...range, withLineOn: ['id-3100'], withoutLineOn: ['id-1111'] });
+    for (const call of [0, 1]) expect(sql(call)).toContain("AND NOT (je.entry_type = 'closing'");
+    expect(criterioDeCierreEnInformes).not.toHaveBeenCalled();
   });
 
   it('queryEntryMovementsTouching: per entry and account, entries with a line on one set and none on the other', async () => {
@@ -1348,16 +1348,26 @@ describe('the cash-flow statement reads (MNE-001-052)', () => {
     expect(params(0)).toEqual([ENTITY, '2026-01-01', '2026-01-31', ['id-1210'], ['id-1111']]);
   });
 
-  it('queryEntryMovementsTouching counts the closing entries when the income statement does', async () => {
-    closingCounted();
+  it('queryClosingMovement: what the closing entries moved on those accounts, by the very condition the statement leaves out (MNE-001-1301)', async () => {
+    mockQuery.mockResolvedValue({ rows: [{ net: '300.0000' }] });
+    const range = { startDate: '2026-01-01', endDate: '2026-12-31' };
+    expect(await queryClosingMovement(ENTITY, { ...range, accountIds: ['id-1111', 'id-1112'] })).toBe('300.0000');
+    expect(params(0)).toEqual([ENTITY, '2026-01-01', '2026-12-31', ['id-1111', 'id-1112']]);
+    const s = sql(0);
+    expect(s).toMatch(/^SELECT \(COALESCE\(SUM\(jel\.debit_amount\), 0\) - COALESCE\(SUM\(jel\.credit_amount\), 0\)\)::text AS net FROM journal_entries je/);
+    expect(s).toMatch(/WHERE je\.entity_id = \$1 AND je\.status = 'posted' AND je\.entry_date BETWEEN \$2 AND \$3 AND jel\.account_id = ANY\(\$4::uuid\[\]\)/);
+
+    // The same words with and without the NOT: an entry of the range is either in the statement or in this sum.
+    await queryPeriodMovementByAccount(ENTITY, { ...range, excludeAccountIds: [] });
+    const condition = s.slice(s.indexOf("(je.entry_type = 'closing'"));
+    expect(sql(1)).toContain(`AND NOT ${condition}`);
+  });
+
+  it('queryClosingMovement: with no account to look at there is nothing to read, and no row is zero', async () => {
+    expect(await queryClosingMovement(ENTITY, { startDate: '2026-01-01', endDate: '2026-12-31', accountIds: [] })).toBe('0');
+    expect(mockQuery).not.toHaveBeenCalled();
     mockQuery.mockResolvedValueOnce({ rows: [] });
-    await queryEntryMovementsTouching(ENTITY, {
-      startDate: '2026-01-01',
-      endDate: '2026-12-31',
-      withLineOn: ['id-3100'],
-      withoutLineOn: ['id-1111'],
-    });
-    expect(sql(0)).not.toContain("je.entry_type = 'closing'");
+    expect(await queryClosingMovement(ENTITY, { startDate: '2026-01-01', endDate: '2026-12-31', accountIds: ['id-1111'] })).toBe('0');
   });
 
   it('neither read repeats the sum E1.2 counts five times in this file', async () => {

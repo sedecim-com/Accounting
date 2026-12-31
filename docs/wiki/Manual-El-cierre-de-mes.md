@@ -521,7 +521,7 @@ mnemosine cashflow reconcile --period 2026-08
 
 - **Anexo 24.** `e-accounting` arma el catálogo (CtaCatalogo 1.3) y la balanza (BCE 1.3, normal, complementaria con `--type C --modified <fecha>`, o de cierre con `--closing`). Las pólizas y los auxiliares, que el SAT pide sólo por requerimiento o trámite, salen con `e-accounting voucher generate` y `e-accounting subledger generate`.
 - **DIOT.** `diot export` saca el papel de trabajo por tercero, y con `--layout sat` el archivo de carga masiva (ejercicios 2025 en adelante). `vendor list --no-tax-id` sigue siendo la lista de proveedores que la bloquean.
-- **Flujos de efectivo (NIF B-2).** `cashflow generate` usa el método de la política `flujo_efectivo_metodo` salvo que pases `--method`, y `cashflow reconcile` imprime el residuo contra el efectivo real en vez de absorberlo.
+- **Flujos de efectivo (NIF B-2).** `cashflow generate` usa el método de la política `flujo_efectivo_metodo` salvo que pases `--method`, y `cashflow reconcile`, que acepta la misma opción, imprime el residuo contra el efectivo real en vez de absorberlo. Los asientos de cierre del ejercicio nunca entran en este estado, conteste lo que conteste `informes_asientos_de_cierre`: el primer renglón es la utilidad del periodo también con el año cerrado. Por la API, `GET /v1/reports/cash-flow` trae en `cash` el movimiento del mayor, el del estado y la diferencia; si no amarra y `flujo_efectivo_descuadre` está en «bloquear», contesta 422.
 
 - **Cambios en el capital contable (NIF B-4).** `statement equity show --period FY2026`.
 - **Comparativo.** El balance general y el estado de resultados aceptan `--compare prior-year` o `prior-period`; los demás reportes no.

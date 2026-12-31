@@ -171,7 +171,9 @@ export async function closeDatabase(): Promise<void> {
 // ============================================================
 
 interface DbContext {
-  tenantId: string;
+  tenantId?: string;
+  /** Set inside withReadSnapshot: the one connection every query() of it runs on. */
+  read?: <T extends pg.QueryResultRow>(text: string, params?: unknown[]) => Promise<pg.QueryResult<T>>;
 }
 
 const dbContext = new AsyncLocalStorage<DbContext>();
@@ -181,7 +183,9 @@ const dbContext = new AsyncLocalStorage<DbContext>();
  * inside is scoped by that tenant's RLS policies.
  */
 export async function withTenant<T>(tenantId: string, fn: () => Promise<T>): Promise<T> {
-  return dbContext.run({ tenantId }, fn);
+  const ctx = dbContext.getStore();
+  // The same tenant inside a snapshot (withReadSnapshot) stays in it.
+  return dbContext.run(ctx?.tenantId === tenantId ? ctx : { tenantId }, fn);
 }
 
 /**
@@ -229,7 +233,13 @@ export async function query<T extends pg.QueryResultRow = Record<string, unknown
   const start = Date.now();
   const ctx = dbContext.getStore();
 
-  if (!ctx) {
+  if (ctx?.read) {
+    const result = await ctx.read<T>(text, params);
+    logSlow(start, text);
+    return result;
+  }
+
+  if (!ctx?.tenantId) {
     const result = await getPool().query<T>(text, params);
     logSlow(start, text);
     return result;
@@ -334,15 +344,77 @@ export async function getClient(): Promise<pg.PoolClient> {
   return client;
 }
 
+/**
+ * One snapshot of the database for every query() inside `fn` (MNE-001-1301):
+ * what another session commits meanwhile is in all of its figures or in none.
+ * It is for a paper that compares figures of more than one statement. Each
+ * query() of its own takes a snapshot of its own, so an entry committed
+ * between two of them is a difference that is not in the books, or hides one
+ * that is. Sharing a client is not enough: READ COMMITTED looks again at every
+ * statement.
+ *
+ * It only reads: the server refuses a write on this connection, and a
+ * withTransaction() inside is refused here, because it would take a second
+ * connection while this one is held. Inside another snapshot it is that one.
+ *
+ * The connection goes back with nothing running on it. A body can end with
+ * reads still asked (the first refusal of a Promise.all does not wait for the
+ * others): when it fails, the one running is let finish and the others are never
+ * sent; when it does not, those already asked finish. A read asked later is
+ * refused: the connection is already another operation's.
+ */
+export async function withReadSnapshot<T>(fn: () => Promise<T>): Promise<T> {
+  const ctx = dbContext.getStore();
+  if (ctx?.read) return fn();
+  const { client, release } = await checkOut();
+  let broken: unknown;
+  // One statement at a time, in the order they were asked: the callers read in parallel too.
+  let last: Promise<unknown> = Promise.resolve();
+  let closed = false;
+  try {
+    await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    if (ctx?.tenantId) await applyTenant(client, ctx.tenantId);
+    // A read that fails is the caller's to answer, as outside: some go on with a default. Without
+    // going back to here, the server would refuse every read after it. Nothing is lost: nothing is written.
+    await client.query('SAVEPOINT before_the_reads');
+    const read = <R extends pg.QueryResultRow>(text: string, params?: unknown[]): Promise<pg.QueryResult<R>> => {
+      const next = last.then(async () => {
+        if (closed) throw new Error('A read of a withReadSnapshot that has ended: its connection was given back');
+        try {
+          return await client.query<R>(text, params);
+        } catch (error) {
+          await client.query('ROLLBACK TO SAVEPOINT before_the_reads').catch(() => undefined);
+          throw error;
+        }
+      });
+      last = next.catch(() => undefined);
+      return next;
+    };
+    const result = await dbContext.run({ ...ctx, read }, fn);
+    await last;
+    closed = true;
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    closed = true;
+    await last;
+    broken = await rollBack(client);
+    throw error;
+  } finally {
+    release(broken);
+  }
+}
+
 export async function withTransaction<T>(
   fn: (client: pg.PoolClient) => Promise<T>
 ): Promise<T> {
-  const { client, release } = await checkOut();
   const ctx = dbContext.getStore();
+  if (ctx?.read) throw new Error('withTransaction inside withReadSnapshot: a snapshot only reads');
+  const { client, release } = await checkOut();
   let broken: unknown;
   try {
     await client.query('BEGIN');
-    if (ctx) await applyTenant(client, ctx.tenantId);
+    if (ctx?.tenantId) await applyTenant(client, ctx.tenantId);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;

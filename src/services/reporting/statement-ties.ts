@@ -1,4 +1,5 @@
-import Decimal from 'decimal.js';
+import { Decimal } from './ledger-decimal.js';
+import { withReadSnapshot } from '../../database/connection.js';
 import { getCashFlowStatement, politicasDeFlujo } from './cash-flow-service.js';
 import { conciliarFlujoDeEfectivo } from './cash-flow-reconcile.js';
 import { dayAfter } from './comparative.js';
@@ -220,6 +221,11 @@ async function profitAgainstBalanceSheet(
 
 /** The five ties of `[startDate, endDate]`, in the order of STATEMENT_TIES. It reads and corrects nothing. */
 export async function getStatementTies(entityId: string, range: DateRange): Promise<StatementTie[]> {
+  // Five statements compared with each other: all of them read the same ledger, or an entry posted meanwhile is a difference.
+  return withReadSnapshot(() => readStatementTies(entityId, range));
+}
+
+async function readStatementTies(entityId: string, range: DateRange): Promise<StatementTie[]> {
   const { totals } = await getTrialBalance(entityId, { sinceDate: range.startDate, untilDate: range.endDate });
   const income = await getIncomeStatement(entityId, range);
   const balanceSheet = await getBalanceSheet(entityId, { asOfDate: range.endDate });
@@ -240,13 +246,14 @@ export async function getStatementTies(entityId: string, range: DateRange): Prom
     profitCashFlow = doesNotApply('profit_cash_flow', noCashFlow, range);
     cashChange = doesNotApply('cash_change', noCashFlow, range);
   } else {
-    const cashFlow = await getCashFlowStatement(entityId, range);
+    // The method just read, so that the panel answering otherwise by now does not refuse every tie.
+    const cashFlow = await getCashFlowStatement(entityId, { ...range, metodo: 'indirecto' });
     const { residuo: cash } = await conciliarFlujoDeEfectivo(entityId, { ...range, derivado: cashFlow });
-    profitCashFlow = compareFigures(
-      'profit_cash_flow',
-      [income.net_income, cashFlow.operating_activities.net_income],
-      range
-    );
+    // CONTRACT (MNE-001-1301): the cash flow never counts the closing entries,
+    // so an income statement that does states another figure on purpose.
+    profitCashFlow = income.closing?.included
+      ? doesNotApply('profit_cash_flow', { reason: 'closing_counted_in_income_statement' }, range)
+      : compareFigures('profit_cash_flow', [income.net_income, cashFlow.operating_activities.net_income], range);
     cashChange = compareFigures('cash_change', [cash.derivado, cash.real], range);
   }
 

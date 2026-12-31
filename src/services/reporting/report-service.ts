@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+import { Decimal } from './ledger-decimal.js';
 import type pg from 'pg';
 import { query, currentTenant } from '../../database/connection.js';
 import { ValidationError, NotFoundError } from '../../utils/errors.js';
@@ -446,8 +446,16 @@ export interface TrialBalanceTotals {
 }
 
 /**
- * Foots a trial balance. The tolerance is one cent, which is a statement
- * about rounding, not about correctness: anything larger is a real break.
+ * Foots a trial balance: debits equal credits exactly, on the ledger's own
+ * figures and before `scale` rounds what is shown (MNE-001-1303). Posting
+ * compares the two sides of an entry exactly, and the database refuses a posted
+ * entry whose totals differ, so there is no rounding to forgive: a gap of any
+ * size is a break, and the figures must be shown to be right (Código de
+ * Comercio, art. 33 E).
+ *
+ * CONTRACT (MNE-001-1303): `is_balanced` of GET /v1/reports/trial-balance and
+ * of the agent's get_trial_balance is this one; a gap of up to 0.01 used to
+ * read as balanced.
  */
 export function totalTrialBalance(
   rows: Pick<TrialBalanceQueryRow, 'debit_total' | 'credit_total'>[],
@@ -458,7 +466,7 @@ export function totalTrialBalance(
   return {
     total_debits: debits.toFixed(scale),
     total_credits: credits.toFixed(scale),
-    is_balanced: debits.minus(credits).abs().lessThanOrEqualTo('0.01'),
+    is_balanced: debits.equals(credits),
   };
 }
 
@@ -1120,7 +1128,7 @@ export interface TrialBalanceReport {
   rows: TrialBalanceReportRow[];
   /** Accounts the filters matched, before limit/offset. */
   total: number;
-  /** Footed over every matched account, never over the displayed page. */
+  /** Footed over every account of the balance: never over the displayed page, nor less the ones `excludeZero` omits. */
   totals: TrialBalanceTotals;
   /**
    * Presente sólo cuando el rango contiene el cierre del ejercicio. Sin esta
@@ -1293,9 +1301,11 @@ export async function getTrialBalance(
   // dejaba fuera por tener el movimiento en cero.
   const cuatroColumnas = await conSaldoInicial(entityId, queryOpts, all, closingPolicy);
   let filas: TrialBalanceReportRow[] = cuatroColumnas?.rows ?? all;
-  // Footed over the OWN figures: rolled rows would count each amount once
-  // per level of the tree.
-  const footing = rollUp ? totalTrialBalance(filas, opts.scale ?? LEDGER_SCALE) : null;
+  // CONTRACT (MNE-001-1303): footed here, over the OWN figures of the WHOLE
+  // balance: rolled rows would count each amount once per level of the tree,
+  // and a customer sold to and fully collected moved its money although
+  // `--exclude-zero` does not list it. What is shown never changes the totals.
+  const totals = totalTrialBalance(filas, opts.scale ?? LEDGER_SCALE);
   if (rollUp) {
     const ancestry = await queryAccountAncestry(entityId);
     filas = rollUpTrialBalanceRows(filas, ancestry).filter(
@@ -1312,8 +1322,6 @@ export async function getTrialBalance(
       )
     : filas;
 
-  // Footing happens here, over every matched row, BEFORE the page is cut.
-  const totals = footing ?? totalTrialBalance(matched, opts.scale ?? LEDGER_SCALE);
   const offset = opts.offset ?? 0;
   const rows = opts.limit === undefined
     ? matched.slice(offset)
@@ -1653,7 +1661,9 @@ export type IncomeStatementInclude = 'nonzero-net' | 'any-activity';
 
 export async function queryIncomeStatementRows(
   entityId: string,
-  opts: { startDate: string; endDate: string; include?: IncomeStatementInclude }
+  opts: { startDate: string; endDate: string; include?: IncomeStatementInclude },
+  /** The criterion the caller already read, for the rows and their notice to answer with one; without it, it is read here. */
+  closingPolicy?: CriterioDeCierre
 ): Promise<IncomeStatementQueryRow[]> {
   // EL FILTRO DEL CIERRE, UNA VEZ, DONDE PASAN LAS TRES SUPERFICIES.
   //
@@ -1663,7 +1673,7 @@ export async function queryIncomeStatementRows(
   // acaba de sumar. No depende de `include` —ese parámetro decide qué cuentas
   // se muestran, no qué asientos se cuentan— porque si dependiera, la balanza
   // del agente y la del REST volverían a contestar cosas distintas.
-  const criterio = await criterioDeCierreEnInformes(entityId);
+  const criterio = closingPolicy ?? (await criterioDeCierreEnInformes(entityId));
   const closingFilter = criterio.enEstadoDeResultados ? '' : predicadoSinCierre();
 
   // Y NO hay criterio del panel sobre cuentas archivadas AQUÍ: el estado de
@@ -1830,14 +1840,18 @@ export async function getIncomeStatement(
   opts: { startDate: string; endDate: string; include?: IncomeStatementInclude; scale?: number }
 ): Promise<IncomeStatementReport> {
   const scale = opts.scale ?? LEDGER_SCALE;
-  const rows = await queryIncomeStatementRows(entityId, opts);
+  // Read once: a panel answered between the figures and their notice made the
+  // report say it leaves out a close it counts, and its tie compare it (MNE-001-1301).
+  const closingPolicy = await criterioDeCierreEnInformes(entityId);
+  const rows = await queryIncomeStatementRows(entityId, opts, closingPolicy);
   const revenue = buildIncomeStatementSection(rows, 'revenue', scale);
   const expenses = buildIncomeStatementSection(rows, 'expense', scale);
   const presentation = buildIncomeStatementPresentation(rows, await readIncomeStatementClassification(entityId), scale);
   const closing = await avisoDeCierreEnRango(
     entityId,
     { sinceDate: opts.startDate, untilDate: opts.endDate },
-    'income-statement'
+    'income-statement',
+    closingPolicy
   );
   return {
     entity_id: entityId,
@@ -1912,10 +1926,12 @@ export async function comparedPeriodRange(
 // The indirect method deduces cash from double entry: Δcash is minus the net
 // movement of every account that is not cash. These two reads are the ledger
 // side of that statement; cash-flow-service.ts classifies and assembles.
-// Both follow the INCOME STATEMENT's closing switch, not the trial balance's,
-// because the method's first line is net income and both figures must come
-// from the same entries. For the tie-out against cash it makes no difference:
-// a closing entry moves results against equity and never touches cash.
+// Neither ever counts the closing entries, whatever the panel answers in
+// `informes_asientos_de_cierre` (MNE-001-1301). That key says what the income
+// statement and the trial balance show; the closing entry is no operation of
+// the period (NIF B-2, IAS 7). Counted here, it was disclosed as an investing
+// or financing transaction that moved no cash. The one the system posts touches
+// no cash; one typed by hand may, and queryClosingMovement measures it.
 // ------------------------------------------------------------
 
 export interface PeriodAccountMovementRow {
@@ -1944,9 +1960,6 @@ export async function queryPeriodMovementByAccount(
   entityId: string,
   opts: { startDate: string; endDate: string; excludeAccountIds: readonly string[] }
 ): Promise<PeriodAccountMovementRow[]> {
-  const closingPolicy = await criterioDeCierreEnInformes(entityId);
-  const closingFilter = closingPolicy.enEstadoDeResultados ? '' : predicadoSinCierre();
-
   const r = await query<PeriodAccountMovementRow>(
     `SELECT a.id AS account_id, a.code, a.name,
             a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity, a.cash_flow_interest,
@@ -1959,7 +1972,7 @@ export async function queryPeriodMovementByAccount(
               AND je.entity_id = $1
               AND je.status = 'posted'
               AND je.entry_date BETWEEN $2 AND $3
-              ${closingFilter})
+              ${predicadoSinCierre()})
          ON jel.account_id = a.id
       WHERE a.entity_id = $1
         AND NOT (a.id = ANY($4::uuid[]))
@@ -1971,6 +1984,30 @@ export async function queryPeriodMovementByAccount(
     [entityId, opts.startDate, opts.endDate, [...opts.excludeAccountIds]]
   );
   return r.rows;
+}
+
+/**
+ * MNE-001-1301 · the net debit of `accountIds` from the closing entries of the
+ * range and their reversals: what the statement leaves out and the ledger still
+ * counts. The same condition decides both, so no entry is in neither.
+ */
+export async function queryClosingMovement(
+  entityId: string,
+  opts: { startDate: string; endDate: string; accountIds: readonly string[] }
+): Promise<string> {
+  if (opts.accountIds.length === 0) return '0';
+  const r = await query<{ net: string }>(
+    `SELECT (COALESCE(SUM(jel.debit_amount), 0) - COALESCE(SUM(jel.credit_amount), 0))::text AS net
+       FROM journal_entries je
+       JOIN journal_entry_lines jel ON jel.journal_entry_id = je.id
+      WHERE je.entity_id = $1
+        AND je.status = 'posted'
+        AND je.entry_date BETWEEN $2 AND $3
+        AND jel.account_id = ANY($4::uuid[])
+        AND ${condicionDeCierre('je')}`,
+    [entityId, opts.startDate, opts.endDate, [...opts.accountIds]]
+  );
+  return r.rows[0]?.net ?? '0';
 }
 
 /**
@@ -2045,9 +2082,6 @@ export async function queryEntryMovementsTouching(
     withoutLineOn: readonly string[];
   }
 ): Promise<EntryAccountMovementRow[]> {
-  const closingPolicy = await criterioDeCierreEnInformes(entityId);
-  const closingFilter = closingPolicy.enEstadoDeResultados ? '' : predicadoSinCierre();
-
   const r = await query<EntryAccountMovementRow>(
     `SELECT jel.journal_entry_id AS entry_id, je.entry_number,
             je.entry_date::text AS entry_date, je.description,
@@ -2061,7 +2095,7 @@ export async function queryEntryMovementsTouching(
               AND je.entity_id = $1
               AND je.status = 'posted'
               AND je.entry_date BETWEEN $2 AND $3
-              ${closingFilter})
+              ${predicadoSinCierre()})
          ON jel.account_id = a.id
       WHERE a.entity_id = $1
         AND EXISTS (SELECT 1 FROM journal_entry_lines t

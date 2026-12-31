@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+import { Decimal } from './ledger-decimal.js';
 import { query, currentTenant } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -10,11 +10,12 @@ import { jurisdictionOf } from '../jurisdiction/jurisdiction.js';
 // se repite el literal— porque la lista se declara con esa promesa por escrito
 // («el conjunto crece aquí y en ningún otro sitio») y este archivo la estaba
 // incumpliendo con un `ar.role = 'banco'` a mano.
-import { ROLES_DE_EFECTIVO, SUBTIPOS_DE_EFECTIVO, type ViaDeEfectivo } from './cash-flow-reconcile.js';
+import { cashFlowRange, ROLES_DE_EFECTIVO, SUBTIPOS_DE_EFECTIVO, type ViaDeEfectivo } from './cash-flow-reconcile.js';
 import {
   LEDGER_SCALE,
   queryAssetDisposalMovements,
   queryEntryMovementsTouching,
+  queryClosingMovement,
   queryMovementFromSourceOnAccounts,
   queryPeriodMovementByAccount,
   type DisposalMovementRow,
@@ -158,11 +159,9 @@ async function inquilinoDe(entityId: string): Promise<string | undefined> {
  * informe entero queda inalcanzable— y encima con un error que habla de
  * catálogos de políticas a quien pidió un estado de flujos.
  *
- * Es además la forma que ya tenía la otra mitad de esta familia:
- * `cash-flow-reconcile.ts` envuelve su lectura en el mismo `try`. Que las dos
- * mitades de un mismo informe fallaran distinto ante la misma fila ausente
- * —una devolviendo su defecto y la otra muriendo— es precisamente cómo se
- * acaba con dos estados de flujos del mismo periodo.
+ * La conciliación no vuelve a leer: recibe esta misma lectura con el estado
+ * (`cash_basis`, MNE-001-1301). Dos lecturas de la misma ficha podían dar dos
+ * respuestas para un solo documento.
  *
  * Lo que este catch NO hace es tapar la ausencia: la fila sigue faltando en
  * el panel y `mnemosine pending` no puede preguntarla. Lo que hace es que la
@@ -178,22 +177,33 @@ async function inquilinoDe(entityId: string): Promise<string | undefined> {
  * compartido y la clave queda donde el criterio la busca.
  */
 async function conDefecto(
-  leer: () => Promise<{ value: string }>,
+  leer: () => Promise<{ value: string; defined: boolean }>,
   porOmision: string
-): Promise<string> {
+): Promise<{ value: string; defined: boolean }> {
   try {
-    return (await leer()).value;
+    const { value, defined } = await leer();
+    return { value, defined };
   } catch (err) {
     // An answer the system cannot read is not a panel it cannot reach (MNE-001-1276).
     if (isUnknownPolicyValue(err)) throw err;
-    return porOmision;
+    return { value: porOmision, defined: false };
   }
 }
 
-/** Las tres decisiones del panel que gobiernan este estado, ya resueltas. */
+/** The panel's answers in force, and which of the two the tie-out uses somebody gave. */
+interface PanelReading {
+  policies: PoliticasDeFlujo;
+  defined: { criterion: boolean; untied: boolean };
+}
+
+/** Las decisiones del panel que gobiernan este estado, ya resueltas. */
 export async function politicasDeFlujo(entityId: string): Promise<PoliticasDeFlujo> {
+  return (await readPanel(entityId)).policies;
+}
+
+async function readPanel(entityId: string): Promise<PanelReading> {
   const tenantId = currentTenant() ?? (await inquilinoDe(entityId));
-  if (!tenantId) return POLITICAS_POR_OMISION;
+  if (!tenantId) return { policies: POLITICAS_POR_OMISION, defined: { criterion: false, untied: false } };
   const ctx = { tenantId, entityId };
   const [metodo, efectivo, descuadre, sinClasificar] = await Promise.all([
     conDefecto(() => getPolicy(ctx, 'flujo_efectivo_metodo'), POLITICAS_POR_OMISION.metodo),
@@ -209,10 +219,13 @@ export async function politicasDeFlujo(entityId: string): Promise<PoliticasDeFlu
     conDefecto(() => getPolicy(ctx, 'flujo_efectivo_sin_clasificar'), POLITICAS_POR_OMISION.sinClasificar),
   ]);
   return {
-    metodo: comoMetodo(metodo),
-    cuentasDeEfectivo: comoCriterioDeEfectivo(efectivo),
-    descuadre: comoCriterioDeDescuadre(descuadre),
-    sinClasificar: comoCriterioDeSinClasificar(sinClasificar),
+    policies: {
+      metodo: comoMetodo(metodo.value),
+      cuentasDeEfectivo: comoCriterioDeEfectivo(efectivo.value),
+      descuadre: comoCriterioDeDescuadre(descuadre.value),
+      sinClasificar: comoCriterioDeSinClasificar(sinClasificar.value),
+    },
+    defined: { criterion: efectivo.defined, untied: descuadre.defined },
   };
 }
 
@@ -238,6 +251,36 @@ export interface CuentaDeEfectivo {
 /** One cash account and the way it came into the set (MNE-001-438). */
 export interface ResolvedCashAccount extends CuentaDeEfectivo {
   via: ViaDeEfectivo;
+}
+
+/**
+ * What a statement was built with and its tie-out must use too: the panel's
+ * answers as they were read and the cash accounts they gave (MNE-001-1301).
+ * Read again, either may differ by then, or fail and fall to the default: the
+ * tie would measure other accounts than the ones published, or answer to
+ * another policy.
+ */
+export interface CashBasis {
+  criterion: CriterioDeEfectivo;
+  criterion_defined: boolean;
+  accounts: ResolvedCashAccount[];
+  /** The answer of `flujo_efectivo_descuadre`. */
+  untied: CriterioDeDescuadre;
+  untied_defined: boolean;
+}
+
+const basisOf = ({ policies, defined }: PanelReading, accounts: ResolvedCashAccount[]): CashBasis => ({
+  criterion: policies.cuentasDeEfectivo,
+  criterion_defined: defined.criterion,
+  accounts,
+  untied: policies.descuadre,
+  untied_defined: defined.untied,
+});
+
+/** The basis read now, for figures that no statement of this engine brought. */
+export async function readCashBasis(entityId: string): Promise<CashBasis> {
+  const read = await readPanel(entityId);
+  return basisOf(read, await resolveCashAccounts(entityId, read.policies.cuentasDeEfectivo));
 }
 
 /**
@@ -355,13 +398,13 @@ export async function resolveCashAccounts(
 }
 
 /**
- * The statement's cash accounts, `{ id, code, name }` as `cash_accounts`
- * publishes them: the one resolver, and a refusal when it finds nothing.
+ * The statement's cash accounts: the one resolver, and a refusal when it finds
+ * nothing.
  */
 export async function resolverCuentasDeEfectivo(
   entityId: string,
   criterio: CriterioDeEfectivo
-): Promise<CuentaDeEfectivo[]> {
+): Promise<ResolvedCashAccount[]> {
   const rows = await resolveCashAccounts(entityId, criterio);
   if (rows.length === 0) {
     // También cerrado. Sin cuentas de efectivo no hay contra qué amarrar el
@@ -376,7 +419,7 @@ export async function resolverCuentasDeEfectivo(
         : { key: 'error.VALIDATION_ERROR.cash_flow.no_cash_role' }
     );
   }
-  return rows.map(({ id, code, name }) => ({ id, code, name }));
+  return rows;
 }
 
 // ------------------------------------------------------------
@@ -397,13 +440,10 @@ export function netoDe(m: Pick<MovimientoDeCuenta, 'debit_total' | 'credit_total
  * The SQL lives in report-service (`queryPeriodMovementByAccount`, MNE-001-052):
  * one balance layer, so a fix to how the ledger is read lands once.
  *
- * El filtro del cierre es el MISMO que el estado de resultados —lo resuelve
- * criterio-cierre.ts, no este archivo—, y tiene que serlo: la primera línea
- * del método indirecto es la utilidad neta, y si aquí se contara el asiento
- * de cierre y allá no, el flujo arrancaría de una utilidad que el estado de
- * resultados no publica. Da igual para el amarre contra el banco: el asiento
- * de cierre mueve resultados contra capital y no toca el efectivo, así que
- * contarlo o no contarlo no cambia el Δefectivo del periodo.
+ * The closing entries are never in it, whatever the panel answers for the
+ * income statement (MNE-001-1301): the method starts from what the period
+ * earned, and the close is the act of putting it away. It does not move the
+ * tie to the bank either way, for a closing entry never touches cash.
  */
 export async function queryMovimientosNoEfectivo(
   entityId: string,
@@ -974,11 +1014,19 @@ export interface AutoComprobacion {
    */
   all_classified: boolean;
   /**
-   * true cuando el NETO del estado ata contra el efectivo por construcción.
+   * What the closing entries the statement leaves out moved on cash
+   * (MNE-001-1301). Zero for the close the system posts; a close typed by hand
+   * against a bank moves it, and by that amount the statement and the ledger
+   * differ although every account has its section.
+   */
+  closing_cash_movement: string;
+  /**
+   * true when the net of the statement ties to cash: the accounts with no
+   * section and the cash of the closing entries left out add up to zero. It is
+   * the same fact as `cash.ties`, and neither `all_classified` nor this one
+   * implies the other.
    *
-   * Es una afirmación MÁS DÉBIL que `all_classified`, y por eso son dos campos
-   * y no uno: `all_classified` implica `ties`, pero `ties` no implica
-   * `all_classified`. Dos cuentas sin sección que se compensan dejan el neto
+   * Dos cuentas sin sección que se compensan dejan el neto
    * exacto —el amarre contra el banco lo confirma— y las tres secciones mal
    * cada una por su parte. Publicar un solo booleano obligaba a elegir cuál de
    * las dos cosas se decía, y se decía la que no se había medido.
@@ -990,9 +1038,11 @@ export interface AutoComprobacion {
 /**
  * Lo que el estado puede afirmar sobre sí mismo sin volver a la base.
  *
- * Si esto dice `all_classified: true`, el estado cuadra contra el efectivo POR
- * CONSTRUCCIÓN —la identidad de la partida doble no deja otra opción—, y el
- * amarre de `cash-flow-reconcile` lo confirmará contra el mayor. Si dice
+ * TO CLASSIFY IS NOT TO TIE (MNE-001-1301). By double entry the difference
+ * against the cash of the ledger is the accounts with no section plus what the
+ * closing entries left out moved on cash. `all_classified` answers for the first
+ * and says nothing of the second; `ties` answers for both, and the tie of
+ * `cash-flow-reconcile` confirms it against the ledger. Si `all_classified` dice
  * `false`, ya se sabe qué cuentas abren el hueco antes de que nadie compare
  * nada contra el banco, y `ties` dice si además el hueco llega al neto o se
  * queda dentro de las secciones.
@@ -1007,19 +1057,31 @@ export interface AutoComprobacion {
  */
 export function autoComprobar(
   flujo: FlujoIndirecto,
-  scale: number = LEDGER_SCALE
+  scale: number = LEDGER_SCALE,
+  closingCash: string = '0'
 ): AutoComprobacion {
   const total = new Decimal(flujo.unclassified.total);
+  const closing = new Decimal(closingCash);
   const sinSeccion = flujo.unclassified.lines;
   const todasClasificadas = sinSeccion.length === 0;
   const netoAta = total.isZero();
+  const ties = total.plus(closing).isZero();
   const conNombre = sinSeccion.map((l) => `${l.code} ${l.name} (${l.amount})`).join('; ');
   return {
     unclassified_total: total.toFixed(scale),
     candidates: sinSeccion,
     all_classified: todasClasificadas,
-    ties: netoAta,
-    note: todasClasificadas
+    closing_cash_movement: closing.toFixed(scale),
+    ties,
+    note: !closing.isZero()
+      ? (todasClasificadas
+          ? 'Every account that moved outside the close was classified into a section'
+          : `${sinSeccion.length} account(s) moved ${total.toFixed(scale)} without falling into any section (${conNombre})`) +
+        `, and the year-end closing entries left out of this statement moved ${closing.toFixed(scale)} on cash: ` +
+        (ties
+          ? 'the two amounts cancel out, so the net ties to cash although neither belongs there.'
+          : 'the statement does not tie to the cash of the ledger. Review the closing entries that touch a cash account.')
+      : todasClasificadas
       ? 'Every account that moved was classified into a section, so the statement ties to cash by construction.'
       : netoAta
         ? // SE DICE LO MEDIDO Y NADA MÁS. Aquí se afirmaba que «los subtotales de
@@ -1054,6 +1116,8 @@ export interface CashFlowStatement extends FlujoIndirecto {
   non_cash_transactions: OperacionSinEfectivo[];
   /** Las cuentas de efectivo contra las que este estado se puede amarrar. */
   cash_accounts: CuentaDeEfectivo[];
+  /** For the tie-out, and not published: the REST route leaves it out. */
+  cash_basis: CashBasis;
   /**
    * Lo que el motor sabe de su propio descuadre. Ausente bajo la política
    * «silencio», que es la que pide publicar el neto sin contrastarlo.
@@ -1115,8 +1179,10 @@ export async function getCashFlowStatement(
   entityId: string,
   opts: CashFlowOptions
 ): Promise<CashFlowStatement> {
+  const { startDate, endDate } = cashFlowRange(opts);
   const scale = opts.scale ?? LEDGER_SCALE;
-  const policies = await politicasDeFlujo(entityId);
+  const panel = await readPanel(entityId);
+  const { policies } = panel;
   const metodo = opts.metodo ?? policies.metodo;
   if (metodo === 'directo') rechazarMetodoDirecto();
 
@@ -1124,8 +1190,8 @@ export async function getCashFlowStatement(
   const cashAccountIds = cuentas.map((c) => c.id);
 
   const brutos = await queryMovimientosNoEfectivo(entityId, {
-    startDate: opts.startDate,
-    endDate: opts.endDate,
+    startDate,
+    endDate,
     cashAccountIds,
   });
 
@@ -1140,8 +1206,8 @@ export async function getCashFlowStatement(
     .map((m) => m.account_id);
 
   const lineasSinEfectivo = await queryOperacionesSinEfectivo(entityId, {
-    startDate: opts.startDate,
-    endDate: opts.endDate,
+    startDate,
+    endDate,
     cashAccountIds,
     inversionOFinanciamientoIds,
   });
@@ -1161,8 +1227,8 @@ export async function getCashFlowStatement(
   const disposals = brutos.some((m) => clasificarCuenta(m) === 'inversion')
     ? (
         await queryAssetDisposalMovements(entityId, {
-          startDate: opts.startDate,
-          endDate: opts.endDate,
+          startDate,
+          endDate,
           excludeAccountIds: cashAccountIds,
           producer: ASSET_DISPOSAL_PRODUCER,
         })
@@ -1172,8 +1238,8 @@ export async function getCashFlowStatement(
   // MNE-001-873 · what the closing revaluation and its mirror moved on cash:
   // the exchange-rate effect, which leaves operating for its own line.
   const cashRevaluation = await queryMovementFromSourceOnAccounts(entityId, {
-    startDate: opts.startDate,
-    endDate: opts.endDate,
+    startDate,
+    endDate,
     accountIds: cashAccountIds,
     sourceType: FX_REVALUATION_SOURCE,
   });
@@ -1182,16 +1248,17 @@ export async function getCashFlowStatement(
   const interestByNifB2 = movimientos.some((m) => interestOf(m) !== undefined) && (await keepsNifBooks(entityId));
 
   const flujo = construirIndirecto(movimientos, scale, cashRevaluation, disposals, interestByNifB2);
-  const autoComprobacion = autoComprobar(flujo, scale);
-
   const closing = await avisoDeCierreEnRango(
     entityId,
-    { sinceDate: opts.startDate, untilDate: opts.endDate },
-    // El flujo hereda el criterio del ESTADO DE RESULTADOS y no el de la
-    // balanza: su primer renglón es la utilidad neta, y las dos cifras tienen
-    // que salir del mismo conjunto de asientos.
-    'income-statement'
+    { sinceDate: startDate, untilDate: endDate },
+    // Always left out here, so the note says so under every answer of the key.
+    'cash-flow'
   );
+  // Read only when there is a close in the range, which is one month a year.
+  const closingCash = closing
+    ? await queryClosingMovement(entityId, { startDate, endDate, accountIds: cashAccountIds })
+    : '0';
+  const autoComprobacion = autoComprobar(flujo, scale, closingCash);
 
   // «bloquear»: el estado NO se emite si el motor no pudo clasificar todo lo
   // que se movió. Es la opción del panel para quien prefiere no tener
@@ -1221,7 +1288,7 @@ export async function getCashFlowStatement(
       key: 'error.VALIDATION_ERROR.cash_flow.unclassified_blocked',
       params: {
         count: String(autoComprobacion.candidates.length),
-        offset: autoComprobacion.ties ? 'yes' : 'no',
+        offset: new Decimal(autoComprobacion.unclassified_total).isZero() ? 'yes' : 'no',
         difference: autoComprobacion.unclassified_total,
         accounts: culpables || '—',
       },
@@ -1230,13 +1297,14 @@ export async function getCashFlowStatement(
 
   return {
     entity_id: entityId,
-    start_date: opts.startDate,
-    end_date: opts.endDate,
+    start_date: startDate,
+    end_date: endDate,
     method: 'indirect',
     policies,
     ...flujo,
     non_cash_transactions: operaciones,
-    cash_accounts: cuentas,
+    cash_accounts: cuentas.map(({ id, code, name }) => ({ id, code, name })),
+    cash_basis: basisOf(panel, cuentas),
     // «silencio» publica el neto calculado sin contrastarlo. Se omite la
     // auto-comprobación entera en vez de publicarla con el hueco escondido:
     // un cero que no se calculó es peor que un dato ausente.

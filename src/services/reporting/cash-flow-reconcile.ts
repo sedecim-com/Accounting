@@ -1,8 +1,7 @@
-import Decimal from 'decimal.js';
-import { query, currentTenant } from '../../database/connection.js';
+import { Decimal } from './ledger-decimal.js';
+import { query } from '../../database/connection.js';
 import { ValidationError, type KeyedText } from '../../utils/errors.js';
-import { getPolicy } from '../policy/policy-service.js';
-import { isUnknownPolicyValue } from '../policy/policy-hint.js';
+import { readCalendarDate } from '../../utils/calendar-date.js';
 import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
 import {
   LEDGER_SCALE,
@@ -15,7 +14,7 @@ import {
 // subtypes from here, and this file takes the statement's resolver. Neither
 // reads the other at load time, only inside functions, so either may load
 // first (tests/services/reporting/cash-flow-reconcile.spec.ts loads this one).
-import { resolveCashAccounts } from './cash-flow-service.js';
+import { readCashBasis, resolveCashAccounts, type CashBasis, type ResolvedCashAccount } from './cash-flow-service.js';
 
 // ============================================================
 // G1b · EL AMARRE DEL FLUJO DE EFECTIVO CONTRA EL EFECTIVO REAL
@@ -143,6 +142,8 @@ export interface FlujoDerivado {
    * motor sabe tiene que llegarle, o el hallazgo no puede parar una tubería.
    */
   self_check?: { all_classified: boolean; candidates: Array<{ code: string }> };
+  /** What the statement was built with. Figures typed by hand bring none, and it is read then. */
+  cash_basis?: CashBasis;
 }
 
 export interface Residuo {
@@ -248,49 +249,6 @@ const cero = (valor: string | null | undefined): Decimal =>
 const money = (valor: Decimal): string => valor.toFixed(LEDGER_SCALE);
 
 /**
- * El inquilino del contexto RLS, o el de la entidad cuando no lo hay.
- *
- * Mismo molde que `criterio-cierre.ts`: el CLI y REST fijan el contexto, y
- * una llamada suelta (una prueba, un script) todavía tiene que poder leer
- * la política de la entidad que le pasan.
- */
-async function inquilinoDe(entityId: string): Promise<string | null> {
-  const r = await query<{ tenant_id: string }>(
-    'SELECT tenant_id FROM legal_entities WHERE id = $1',
-    [entityId]
-  );
-  return r.rows[0]?.tenant_id ?? null;
-}
-
-/**
- * El valor efectivo de una política, o su defecto declarado.
- *
- * UN INFORME NO MUERE POR NO PODER LEER UNA POLÍTICA. Es el mismo criterio
- * que `criterio-cierre.ts` fijó y por la misma razón: si la entidad no
- * resuelve inquilino —o si la fila del panel todavía no está sembrada en
- * esta base—, se aplica el defecto en vez de reventar la lectura. Lo que NO
- * se pierde es la distinción: el `defined:false` viaja hasta la salida, así
- * que el lector siempre sabe si la cifra salió de una decisión suya o del
- * defecto de la casa.
- */
-async function politicaDe(
-  entityId: string,
-  key: string,
-  porOmision: string
-): Promise<{ value: string; defined: boolean }> {
-  const tenantId = currentTenant() ?? (await inquilinoDe(entityId));
-  if (!tenantId) return { value: porOmision, defined: false };
-  try {
-    const p = await getPolicy({ tenantId, entityId }, key);
-    return { value: p.value, defined: p.defined };
-  } catch (err) {
-    // An answer the system cannot read is not a panel it cannot reach (MNE-001-1276).
-    if (isUnknownPolicyValue(err)) throw err;
-    return { value: porOmision, defined: false };
-  }
-}
-
-/**
  * LAS CUENTAS QUE SON EFECTIVO, as the tie-out reads them: `{ account_id,
  * code, name, via }`, from the statement's one resolver (`resolveCashAccounts`
  * in cash-flow-service.ts, MNE-001-438). The statement and its tie-out used to
@@ -306,13 +264,10 @@ export async function cuentasDeEfectivo(
   entityId: string,
   criterio: CriterioDeEfectivo
 ): Promise<CuentaDeEfectivo[]> {
-  return (await resolveCashAccounts(entityId, criterio)).map((c) => ({
-    account_id: c.id,
-    code: c.code,
-    name: c.name,
-    via: c.via,
-  }));
+  return (await resolveCashAccounts(entityId, criterio)).map(asTieAccount);
 }
+
+const asTieAccount = ({ id, code, name, via }: ResolvedCashAccount): CuentaDeEfectivo => ({ account_id: id, code, name, via });
 
 /**
  * LA VARIACIÓN REAL DE CAJA Y BANCOS, del mayor.
@@ -330,17 +285,18 @@ export async function cuentasDeEfectivo(
  * The ledger read is `queryOpeningAndMovement` in report-service
  * (MNE-001-433): one statement for the opening and the movement, so one
  * snapshot, and the same answer as before on every range.
+ *
+ * Beside a statement, `basis` is that statement's `cash_basis`: the accounts
+ * measured here are the ones it published (MNE-001-1301).
  */
 export async function movimientoRealDeEfectivo(
   entityId: string,
-  opts: { startDate: string; endDate: string; criterio?: CriterioDeEfectivo }
+  opts: { startDate: string; endDate: string; criterio?: CriterioDeEfectivo; basis?: CashBasis }
 ): Promise<MovimientoRealDeEfectivo> {
-  const politica = opts.criterio
-    ? { value: opts.criterio, defined: true }
-    : await politicaDe(entityId, 'flujo_efectivo_cuentas_de_efectivo', 'rol');
-  const criterio = politica.value as CriterioDeEfectivo;
-
-  const cuentas = await cuentasDeEfectivo(entityId, criterio);
+  const { criterion: criterio, criterion_defined: definido, accounts } = opts.criterio
+    ? { criterion: opts.criterio, criterion_defined: true, accounts: await resolveCashAccounts(entityId, opts.criterio) }
+    : (opts.basis ?? (await readCashBasis(entityId)));
+  const cuentas = accounts.map(asTieAccount);
   if (cuentas.length === 0) {
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.cash_flow.no_cash_accounts',
@@ -358,7 +314,7 @@ export async function movimientoRealDeEfectivo(
   const variacion = cero(r.movement);
   return {
     criterio,
-    criterio_definido: politica.defined,
+    criterio_definido: definido,
     cuentas,
     saldo_inicial: money(inicial),
     saldo_final: money(inicial.plus(variacion)),
@@ -495,34 +451,54 @@ export async function sospechososDelResiduo(
 }
 
 /**
+ * The range of a statement of cash flows, its two days written YYYY-MM-DD and
+ * in order. Every reader of the statement passes through here before it reads
+ * the ledger (MNE-001-1301): a range that ends before it starts holds no entry,
+ * so the statement built over it is empty and ties to cash.
+ */
+export function cashFlowRange(asked: { startDate: string; endDate: string }): { startDate: string; endDate: string } {
+  const day = (value: string, field: string): string => {
+    const read = readCalendarDate(value);
+    if (read === null) {
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.cash_flow.date_unreadable', params: { value } }, field);
+    }
+    return read;
+  };
+  const startDate = day(asked.startDate, 'start_date');
+  const endDate = day(asked.endDate, 'end_date');
+  if (startDate > endDate) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.cash_flow.period_reversed',
+      params: { start: startDate, end: endDate },
+    });
+  }
+  return { startDate, endDate };
+}
+
+/**
  * LA CONCILIACIÓN. Contrasta el neto derivado contra la variación real y
  * nombra el residuo.
  *
  * SOBRE LA POLÍTICA `flujo_efectivo_descuadre` Y POR QUÉ «silencio» NO
  * SILENCIA ESTO. La política gobierna qué pasa cuando el estado SE PUBLICA:
  * con «avisar» viaja con la diferencia dicha, con «bloquear» no se emite y
- * con «silencio» se emite el neto sin contrastar. `cashflow reconcile` es el
+ * con «silencio» se emite sin advertencia. `cashflow reconcile` es el
  * acto de PREGUNTAR por la diferencia; callarla aquí sería apagar el único
  * instrumento que la caza, y este módulo existe justamente porque nada la
  * cazaba. Lo que «silencio» cambia es la GRAVEDAD y el aviso: el residuo
- * deja de ser bloqueante y la salida dice, con todas sus letras, que el
- * estado publicado no lo va a mencionar.
+ * deja de ser bloqueante. The figures of the difference are always out: here,
+ * in the rows of `cashflow generate` and in `cash` of GET /v1/reports/cash-flow
+ * (MNE-001-1301).
  */
 export async function conciliarFlujoDeEfectivo(
   entityId: string,
   opts: OpcionesDeConciliacion
 ): Promise<Conciliacion> {
-  if (opts.startDate > opts.endDate) {
-    throw new ValidationError({
-      key: 'error.VALIDATION_ERROR.cash_flow.period_reversed',
-      params: { start: opts.startDate, end: opts.endDate },
-    });
-  }
+  const { startDate, endDate } = cashFlowRange(opts);
 
-  const efectivo = await movimientoRealDeEfectivo(entityId, {
-    startDate: opts.startDate,
-    endDate: opts.endDate,
-  });
+  // The statement's own answers and accounts, never read a second time.
+  const basis = opts.derivado.cash_basis ?? (await readCashBasis(entityId));
+  const efectivo = await movimientoRealDeEfectivo(entityId, { startDate, endDate, basis });
 
   const derivado = cero(opts.derivado.operating_activities.total)
     .plus(cero(opts.derivado.investing_activities.total))
@@ -532,8 +508,7 @@ export async function conciliarFlujoDeEfectivo(
   const importe = derivado.minus(real);
   const cuadra = importe.isZero();
 
-  const politica = await politicaDe(entityId, 'flujo_efectivo_descuadre', 'avisar');
-  const regla = politica.value as PoliticaDeDescuadre;
+  const regla: PoliticaDeDescuadre = basis.untied;
 
   let trato: TratoDelResiduo = 'sin_residuo';
   const avisos: KeyedText[] = [];
@@ -571,23 +546,27 @@ export async function conciliarFlujoDeEfectivo(
   // tramo repara sigue siendo invisible para una máquina: el estado ata contra
   // el efectivo, `reconcile` dice «amarra», y al menos una sección está mal.
   //
-  // Es advertencia y no bloqueo: el neto SÍ ata, así que la conciliación —que
-  // es lo que esta hoja mide— se sostiene. Con `--strict` escala a 4, que es
-  // donde una tubería puede pararse.
+  // Es advertencia y no bloqueo: quien juzga el neto es el residuo de arriba.
+  // Con `--strict` escala a 4, que es donde una tubería puede pararse. That the
+  // net ties is said only when it does (MNE-001-1301).
+  const method = opts.derivado.method ?? 'indirecto';
   const sinSeccion = opts.derivado.self_check && !opts.derivado.self_check.all_classified;
   if (sinSeccion) {
     hallazgos.warning = Math.max(hallazgos.warning, 1);
     avisos.push({
       key: 'report.cashflow_reconcile.notice.unclassified',
-      params: { count: String(opts.derivado.self_check?.candidates.length ?? 0) },
+      params: {
+        count: String(opts.derivado.self_check?.candidates.length ?? 0),
+        entity: entityId, start: startDate, end: endDate, method, ties: cuadra ? 'yes' : 'no',
+      },
     });
   }
 
   const conciliacion: Conciliacion = {
     entity_id: entityId,
-    start_date: opts.startDate,
-    end_date: opts.endDate,
-    method: opts.derivado.method ?? 'indirecto',
+    start_date: startDate,
+    end_date: endDate,
+    method,
     efectivo,
     residuo: {
       derivado: money(derivado),
@@ -596,7 +575,7 @@ export async function conciliarFlujoDeEfectivo(
       cuadra,
     },
     politica_descuadre: regla,
-    politica_descuadre_definida: politica.defined,
+    politica_descuadre_definida: basis.untied_defined,
     trato,
     aviso: avisos.length > 0 ? avisos : null,
     hallazgos,
@@ -607,8 +586,8 @@ export async function conciliarFlujoDeEfectivo(
   // como si algo pasara con ellas.
   if (opts.candidatos && opts.candidatos > 0 && !cuadra) {
     const sospechosos = await sospechososDelResiduo(entityId, {
-      startDate: opts.startDate,
-      endDate: opts.endDate,
+      startDate,
+      endDate,
       cuentas: efectivo.cuentas.map((c) => c.account_id),
       limite: opts.candidatos,
     });

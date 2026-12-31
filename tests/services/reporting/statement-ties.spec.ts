@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // statements are the ones each surface prints from, mocked here, and what is
 // tested is which two figures each tie puts side by side, when one does not
 // apply, and that a difference of any size is a difference.
+vi.mock('../../../src/database/connection.js', async (o) => ({ ...(await o<Record<string, unknown>>()), withReadSnapshot: (fn: () => Promise<unknown>) => fn() }));
 vi.mock('../../../src/services/reporting/report-service.js', () => ({
   LEDGER_SCALE: 4,
   fiscalYearBounds: vi.fn(),
@@ -181,8 +182,21 @@ describe('the profit of the year against the balance sheet', () => {
   });
 
   it('with the closing counted in the income statement it does not apply', async () => {
-    books({ net: '0.0000', cashFlowNet: '0.0000', closing: { included: true } });
+    books({ net: '0.0000', cashFlowNet: '1700.0000', closing: { included: true } });
     expect(byName(await getStatementTies('ent-1', YEAR)).profit_balance_sheet.inapplicable).toEqual({ reason: 'closing_counted_in_income_statement' });
+  });
+
+  it('nor against the cash flow, which never counts it; the cash is still compared (MNE-001-1301)', async () => {
+    books({ net: '0.0000', cashFlowNet: '1700.0000', closing: { included: true }, cash: ['59700.0000', '59699.0000'] });
+    const t = byName(await getStatementTies('ent-1', YEAR));
+    expect(figures(t.profit_cash_flow)).toEqual(['not_applicable', null, null, null]);
+    expect(t.profit_cash_flow.inapplicable).toEqual({ reason: 'closing_counted_in_income_statement' });
+    expect(figures(t.cash_change)).toEqual(['differs', '59700.0000', '59699.0000', '1.0000']);
+  });
+
+  it('a close in the range that the income statement leaves out does not excuse the first line', async () => {
+    books({ closing: { included: false }, cashFlowNet: '1600.0000', equity: swept('1700.0000') });
+    expect(figures(byName(await getStatementTies('ent-1', YEAR)).profit_cash_flow)).toEqual(['differs', '1700.0000', '1600.0000', '100.0000']);
   });
 
   it.each([{ first_start: null, prior_end: null }, { first_start: '2027-01-01', prior_end: null }])(

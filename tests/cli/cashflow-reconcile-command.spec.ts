@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import { auditProgram } from '../../src/cli/kernel/audit.js';
 import { riskOf } from '../../src/cli/kernel/risk.js';
 import { palette } from '../../src/cli/palette.js';
+import { metodoPedido } from '../../src/cli/cashflow-command.js';
 import {
   registerCashFlowReconcile,
   type ConstructorDeEstado,
@@ -39,6 +40,7 @@ function programaConCashflow(): Command {
     shutdown: vi.fn(),
     reportError: vi.fn(),
     construirEstado,
+    readMethod: metodoPedido,
   });
   return program;
 }
@@ -55,8 +57,9 @@ describe('cashflow reconcile · la superficie', () => {
     expect(auditProgram(programaConCashflow())).toEqual([]);
   });
 
-  it('lleva las tres banderas que el catálogo le nombra', () => {
+  it('lleva las banderas que el catálogo le nombra, y --method como `generate`', () => {
     const largas = hoja(programaConCashflow()).options.map((o) => o.long);
+    expect(largas).toContain('--method');
     expect(largas).toContain('--period');
     expect(largas).toContain('--show-candidates');
     expect(largas).toContain('--strict');

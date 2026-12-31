@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+import { Decimal } from './ledger-decimal.js';
 import { query } from '../../database/connection.js';
 import { condicionDeCierre } from './criterio-cierre.js';
 import { dayBefore } from './comparative.js';

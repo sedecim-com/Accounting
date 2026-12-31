@@ -136,6 +136,14 @@ describe('predicadoSinCierre', () => {
     expect(p).toMatch(/^AND NOT /);
   });
 
+  it('follows the chain of reversals to its first entry, inside the entity (MNE-001-1301)', () => {
+    const p = predicadoSinCierre();
+    expect(p).toMatch(/WITH RECURSIVE reversed AS/);
+    expect(p).toMatch(/rev\.id = reversed\.reverses_entry_id/);
+    // Both steps of the walk, the first one and the next ones.
+    expect(p.match(/rev\.entity_id = je\.entity_id/g)).toHaveLength(2);
+  });
+
   it('no descarta la reversa de un asiento normal, que sí es actividad', () => {
     // El reconocimiento es por el asiento REVERSADO, no por el tipo del
     // espejo: por eso la cancelación de una venta —que apunta a un
@@ -185,6 +193,18 @@ describe('avisoDeCierreEnRango', () => {
     expect(estado!.included).toBe(false);
     expect(estado!.note).toMatch(/left out/);
   });
+
+  it.each(['estado_sin_cierre_balanza_con_cierre', 'excluir_siempre', 'incluir_siempre_y_advertir'])(
+    'the cash flow leaves it out under %s, and does not read the key (MNE-001-1301)',
+    async (value) => {
+      conPolitica(value);
+      conConteo(1);
+      const flow = await avisoDeCierreEnRango(ENTITY, { sinceDate: '2026-01-01', untilDate: '2026-12-31' }, 'cash-flow');
+      expect(flow).toMatchObject({ entries: 1, included: false });
+      expect(flow!.note).toMatch(/left out of this statement/);
+      expect(mockPolicy).not.toHaveBeenCalled();
+    }
+  );
 
   it('concuerda en número: un asiento no son «1 entries»', async () => {
     conPolitica('estado_sin_cierre_balanza_con_cierre');

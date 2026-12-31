@@ -699,6 +699,27 @@ describe('el residuo se imprime, no se absorbe', () => {
     expect(a.note).toContain('ties to cash by construction');
   });
 
+  // MNE-001-1301: the difference against the ledger is the accounts with no section plus the cash of the close
+  // left out. `ties` is true exactly when the two add up to zero, whatever `all_classified` says.
+  it.each([
+    // [unclassified debit, unclassified credit, cash of the close, classified, ties]
+    ['0', '0', '0', true, true],
+    ['0', '0', '300', true, false],
+    ['0', '0', '-300', true, false],
+    ['300', '0', '0', false, false],
+    ['300', '0', '300', false, true],
+    ['0', '300', '300', false, false],
+    ['0.0001', '0', '0', false, false],
+  ])('no section %s/%s and a close that moved %s on cash: classified %s, ties %s', (debit, credit, closingCash, classified, ties) => {
+    const f = construirIndirecto([...ENERO, mov('9999', 'Cuenta Importada', 'asset', null, debit, credit)]);
+    const a = autoComprobar(f, 4, closingCash);
+    expect([a.all_classified, a.ties]).toEqual([classified, ties]);
+    expect(Number(a.unclassified_total) + Number(a.closing_cash_movement) === 0).toBe(ties);
+    expect(/\bties to cash by construction\b/.test(a.note)).toBe(classified && ties);
+    if (closingCash !== '0') expect(a.note).toContain(`${Number(closingCash).toFixed(4)} on cash`);
+    if (!classified) expect(a.note).toContain(closingCash === '0' ? 'account(s) moved' : '9999');
+  });
+
   // ============================================================
   // ESTAS DOS PRUEBAS FIJAN LO QUE LA AUTOCOMPROBACIÓN NO MEDÍA.
   //
@@ -842,11 +863,12 @@ describe('qué cuentas son efectivo', () => {
     expect(await resolveCashAccounts(ENTITY, 'rol')).toEqual([]);
   });
 
-  it('the statement publishes { id, code, name } and never the way in', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'id-1111', code: '1111', name: 'Banco', via: 'descendiente' }] });
-    const accounts = await resolverCuentasDeEfectivo(ENTITY, 'rol');
-    expect(accounts).toEqual([{ id: 'id-1111', code: '1111', name: 'Banco' }]);
-    expect(Object.keys(accounts[0]).sort()).toEqual(['code', 'id', 'name']);
+  it('the statement publishes { id, code, name } and hands the way in to its tie-out only (MNE-001-1301)', async () => {
+    const bank = { id: 'id-1111', code: '1111', name: 'Banco', via: 'descendiente' };
+    mockQuery.mockResolvedValue({ rows: [] }).mockResolvedValueOnce({ rows: [bank] });
+    const cf = await getCashFlowStatement(ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31' });
+    expect(cf.cash_accounts).toEqual([{ id: 'id-1111', code: '1111', name: 'Banco' }]);
+    expect(cf.cash_basis).toMatchObject({ criterion: 'rol', accounts: [bank] });
   });
 
   it('«lista» is refused once, with both ways out, before any query', async () => {

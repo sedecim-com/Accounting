@@ -101,8 +101,10 @@ mnemosine report trial-balance show --period 2026-08 --level 4 --exclude-zero
 
 **Dos propiedades que hay que conocer del pie de la balanza:**
 
-- Los totales se calculan sobre **todas** las cuentas que casaron, no sobre la página que ves. Poner `--limit 50` cambia lo que lees, nunca lo que la balanza dice.
-- El pie —`Cargos … Abonos … (N cuentas)` y la palabra `cuadra`, o el aviso de descuadre con la diferencia exacta— **no sale con los datos**, sale por el canal de avisos. Es deliberado: una fila de totales colada dentro de un CSV es una mina para quien lo importa a Excel. Cuando exportas, el archivo trae sólo cuentas.
+- Los totales se calculan sobre **todas** las cuentas de la balanza, no sobre la página que ves. Poner `--limit 50`, `--level 4` o `--exclude-zero` cambia lo que lees, nunca lo que la balanza dice: un cliente al que se le vendió y pagó todo no sale con `--exclude-zero`, y su cargo y su abono sí están en el total.
+- El pie —`Cargos … Abonos … (N cuentas)` y la palabra `cuadra`, o el aviso de descuadre con la diferencia exacta— **no sale con los datos**, sale por el canal de avisos. Es deliberado: una fila de totales colada dentro de un CSV es una mina para quien lo importa a Excel. Cuando exportas, el archivo trae sólo cuentas. Con `--json` los totales van junto a los renglones, en `totals`: `total_debits`, `total_credits` e `is_balanced`.
+
+**Si la balanza no cuadra, el comando falla**, con código 4, igual que el balance general. Imprime los renglones y después dice por cuánto. La diferencia se mide exacta: un centavo ya es descuadre, porque cada póliza cuadra antes de postearse y no hay redondeo que perdonar.
 
 Si la página se cortó, también te lo dice, con cuántas de cuántas filas viste y los tres remedios: subir `--limit`, paginar con `--offset`, o pedir `--all`.
 
@@ -117,6 +119,8 @@ mnemosine report balance-sheet show --as-of 2026-08-31
 Activo, pasivo y capital a una fecha de corte, en signo natural. Los **subtotales viajan dentro de los datos**, no sólo en la pantalla: cada renglón trae una columna `line` que dice si es `account`, `subtotal` o `total`, además de la sección y la categoría. Eso significa que el CSV que exportas ya trae el estado armado con sus sumas, no una lista de cuentas que alguien tenga que subtotalizar en Excel.
 
 Y una decisión que conviene conocer: **si el balance no cuadra, el comando falla**, con código 4 y un mensaje que dice por cuánto y qué hacer (`entry check` y conciliar los auxiliares). No advierte y sigue. Un balance que no cuadra no es una advertencia, es un defecto del mayor a esa fecha, y entregarlo sería peor que no entregar nada. El resultado del ejercicio en curso ya está dentro del capital, así que el estado cuadra esté cerrado o no el año.
+
+Sin `--as-of` ni `--period`, el corte es hoy en la zona horaria de la entidad, y el encabezado dice la fecha.
 
 ---
 
@@ -179,7 +183,7 @@ mnemosine report aged-payable show
 
 Facturas abiertas por cubeta de antigüedad, ordenadas por lo más vencido, con el saldo que sigue debiéndose. Las cubetas son `current`, `1-30`, `31-60`, `61-90` y `90+` días de vencido, y el pie da el total abierto y cuántos documentos son.
 
-**Con `--as-of` de una fecha pasada**, el reporte da lo que cada documento debía al terminar ese día, y envejece los vencimientos contra esa fecha. Sin fecha, da los saldos abiertos de hoy. El corte del mes se puede sacar después del cierre.
+**Con `--as-of` de una fecha pasada**, el reporte da lo que cada documento debía al terminar ese día, y envejece los vencimientos contra esa fecha. Sin fecha, da los saldos abiertos de hoy, el día de la zona horaria de la entidad (`zona_horaria` en el panel), y el encabezado dice cuál es. El corte del mes se puede sacar después del cierre.
 
 ---
 
