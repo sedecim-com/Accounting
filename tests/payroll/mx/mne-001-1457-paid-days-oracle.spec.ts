@@ -110,13 +110,16 @@ function receipt(pick: (n: number) => number, length: number): Given {
 }
 
 describe('MNE-001-1457 · the guard against every placement of the days', () => {
-  it.each<[number, number, number]>([[7, 1500, 1], [10, 1200, 2], [12, 1000, 3], [14, 800, 4], [15, 600, 5], [16, 500, 6]])(
-    'periods of %i days, %i random receipts',
-    (length, receipts, seed) => {
-      const pick = randomFrom(seed);
-      const seen = { passed: 0, tooFew: 0, impossible: 0, undetailed: 0 };
-      for (let i = 0; i < receipts; i += 1) {
-        const given = receipt(pick, length);
+  // The receipts of a length are one sequence, checked fifty at a time: CI measures its coverage under a limit for each case.
+  describe.each<[number, number, number]>([[7, 1500, 1], [10, 1200, 2], [12, 1000, 3], [14, 800, 4], [15, 600, 5], [16, 500, 6]])('periods of %i days, %i random receipts', (length, receipts, seed) => {
+    const pick = randomFrom(seed);
+    const drawn = Array.from({ length: receipts }, () => receipt(pick, length));
+    const seen = { passed: 0, tooFew: 0, impossible: 0, undetailed: 0 };
+    let checked = 0;
+
+    it.each(Array.from({ length: receipts / 50 }, (_, n) => n * 50))('from the receipt %i on, fifty', (from) => {
+      for (const given of drawn.slice(from, from + 50)) {
+        checked += 1;
         const said = JSON.stringify(given);
         const days = ordinaryPaidDays(given);
         const answer = shortOfTheDaysWorked(given);
@@ -142,10 +145,13 @@ describe('MNE-001-1457 · the guard against every placement of the days', () => 
           expect(answer, said).toBeNull();
         }
       }
-      // Each of the four answers was really asked for.
+    });
+
+    it('each of the four answers was really asked for, over all of them', () => {
+      expect(checked).toBe(receipts);
       for (const times of Object.values(seen)) expect(times).toBeGreaterThan(3);
-    }
-  );
+    });
+  });
 
   it('two Sundays and three days of the week of the 1st: the 35 ways give 4 or 5 different days, never 3', () => {
     const sizes = new Set<number>();
