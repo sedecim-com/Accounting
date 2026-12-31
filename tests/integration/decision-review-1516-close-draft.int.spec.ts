@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import type pg from 'pg';
-import { query, closeDatabase, withTenant, withTransaction } from '../../src/database/connection.js';
+import { query, closeDatabase, getPool, withTenant } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
@@ -109,6 +109,35 @@ async function movedIn(month: string, code: string): Promise<string> {
   return rows[0].moved;
 }
 const movedInMay = (code: string) => movedIn('2026-05', code);
+
+/**
+ * Runs `work` and, right after its `at`-th reading of the destinations that has `bill`, waits for `change`, which saves from
+ * another connection of the pool. Says how many such readings there were.
+ */
+async function raced<T>(work: () => Promise<T>, bill: string, at: number, change: () => Promise<unknown>): Promise<{ result: T; readings: number }> {
+  let readings = 0;
+  const pool = getPool();
+  const plain = new Map<pg.PoolClient, pg.PoolClient['query']>();
+  const listen = (client: pg.PoolClient): void => {
+    if (plain.has(client)) return;
+    const own = client.query;
+    plain.set(client, own);
+    client.query = (async (...args: unknown[]) => {
+      const answer = await (own as (...a: unknown[]) => Promise<unknown>).apply(client, args);
+      const [text, params] = args as [unknown, unknown[] | undefined];
+      if (typeof text === 'string' && /AS destination/.test(text) && (params?.[1] as string[]).includes(bill) && ++readings === at) await change();
+      return answer;
+    }) as unknown as pg.PoolClient['query'];
+  };
+  pool.on('acquire', listen);
+  try {
+    const result = await work();
+    return { result, readings };
+  } finally {
+    pool.off('acquire', listen);
+    for (const [client, own] of plain) client.query = own;
+  }
+}
 
 async function newCompany(name: string): Promise<void> {
   f = await crearInquilino(name);
@@ -338,8 +367,8 @@ describe('the close draft and the determination empty 1130 between them, to the 
 
   // Two accounts with 32.00 of VAT each, both for exempt acts only, and somebody answers that the second serves taxed acts
   // while the plan is calculated. The paper read the destinations and the plan read them again: 64.00 to share over one
-  // share of 32.00, and 32.01 proposed for the first account. They are read once: the plan is all of the first answers.
-  it('a destination changed while the plan is calculated moves no cent of it: the answers are read once', async () => {
+  // share of 32.00, and 32.01 proposed for the first account. The plan is all of the first answers.
+  it('a destination changed while the plan is calculated moves no cent of it: the plan is of the answers it began with', async () => {
     await sale('2026-12-04', '3000', '16');
     await sale('2026-12-05', '1500', null);
     const answer = (bill: string, line: number, destination: 'exempt_only' | 'taxed_only') =>
@@ -350,24 +379,15 @@ describe('the close draft and the determination empty 1130 between them, to the 
       await answer(bill, 1, 'exempt_only');
       billsOfDecember.push(bill);
     }
-    const planned = async (client?: pg.PoolClient) =>
-      (await planIvaProrationClose(scope(), '2026-12', client)).accounts.map((a) => [a.accountCode, a.amount]);
-    const raced = async (change: () => Promise<unknown>) => {
-      let readings = 0;
-      const accounts = await withTransaction((client) => planned(new Proxy(client, {
-        get: (target, name) => name !== 'query' ? Reflect.get(target, name) : async (text: string, params: unknown[]) => {
-          const result = await target.query(text, params);
-          // Right after the lines of December are read, the answer is saved from another connection. The months before are
-          // read too, for what they left in 1130; none has these bills.
-          if (/AS destination/.test(text) && (params[1] as string[]).includes(billsOfDecember[1]) && ++readings === 1) await change();
-          return result;
-        },
-      })));
+    const planned = async () => (await planIvaProrationClose(scope(), '2026-12')).accounts.map((a) => [a.accountCode, a.amount]);
+    // Right after the lines of December are read, the answer is saved from another connection.
+    const changing = async (change: () => Promise<unknown>) => {
+      const { result, readings } = await raced(planned, billsOfDecember[1], 1, change);
       expect(readings).toBe(1);
-      return accounts;
+      return result;
     };
 
-    expect(await raced(() => answer(billsOfDecember[1], 1, 'taxed_only'))).toEqual([['6110', '32.00'], ['6120', '32.00']]);
+    expect(await changing(() => answer(billsOfDecember[1], 1, 'taxed_only'))).toEqual([['6110', '32.00'], ['6120', '32.00']]);
     expect(await planned()).toEqual([['6110', '32.00']]);
 
     // 7.29 of 1,458.00 paid, with 0.02 of its 201.00 of VAT for exempt acts. 1.01 is released, 1.0049 credited as 1.00:
@@ -380,7 +400,7 @@ describe('the close draft and the determination empty 1130 between them, to the 
     await answer(bill, 1, 'taxed_only');
     await answer(bill, 2, 'exempt_only');
     expect(await planned()).toEqual([['6110', '32.00'], ['6140', '0.01']]);
-    expect(await raced(() => answer(bill, 2, 'taxed_only'))).toEqual([['6110', '32.00'], ['6140', '0.01']]);
+    expect(await changing(() => answer(bill, 2, 'taxed_only'))).toEqual([['6110', '32.00'], ['6140', '0.01']]);
     expect(await planned()).toEqual([['6110', '32.00']]);
   });
 
@@ -922,5 +942,128 @@ describe('a month starts with what the entries in force left in 1130', () => {
       );
       expect(rows.map((x) => x.line)).toEqual(['1130 0.01/0.00', '6120 0.00/0.01']);
     }));
+  });
+
+  /** A half-paid bill of 14.58 on one account. */
+  const halfOn = async (month: string, account: string): Promise<string> =>
+    (await partlyPaid(`${month}-10`, [{ account_id: f.cuentas[account], unit_price: '12.57', tax_amount: '2.01' }], 'PPD', HALF)).bill;
+  const linesOf = async (entry: string): Promise<string[]> => {
+    const { rows } = await query<{ line: string }>(
+      `SELECT a.code || ' ' || COALESCE(l.debit_amount, 0)::numeric(12,2) || '/' || COALESCE(l.credit_amount, 0)::numeric(12,2) AS line
+         FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id JOIN accounts a ON a.id = l.account_id
+        WHERE je.entity_id = $1 AND je.entry_number = $2 ORDER BY a.code COLLATE "C"`, [f.entityId, entry]
+    );
+    return rows.map((x) => x.line);
+  };
+
+  // Four bills on 6110 stop being for exempt acts once the first month is closed; two on 6130 never were. The months before
+  // are tied: 6130 owes 0.005 of a mixed purchase in each and is charged nothing. Added up, those two halves passed for a
+  // cent of its own, and 6130 gave back what no close had taken to it.
+  describe.each([0, 1, 2])('after %i months already tied', (tied) => {
+    beforeAll(() => newCompany(`Decision review 1516 ${tied} meses cuadrados antes`), 300_000);
+    it('the 0.02 comes back from the account that the close charged, and from no other', inCompany(async () => {
+      const months = Array.from({ length: tied + 2 }, (_, i) => `2026-0${i + 1}`);
+      const [first, second] = months.slice(tied);
+      for (const month of months.slice(0, tied)) {
+        await acts(month, '1990', '10');
+        await paidBill(`${month}-10`, '6130', '6.25', '1');
+        await answer([await paidBill(`${month}-10`, '6140', '200', '32')], 'exempt_only');
+        expect((await close(month)).took).toEqual({ 6140: '32.00' });
+        await settle(month);
+        expect(await left(month)).toBe('0.00');
+      }
+      await acts(first, '1990', '10');
+      const changing: string[] = [];
+      const still: string[] = [];
+      for (let i = 0; i < 4; i++) changing.push(await halfOn(first, '6110'));
+      for (let i = 0; i < 2; i++) still.push(await halfOn(first, '6130'));
+      await answer(changing, 'exempt_only');
+      await answer(still, 'taxed_only');
+      expect((await close(first)).took).toEqual({ 6110: '4.04' });
+      await settle(first);
+      expect(await left(first)).toBe('0.01');
+      await answer(changing, 'taxed_only');
+      await acts(second, '1990', '10');
+      await payRest(second, [...changing, ...still]);
+      const { took, entry } = await close(second);
+      expect(took).toEqual({ 6110: '-0.02' });
+      await settle(second);
+      expect(await linesOf(entry)).toEqual(['1130 0.02/0.00', '6110 0.00/0.02']);
+      expect(await left(...months)).toBe('0.00');
+    }));
+  });
+
+  describe('one bill alone', () => {
+    beforeAll(() => newCompany('Decision review 1516 una sola factura'), 300_000);
+    // The close took the 1.01 released, and February's determination credits 1.01 of the 1.00 released then.
+    it('from exempt to taxed gives back the cent its close took over, and 1130 ends at zero', inCompany(async () => {
+      await acts('2026-01', '3000', '7000');
+      const bill = await halfOn('2026-01', '6110');
+      await answer([bill], 'exempt_only');
+      expect((await close('2026-01')).took).toEqual({ 6110: '1.01' });
+      await settle('2026-01');
+      await answer([bill], 'taxed_only');
+      await acts('2026-02', '3000', '7000');
+      await payRest('2026-02', [bill]);
+      expect((await close('2026-02')).took).toEqual({ 6110: '-0.01' });
+      await settle('2026-02');
+      expect(await left('2026-01', '2026-02')).toBe('0.00');
+    }));
+  });
+
+  // January closed with both bills for exempt acts only: 2.02 out, nothing left. Mixed since, and February's determination
+  // is posted: 0.60 of the 2.00 released, so 1130 holds 1.40. An answer saved between the reading of February and the one of
+  // January had the draft take 1.41.
+  describe('while another connection saves', () => {
+    const SEVENTY = { 6110: '0.70', 6120: '0.70' };
+    let ids: string[] = [];
+    const prepare = async (name: string): Promise<void> => {
+      await newCompany(name);
+      await withTenant(f.tenantId, async () => {
+        await acts('2026-01', '3000', '7000');
+        ids = await billsOf('2026-01');
+        await answer(ids, 'exempt_only');
+        expect((await close('2026-01')).took).toEqual({ 6110: '1.01', 6120: '1.01' });
+        await settle('2026-01');
+        await answer(ids, 'mixed');
+        await acts('2026-02', '3000', '7000');
+        await payRest('2026-02', ids);
+        await settle('2026-02');
+        expect(await left('2026-01', '2026-02')).toBe('1.40');
+      });
+    };
+    const plan = () => planIvaProrationClose(scope(), '2026-02');
+
+    it('an answer changed after any of the readings moves no cent: 0.70 and 0.70, never 1.41', async () => {
+      await prepare('Decision review 1516 destino cambiado entre meses');
+      await withTenant(f.tenantId, async () => {
+        for (let at = 1, last = 1; at <= last; at++) {
+          const { result, readings } = await raced(plan, ids[0], at, () => answer(ids, 'exempt_only'));
+          last = readings;
+          expect(readings).toBeGreaterThanOrEqual(2);
+          expect([at, amounts(result), result.unexplained]).toEqual([at, SEVENTY, []]);
+          // The answer was saved, and a plan asked for now is of it: the determination in force credits another figure.
+          expect((await refused(plan())).messageKey?.key).toBe('fiscal.iva_proration_close.determination_differs');
+          await answer(ids, 'mixed');
+        }
+        // The door that writes, and at the same time a second request: one draft.
+        const door = () => draftIvaProrationClose(scope(), { month: '2026-02', reason: 'Cierre de febrero' });
+        const { result } = await raced(() => Promise.allSettled([door(), door()]), ids[0], 1, () => answer(ids, 'exempt_only'));
+        const [made] = result.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+        const [not] = result.flatMap((r) => (r.status === 'rejected' ? [r.reason as Refusal] : []));
+        expect(amounts(made.plan)).toEqual(SEVENTY);
+        expect(['fiscal.iva_proration_close.draft_pending', 'fiscal.iva_proration_close.determination_differs']).toContain(not.messageKey?.key);
+        await post(made.draftId);
+        expect(await left('2026-01', '2026-02')).toBe('0.00');
+      });
+    }, 300_000);
+
+    it('a payment dated in January and recorded meanwhile is as one recorded after', async () => {
+      await prepare('Decision review 1516 pago registrado entre meses');
+      await withTenant(f.tenantId, async () => {
+        const { result } = await raced(plan, ids[0], 1, () => halfOn('2026-01', '6130'));
+        expect([amounts(result), result.unexplained]).toEqual([SEVENTY, []]);
+      });
+    }, 300_000);
   });
 });

@@ -592,6 +592,8 @@ provides:
     # destination was changed, is taken as it was posted. The draft is refused while the month's
     # determination in force credits another figure than the paper, and it may debit the
     # creditable VAT account, when an expense had taken more than its share or a payment is undone.
+    # What it gives back comes from the expense whose close took it, never more than its closes took
+    # nor than that account is short of. The whole draft is read from one snapshot of the database.
     # Rollback: revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-1438): `cfdi show` and `cfdi list` print `receptor_rfc` of a payroll
     # receipt as `employee show` prints that person, also as JSON and CSV; before, as recorded.

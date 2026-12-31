@@ -31,7 +31,7 @@ function monthOf(n: 0 | 1, factor: string, answers: readonly Answer[]): MonthRea
       { account: null, exact: new Decimal(0) },
     ],
     ahead: answers.map((a, i) => ({
-      account: `61${i}0`, exemptOnly: a === 'exempt_only', before: new Decimal(n === 0 ? 0 : '0.0050'), after: new Decimal(n === 0 ? '0.0050' : 0),
+      bill: String(i), account: `61${i}0`, exemptOnly: a === 'exempt_only', before: new Decimal(n === 0 ? 0 : '0.0050'), after: new Decimal(n === 0 ? '0.0050' : 0),
     })),
   };
 }
@@ -146,5 +146,171 @@ describe('placeMonth: the second month starts with what the first one left', () 
     expect(cents.map((c) => c.toFixed(2))).toEqual(['0.00', '-0.01', '0.00', '0.00']);
     const next = of(1, 'taxed_only');
     expect(then.released.minus(then.credited).minus('2.02').plus(next.released).minus(next.credited).minus(sum(cents)).toFixed(2)).toBe('0.00');
+  });
+});
+
+// ============================================================
+// COMPANIES AT RANDOM, AGAINST A LEDGER OF THEIR OWN
+//
+// One to ten bills on one to three accounts, paid in one to three parts over two to four months, with answers that change
+// after a month was closed. The ledger here adds what was released and takes out what each entry took, and knows which bill
+// changed; it uses nothing of the program but the plan.
+// ============================================================
+
+interface Bill { account: string; vat: number; total: number; paid: Record<number, number>; answer: Answer }
+interface Company { bills: Bill[]; factors: string[]; changes: Array<{ month: number; bill: number; to: Answer }> }
+
+/** Numbers that repeat from one run to the next. */
+function numbers(seed: number): (from: number, to: number) => number {
+  let state = seed;
+  return (from, to) => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return from + ((t ^ (t >>> 14)) >>> 0) % (to - from + 1);
+  };
+}
+
+const paidUpTo = (b: Bill, month: number): number => Object.entries(b.paid).reduce((s, [m, p]) => s + (Number(m) <= month ? p : 0), 0);
+const vatOf = (b: Bill, paid: number, decimals: number): Decimal => new Decimal(b.vat).times(paid).dividedBy(b.total).dividedBy(100).toDecimalPlaces(decimals);
+const inMonth = (b: Bill, month: number, decimals: number): Decimal => vatOf(b, paidUpTo(b, month), decimals).minus(vatOf(b, paidUpTo(b, month - 1), decimals));
+const aheadOf = (b: Bill, month: number): Decimal => {
+  const paid = paidUpTo(b, month);
+  return paid === 0 || paid === b.total ? new Decimal(0) : vatOf(b, paid, 2).minus(vatOf(b, paid, 4));
+};
+
+function readOf({ bills, factors }: Company, month: number): MonthRead {
+  const paid = bills.filter((b) => b.paid[month]);
+  const of = (answer: Answer) => sum(paid.filter((b) => b.answer === answer).map((b) => inMonth(b, month, 4)));
+  const exact = new Map<string, Decimal>();
+  const add = (account: string, d: Decimal) => exact.set(account, (exact.get(account) ?? new Decimal(0)).plus(d));
+  for (const b of paid) {
+    add(b.account, b.answer === 'exempt_only' ? inMonth(b, month, 2)
+      : b.answer === 'mixed' ? inMonth(b, month, 4).times(new Decimal(1).minus(factors[month])) : new Decimal(0));
+  }
+  const ahead = bills.map((b, i) => ({
+    bill: String(i), account: b.account, exemptOnly: b.answer === 'exempt_only', before: aheadOf(b, month - 1), after: aheadOf(b, month),
+  })).filter((a) => !a.before.isZero() || !a.after.isZero());
+  ahead.forEach((a) => add(a.account, new Decimal(0)));
+  return {
+    month: `2026-0${month + 1}`, released: sum(paid.map((b) => inMonth(b, month, 2))), ahead, roundings: paid.length + exact.size,
+    credited: of('taxed_only').plus(of('mixed').times(factors[month])).toDecimalPlaces(4).toDecimalPlaces(2),
+    shares: [...[...exact].map(([account, e]) => ({ account, exact: e })), { account: null, exact: new Decimal(0) }],
+  };
+}
+
+/** Closes and determines every month in order. What each draft moves, 1130 after each month, and what is wrong of each. */
+function closeAll(company: Company): Array<{ moves: string; left: string; wrong: string[] }> {
+  const bills = company.bills.map((b) => ({ ...b }));
+  const taken = new Map<string, MonthTaken>();
+  const charged = new Map<string, Decimal>();
+  let held = new Decimal(0);
+  return company.factors.map((_, n) => {
+    for (const c of company.changes) if (c.month === n) bills[c.bill].answer = c.to;
+    const read = company.factors.slice(0, n + 1).map((__, m) => readOf({ ...company, bills }, m));
+    const own = read[n];
+    const { cents, unexplained } = placeMonth(read, taken, own.month);
+    const toExpenses = new Map(own.shares.flatMap((x, i) => (x.account && !cents[i].isZero() ? [[x.account, cents[i]] as const] : [])));
+    const wrong = unexplained.map(() => 'unexplained');
+    held = held.plus(own.released).minus(own.credited).minus(sum([...toExpenses.values()]));
+    const back = sum([...toExpenses.values()].filter((d) => d.isNegative())).negated();
+    if (back.greaterThan(0) && held.greaterThanOrEqualTo(back)) wrong.push(`gives ${back.toFixed(2)} back that 1130 was not short of`);
+    for (const [account, d] of toExpenses) {
+      const before = charged.get(account) ?? new Decimal(0);
+      if (d.isNegative() && before.plus(d).isNegative()) wrong.push(`${account} gives back ${d.toFixed(2)} of ${before.toFixed(2)} charged`);
+      charged.set(account, before.plus(d));
+    }
+    if (held.isNegative() && canTake(own, cents, held)) wrong.push(`1130 at ${held.toFixed(2)}, and an expense was rounded up`);
+    taken.set(own.month, { close: toExpenses.size > 0 ? sum([...toExpenses.values()]) : null, determination: own.credited, toExpenses });
+    return { moves: [...toExpenses].map(([a, d]) => `${a} ${d.toFixed(2)}`).sort().join(', '), left: held.toFixed(2), wrong };
+  });
+}
+
+function companyOf(seed: number): Company {
+  const upTo = numbers(seed);
+  const pick = <T>(all: readonly T[]): T => all[upTo(0, all.length - 1)];
+  const months = upTo(2, 4);
+  const accounts = ['6110', '6120', '6130'].slice(0, upTo(1, 3)).map((account) => ({ account, answer: pick(ANSWERS) }));
+  const bills = Array.from({ length: upTo(1, 10) }, (): Bill => {
+    const paid: Record<number, number> = {};
+    const parts = pick([[729, 729], [729, 729], [361, 1097], [488, 970], [486, 486, 486], [1458]]);
+    const first = upTo(0, months - 1);
+    parts.forEach((p, i) => { const m = Math.min(first + i, months - 1); paid[m] = (paid[m] ?? 0) + p; });
+    return { ...pick(accounts), vat: 201, total: 1458, paid };
+  });
+  // The answer of a whole account changes, once or twice, or none does.
+  const changes = Array.from({ length: upTo(0, 2) }, () => ({ month: upTo(1, months - 1), account: pick(accounts).account, to: pick(ANSWERS) }))
+    .flatMap(({ month, account, to }) => bills.flatMap((b, bill) => (b.account === account ? [{ month, bill, to }] : [])));
+  const usual = pick(FACTORS);
+  return { bills, changes, factors: Array.from({ length: months }, () => (upTo(0, 1) ? usual : pick([...FACTORS, '0.9950']))) };
+}
+
+/** The same company after months of purchases paid whole, on the same accounts, whose answers never change. */
+function withMonthsBefore(company: Company, seed: number): { company: Company; months: number } {
+  const upTo = numbers(seed);
+  const months = upTo(1, 2);
+  const whole = Array.from({ length: months * 2 }, (_, i): Bill => ({
+    account: ['6110', '6120', '6130'][upTo(0, 2)], vat: [100, 201, 3200][upTo(0, 2)], total: 1000, paid: { [Math.floor(i / 2)]: 1000 }, answer: ANSWERS[upTo(0, 2)],
+  }));
+  return {
+    months,
+    company: {
+      factors: [...Array.from({ length: months }, () => ['0.9950', '0.5', '0.3333'][upTo(0, 2)]), ...company.factors],
+      bills: [...whole, ...company.bills.map((b) => ({ ...b, paid: Object.fromEntries(Object.entries(b.paid).map(([m, p]) => [Number(m) + months, p])) }))],
+      changes: company.changes.map((c) => ({ ...c, month: c.month + months, bill: c.bill + whole.length })),
+    },
+  };
+}
+
+describe('placeMonth: random companies whose answers change after a close', () => {
+  const COMPANIES = 3000;
+
+  it('no expense gives back more than the closes took to it, nor more than 1130 is short of', () => {
+    const wrong: string[] = [];
+    for (let seed = 1; seed <= COMPANIES; seed++) {
+      closeAll(companyOf(seed)).forEach((m, i) => m.wrong.forEach((w) => wrong.push(`company ${seed}, month ${i + 1}: ${w}`)));
+    }
+    expect(wrong).toEqual([]);
+  }, 60_000);
+
+  it('months already tied before it change no cent of any draft', () => {
+    const wrong: string[] = [];
+    let compared = 0;
+    for (let seed = 1; seed <= COMPANIES; seed++) {
+      const alone = closeAll(companyOf(seed));
+      const { company, months } = withMonthsBefore(companyOf(seed), seed);
+      const after = closeAll(company);
+      if (after.slice(0, months).some((m) => m.left !== '0.00')) continue;
+      compared++;
+      const [a, b] = [alone, after.slice(months)].map((all) => all.map((m) => m.moves).join(' | '));
+      if (a !== b) wrong.push(`company ${seed}: ${a}, and after ${months} months ${b}`);
+    }
+    expect(compared).toBeGreaterThan(COMPANIES / 2);
+    expect(wrong).toEqual([]);
+  }, 60_000);
+
+  // The review's case: two roundings down of 6130 in tied months passed for a cent it had taken.
+  it.each([0, 1, 2, 5])('after %i tied months, 6110 gives back the 0.02 its close took over and 6130 nothing', (tied) => {
+    const half = (account: string, answer: Answer): Bill => ({ account, vat: 201, total: 1458, paid: { [tied]: 729, [tied + 1]: 729 }, answer });
+    const months = closeAll({
+      factors: Array.from({ length: tied + 2 }, () => '0.9950'),
+      bills: [
+        ...Array.from({ length: tied }, (_, m): Bill[] => [
+          { account: '6130', vat: 100, total: 725, paid: { [m]: 725 }, answer: 'mixed' },
+          { account: '6140', vat: 3200, total: 23200, paid: { [m]: 23200 }, answer: 'exempt_only' },
+        ]).flat(),
+        ...Array.from({ length: 4 }, () => half('6110', 'exempt_only')), half('6130', 'taxed_only'), half('6130', 'taxed_only'),
+      ],
+      changes: [0, 1, 2, 3].map((i) => ({ month: tied + 1, bill: tied * 2 + i, to: 'taxed_only' })),
+    });
+    expect(months.map((m) => [m.moves, m.left, m.wrong])).toEqual([
+      ...Array.from({ length: tied }, () => ['6140 32.00', '0.00', []]), ['6110 4.04', '0.01', []], ['6110 -0.02', '0.00', []],
+    ]);
+  });
+
+  it('one bill from exempt to taxed gives its cent back', () => {
+    const bills: Bill[] = [{ account: '6110', vat: 201, total: 1458, paid: { 0: 729, 1: 729 }, answer: 'exempt_only' }];
+    const months = closeAll({ bills, factors: ['0.3', '0.3'], changes: [{ month: 1, bill: 0, to: 'taxed_only' }] });
+    expect(months.map((m) => [m.moves, m.left])).toEqual([['6110 1.01', '0.00'], ['6110 -0.01', '0.00']]);
   });
 });

@@ -1,9 +1,10 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
-import { withTransaction } from '../../database/connection.js';
+import { query, withTransaction } from '../../database/connection.js';
 import { AccountingError, ConflictError } from '../../utils/errors.js';
 import { createDraft, type DraftPayload } from '../../ai/draft-service.js';
 import { ivaDelDesglose, releasesAhead } from '../sat/diot/index.js';
+import { inReadOnlySnapshot } from './filing-workpaper.js';
 import { buildIvaWorkpaper, settleIva, toCents, type IvaWorkpaper, type Proration } from './iva-workpaper.js';
 import { byBill, destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER } from './credit-destination.js';
 import { IVA_SETTLEMENT_PRODUCER } from './iva-settlement-link.js';
@@ -47,8 +48,10 @@ import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
 // expense has a fraction for, or have no draft to go in. It is carried to the next month
 // until an expense has room for it. No expense takes a cent or more away from its own share,
 // but the one a close in force left away from its figure (its destination changed, or another
-// version rounded it), which gives back or takes what its bill left and no more than the
-// entries are apart. The close's own lines say which one that is.
+// version rounded it), which gives back or takes what its bill left. The close's own lines say
+// which one that is. What comes back is what 1130 would be short of, and never more than the
+// closes in force took to that expense. A month closed as it would be today has no difference,
+// however its cents were rounded: it gives no reason to give anything back.
 //
 // THE ENTRIES SAY WHAT IS IN 1130, NOT TODAY'S ANSWERS (`placeMonth`): the months are read
 // again from the first payment, and where a month has a close or a determination in force
@@ -62,11 +65,17 @@ import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
 // reopens nothing; the month's period must be open. Once posted, the paper's
 // tie-out of 1130 names its entry (`prorationClosesOfRange`).
 //
-// ONE READING of the destinations: the paper reads them to say what is credited
-// and hands its lines over, so what the plan says of whom is of the same answers.
+// ONE SNAPSHOT for the whole plan (`planIvaProrationClose`): each month's paper reads the
+// destinations of the same bills again, and their payments. Read one after the other, February
+// could count the cent that waits for a mixed bill and January, read later as exempt-only, say
+// nothing of it, and more was taken than 1130 held. A change saved meanwhile is as one saved
+// after the draft.
 //
-// NEVER TWICE: the entity's row is locked; a draft of the month awaiting
-// review refuses a second, and so does one posted and not reversed.
+// NEVER TWICE: the draft is written with the entity's row locked, and asks again there whether
+// the month has one (`refuseSecond`): awaiting review it refuses a second, and so does one
+// posted and not reversed. The plan is read before the lock and not under it: a snapshot is as
+// old as its transaction, so one that waited for the lock would not see the draft it waited for,
+// and a second connection while this one is held can leave a full pool waiting for itself.
 // ============================================================
 
 export { IVA_PRORATION_CLOSE_PRODUCER };
@@ -149,7 +158,7 @@ const refuse = (key: Refusal, params: Record<string, string | number> = {}): nev
 };
 
 /** What a line has of the rounding that its bill, paid in part, is ahead before the month and after it (`releasesAhead`). */
-interface Ahead { account: string; exemptOnly: boolean; before: Decimal; after: Decimal }
+interface Ahead { bill: string; account: string; exemptOnly: boolean; before: Decimal; after: Decimal }
 
 /** A month as its paper and today's answers say it, with no cent placed yet. */
 export interface MonthRead {
@@ -170,11 +179,20 @@ export interface MonthTaken { close: Decimal | null; determination: Decimal | nu
 const waiting = (ahead: readonly Ahead[], on: 'before' | 'after'): Decimal =>
   ahead.filter((a) => !a.exemptOnly).reduce((s, a) => s.plus(a[on]), new Decimal(0)).toDecimalPlaces(8);
 
-/** What the close in force of a month took to each expense above today's figure of it, exact; below, negative. */
-function takenAbove(of: MonthRead, { close, toExpenses }: MonthTaken): Map<string, Decimal> {
-  const above = new Map(close === null ? [] : toExpenses);
-  for (const { account, exact } of of.shares) if (close !== null && account !== null) above.set(account, (above.get(account) ?? new Decimal(0)).minus(exact));
-  return above;
+/** A month closed otherwise than today's answers say: the bills that wait in it, and how far above its figure of today the close left each expense, exact. */
+interface MonthOff { bills: ReadonlySet<string>; above: ReadonlyMap<string, Decimal> }
+
+/** null for a month closed as it would be today, to the cent: its roundings are no difference, however many there are. */
+function offOfMonth(of: MonthRead, today: readonly Decimal[], { toExpenses }: MonthTaken): MonthOff | null {
+  const above = new Map(toExpenses);
+  const took = (account: string): Decimal => toExpenses.get(account) ?? new Decimal(0);
+  let same = [...toExpenses.keys()].every((account) => of.shares.some((x) => x.account === account));
+  of.shares.forEach(({ account, exact }, i) => {
+    if (account === null) return;
+    above.set(account, took(account).minus(exact));
+    same = same && took(account).equals(today[i]);
+  });
+  return same ? null : { bills: new Set(of.ahead.map((a) => a.bill)), above };
 }
 
 const sumOfExpenses = (shares: readonly Share[], cents: readonly Decimal[]): Decimal =>
@@ -192,17 +210,21 @@ const sumOfExpenses = (shares: readonly Share[], cents: readonly Decimal[]): Dec
  *
  * WHOSE THE DIFFERENCE IS: where a destination changed, a bill's line now for exempt acts only still has in 1130 what waited
  * for its next payment, and one that no longer is took it out already. When the fractions cannot take the difference, those
- * accounts do: only the ones that the closes in force left away from their figure (`takenAbove`), the furthest first; no more
- * than the entries are apart, and none more than its lines had waiting. So an expense that no close touched and that owes
- * nothing gives nothing back, and what has no owner stays in 1130.
+ * accounts do: the ones that a close in force left away from their figure in a month where those bills wait (`offOfMonth`),
+ * first the ones a cent or more away, whose destination changed, and the furthest first; none more than its lines had waiting.
+ * A GIVEN CENT comes back only if 1130 would end below zero, and from no expense more than the closes took to it: one that
+ * they left below its figure can take less now, not give back. A cent taken is of what the entries left there. So an expense
+ * that no close touched and that owes nothing gives nothing back, and what has no owner stays in 1130.
  */
 export function placeMonth(
   read: readonly MonthRead[], taken: ReadonlyMap<string, MonthTaken>, month: string
 ): { cents: Decimal[]; unexplained: Array<{ month: string; apart: Decimal }> } {
   let carried = new Decimal(0);
-  let own: { shares: Share[]; ahead: Ahead[]; total: Decimal } | null = null;
+  let own: { shares: Share[]; ahead: Ahead[]; total: Decimal; stays: Decimal } | null = null;
   const apart = { before: new Decimal(0), after: new Decimal(0) };
-  const above = { before: new Map<string, Decimal>(), after: new Map<string, Decimal>() };
+  const off = { before: [] as MonthOff[], after: [] as MonthOff[] };
+  /** What the closes in force took to each expense, of every other month. */
+  const charged = new Map<string, Decimal>();
   const unexplained: Array<{ month: string; apart: Decimal }> = [];
   for (const of of read) {
     const next = waiting(of.ahead, 'after');
@@ -211,19 +233,25 @@ export function placeMonth(
     const today = shareToTheCent(of.shares, total);
     carried = today.carried.plus(stays).minus(next);
     if (of.month === month) {
-      own = { shares: of.shares, ahead: of.ahead, total };
+      own = { shares: of.shares, ahead: of.ahead, total, stays };
       continue;
     }
     const entries = taken.get(of.month);
-    // A determination that credits what the paper says, with no close yet: the month is still to be closed, as today says.
-    if (!entries || (entries.close === null && (entries.determination ?? of.credited).equals(of.credited))) continue;
-    const gap = sumOfExpenses(of.shares, today.cents).plus(of.credited)
-      .minus(entries.close ?? 0).minus(entries.determination ?? of.credited);
+    for (const [account, amount] of entries?.toExpenses ?? []) charged.set(account, (charged.get(account) ?? new Decimal(0)).plus(amount));
     const side = own ? 'after' : 'before';
+    const gives = sumOfExpenses(of.shares, today.cents);
+    // A determination that credits what the paper says, with no close: the month is still to be closed, or had nothing to
+    // move. It gives what its own draft would, which counts what the entries before it took.
+    if (!entries || (entries.close === null && (entries.determination ?? of.credited).equals(of.credited))) {
+      if (side === 'before') apart.before = apart.before.plus(gives).minus(sumOfExpenses(of.shares, shareToTheCent(of.shares, total.plus(apart.before)).cents));
+      continue;
+    }
+    const gap = gives.plus(of.credited).minus(entries.close ?? 0).minus(entries.determination ?? of.credited);
     if (gap.abs().greaterThan(new Decimal(of.roundings).plus(1).times('0.01'))) unexplained.push({ month: of.month, apart: gap });
     else {
       apart[side] = apart[side].plus(gap);
-      for (const [account, d] of takenAbove(of, entries)) above[side].set(account, (above[side].get(account) ?? new Decimal(0)).plus(d));
+      const other = offOfMonth(of, today.cents, entries);
+      if (other) off[side].push(other);
     }
   }
   if (!own) throw new Error(`The month ${month} was not read`);
@@ -231,31 +259,36 @@ export function placeMonth(
   const placed = shareToTheCent(own.shares, total);
   const cents = [...placed.cents];
   const toward = Math.sign(placed.unplaced);
-  let left = Math.abs(placed.unplaced);
-  const owed = new Map<string, Decimal>();
+  // A cent comes back only when 1130 would end below zero: half a cent short of what waits there is not that.
+  const below = placed.carried.plus(own.stays).times(-100).toDecimalPlaces(6).ceil().toNumber();
+  let left = toward < 0 ? Math.min(-placed.unplaced, Math.max(0, below)) : placed.unplaced;
   for (const side of ['before', 'after'] as const) {
-    // How far from its figure a close left the account. A cent or more is no rounding: a destination changed since, and what
-    // its lines had waiting says the way. Less than that is rounding, and counts when it is what is given or taken now.
-    const far = (account: string | null): Decimal => {
-      const d = (above[side].get(account ?? '') ?? new Decimal(0)).toDecimalPlaces(8);
-      return d.abs().greaterThanOrEqualTo('0.01') ? d.abs() : Decimal.max(0, d.times(-toward));
-    };
-    for (const a of own.ahead) {
-      const more = a[side].times(a.exemptOnly === (side === 'before') ? toward : -toward);
-      if (far(a.account).greaterThan(0) && more.greaterThan(0)) owed.set(a.account, (owed.get(a.account) ?? new Decimal(0)).plus(more));
-    }
-    // The furthest first; between equal ones, the account that comes last gives and the one that comes first takes.
-    const owners = own.shares.map((share, i) => ({ i, ...share, far: far(share.account), owed: owed.get(share.account ?? '') ?? new Decimal(0) }))
-      .filter((o) => o.owed.greaterThan(0) && o.far.greaterThan(0))
-      .sort((a, b) => b.far.comparedTo(a.far) || ((a.account ?? '') < (b.account ?? '') ? -toward : toward));
-    let room = Decimal.min(left, Decimal.max(0, apart[side].times(toward * 100))).toNumber();
+    const owners = own.shares.flatMap(({ account, exact }, i) => {
+      if (account === null) return [];
+      // Its lines whose rounding is not where today's answers have it, and what the closes of the months where they wait took.
+      const lines = own.ahead.filter((a) => a.account === account && a[side].times(a.exemptOnly === (side === 'before') ? toward : -toward).greaterThan(0));
+      const months = off[side].filter((m) => lines.some((a) => m.bills.has(a.bill))).map((m) => m.above.get(account) ?? new Decimal(0));
+      const far = Decimal.sum(0, ...months).times(-toward).toDecimalPlaces(8);
+      // A cent or more in one month is no rounding: a destination changed since, and the lines say the way. Less than that
+      // is rounding, and counts only when it is what is given or taken now.
+      const changed = months.some((d) => d.abs().greaterThanOrEqualTo('0.01'));
+      if (far.isZero() || (far.isNegative() && !changed)) return [];
+      const owed = Decimal.sum(0, ...lines.map((a) => a[side].abs()));
+      return [{
+        i, account, changed, far: far.abs(),
+        // Up to the next whole cent of its own share and what waited, and not beyond.
+        most: exact.times(toward).plus(owed).times(100).toDecimalPlaces(8).ceil(),
+        least: far.isNegative() ? new Decimal(0) : Decimal.max(0, charged.get(account) ?? 0).negated(),
+      }];
+      // The furthest first; between equal ones, the account that comes last gives and the one that comes first takes.
+    }).sort((a, b) => Number(b.changed) - Number(a.changed) || b.far.comparedTo(a.far) || (a.account < b.account ? -toward : toward));
+    let room = toward < 0 ? left : Decimal.min(left, Decimal.max(0, apart[side].times(100))).toNumber();
     for (let gave = true; gave && room > 0;) {
       gave = false;
       for (const o of owners) {
-        // Up to the next whole cent of its own share and what waited, and not beyond.
-        const most = o.exact.times(toward).plus(o.owed).times(100).toDecimalPlaces(8).ceil();
-        if (room <= 0 || cents[o.i].times(toward * 100).greaterThanOrEqualTo(most)) continue;
-        cents[o.i] = cents[o.i].plus(new Decimal(toward).dividedBy(100));
+        const next = cents[o.i].plus(new Decimal(toward).dividedBy(100));
+        if (room <= 0 || cents[o.i].times(toward * 100).greaterThanOrEqualTo(o.most) || (toward < 0 && next.lessThan(o.least))) continue;
+        cents[o.i] = next;
         [room, left, gave] = [room - 1, left - 1, true];
       }
     }
@@ -304,7 +337,7 @@ async function readMonth(c: pg.PoolClient, scope: Scope, month: string): Promise
   const byRelease = await releasesAhead(c, scope.entityId, paper.period, paper.undoMonth);
   const others = byBill(await destinationLinesOfBills(c, scope.entityId, [...byRelease.keys()].filter((id) => !lines.has(id))));
   const ahead = [...byRelease].flatMap(([id, a]) => (lines.get(id) ?? others.get(id) ?? []).map((l): Ahead => ({
-    account: l.accountCode, exemptOnly: l.destination === 'exempt_only', before: a.before.times(l.weight), after: a.after.times(l.weight),
+    bill: id, account: l.accountCode, exemptOnly: l.destination === 'exempt_only', before: a.before.times(l.weight), after: a.after.times(l.weight),
   })));
   if (proration) ahead.forEach((a) => of(a.account));
   const notAllocated = withoutLine.times(kept);
@@ -382,24 +415,30 @@ async function monthsAround(
   return read;
 }
 
-/** THE PLAN, and the dry run: reads, refuses what the draft would refuse, writes nothing. */
-export async function planIvaProrationClose(scope: Scope, month: string, client?: pg.PoolClient): Promise<IvaProrationClosePlan> {
+/** Refuses the month that has a draft awaiting review, or a close posted and not reversed. */
+async function refuseSecond(c: pg.PoolClient, scope: Scope, month: string): Promise<void> {
+  const { rows: [prior] } = await c.query<{ id: string; status: string; entry: string | null }>(
+    `SELECT d.id, d.status, je.entry_number AS entry
+       FROM ai_drafts d
+       LEFT JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = d.entity_id
+      WHERE d.tenant_id = $1 AND d.entity_id = $2 AND d.ai_model = $3 AND d.payload->>'reference' = $4
+        AND (d.status = 'pending_review'
+             OR (d.status = 'approved' AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL))
+      ORDER BY d.created_at LIMIT 1`,
+    [scope.tenantId, scope.entityId, IVA_PRORATION_CLOSE_PRODUCER, ivaProrationCloseReference(scope.entityId, month)]
+  );
+  if (prior?.status === 'pending_review') refuse('draft_pending', { draft: prior.id, month });
+  if (prior) refuse('already_posted', { entry: prior.entry ?? '—', month });
+}
+
+/**
+ * THE PLAN, and the dry run: reads, refuses what the draft would refuse, writes nothing. It opens its own snapshot and takes
+ * no client: in a caller's transaction each statement would see what others saved since the one before.
+ */
+export async function planIvaProrationClose(scope: Scope, month: string): Promise<IvaProrationClosePlan> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) refuse('month_unreadable', { value: month });
-  const work = async (c: pg.PoolClient): Promise<IvaProrationClosePlan> => {
-    const reference = ivaProrationCloseReference(scope.entityId, month);
-    const earlier = await c.query<{ id: string; status: string; entry: string | null }>(
-      `SELECT d.id, d.status, je.entry_number AS entry
-         FROM ai_drafts d
-         LEFT JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = d.entity_id
-        WHERE d.tenant_id = $1 AND d.entity_id = $2 AND d.ai_model = $3 AND d.payload->>'reference' = $4
-          AND (d.status = 'pending_review'
-               OR (d.status = 'approved' AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL))
-        ORDER BY d.created_at LIMIT 1`,
-      [scope.tenantId, scope.entityId, IVA_PRORATION_CLOSE_PRODUCER, reference]
-    );
-    const prior = earlier.rows[0];
-    if (prior?.status === 'pending_review') refuse('draft_pending', { draft: prior.id, month });
-    if (prior) refuse('already_posted', { entry: prior.entry ?? '—', month });
+  return inReadOnlySnapshot(scope.tenantId, async (c) => {
+    await refuseSecond(c, scope, month);
 
     const [year, mm] = month.split('-').map(Number);
     const own = await readMonth(c, scope, month);
@@ -451,7 +490,7 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
       payload: {
         entry_date: date,
         description: `Non-creditable VAT of ${month} to its expenses (LIVA art. 5o. fr. V inc. b and c)`,
-        reference,
+        reference: ivaProrationCloseReference(scope.entityId, month),
         lines: [
           ...accounts.map((a) => ({ account_code: a.accountCode, ...debitOf(new Decimal(a.amount)), description: `Non-creditable VAT: ${lineOf(a)}` })),
           ...(sum.isZero() ? [] : [{ account_code: role.rows[0].code, ...debitOf(sum.negated()), description: `Non-creditable VAT of ${month} out of iva_acreditable` }]),
@@ -459,14 +498,13 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
       },
       total: sum.toFixed(2),
     };
-  };
-  return client ? work(client) : withTransaction(work);
+  });
 }
 
 /**
  * THE DOOR THAT WRITES: one draft for `mnemosine review`, never an entry. The
- * lock on the entity's row serializes two requests; the second finds the
- * first's draft and is refused.
+ * lock on the entity's row serializes two requests; the second asks again once
+ * it has the lock, finds the first's draft and is refused.
  */
 export async function draftIvaProrationClose(
   scope: Scope,
@@ -474,10 +512,13 @@ export async function draftIvaProrationClose(
 ): Promise<{ draftId: string; plan: IvaProrationClosePlan }> {
   const reason = request.reason.trim();
   if (reason === '') refuse('reason_required');
+  const known = await query('SELECT 1 FROM legal_entities WHERE id = $1 AND tenant_id = $2', [scope.entityId, scope.tenantId]);
+  if (known.rowCount !== 1) refuse('entity_unknown');
+  const plan = await planIvaProrationClose(scope, request.month);
   return withTransaction(async (client) => {
     const locked = await client.query('SELECT id FROM legal_entities WHERE id = $1 AND tenant_id = $2 FOR UPDATE', [scope.entityId, scope.tenantId]);
     if (locked.rowCount !== 1) refuse('entity_unknown');
-    const plan = await planIvaProrationClose(scope, request.month, client);
+    await refuseSecond(client, scope, plan.month);
     const p = plan.proration;
     const draft = await createDraft(
       scope,
