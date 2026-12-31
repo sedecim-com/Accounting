@@ -87,11 +87,67 @@ export const personOf = (token: string): string => {
   }
 };
 
-/** The servers that were asked to close their session and have not answered yet. */
+/** The servers that this page asked to close their session and that have not answered yet. */
 const closing = new Map<string, Promise<ApiExecutionResult>>();
 
-/** Until the server answers, the session that is being closed would still be served: nobody asks with it. */
-export const sessionIsClosing = (config: Pick<ApiConfig, 'baseUrl'>): boolean => closing.has(sessionHostOf(config.baseUrl));
+/**
+ * SECURITY: the other tabs of this browser send the same cookie, so while one of them closes the session none may ask
+ * with it (MNE-001-1440). Each closing keeps a mark of its own in the storage they share: its host and a random id in
+ * the key, and the moment as its value, nothing else. As each one has its own, the end of one does not free another.
+ *
+ * The page that closes renews the moment for as long as the server takes. A mark that nobody renews is of a page that
+ * died, and stops counting. A browser runs the timers of a hidden page once a minute at least, and the gateway gives
+ * up on its provider in seconds, so that life is longer than either.
+ */
+const CLOSING_MARK = 'console_closing_v1';
+const CLOSING_RENEWED_MS = 5_000;
+const CLOSING_LIFE_MS = 150_000;
+
+const isAlive = (moment: string | null): boolean => moment !== null && Math.abs(Date.now() - Number(moment)) < CLOSING_LIFE_MS;
+
+/** Marks that server as closing for the other tabs, and gives how to end it. With no storage only this page knows. */
+const markClosing = (server: string): (() => void) => {
+  const mark = `${CLOSING_MARK} ${server} ${generateIdempotencyKey()}`;
+  const renew = () => {
+    try {
+      localStorage.setItem(mark, String(Date.now()));
+    } catch {
+      // full, refused or absent
+    }
+  };
+  try {
+    // What the pages that died left behind.
+    for (const key of Object.keys(localStorage)) if (key.startsWith(`${CLOSING_MARK} `) && !isAlive(localStorage.getItem(key))) localStorage.removeItem(key);
+  } catch {
+    // refused or absent
+  }
+  renew();
+  const timer = setInterval(renew, CLOSING_RENEWED_MS);
+  return () => {
+    clearInterval(timer);
+    try {
+      localStorage.removeItem(mark);
+    } catch {
+      // refused or absent
+    }
+  };
+};
+
+/** Read from the storage each time: a notice between tabs may come after the request has left. */
+const isMarkedClosing = (server: string): boolean => {
+  try {
+    return Object.keys(localStorage).some((key) => key.startsWith(`${CLOSING_MARK} ${server} `) && isAlive(localStorage.getItem(key)));
+  } catch {
+    return false;
+  }
+};
+
+/** What another tab closes is the session of the cookie: a token is of the page that holds it. */
+const isClosing = (server: string, withCookie: boolean): boolean => closing.has(server) || (withCookie && isMarkedClosing(server));
+
+/** Until the server answers, the session that is being closed would still be served: nobody asks with it, in any tab. */
+export const sessionIsClosing = (config: Pick<ApiConfig, 'baseUrl' | 'useGatewayCookie'>): boolean =>
+  isClosing(sessionHostOf(config.baseUrl), config.useGatewayCookie);
 
 /** What the console answers to a request made while its session is being closed. */
 export const SESSION_IS_CLOSING =
@@ -212,7 +268,11 @@ export function logoutGatewaySession(baseUrl: string): Promise<ApiExecutionResul
   const server = sessionHostOf(baseUrl);
   const underWay = closing.get(server);
   if (underWay) return underWay;
-  const closed = askToCloseSession(baseUrl).finally(() => closing.delete(server));
+  const unmark = markClosing(server);
+  const closed = askToCloseSession(baseUrl).finally(() => {
+    closing.delete(server);
+    unmark();
+  });
   closing.set(server, closed);
   return closed;
 }
@@ -327,18 +387,17 @@ export async function executeMnemosineRequest(
   }
 
   // Asked of the address the request goes to, whatever the base says.
-  if (closing.has(serverOf(url))) {
-    return {
-      ok: false,
-      status: 0,
-      durationMs: Math.round(performance.now() - started),
-      url,
-      method: normalizedMethod,
-      headers: {},
-      data: null,
-      error: SESSION_IS_CLOSING,
-    };
-  }
+  const whileClosing = (): ApiExecutionResult => ({
+    ok: false,
+    status: 0,
+    durationMs: Math.round(performance.now() - started),
+    url,
+    method: normalizedMethod,
+    headers: {},
+    data: null,
+    error: SESSION_IS_CLOSING,
+  });
+  if (isClosing(serverOf(url), config.useGatewayCookie)) return whileClosing();
 
   try {
     const hasBody = body !== undefined && normalizedMethod !== 'GET' && normalizedMethod !== 'HEAD';
@@ -361,6 +420,8 @@ export async function executeMnemosineRequest(
     });
     let parsed: unknown;
     const text = await bodyOf(response);
+    // What was on its way when the session began to be closed is not given either, though its notice has not come yet.
+    if (response.ok && config.useGatewayCookie && isClosing(serverOf(url), true)) return whileClosing();
     try {
       parsed = text ? JSON.parse(text) : null;
     } catch {

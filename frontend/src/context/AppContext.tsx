@@ -277,11 +277,10 @@ export const useApp = () => {
 };
 
 const EMPTY_LIVE_ENTITY: PortfolioEntity = {
+  // With no entity read, its jurisdiction, its framework and its currency are not known either: blank, as the API leaves them.
+  ...entityFromApi({}),
   entity_id: '',
   name: 'Sin entidad sincronizada (API en Vivo)',
-  jurisdiction: 'MX',
-  gaap: 'NIF',
-  currency: 'MXN',
   is_active: true,
   current_period: null,
   ended_open_periods: 0,
@@ -299,6 +298,9 @@ const EMPTY_LIVE_CLOSE_STATUS: PeriodCloseStatus = {
   warnings: [],
   checks: [],
 };
+
+/** What stands for the name of a period that neither the portfolio nor the list of periods gives. */
+const PERIOD_NOT_NAMED = '(nombre no leído)';
 
 /** The server and the person a request goes to. A renewed token of the same person is the same connection. */
 const connectionOf = (config: ApiConfig): string =>
@@ -370,7 +372,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [accounts, setAccounts] = useState<AccountItem[]>(() => (isInitialLive ? [] : DEMO_ACCOUNTS));
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>(() => (isInitialLive ? [] : DEMO_JOURNAL_ENTRIES));
   const [extraPostedEntries, setExtraPostedEntries] = useState<JournalEntry[]>([]);
-  const [closeStatus, setCloseStatus] = useState<PeriodCloseStatus>(() =>
+  /** The diagnosis of the close as it was read, without what the portfolio says of its period: see `closeStatus`. */
+  const [diagnosis, setDiagnosis] = useState<PeriodCloseStatus>(() =>
     isInitialLive ? EMPTY_LIVE_CLOSE_STATUS : DEMO_CLOSE_STATUS,
   );
   const [bankLines, setBankLines] = useState<BankStatementLine[]>(() => (isInitialLive ? [] : DEMO_BANK_LINES));
@@ -438,7 +441,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAccounts([]);
     setJournalEntries([]);
     setExtraPostedEntries([]);
-    setCloseStatus(EMPTY_LIVE_CLOSE_STATUS);
+    setDiagnosis(EMPTY_LIVE_CLOSE_STATUS);
     setBankLines([]);
     setCustomers([]);
     setVendors([]);
@@ -475,7 +478,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAccounts(DEMO_ACCOUNTS);
     setJournalEntries(DEMO_JOURNAL_ENTRIES);
     setExtraPostedEntries([]);
-    setCloseStatus(DEMO_CLOSE_STATUS);
+    setDiagnosis(DEMO_CLOSE_STATUS);
     setBankLines(DEMO_BANK_LINES);
     setCustomers(DEMO_CUSTOMERS);
     setVendors(DEMO_VENDORS);
@@ -540,14 +543,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [clearEntityRows, keepConfig, newReading, resetToLiveEmptyState, restoreDemoState],
   );
 
-  /** Whoever was reading leaves: neither what was read nor the entity that was chosen waits for the next one. */
-  const leave = useCallback(() => {
+  /**
+   * A session ends, whoever says it: the person here or in another tab, the browser, or the API with a 401. Neither
+   * what was read nor the entity that was chosen waits for the next one, on screen or in this browser.
+   */
+  const leave = useCallback((reads: ListReads = {}) => {
     sessionsRef.current++;
     if (configRef.current.mode !== 'live') return;
     resetToLiveEmptyState();
+    putReads(reads);
     newReading();
     keepConfig({ ...configRef.current, entityId: '' });
-  }, [keepConfig, newReading, resetToLiveEmptyState]);
+  }, [keepConfig, newReading, putReads, resetToLiveEmptyState]);
 
   /**
    * Closes the session of the gateway. Nothing read with it stays on screen, the entities included, nor
@@ -602,13 +609,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (asked.reading === readingRef.current) notify('La sesión se renovó mientras se consultaba. Sincroniza otra vez.', 'info');
         return;
       }
-      sessionsRef.current++;
-      resetToLiveEmptyState();
-      putReads(NOTHING_READ);
-      newReading();
+      leave(NOTHING_READ);
       notify('La sesión terminó o ya no es válida, y lo que se había leído con ella se retiró. Inicia sesión y sincroniza otra vez.', 'error');
     },
-    [newReading, notify, putReads, resetToLiveEmptyState],
+    [leave, notify],
   );
 
   /**
@@ -676,6 +680,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       EMPTY_LIVE_ENTITY,
     [entities, apiConfig.entityId, apiConfig.mode],
   );
+
+  /**
+   * The state of the close, with what the portfolio says of its period. That is read from the portfolio each time and
+   * kept nowhere else, so it goes with it when the API refuses it, before or after the diagnosis (MNE-001-1440).
+   */
+  const closeStatus = useMemo<PeriodCloseStatus>(() => {
+    const period = apiConfig.mode === 'live' ? activeEntity.current_period : null;
+    return period?.id && period.id === diagnosis.period_id
+      ? { ...diagnosis, period_name: period.name || diagnosis.period_name, period_status: period.status || diagnosis.period_status }
+      : diagnosis;
+  }, [activeEntity, apiConfig.mode, diagnosis]);
 
   const bankAccounts = useMemo(
     () =>
@@ -862,36 +877,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       show();
       // Until its own answer comes, the state of the close is not known.
-      setCloseStatus(EMPTY_LIVE_CLOSE_STATUS);
+      setDiagnosis(EMPTY_LIVE_CLOSE_STATUS);
 
       // Sync real fiscal period close status instead of keeping demo period_id
-      /** The current period, as the portfolio says it: asked each time, since it may be refused while the rest is on its way. */
-      const currentPeriod = () => {
-        const known = rowsOf(portRes).map(entityFromApi);
-        return (known.find((e) => e.entity_id === effectiveConfig.entityId) ?? known[0])?.current_period;
-      };
+      const known = rowsOf(portRes).map(entityFromApi);
+      const currentPeriod = (known.find((e) => e.entity_id === effectiveConfig.entityId) ?? known[0])?.current_period;
       const livePeriods = rowsOf(periodsRes);
-      const targetPeriodId = currentPeriod()?.id ?? ((livePeriods.find((p) => p.status === 'open') ?? livePeriods[0])?.id as string | undefined);
+      const targetPeriodId = currentPeriod?.id ?? ((livePeriods.find((p) => p.status === 'open') ?? livePeriods[0])?.id as string | undefined);
       if (isUuid(targetPeriodId)) {
         const shownIn = readingRef.current;
         const closeRes = await ask(effective, `/v1/fiscal-periods/${targetPeriodId}/close-status`);
         if (outdated()) return;
         // A list refused meanwhile took the others off the screen with it.
         if (shownIn !== readingRef.current) show();
-        const current = currentPeriod();
+        // What the portfolio says of the period is not copied here (`closeStatus`): only what the list of periods says.
         if (closeRes.ok && (closeRes.data as { data?: PeriodCloseStatus })?.data) {
           const listed = rowsOf(periodsRes).find((p) => p.id === targetPeriodId);
-          setCloseStatus(
+          setDiagnosis(
             closeStatusFromApi((closeRes.data as { data: ApiRow }).data, {
               id: targetPeriodId,
-              name: current?.name ?? String(listed?.period_name ?? targetPeriodId),
-              status: current?.status ?? periodStatusFromApi(listed?.status),
+              name: String(listed?.period_name || PERIOD_NOT_NAMED),
+              status: periodStatusFromApi(listed?.status) || NOT_READ,
             }),
           );
           putReads({ ...readsRef.current, close: 'whole' });
         } else {
-          // Only the period the portfolio says, which goes with it: what the list of periods says is recorded with the diagnosis.
-          setCloseStatus(current ? { ...EMPTY_LIVE_CLOSE_STATUS, period_id: current.id, period_name: current.name } : EMPTY_LIVE_CLOSE_STATUS);
+          // What the list of periods says is recorded with the diagnosis, and there is none.
+          setDiagnosis({ ...EMPTY_LIVE_CLOSE_STATUS, period_id: targetPeriodId });
           putReads({ ...readsRef.current, close: 'failed' });
         }
       }
@@ -1034,7 +1046,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resolveBlockerDemo = useCallback(
     (code: string) => {
       if (!onlyInDemo()) return;
-      setCloseStatus((prev) => {
+      setDiagnosis((prev) => {
         const target = prev.blockers.find((b) => b.code === code);
         if (!target) return prev;
         const remaining = prev.blockers.filter((b) => b.code !== code);
@@ -1080,7 +1092,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
       const nextStatus = mode === 'soft' ? 'soft_closed' : 'hard_closed';
-      setCloseStatus((prev) => ({ ...prev, period_status: nextStatus }));
+      setDiagnosis((prev) => ({ ...prev, period_status: nextStatus }));
       setEntities((prev) =>
         prev.map((e) =>
           e.entity_id === activeEntity.entity_id && e.current_period

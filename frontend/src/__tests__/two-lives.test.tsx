@@ -1,9 +1,12 @@
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AppProvider, useApp } from '@/context/AppContext';
+import { AccountingPage } from '@/pages/AccountingPage';
 import { ApiExplorerPage } from '@/pages/ApiExplorerPage';
-import { API_CONFIG_STORAGE_KEY } from '@/services/mnemosine-api';
+import { ProfileApproverPage } from '@/pages/profiles/ProfileApproverPage';
+import { ProfileBoardPage } from '@/pages/profiles/ProfileBoardPage';
+import { API_CONFIG_STORAGE_KEY, SESSION_IS_CLOSING } from '@/services/mnemosine-api';
 
 // MNE-001-1440: a request has two lives. What its answer says of the access is of its session; its rows are of the
 // entity and the sync they were asked for. This is the table of what each answer does, by what is on screen when it
@@ -33,6 +36,11 @@ let turn: string;
 let late: (path: string) => boolean;
 /** Of these paths the status and the headers arrive, and then the body breaks off or never ends. */
 let broken: (path: string) => 'cut' | 'stalled' | undefined;
+/** How the server answers a request to close the session, and which paths of the API give nothing. */
+let logout: () => Promise<Response>;
+let empty: string[];
+/** Whether a period has something that blocks its close. */
+let blocked: boolean;
 const PARTIAL = '{"data":[{"id":"PARTIAL"},';
 const partial = (how: 'cut' | 'stalled') =>
   new ReadableStream({
@@ -52,6 +60,13 @@ const sync = () => act(async () => { void app.syncFromLiveApi(); });
 const explore = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: /Ejecutar en API en Vivo/ })); });
 const free = (waiting: Array<() => void>) => act(async () => { waiting.forEach((answer) => answer()); await Promise.resolve(); });
 const text = () => document.body.textContent ?? '';
+/** What this browser remembers. */
+const kept = () => JSON.stringify({ ...window.localStorage });
+const remember = (config: object = {}) =>
+  window.localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify({ mode: 'live', baseUrl: 'http://localhost:3000', entityId: A, language: 'es-MX', useGatewayCookie: true, ...config }));
+/** The headers of what was asked of the API since that call. */
+const askedSince = (from: number) => vi.mocked(fetch).mock.calls.slice(from).filter(([url]) => new URL(String(url), 'http://localhost').pathname.startsWith('/v1/')).map(([, init]) => new Headers(init?.headers));
+const calls = () => vi.mocked(fetch).mock.calls.length;
 
 /** Whose are the rows of each list that is on screen. `firm` lists stay from one entity to the next. */
 const seen = () => ({
@@ -67,26 +82,27 @@ const LIST: Record<string, keyof Seen> = { '/v1/portfolio': 'portfolio', '/v1/we
 
 beforeEach(() => {
   [says, holds, held, turn, late, broken] = [() => 200, () => false, [], 'first', () => false, () => undefined];
+  [logout, empty, blocked] = [async () => new Response('{}'), [], true];
   window.localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify({ mode: 'live', baseUrl: 'http://localhost:3000', entityId: A, language: 'es-MX', useGatewayCookie: true }));
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = new URL(url, 'http://localhost').pathname;
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (path.startsWith('/kb/')) return reply(path.includes('openapi') ? OPERATIONS : []);
-    if (path === '/auth/logout') return reply({});
+    if (path === '/auth/logout') return logout();
     const [answer, when, breaks] = [says(path), late(path) ? 'late' : turn, broken(path)];
     const name = new Headers(init.headers).get('x-entity-id') === B ? 'B' : 'A';
     if (holds(path)) await new Promise<void>((go) => held.push(go));
     if (answer === 'network') throw new TypeError('Failed to fetch');
     if (breaks) return new Response(partial(breaks), { status: answer });
     if (answer !== 200) return reply({ error: { message: `refused ${answer}` } }, answer);
-    if (path === CLOSE) return reply({ data: { can_close: false, blocking_issues: [`${when} ${name}`] } });
+    if (path === CLOSE) return reply({ data: blocked ? { can_close: false, blocking_issues: [`${when} ${name}`] } : { can_close: true, blocking_issues: [] } });
     const data = {
       '/v1/portfolio': [A, B].map((entity_id, i) => ({ entity_id, name: `${when} ${'AB'[i]}`, is_active: true, current_period: { id: PERIOD, name: `${when} period of the portfolio`, status: 'open' } })),
       '/v1/fiscal-periods': [{ id: PERIOD, period_name: `${when} period of the list`, status: 'open' }],
       '/v1/webhooks': [{ id: 'wh', url: when, events: [], is_active: true }],
       '/v1/admin/integrations': [{ provider: when }],
       '/v1/invoices': [{ id: 'inv', invoice_number: `${when} ${name}`, status: 'paid' }],
-    }[path] ?? [];
+    }[empty.includes(path) ? '' : path] ?? [];
     return reply({ data, pagination: { total_count: data.length } });
   }));
 });
@@ -166,10 +182,11 @@ describe('an answer that arrives with something else on screen', { timeout: 120_
         }
         expect(app.liveSyncing).toBe(false);
 
-        // And the next one, in the session of now, reads everything again.
+        // And the next one, in the session of now, reads everything again. After a 401 no entity is remembered, so it is the first.
+        expect([answer, app.apiConfig.entityId, kept().includes(B)]).toEqual([answer, ...(ended ? ['', false] : [app.apiConfig.entityId, entity === 'B'])]);
         turn = 'again';
         await sync();
-        expect([answer, seen()]).toEqual([answer, all('again', entity)]);
+        expect([answer, seen()]).toEqual([answer, all('again', ended ? 'A' : entity)]);
         cleanup();
         window.localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify({ mode: 'live', baseUrl: 'http://localhost:3000', entityId: A, language: 'es-MX', useGatewayCookie: true }));
         turn = 'first';
@@ -266,6 +283,7 @@ describe('whose session it is', { timeout: 60_000 }, () => {
     [says, holds, held] = [() => 200, () => false, []];
     await first();
     expect(seen()).toEqual(NOTHING);
+    await act(async () => app.setActiveEntityId(B));
     await sync();
     expect(seen()).toEqual(all('next', 'B'));
     await free(second);
@@ -413,5 +431,294 @@ describe('an answer whose body does not arrive whole', { timeout: 60_000 }, () =
     await sync();
     expect(seen()).toEqual({ ...all('next'), invoices: [] });
     expect(app.listReads.invoices).toBe('failed');
+  });
+});
+
+describe('another tab of this browser closes the session', { timeout: 120_000 }, () => {
+  /** Its own memory over the same storage and the same cookie: a copy of the modules, with its own provider. */
+  let there: ReturnType<typeof useApp>;
+  /** What it wrote for the other tabs: the browser tells of it after it is written, when `tell` says. */
+  let notices: Array<{ key: string; newValue: string }>;
+  const tell = () => act(async () => { notices.splice(0).forEach((notice) => window.dispatchEvent(new StorageEvent('storage', notice))); });
+  const openThere = async () => {
+    vi.resetModules();
+    const { AppProvider: Provider, useApp: use } = await import('@/context/AppContext');
+    const Other = () => { there = use(); return null; };
+    render(<Provider><Other /></Provider>);
+  };
+  /** It starts to close it, and the server takes its time. */
+  const closeThere = async () => {
+    let answer!: (r: Response) => void;
+    logout = () => new Promise((done) => { answer = done; });
+    await act(async () => { void there.signOut(); });
+    return (status = 200) => act(async () => { answer(new Response('{}', { status })); });
+  };
+  beforeEach(() => {
+    notices = [];
+    const set = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function setItem(this: Storage, key: string, newValue: string) {
+      set.call(this, key, newValue);
+      if (key.includes('signed_out')) notices.push({ key, newValue });
+    });
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+  /** Neither a sync nor the explorer asks anything, and the page says why. */
+  const asksNothing = async () => {
+    const from = calls();
+    await sync();
+    expect(text()).toContain(SESSION_IS_CLOSING);
+    await explore();
+    expect(askedSince(from)).toEqual([]);
+    expect(seen()).toEqual(NOTHING);
+    expect(app.liveSyncing).toBe(false);
+  };
+
+  it.each([200, 500])('between its two notices nothing is read with it, by a sync nor by the explorer, until the server answers %i', async (status) => {
+    await start('/v1/invoices');
+    await openThere();
+    const end = await closeThere();
+    await tell();
+    expect(seen()).toEqual(NOTHING);
+    await asksNothing();
+    await end(status);
+    await tell();
+    expect(seen()).toEqual(NOTHING);
+    turn = 'next';
+    await sync();
+    expect(seen()).toEqual(all('next'));
+  });
+
+  it('nor before the first notice comes: the row of a read on its way does not enter', async () => {
+    await start('/v1/invoices');
+    await openThere();
+    [turn, holds] = ['late', (path) => path === '/v1/invoices'];
+    await explore();
+    const end = await closeThere();
+    const from = calls();
+    await free(held);
+    expect(text()).not.toContain('late A');
+    holds = () => false;
+    await sync();
+    await explore();
+    expect(askedSince(from)).toEqual([]);
+    expect(text()).not.toContain('late');
+    await tell();
+    expect(seen()).toEqual(NOTHING);
+    await end();
+  });
+
+  it('nor in a tab that is opened, or loaded again, meanwhile', async () => {
+    await openThere();
+    const end = await closeThere();
+    for (let load = 0; load < 2; load++) {
+      remember();
+      open('/v1/invoices');
+      await screen.findByRole('button', { name: /Ejecutar en API en Vivo/ });
+      await asksNothing();
+      cleanup();
+    }
+    await end();
+    remember();
+    open('/v1/invoices');
+    await sync();
+    expect(seen()).toEqual(all('first'));
+  });
+
+  it('two tabs that close it at once: this one waits for the other', async () => {
+    await start('/v1/invoices');
+    await openThere();
+    const end = await closeThere();
+    logout = async () => new Response('{}');
+    await act(async () => { await app.signOut(); });
+    await asksNothing();
+    await end();
+    await sync();
+    expect(seen()).toEqual(all('first'));
+  });
+
+  it.each([['another server', { baseUrl: 'http://other.example' }], ['a token', { useGatewayCookie: false }]])('a tab with %s goes on as it was', async (_name, own) => {
+    await openThere();
+    const end = await closeThere();
+    remember(own);
+    await start('/v1/invoices');
+    await tell();
+    expect(seen()).toEqual(all('first'));
+    turn = 'next';
+    await sync();
+    expect(seen()).toEqual(all('next'));
+    await explore();
+    expect(text()).toContain('HTTP 200');
+    await end();
+    await tell();
+    expect(seen()).toEqual(all('next'));
+  });
+});
+
+describe('a session that ended leaves no entity behind', { timeout: 60_000 }, () => {
+  const PATHS = ['/v1/portfolio', '/v1/invoices', '/v1/webhooks', CLOSE];
+  const copied = async (): Promise<string> => {
+    const write = vi.fn();
+    vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator), { clipboard: { writeText: write } }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Copiar curl/ })); });
+    return String(write.mock.calls[0][0]);
+  };
+  const noEntity = async () => {
+    expect(seen()).toEqual(NOTHING);
+    expect(app.apiConfig.entityId).toBe('');
+    expect(kept()).not.toMatch(new RegExp(`${A}|${B}`));
+    expect(await copied()).toMatch(/^curl(?![^]*(X-Entity-Id|1111|2222))/);
+    [says, broken] = [() => 200, () => undefined];
+    const from = calls();
+    await explore();
+    expect(askedSince(from).map((headers) => headers.get('x-entity-id'))).toEqual([null]);
+  };
+
+  it.each(PATHS.flatMap((path) => ([undefined, 'cut', 'stalled'] as const).flatMap((how) => ['', A].map((entityId) => [path, how ?? 'whole', entityId ? 'one chosen' : 'none chosen', how, entityId] as const))))(
+    'a sync, 401 on %s, with its body %s and %s before',
+    async (path, _body, _before, how, entityId) => {
+      remember({ entityId });
+      open('/v1/invoices');
+      await screen.findByRole('button', { name: /Copiar curl/ });
+      [says, broken] = [(asked) => (asked === path ? 401 : 200), (asked) => (asked === path ? how : undefined)];
+      await sync();
+      await waitFor(() => expect(text()).toContain('La sesión terminó o ya no es válida'), { timeout: 10_000 });
+      await waitFor(() => expect(app.liveSyncing).toBe(false), { timeout: 10_000 });
+      await noEntity();
+    },
+  );
+
+  it.each([undefined, 'cut'] as const)('the explorer, 401 with its body %s', async (how) => {
+    await start('/v1/invoices');
+    [says, broken] = [() => 401, () => how];
+    await explore();
+    await noEntity();
+  });
+
+  it('every way a session ends leaves the same in this browser', async () => {
+    const elsewhere = () => window.dispatchEvent(new StorageEvent('storage', { key: 'console_signed_out_v1', newValue: JSON.stringify(['localhost', 1]) }));
+    const back = () => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    const refused = async () => { says = () => 401; await app.syncFromLiveApi(); };
+    const left: string[] = [];
+    for (const end of [() => app.signOut(), elsewhere, back, refused]) {
+      remember();
+      await start();
+      await act(async () => { await end(); });
+      left.push(JSON.stringify([kept(), app.apiConfig, seen(), app.closeStatus, app.activeEntity]));
+      cleanup();
+      says = () => 200;
+    }
+    expect(new Set(left).size).toBe(1);
+    expect(left[0]).not.toContain(A);
+  });
+
+  it('a 401 of a token that was renewed since keeps the entity', async () => {
+    remember({ useGatewayCookie: false, entityId: B });
+    const token = (iat: number) => `x.${btoa(JSON.stringify({ sub: 'ana', iat }))}.firma${iat}`;
+    open('/v1/invoices');
+    await act(async () => app.updateApiConfig({ token: token(1) }));
+    await sync();
+    [says, holds] = [() => 401, () => true];
+    await explore();
+    await act(async () => app.updateApiConfig({ token: token(2) }));
+    await free(held);
+    expect(seen()).toEqual(all('first', 'B'));
+    expect(app.apiConfig.entityId).toBe(B);
+    expect(kept()).toContain(B);
+  });
+});
+
+describe('what the portfolio says of a period goes with the portfolio', { timeout: 120_000 }, () => {
+  const PORTFOLIO = '/v1/portfolio';
+  /** The three pages that name the period, beside the explorer that is refused. */
+  const openPages = async () => {
+    render(<MemoryRouter initialEntries={[`/?op=${encodeURIComponent(PORTFOLIO)}`]}><AppProvider><Probe /><AccountingPage /><ProfileApproverPage /><ProfileBoardPage /><ApiExplorerPage /></AppProvider></MemoryRouter>);
+    fireEvent.click(screen.getByRole('tab', { name: /Diagnóstico de cierre/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Borradores IA/ }));
+    await screen.findByRole('button', { name: /Ejecutar en API en Vivo/ });
+  };
+  /** The report to the board, as its file says it. */
+  const file = async (): Promise<string> => {
+    const blobs: Blob[] = [];
+    URL.createObjectURL = (blob) => (blobs.push(blob as Blob), 'blob:x');
+    URL.revokeObjectURL = () => undefined;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    fireEvent.click(screen.getByRole('button', { name: /Descargar Board Pack/ }));
+    click.mockRestore();
+    return new Promise((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(String(reader.result));
+      reader.readAsText(blobs[0]);
+    });
+  };
+  const everywhere = async () => [text(), await file(), JSON.stringify([app.closeStatus.period_name, app.closeStatus.period_status])].join('\n');
+
+  beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
+
+  it.each(
+    (['before', 'after'] as const).flatMap((when) => (['another entity', 'the same entity'] as const).flatMap((entity) => ([200, 500] as const).flatMap((close) => [true, false].flatMap((block) => [true, false].map((named) => [when, entity, close, block, named] as const))))),
+  )('a 403 %s the diagnosis, asked with %s on screen; the close answers %i, blocked: %s, and the list of periods names it: %s', async (when, entity, close, block, named) => {
+    [blocked, empty] = [block, named ? [] : ['/v1/fiscal-periods']];
+    await openPages();
+    await sync();
+    expect(await everywhere()).toContain('first period of the portfolio');
+
+    // The explorer asks for the portfolio, which will be refused, and the answer waits.
+    [says, holds] = [() => 403, () => true];
+    await explore();
+    const refusal = held;
+    [says, holds, held, turn] = [(path) => (path === CLOSE ? close : 200), () => false, [], 'second'];
+    if (entity === 'another entity') await act(async () => app.setActiveEntityId(B));
+    holds = (path) => when === 'before' && path === CLOSE;
+    await sync();
+    const diagnosis = held;
+    holds = () => false;
+    if (when === 'after') expect(await everywhere()).toContain('second period of the portfolio');
+    await free(refusal);
+    await free(diagnosis);
+
+    expect(seen().portfolio).toEqual([]);
+    const said = await everywhere();
+    expect(said).not.toContain('of the portfolio');
+    expect(said).not.toContain(PERIOD);
+    // The rest of the diagnosis is of its own route, and stays with the entity it was read for.
+    const isLeft = close === 200 && (entity === 'another entity' || when === 'before');
+    expect(app.closeStatus).toMatchObject(
+      isLeft
+        ? { period_name: named ? 'second period of the list' : '(nombre no leído)', period_status: named ? 'open' : '—', can_close: !block }
+        : { period_name: 'Sin periodo fiscal sincronizado', period_status: '', can_close: false },
+    );
+    expect(seen().close).toEqual(isLeft && block ? [`second ${entity === 'another entity' ? 'B' : 'A'}`] : []);
+    if (isLeft) expect(said).toContain(`${block ? 'cierre definitivo de' : 'Periodo'} ${app.closeStatus.period_name}`);
+
+    // And with the portfolio read again, its name is back.
+    [says, turn] = [() => 200, 'third'];
+    await sync();
+    expect(await everywhere()).toContain('third period of the portfolio');
+  });
+
+  it('without the portfolio no currency, framework nor jurisdiction is put in its place, in the page nor in the file', async () => {
+    await openPages();
+    says = (path) => (path === PORTFOLIO ? 403 : 200);
+    await sync();
+    expect(seen()).toEqual({ ...all('first'), portfolio: [] });
+    expect(app.activeEntity).toMatchObject({ entity_id: '', currency: '', gaap: '', jurisdiction: '' });
+    expect(await file()).not.toMatch(/MXN|NIF/);
+  });
+
+  it('a portfolio that moved to another period does not name the diagnosis of the one before', async () => {
+    empty = ['/v1/fiscal-periods'];
+    await openPages();
+    await sync();
+    const other = PERIOD.replaceAll('3', '4');
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const response = await real(url, init);
+      return String(url).endsWith(PORTFOLIO) ? new Response((await response.text()).replaceAll(PERIOD, other)) : response;
+    });
+    [turn, holds] = ['next', (path) => path !== PORTFOLIO];
+    await sync();
+    expect(seen().portfolio).toEqual(['next A', 'next B']);
+    expect(app.closeStatus.period_name).toBe('(nombre no leído)');
+    await free(held);
   });
 });

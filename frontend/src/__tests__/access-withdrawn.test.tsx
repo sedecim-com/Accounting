@@ -32,7 +32,7 @@ const rowsOf = (id: string): Record<string, unknown[]> => {
     '/v1/ai/drafts': [{ id: 'draft-1', status: 'pending_review', ai_confidence: '0.90', ai_reasoning: `${s} razón`, created_at: '2026-12-15T10:00:00.000Z', payload: { entry_date: '2026-12-15', description: `${s} borrador`, lines: [] } }],
     '/v1/ai/questions': [{ id: 'q-1', status: 'pending', question: `${s} pregunta`, context: s, created_at: '2026-12-15T10:00:00.000Z' }],
     '/v1/webhooks': [{ id: 'wh-1', url: `https://${s}.example.test/`, events: ['x'], is_active: true }],
-    '/v1/admin/integrations': [{ provider: 'pac', name: `${s} integración`, category: 'x', status: 'ok', description: s }],
+    '/v1/admin/integrations': [{ provider: 'pac', name: `${s} integración`, category: 'x', status: 'ok', description: s, note: `${s} nota` }],
   };
 };
 const LISTS = Object.keys(rowsOf(A));
@@ -57,7 +57,11 @@ const OPERATIONS = [
   operation('op-invoices', '/v1/invoices', [{ name: 'customer_id', in: 'query', required: false }]),
   operation('op-invoice', '/v1/invoices/{id}', [{ name: 'id', in: 'path', required: true }]),
   operation('op-config', '/v1/admin/config'),
+  operation('firm /v1/portfolio', '/v1/portfolio', [], ['accounts:read', 'journal_entries:read']),
+  operation('firm /v1/webhooks', '/v1/webhooks', [], ['settings:manage']),
+  operation('firm /v1/admin/integrations', '/v1/admin/integrations', [], ['settings:manage']),
 ];
+const COMMANDS = [{ path: 'entry show', description: 'x', aliases: [], dominioCode: '01', risk: 'lectura', arguments: [{ name: 'entry_id', required: true, description: '' }], options: [], linkedFichas: [] }];
 
 /** Of the person whose session the browser holds: the companies, and what the API answers instead of a list. */
 let companies: string[];
@@ -71,6 +75,8 @@ let empty: string[];
 let sent: RequestInit[];
 /** Whether the reason of a refusal quotes the address that was asked. */
 let quotes: boolean;
+/** Whether each datum says which route it came from: «SECRETO-A asiento» is then «SECRETO-A asiento</v1/journal-entries>». */
+let traced: boolean;
 
 const text = () => document.body.textContent ?? '';
 const html = () => document.documentElement.outerHTML;
@@ -107,11 +113,15 @@ beforeEach(() => {
   empty = [];
   sent = [];
   quotes = false;
+  traced = false;
   remember();
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = new URL(url, 'http://localhost').pathname;
-    const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-    if (path.startsWith('/kb/')) return answer(path.includes('openapi') ? OPERATIONS : []);
+    const answer = (body: unknown, status = 200) => {
+      const written = JSON.stringify(body);
+      return new Response(traced ? written.replace(/"[^"]*SECRETO-[AB][^"]*(?=")/g, `$&<${path}>`) : written, { status });
+    };
+    if (path.startsWith('/kb/')) return answer(path.includes('openapi') ? OPERATIONS : path.includes('cli-catalog') ? COMMANDS : []);
     sent.push(init);
     const headers = new Headers(init.headers);
     const refusal = refuses(path, headers.get('authorization') ?? '');
@@ -123,6 +133,7 @@ beforeEach(() => {
     if (path === '/v1/portfolio') return answer({ data: theirs.map(entity) });
     const id = headers.get('x-entity-id') || theirs[0];
     if (path.endsWith('/close-status')) return answer({ data: { can_close: false, blocking_issues: [`SECRETO-${id === A ? 'A' : 'B'} bloqueo`] } });
+    if (traced && path === '/v1/fiscal-periods') return answer({ data: [{ id: PERIOD, period_name: `SECRETO-${id === A ? 'A' : 'B'} periodo`, status: 'open' }] });
     const data = path === '/v1/fiscal-periods' || empty.includes(path) ? [] : (rowsOf(id)[path] ?? { id: `${path} SECRETO-A` });
     return answer({ data, pagination: { total_count: Array.isArray(data) ? data.length : 1 } });
   }));
@@ -626,6 +637,95 @@ describe('another company on screen', { timeout: 60_000 }, () => {
       await go(path);
       for (const each of screen.queryAllByRole('tab')) { fireEvent.click(each); expect(found(/SECRETO-A(?! entidad)/)).toEqual([]); }
       expect(found(/SECRETO-A(?! entidad)/)).toEqual([]);
+    }
+  });
+});
+
+describe('nothing that came from a list outlives its refusal, wherever it was copied', { timeout: 240_000 }, () => {
+  const CLOSE = `/v1/fiscal-periods/${PERIOD}/close-status`;
+  const SOURCES = ['/v1/portfolio', '/v1/fiscal-periods', CLOSE, ...LISTS];
+  /** What only that list gives and is not text that a trace can be added to. */
+  const IDS: Record<string, string> = { '/v1/portfolio': 'EAA200101AB1', '/v1/customers': 'CLI190202BB2', '/v1/vendors': 'PRD180303CC3', '/v1/xml/pre-registrations': 'PRV190101AA1', '/v1/payroll/pay-periods': '2026-12-16 → 2026-12-31' };
+  const PAGES = ['/', '/comercial', '/fiscal', '/contabilidad', '/informes', '/bancos', '/activos', '/nomina', '/administracion', '/asistencia-ia', '/perfil/capturista', '/perfil/configurador', '/perfil/ingesta-ocr', '/perfil/ejecutivo', '/perfil/consejo', '/perfil/autorizador', '/ajustes', '/herramientas/api', '/herramientas/cli'];
+  /** Every page, tab and form of a new row, with what its fields hold and the files it gives. */
+  const everything = async (): Promise<string> => {
+    const said: string[] = [];
+    const files: Blob[] = [];
+    URL.createObjectURL = (blob) => (files.push(blob as Blob), 'blob:x');
+    URL.revokeObjectURL = () => undefined;
+    const names = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function click(this: HTMLAnchorElement) { said.push(this.download); });
+    const look = () => said.push(html(), document.title, ...Array.from(document.querySelectorAll('input, textarea'), (field) => (field as HTMLInputElement).value));
+    for (const path of PAGES) {
+      await go(path);
+      look();
+      for (const each of screen.queryAllByRole('tab')) { fireEvent.click(each); look(); }
+      // The forms that choose from a list.
+      for (const form of screen.queryAllByRole('button', { name: /^(Nuev[ao]|Calcular|Agregar|Registrar) / })) { fireEvent.click(form); look(); }
+      for (const file of screen.queryAllByRole('button', { hidden: true, name: /Descargar Board Pack|Exportar paquete/ })) fireEvent.click(file);
+    }
+    names.mockRestore();
+    expect(files).toHaveLength(2);
+    for (const file of files) said.push(await new Promise<string>((done) => { const reader = new FileReader(); reader.onload = () => done(String(reader.result)); reader.readAsText(file); }));
+    said.push(JSON.stringify({ ...window.localStorage }));
+    return said.join('\n').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+  };
+  /** The routes that what is said came from. */
+  const sources = (said: string) => SOURCES.filter((path) => said.includes(`<${path}>`) || said.includes(IDS[path] ?? '\0'));
+
+  it('the trace finds every list while it is read', async () => {
+    traced = true;
+    await read('/');
+    // The name of the period is the one of the portfolio when both give it.
+    expect(sources(await everything())).toEqual(SOURCES.filter((path) => path !== '/v1/fiscal-periods'));
+  });
+
+  it.each(SOURCES)('the next sync, 403 on %s', async (path) => {
+    traced = true;
+    await read('/');
+    refuses = only(403, path);
+    await sync();
+    const left = sources(await everything());
+    // Of the period, the list gives the name only when the portfolio does not.
+    expect(left).toEqual(SOURCES.filter((source) => source !== path && (source !== '/v1/fiscal-periods' || path === '/v1/portfolio')));
+  });
+
+  it.each(['/v1/portfolio', '/v1/webhooks', '/v1/admin/integrations'])('the explorer, 403 on %s, asked for one company and answered with another on screen', async (path) => {
+    traced = true;
+    companies = [A, B];
+    await read(`/herramientas/api?op=${encodeURIComponent(`firm ${path}`)}`);
+    [refuses, holds] = [everywhere(403), () => true];
+    await press(/Ejecutar en API en Vivo/);
+    const refusal = held;
+    [refuses, holds, held] = [() => undefined, () => false, []];
+    await go('/ajustes');
+    fireEvent.mouseDown(screen.getByLabelText(/Entidad activa/));
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: new RegExp(B) })); });
+    await sync();
+    await act(async () => { refusal.forEach((answer) => answer()); });
+    const lost = path === '/v1/portfolio' ? [path] : ['/v1/webhooks', '/v1/admin/integrations'];
+    expect(sources(await everything())).toEqual(SOURCES.filter((source) => !lost.includes(source) && (source !== '/v1/fiscal-periods' || path === '/v1/portfolio')));
+  });
+
+  it('what was typed in the builder of commands for one company does not stay for another, nor after the session', async () => {
+    companies = [A, B];
+    const field = () => screen.getByLabelText(/entry_id/) as HTMLInputElement;
+    for (const change of ['company', 'session']) {
+      remember();
+      await read('/herramientas/cli');
+      await waitFor(() => expect(field()).toBeTruthy());
+      fireEvent.change(field(), { target: { value: 'SECRETO-A-JE' } });
+      expect(text()).toContain('entry show SECRETO-A-JE');
+      if (change === 'company') {
+        fireEvent.mouseDown(screen.getAllByRole('combobox', { hidden: true }).find((c) => c.textContent?.includes('SECRETO-A entidad'))!);
+        await act(async () => { fireEvent.click(screen.getByRole('option', { name: /SECRETO-B/ })); });
+      } else {
+        refuses = everywhere(401);
+        await sync();
+      }
+      expect(field().value).toBe('');
+      expect(found('SECRETO-A-JE')).toEqual([]);
+      cleanup();
+      refuses = () => undefined;
     }
   });
 });
