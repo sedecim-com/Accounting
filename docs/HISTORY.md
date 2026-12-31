@@ -14,7 +14,7 @@ Este documento reconstruye, **verificado contra `git log` y contra `gh pr view` 
 
 **Censo, medido sobre el árbol** (`npm run historial:estado`):
 
-- **1163** PRs registrados aquí.
+- **1164** PRs registrados aquí.
 - El más alto registrado es el **#1791**.
 - **13** commits directos a `main`, de antes del flujo por PR (la fila «—» del Sprint 1).
 
@@ -1336,6 +1336,12 @@ Fuente: **verificado** contra `git log --first-parent` de `develop`. Fecha de fu
 | [#1789](https://github.com/sedecim-com/Accounting/pull/1789) | MNE-001-1280: the Anexo 24 files carry the accounts, the codes and the vouchers their month asks for | 2026-12-24 | MNE-001-1280, MNE-001-1281, MNE-001-1282, MNE-001-1283 | fusión `c9003ca`. Parte de #1782. El catálogo trae los 1,080 códigos del Anexo 24, el segundo envío normal de una balanza sale complementario, y las pólizas del cierre anual van en el mes 12. Migración 426, aditiva. 54 archivos, +1630 / −274; la rama traía 12 commits. |
 | [#1790](https://github.com/sedecim-com/Accounting/pull/1790) | MNE-001-910: VAT withheld from vendors is owed for the month the bill is paid | 2026-12-24 | MNE-001-910 | fusión `727d0f2`. Parte de #1778. El IVA retenido por enterar es el de lo pagado en el mes, como la DIOT, y el papel nombra lo retenido en facturas sin pagar. Sin migración. 18 archivos, +806 / −53; la rama traía 4 commits. |
 | [#1791](https://github.com/sedecim-com/Accounting/pull/1791) | MNE-001-1304, 1308, 1309: a credit note counts in the balance, the month and the amount the law gives it | 2026-12-24 | MNE-001-1304, MNE-001-1308, MNE-001-1309 | fusión `fe25857`. Parte de #1782. El saldo del cliente cuenta la nota de crédito desde el día en que se emite, su IVA baja el mes en que se devuelve o se aplica, y `credit-note refund record` registra la devolución. Migración 427, aditiva. 53 archivos, +2163 / −285; la rama traía 10 commits. |
+
+## 23 de diciembre — primera integración de la rama 1.1
+
+| PR | Título | Fecha | Tareas | Nota |
+|---|---|---|---|---|
+| [#1644](https://github.com/sedecim-com/Accounting/pull/1644) | MNE-001-631: the IVA paper marks the bases as what the SAT tool captures from 2024, with a check line per rate | 2026-12-23 | MNE-001-631 | fusión `1014d39`. Parte de #1405. El papel del IVA marca, desde enero de 2024, los renglones que la persona captura en la herramienta del SAT, con un renglón de comprobación por tasa. Una diferencia contra el mayor avisa y no detiene. Sin migración. 16 archivos, +761 / −51; la rama traía 4 commits. |
 
 ## 27 de noviembre — el dueño integra la v1.0 al MVP y desaparca lo aparcado: la Ola 3 es la liberación 1.0
 
