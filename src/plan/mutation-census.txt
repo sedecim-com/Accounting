@@ -12,6 +12,12 @@ mirror	memory	E0.0 commit-subjects-born-english	scripts/language/commit-subjects
 mirror	memory	E0.0 commit-subjects-born-english	scripts/language/commit-subjects.ts	mover la fecha de corte hacia adelante perdona en silencio todo lo que el tramo vino a rechazar: el job sigue ahí, sigue verde, y no juzga un solo asunto
 mirror	memory	E0.0 commit-subjects-born-english	.github/workflows/ci.yml	con profundidad 1 el runner tiene un commit y el rango no se resuelve: el job falla siempre o no mira nada, y de las dos formas deja de ser una puerta
 mirror	memory	E0.0 commit-subjects-born-english	.github/workflows/ci.yml	el gesto de «desactivar un momento» un job rojo deja el job en su sitio, con su nombre y su verde, y sin nadie juzgando un solo asunto
+mirror	memory	E0.0 commit-subjects-born-english	.github/workflows/ci.yml	the queue loses the verified metadata and tree before checking subjects
+mirror	memory	E0.0 commit-subjects-born-english	.github/workflows/ci.yml	the queue never checks the commit range or the squash title
+mirror	memory	E0.0 commit-subjects-born-english	.github/workflows/ci.yml	branch flow no longer verifies the queue entry
+mirror	memory	E0.0 commit-subjects-born-english	.github/workflows/ci.yml	the queued branch is never checked
+mirror	memory	E0.0 commit-subjects-born-english	.github/workflows/ci.yml	the pull request no longer checks branch flow
+mirror	memory	E0.0 commit-subjects-born-english	.github/workflows/ci.yml	queue builds no longer trigger CI
 mirror	memory	E0.0 commit-subjects-born-english	.github/workflows/ci.yml	el lint corre, imprime cada asunto que rechaza y sale 0: el job queda verde con sus fallos a la vista en la bitácora, que es la forma más silenciosa de apagar una puerta
 mirror	memory	E0.0 commit-subjects-born-english	.github/workflows/ci.yml	el job no corre nunca más y reporta «skipped», que GitHub da por satisfecho: queda con su nombre en la lista de comprobaciones y sin juzgar un solo asunto
 mirror	memory	E0.0 commit-subjects-born-english	.github/workflows/ci.yml	el título deja de juzgarse, y el título es la ÚNICA cadena que el squash escribe en `main` cuando el PR trae más de un commit: los commits pasarían en inglés y el asunto que queda en la historia podría estar en español
@@ -889,6 +895,12 @@ anchor	src/plan/criteria/e0-0.ts	de: "import { judgeLanguage } from './extract.j
 anchor	src/plan/criteria/e0-0.ts	de: "SUBJECT_RULE_EFFECTIVE_FROM = '2026-09-17T00:00:00Z'",
 anchor	src/plan/criteria/e0-0.ts	de: 'fetch-depth: 0 # commit-subjects',
 anchor	src/plan/criteria/e0-0.ts	de: 'npx tsx scripts/language/commit-subjects.ts --range',
+anchor	src/plan/criteria/e0-0.ts	de: " - name: Verify queue entry and integration tree\n if: github.event_name == 'merge_group'\n env:\n GH_TOKEN: ${{ github.token }}\n run: python3 .github/workflows/queue_entry.py",
+anchor	src/plan/criteria/e0-0.ts	de: " - name: Validate queued PR commits and title\n if: github.event_name == 'merge_group'\n run: ./node_modules/.bin/tsx scripts/language/commit-subjects.ts --range \"origin/${BASE_REF}..${HEAD_SHA}\"",
+anchor	src/plan/criteria/e0-0.ts	de: " fetch-depth: 0\n - name: Verify queue entry and integration tree\n if: github.event_name == 'merge_group'\n env:\n GH_TOKEN: ${{ github.token }}\n run: python3 .github/workflows/queue_entry.py",
+anchor	src/plan/criteria/e0-0.ts	de: " - name: Validate queued branch\n if: github.event_name == 'merge_group'\n run: bash scripts/branch-flow.sh",
+anchor	src/plan/criteria/e0-0.ts	de: " - run: bash scripts/branch-flow.sh\n if: github.event_name == 'pull_request'\n env:\n BASE_REF: ${{ github.event.pull_request.base.ref }}\n HEAD_REF: ${{ github.event.pull_request.head.ref }}\n BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}\n HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}",
+anchor	src/plan/criteria/e0-0.ts	de: " merge_group:\n types: [checks_requested]",
 anchor	src/plan/criteria/e0-0.ts	de: '--range "origin/$BASE_REF..$HEAD_SHA"',
 anchor	src/plan/criteria/e0-0.ts	de: " if: github.event_name == 'pull_request'",
 anchor	src/plan/criteria/e0-0.ts	de: 'PR_TITLE: ${{ github.event.pull_request.title }}',

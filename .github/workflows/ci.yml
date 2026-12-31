@@ -13,6 +13,8 @@ on:
   push:
     branches: [main, develop, release]
   pull_request:
+  merge_group:
+    types: [checks_requested]
 
 # Un push nuevo cancela la corrida anterior de la misma rama. Sin esto, empujar
 # tres veces seguidas deja tres corridas compitiendo por el mismo veredicto.
@@ -74,7 +76,10 @@ jobs:
   # acaba con alguien desactivando el job.
   commit-subjects:
     name: Commit subjects
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
       # PROFUNDIDAD COMPLETA, por la misma razón que el job del plan: con la de
@@ -85,6 +90,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # commit-subjects
+      - name: Verify queue entry and integration tree
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/workflows/queue_entry.py
       # LA PUNTA VIVA DE LA BASE, NO `base.sha`.
       #
       # `base.sha` es la punta del día que se abrió el PR y envejece mientras
@@ -93,6 +103,7 @@ jobs:
       # todos en español. `merge-base` no rescata: estas ramas fusionan `main`
       # hacia adentro, así que esos commits son alcanzables desde la punta.
       - run: git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+        if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
       - uses: actions/setup-node@v7
@@ -113,12 +124,17 @@ jobs:
       # propia, y sin esto la regla alcanzaría hacia atrás a los PR que ya
       # estaban abiertos, que es justo lo que el corte existe para evitar.
       - run: npx tsx scripts/language/commit-subjects.ts --range "origin/$BASE_REF..$HEAD_SHA"
+        if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
+
+      - name: Validate queued PR commits and title
+        if: github.event_name == 'merge_group'
+        run: ./node_modules/.bin/tsx scripts/language/commit-subjects.ts --range "origin/${BASE_REF}..${HEAD_SHA}"
 
   # THE PROMOTION FLOW OF ADR-0008 (MNE-001-251): a pull request to release
   # comes from develop, one to main comes from release. Other bases pass, so
@@ -127,11 +143,25 @@ jobs:
   # the pull request. Making this check required is a ruleset of the owner.
   branch-flow:
     name: Branch flow
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Verify queue entry and integration tree
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/workflows/queue_entry.py
+      - name: Validate queued branch
+        if: github.event_name == 'merge_group'
+        run: bash scripts/branch-flow.sh
       - run: bash scripts/branch-flow.sh
+        if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
@@ -601,7 +631,7 @@ jobs:
       - name: ¿Hay credencial de proveedor?
         id: credencial
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ github.event_name != 'merge_group' && secrets.ANTHROPIC_API_KEY || '' }}
         run: |
           if [ -n "$ANTHROPIC_API_KEY" ]; then
             echo "hay=si" >> "$GITHUB_OUTPUT"
@@ -656,7 +686,7 @@ jobs:
       - name: Eval contra el golden set
         if: steps.credencial.outputs.hay == 'si'
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ github.event_name != 'merge_group' && secrets.ANTHROPIC_API_KEY || '' }}
           TEST_ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: npm run eval -- --provider anthropic
       # La bitácora es la memoria del «mejoró/empeoró» y el checkout se tira al

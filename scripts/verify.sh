@@ -190,7 +190,9 @@ skip_gate isolation       "needs mnemosine_app and a seeded database; runs in CI
 skip_gate eval            "needs a provider key and writes docs/evals/; runs in CI"
 # ci-skip: git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" — setup of the commit-subjects step below: it fetches the pull request's base ref (CI job «Commit subjects»)
 # ci-skip: npx tsx scripts/language/commit-subjects.ts --range "origin/$BASE_REF..$HEAD_SHA" — judges a pull request's own commits and its title, read from the pull_request event (base ref, head sha, title, creation date); outside a PR there is no range, and the lint fails closed on an empty one (CI job «Commit subjects»)
-skip_gate commit-subjects "needs a pull_request event (range, title, creation date); runs in CI"
+# ci-skip: python3 .github/workflows/queue_entry.py — requires a live merge_group event, queue entry and integration tree (CI jobs «Commit subjects» and «Branch flow»)
+# ci-skip: ./node_modules/.bin/tsx scripts/language/commit-subjects.ts --range "origin/${BASE_REF}..${HEAD_SHA}" — validates the range and title from the verified queue entry (CI job «Commit subjects»)
+skip_gate commit-subjects "needs a pull_request or merge_group event (range, title, creation date); runs in CI"
 # ci-skip: bash scripts/branch-flow.sh — judges a pull request's base and head refs against ADR-0008, read from the pull_request event; outside a PR there are no refs, and the script fails closed (CI job «Branch flow»; tests/scripts/branch-flow.spec.ts feeds it synthetic events)
 skip_gate branch-flow     "needs a pull_request event (base and head refs); runs in CI"
 
