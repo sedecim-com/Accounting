@@ -297,6 +297,28 @@ describe('a courtesy does not alter a limit', () => {
     }
   });
 
+  // Two services of 500.004 less 500.00 leave 0.01 between them. With nothing else billed, every gross amount was counted
+  // again, and a gift of 20,000.00 beside them asked whether that cent was an asset.
+  const LEFT = [yearly('500.004'), { ...yearly('500.004'), text: 'Poliza anual' }].map((c): Concept => ({ ...c, less: '500.00' }));
+  it.each(['4999.99', '5000.00', '19999.99', '20000.00', '20000.004', '95000.00'])('nor when it is all that is billed besides leftovers: a gift of %s asks nothing, of any key, in any order', async (amount) => {
+    const less = new Decimal(amount).toDecimalPlaces(2).toFixed(2);
+    for (const form of ['04', 'PPD'] as Form[]) for (const key of [SERVICE.key, '44121600']) for (const cs of [
+      ...permutations([...LEFT, { ...SERVICE, key, text: 'Cortesia', amount, less: amount }]), ...permutations([...LEFT, { ...SERVICE, key, text: 'Seguro anual', amount, less }]),
+      ...permutations([{ ...yearly(amount), less }, { ...yearly('0.01'), key }]),
+    ]) expect(asked(await planOf(cs, form)), cs.map((c) => `${c.amount} less ${c.less ?? 0}`).join(', ')).toEqual([]);
+  });
+
+  // A gift is often billed for a cent, since a CFDI of nothing is hard to issue: what counts is the cent.
+  it('nor one billed for a cent, alone or beside a service under the limit; a discount that leaves a hundredth is a price', async () => {
+    const forACent = (amount: string): Concept => ({ ...yearly(amount), text: 'Seguro anual', less: new Decimal(amount).minus('0.01').toFixed(2) });
+    for (const form of ['04', 'PPD'] as Form[]) {
+      expect(asked(await planOf([forACent('30000.00')], form))).toEqual([]);
+      for (const cs of permutations([forACent('30000.00'), yearly('4999.98')])) expect(asked(await planOf(cs, form))).toEqual([]);
+      for (const cs of permutations([forACent('30000.00'), yearly('19999.98')])) expect(asked(await planOf(cs, form))).toEqual(['gasto_vs_anticipado']);
+      expect(asked(await planOf([{ ...yearly('20000.00'), less: '19800.00' }], form))).toEqual(['gasto_vs_activo', 'gasto_vs_anticipado']);
+    }
+  });
+
   it('nor one whose VAT was charged', async () => {
     const p = await planearAsiento({
       entityId: 'e1', entityRfc: 'EMP010101AB1', referencia: 'BILL', vendorExists: true, periodOpen: true, satStatus: 'vigente',

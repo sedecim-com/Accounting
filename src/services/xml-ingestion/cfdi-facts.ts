@@ -202,19 +202,22 @@ const comesToACent = (amount: Decimal.Value): boolean => !new Decimal(amount).to
  * less 0.008 are 4.00, and none of them was a gift. It says what a concept cost before its discount (`grossOfWhatIsSold`)
  * and which leftovers are counted together (`billedConcepts`).
  */
-const discountedWhole = (c: ConceptFacts): boolean =>
-  c.net < c.gross && !comesToACent(c.net) && new Decimal(c.net).times(100).lessThan(c.gross);
+const discountedWhole = (c: ConceptFacts): boolean => givenAway(c) && !comesToACent(c.net);
+/** A discount that leaves under a hundredth part of the concept gave it away, though a cent of it is billed (20,000.00 less 19,999.99). */
+const givenAway = (c: ConceptFacts): boolean => c.net < c.gross && new Decimal(c.net).times(100).lessThan(c.gross);
 
 /**
  * MNE-001-1435 · What the concepts of the CFDI cost before any discount, courtesies apart: the amount the thresholds of
  * the panel are measured against. The exact amounts are added up and rounded once. Taken out of the SubTotal, which the
- * issuer had already rounded, a courtesy of 500.005 made 20,000.00 of a service of 19,999.99.
+ * issuer had already rounded, a courtesy of 500.005 made 20,000.00 of a service of 19,999.99. What was given away never
+ * counts at the price it was given away from, also when nothing else is billed: of it counts what is billed, a cent or more
+ * of a concept, or what the leftovers of a CFDI that bills nothing else come to between them.
  */
 export function grossOfWhatIsSold(f: CfdiFacts): number {
   const all = f.concepts ?? [];
   if (all.length === 0) return f.subtotal;
-  const sold = all.filter((c) => !discountedWhole(c));
-  return (sold.length > 0 ? sold : all).reduce((s, c) => s.plus(c.gross), new Decimal(0)).toDecimalPlaces(2).toNumber();
+  const counted = all.every(discountedWhole) ? all : all.filter((c) => !discountedWhole(c));
+  return counted.reduce((s, c) => s.plus(givenAway(c) ? c.net : c.gross), new Decimal(0)).toDecimalPlaces(2).toNumber();
 }
 
 /**
