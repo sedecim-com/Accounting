@@ -136,6 +136,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/reporting/report-service.ts`
 - `src/services/sat/anexo24/polizas-service.ts`
 - `src/services/sat/diot/hechos.ts`
+- `src/services/xml-ingestion/cfdi-classifier.ts`
 - `src/services/xml-ingestion/pre-registration-service.ts`
 - `src/types/index.ts`
 - `tests/accounting/opening-balance.spec.ts`

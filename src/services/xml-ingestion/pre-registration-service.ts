@@ -8,7 +8,7 @@ import { convertirAFuncional, resolverTipoCambio } from '../accounting/moneda-or
 import {
   planearAsiento, planContabilizable, singleExpenseRole, type OpcionesPlan, type PlanDeAsiento,
 } from './cfdi-posting-plan.js';
-import { answerablePending, answerWithoutEntry, documentAnswers, optionsText } from './decision-answers.js';
+import { answerablePending, answerWithoutEntry, documentAnswers, optionsText, type AnswerWithoutEntry } from './decision-answers.js';
 import { getPolicy, getPolicyAmount } from '../policy/policy-service.js';
 import { thresholdsInDocumentCurrency, type DocumentThreshold } from './threshold-currency.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
@@ -1001,15 +1001,25 @@ export class PreRegistrationService {
     // el reproceso y el auditor van a leer.
     const { ok, motivo } = planContabilizable(plan);
     // MNE-001-906: an answer the entry cannot honour yet keeps a postable CFDI held.
-    const awaited = ok
+    // MNE-001-1435: the classifier says which answers are about the same concepts and have no entry together.
+    const { answersApart } = plan.clasificacion;
+    const awaited: AnswerWithoutEntry | null = answersApart !== undefined ? { why: 'combination', answers: answersApart } : ok
       ? answerWithoutEntry(plan.documentAnswers ?? {}, {
           lineRoles: new Set(plan.clasificacion.lines.map((l) => l.role)),
           openedOffRoleAccount: plan.openedOffRoleAccount ?? {},
           capitalizedNotDeductible: plan.capitalizedNotDeductible,
+          answeredOnNothing: plan.clasificacion.answeredOnNothing,
         })
       : null;
     await this.guardarClasificacion(preReg, plan, awaited !== null);
 
+    if (awaited?.why === 'combination') {
+      // MNE-001-1004: the answers together have no entry; the refusal names them all.
+      throw new AccountingError('CFDI_REQUIERE_DECISION', {
+        key: 'error.CFDI_REQUIERE_DECISION.answers_combination_not_built',
+        params: { answers: awaited.answers, panelKey: awaited.panelKey ?? 'none', id: String(preReg.id) },
+      });
+    }
     if (!ok) {
       // No se contabiliza a medias: el pre-registro queda marcado para
       // revisión con la razón y las decisiones que faltan (ver el catch de
@@ -1025,13 +1035,6 @@ export class PreRegistrationService {
             }
           : motivo
       );
-    }
-    if (awaited?.why === 'combination') {
-      // MNE-001-1004: the answers together have no entry; the refusal names them all.
-      throw new AccountingError('CFDI_REQUIERE_DECISION', {
-        key: 'error.CFDI_REQUIERE_DECISION.answers_combination_not_built',
-        params: { answers: awaited.answers, panelKey: awaited.panelKey ?? 'none', id: String(preReg.id) },
-      });
     }
     if (awaited) {
       const { why, decision, answer, role, account } = awaited;
@@ -1657,15 +1660,17 @@ export class PreRegistrationService {
             // wrote an IEPS that came ahead of it as if it were VAT (#284). The
             // header follows the same rule through `billHeaderVat` (#691).
             const { tax, ...vat } = vatColumnsOf(line.impuestos?.traslados);
+            // CONTRACT: net of the concept's discount, what its entry debits; a credit note is shared by it (MNE-001-1435).
+            const amount = new Decimal(line.importe).minus(line.descuento ?? 0);
             return {
               line_number: line.line_number,
               account_id: accountId,
               description: line.descripcion,
               quantity: line.cantidad,
               unit_price: line.valor_unitario,
-              line_amount: line.importe,
+              line_amount: amount.toFixed(4),
               tax_amount: tax,
-              total_amount: new Decimal(line.importe).plus(tax).toFixed(4),
+              total_amount: amount.plus(tax).toFixed(4),
               ...vat,
             };
           })

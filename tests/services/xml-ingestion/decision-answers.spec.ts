@@ -87,6 +87,26 @@ describe('an answer the entry cannot honour yet keeps the CFDI held', () => {
     expect(answerWithoutEntry({ gasto_vs_activo: 'gasto' }, judged(['gasto', 'cxp'], { gasto: '6100' }))).toBeNull();
   });
 
+  it('«an expense and not an asset» is followed by a non-deductible expense; «deductible» is not', () => {
+    const notDeductible = judged(['gasto_no_deducible', 'cxp']);
+    expect(answerWithoutEntry({ gasto_vs_activo: 'gasto' }, notDeductible)).toBeNull();
+    expect(answerWithoutEntry({ anticipo_o_gasto: 'gasto' }, notDeductible)).toBeNull();
+    expect(answerWithoutEntry({ efectivo_no_deducible: 'gasto' }, notDeductible))
+      .toMatchObject({ decision: 'efectivo_no_deducible', role: 'gasto', why: 'not_followed' });
+  });
+
+  it('MNE-001-1435: «deductible» is followed by merchandise at cost of sales, and an answer about nothing contradicts no other', () => {
+    const merchandise = judged(['costo_ventas', 'iva_pendiente_acreditar', 'cxp']);
+    expect(answerWithoutEntry({ efectivo_no_deducible: 'gasto' }, merchandise)).toBeNull();
+    const equipment = judged(['activo_fijo', 'iva_pendiente_acreditar', 'cxp']);
+    for (const food of ['no_deducible', 'gasto', 'split_85']) {
+      const answers = { gasto_vs_activo: 'activo_fijo', food_service_kind: food };
+      expect(answerWithoutEntry(answers, { ...equipment, answeredOnNothing: ['food_service_kind'] }), food).toBeNull();
+    }
+    // The same two answers with an amount for each: one purchase with no entry under «hold».
+    expect(answerWithoutEntry({ gasto_vs_activo: 'activo_fijo', food_service_kind: 'no_deducible' }, equipment)).toMatchObject({ why: 'combination' });
+  });
+
   it('nothing is held when every answer has its line, or there is no answer', () => {
     expect(answerWithoutEntry({ efectivo_no_deducible: 'gasto', combustible_efectivo: 'gasto' }, expenseEntry)).toBeNull();
     expect(answerWithoutEntry({ gasto_vs_activo: 'activo_fijo' }, judged(['activo_fijo', 'cxp']))).toBeNull();

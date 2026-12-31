@@ -6,7 +6,7 @@ import type { AccountRole } from './cfdi-taxonomy.js';
 import { FIXED_ASSET_ACCOUNT_SQL, NO_ELIGIBLE_SUGGESTION, pickLineAccount } from './expense-line-account.js';
 import type { ErrorMessageKey } from '../../utils/errors.js';
 import type { BorderRegionDeclaration } from '../jurisdiction/border-region.js';
-import { spreadTaxOverLines } from '../accounting/purchase-tax-cost.js';
+import { billedConcepts } from './cfdi-facts.js';
 
 // ============================================================
 // DEL VEREDICTO AL ASIENTO.
@@ -103,7 +103,7 @@ export interface RenglonDocumento {
   line_number: number;
   descripcion: string;
   importe: number;
-  /** The concept's own Descuento; only the revenue opening reads it. */
+  /** The concept's own discount: each concept opens net of it, since the CFDI's net amount is what posts. */
   discount?: number;
   /** MNE-001-1056: the concept's own VAT (002 transfers); only an expense line that carries the VAT reads it. */
   vat?: number;
@@ -290,44 +290,87 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     (s, l) => s.plus(l.debit ?? 0).minus(l.credit ?? 0),
     new Decimal(0)
   );
-  // MNE-001-908: a line that carries a share of the concepts (the deductible share of a meal) opens
-  // each concept at that share. The cut is cumulative, at the cent, so the parts add up to the share
+  // MNE-001-908: a line that carries a share of some concepts (the deductible share of a meal) opens
+  // each one at that share. The cut is cumulative, at the cent, so the parts add up to the share
   // of the concepts' sum, which is the line's own amount when the concepts add up to the CFDI.
-  const share = lineasGasto.length === 1 ? lineasGasto[0].shareOfConcepts : undefined;
+  // MNE-001-1435: a concept billed beside the meal is in no share and keeps its whole amount.
+  // Concepts of two roles (merchandise at cost of sales, a banquet on the expense) open the line of each: `line` is its
+  // place among them, and a concept in no share is of the first, which carries what no rule of its own names.
+  const shares = lineasGasto.flatMap((l, line) => (l.conceptShares ?? []).map((share) => ({ ...share, line })));
+  // MNE-001-1435: a concept given away, down to a leftover under a cent, takes none of what is posted.
+  const { concepts = [] } = clasificacion.facts;
+  const billed = new Set(billedConcepts(concepts));
+  const given = opts.renglones.map((r) => {
+    const concept = concepts[r.line_number - 1];
+    return concept !== undefined && !billed.has(concept);
+  });
   // MNE-001-1056: the VAT an expense line carries as cost rides on each concept, by the concept's own
-  // VAT (by its amount when no concept states one), the cent on the largest, before any share.
+  // VAT (by its amount when no concept states one), exact, before any share: the cents are rounded once, below.
   const vatInCost = lineasGasto.reduce((s, l) => s.plus(l.vatInCost ?? 0), new Decimal(0));
-  const conceptBases = opts.renglones.map((r) => new Decimal(r.importe));
-  const vatShares = vatInCost.greaterThan(0) && conceptBases.reduce((s, i) => s.plus(i), new Decimal(0)).greaterThan(0)
-    ? spreadTaxOverLines(conceptBases, vatInCost, 2, opts.referencia, opts.renglones.map((r) => r.vat ?? 0))
-    : null;
+  // CONTRACT: net of the concept's discount, so a discounted CFDI posts on the accounts its lines were coded to (MNE-001-1435).
+  const conceptBases = opts.renglones.map((r) => new Decimal(r.importe).minus(r.discount ?? 0));
+  const rideOn = (tax: Decimal, ofConcept: (r: RenglonDocumento) => number): Decimal[] => {
+    const stated = opts.renglones.map((r, k) => new Decimal(given[k] ? 0 : ofConcept(r)));
+    const total = (of: Decimal[]) => of.reduce((s, i) => s.plus(i), new Decimal(0));
+    const weights = total(stated).greaterThan(0) ? stated : conceptBases.map((base, k) => (given[k] ? new Decimal(0) : base));
+    const whole = total(weights);
+    return weights.map((weight) => (whole.greaterThan(0) ? tax.times(weight).div(whole) : new Decimal(0)));
+  };
+  const vatShares = rideOn(vatInCost, (r) => r.vat ?? 0);
   // MNE-001-494: the IEPS an expense line carries as cost (the panel's IEPS treatment) rides the same way,
   // by each concept's own IEPS, by amount only when no concept states one.
   const iepsInCost = lineasGasto.reduce((s, l) => s.plus(l.iepsInCost ?? 0), new Decimal(0));
-  const iepsShares = iepsInCost.greaterThan(0) && conceptBases.reduce((s, i) => s.plus(i), new Decimal(0)).greaterThan(0)
-    ? spreadTaxOverLines(conceptBases, iepsInCost, 2, opts.referencia, opts.renglones.map((r) => r.ieps ?? 0))
-    : null;
-  const conceptAmounts = conceptBases.map((i, k) =>
-    i.plus(vatShares ? vatShares[k] : 0).plus(iepsShares ? iepsShares[k] : 0));
-  let running = new Decimal(0);
-  const lineAmounts = conceptAmounts.map((amount) => {
-    if (!share) return amount;
-    const before = running.times(share).toDecimalPlaces(2);
-    running = running.plus(amount);
-    return running.times(share).toDecimalPlaces(2).minus(before);
-  });
-  const sumaRenglones = lineAmounts.reduce((s, i) => s.plus(i), new Decimal(0));
-
+  const iepsShares = rideOn(iepsInCost, (r) => r.ieps ?? 0);
+  const conceptAmounts = conceptBases.map((i, k) => i.plus(vatShares[k]).plus(iepsShares[k]));
   // The caller resolves an eligible suggestion into `account_id` before it asks (MNE-001-552): the
   // plan reads no accounts' eligibility, so a suggestion alone opens nothing here.
   const cuentaDe = (r: RenglonDocumento) => pickLineAccount(r, opts.cuentaGastoPorDefecto, NO_ELIGIBLE_SUGGESTION);
+  // A concept may state fractions of a cent and the ledger takes none: each cut and what is whole are each
+  // rounded cumulatively, and the cent those roundings leave goes on the largest line of the same cut, or of what is
+  // whole (the check below bounds it): a meal that keeps nothing never takes the cent of the concepts beside it, nor does
+  // a concept given away. A cent too many comes out of the largest line that has it, so none is left below zero. They run
+  // in the order of what the concepts are and, of two that say the same, of where the firm posts each, its account and its
+  // cost centre: the place an issuer gave a concept moves no cent (MNE-001-1435). Two alike in all of it are one amount.
+  const cutOf = opts.renglones.map((r) => shares.findIndex((s) => s.lines === null || s.lines.includes(r.line_number)));
+  const exact = conceptAmounts.map((amount, k) => (cutOf[k] < 0 ? amount : amount.times(shares[cutOf[k]].share)));
+  const lineOf = cutOf.map((cut) => (cut < 0 ? 0 : shares[cut].line));
+  const sumaRenglones = exact.reduce((s, i) => s.plus(i), new Decimal(0));
+  const byBytes = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  const inOrder = opts.renglones.map((_, k) => k).filter((k) => !given[k]).sort((a, b) => {
+    const [one, other] = [opts.renglones[a], opts.renglones[b]];
+    return byBytes(concepts[one.line_number - 1]?.key ?? '', concepts[other.line_number - 1]?.key ?? '')
+      || exact[a].comparedTo(exact[b]) || one.importe - other.importe || byBytes(one.descripcion, other.descripcion)
+      || byBytes(cuentaDe(one) ?? '', cuentaDe(other) ?? '') || byBytes(one.cost_center_id ?? '', other.cost_center_id ?? '');
+  });
+  const running = new Map<number, Decimal>();
+  const lineAmounts = exact.map(() => new Decimal(0));
+  for (const k of inOrder) {
+    const before = running.get(cutOf[k]) ?? new Decimal(0);
+    running.set(cutOf[k], before.plus(exact[k]));
+    lineAmounts[k] = before.plus(exact[k]).toDecimalPlaces(2).minus(before.toDecimalPlaces(2));
+  }
+  const settle = (carried: Decimal, among: number[]) => {
+    if (among.length === 0) return;
+    const largestFirst = [...among].sort((a, b) => exact[b].comparedTo(exact[a]));
+    let left = carried.minus(among.reduce((s, k) => s.plus(lineAmounts[k]), new Decimal(0)));
+    for (const k of largestFirst) {
+      const taken = Decimal.max(left, lineAmounts[k].negated());
+      lineAmounts[k] = lineAmounts[k].plus(taken);
+      left = left.minus(taken);
+    }
+  };
+  const linesOf = (cut: number) => inOrder.filter((k) => cutOf[k] === cut);
+  shares.forEach((share, cut) => settle(new Decimal(share.amount), linesOf(cut)));
+  settle(importeGasto.minus(shares.reduce((s, share) => s.plus(share.amount), new Decimal(0))), linesOf(-1));
 
   // An expense line that is not opened by line posts to the account of its role.
   let desglose: PlanDeAsiento['desglose'] =
     clasificacion.lines.some((l) => ROLES_DE_GASTO.has(l.role)) ? 'generica' : 'sin_gasto';
   if (lineasGasto.length > 0) {
-    const cuadra = importeGasto.minus(sumaRenglones).abs().lessThanOrEqualTo('0.01');
-    const todosConCuenta = opts.renglones.every((r) => cuentaDe(r) !== undefined);
+    // The header rounds its concepts by up to a cent, and each cut of a meal, its share and the line, by one more.
+    const cuadra = importeGasto.minus(sumaRenglones).abs().lessThanOrEqualTo(new Decimal('0.01').times(1 + shares.length));
+    // A line with nothing to post needs no account and is on none (MNE-001-1435): a concept given away, a meal that keeps nothing.
+    const todosConCuenta = opts.renglones.every((r, k) => lineAmounts[k].isZero() || cuentaDe(r) !== undefined);
     if (opts.renglones.length > 0 && cuadra && todosConCuenta) {
       desglose = 'abierta';
     } else {
@@ -356,7 +399,9 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     const revenueTotal = new Decimal(revenue[0].credit ?? 0);
     const nets = opts.renglones.map((r) => new Decimal(r.importe).minus(r.discount ?? 0));
     const residual = revenueTotal.minus(nets.reduce((s, n) => s.plus(n), new Decimal(0)));
-    if (nets.length === 0 || residual.abs().greaterThan('0.01')) {
+    // The line that takes the residual, the last one it does not leave at zero or below; with none, the line is not opened.
+    const last = nets.reduce((at, n, i) => (n.greaterThan(0) && n.plus(residual).greaterThan(0) ? i : at), -1);
+    if (nets.length === 0 || residual.abs().greaterThan('0.01') || (!residual.isZero() && last < 0)) {
       revenueLinesMismatch = { linesTotal: revenueTotal.minus(residual).toFixed(2), revenueTotal: revenueTotal.toFixed(2) };
       avisos.push(
         `The revenue lines add up to ${revenueLinesMismatch.linesTotal} and the CFDI's revenue ` +
@@ -364,11 +409,12 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       );
     } else {
       // NOTE: the debit side comes from the CFDI's header and the entry must balance exactly, so a
-      // rounding residual of up to one cent stays inside revenue, on the last line.
+      // rounding residual of up to one cent stays inside revenue, on the last line that has it to give:
+      // a concept given away has no revenue for it to be of, and none is credited below zero (MNE-001-1435).
       if (!residual.isZero()) {
-        nets[nets.length - 1] = nets[nets.length - 1].plus(residual);
+        nets[last] = nets[last].plus(residual);
         avisos.push(
-          `Revenue line ${opts.renglones[nets.length - 1].line_number} carries a rounding residual of ` +
+          `Revenue line ${opts.renglones[last].line_number} carries a rounding residual of ` +
             `${residual.toFixed(2)} so the credits add up to the CFDI's SubTotal − Descuento.`
         );
       }
@@ -405,7 +451,9 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       // La línea de gasto se abre en los renglones del documento; cada uno
       // conserva su cuenta y su centro de costo.
       const roleAccount = propuesta.accountCode ? porCodigo.get(propuesta.accountCode) : undefined;
-      const coded = opts.renglones.map((r) => cuentaDe(r) as string);
+      const own = opts.renglones.map((r, k) => ({ r, amount: lineAmounts[k], line: lineOf[k] }))
+        .filter(({ line, amount }) => lineasGasto[line] === propuesta && !amount.isZero());
+      const coded = own.map(({ r }) => cuentaDe(r) as string);
       const takesExpense = OFF_EXPENSE.has(propuesta.role) || propuesta.role === COST_OF_SALES;
       const expense =
         roleAccount && takesExpense && coded.some((a) => a !== roleAccount)
@@ -417,11 +465,11 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       if (propuesta.accountCode && elsewhere.some((a) => !finer.has(a))) {
         openedOffRoleAccount[propuesta.role] = propuesta.accountCode;
       }
-      for (const [i, r] of opts.renglones.entries()) {
+      for (const [i, { r, amount }] of own.entries()) {
         if (accounts[i] !== coded[i]) movedToRoleAccount.push({ line_number: r.line_number, account_id: accounts[i] });
         lineas.push({
           account_id: accounts[i],
-          debit_amount: lineAmounts[i].toFixed(4),
+          debit_amount: amount.toFixed(4),
           credit_amount: null,
           description: r.descripcion,
           ...(r.cost_center_id ? { cost_center_id: r.cost_center_id } : {}),
@@ -440,18 +488,30 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
 
   // MNE-001-1191: an expense posted whole is on one account, whatever its lines were coded to. A split
   // meal has two, and its lines say the deductible part's, as when that part is opened by line.
-  if (desglose === 'generica') {
-    const whole = clasificacion.lines.filter((l) => ROLES_DE_GASTO.has(l.role));
-    const codes = new Set((lineasGasto.length > 0 ? lineasGasto : whole).map((l) => l.accountCode));
-    const [code] = codes;
-    const account = codes.size === 1 && code ? porCodigo.get(code) : undefined;
-    for (const r of account ? opts.renglones : []) {
-      if (cuentaDe(r) !== account) movedToRoleAccount.push({ line_number: r.line_number, account_id: account as string });
+  // CONTRACT (MNE-001-1435): a concept that keeps nothing of its amount is on the non-deductible account, beside others as
+  // alone. One that nothing refuses (a courtesy, a fraction of a cent carried whole) is not.
+  const keepsNothing = (k: number) =>
+    !given[k] && lineAmounts[k].isZero() && !conceptAmounts[k].isZero() && (cutOf[k] >= 0 || lineasGasto.length === 0);
+  const refusedCode = clasificacion.lines.find((l) => l.role === 'gasto_no_deducible')?.accountCode;
+  const refusedAccount = refusedCode ? porCodigo.get(refusedCode) : undefined;
+  if (desglose !== 'sin_gasto') {
+    const whole = lineasGasto.length > 0 ? lineasGasto : clasificacion.lines.filter((l) => ROLES_DE_GASTO.has(l.role));
+    for (const [k, r] of opts.renglones.entries()) {
+      if (refusedAccount && keepsNothing(k)) {
+        if (cuentaDe(r) !== refusedAccount) movedToRoleAccount.push({ line_number: r.line_number, account_id: refusedAccount });
+        continue;
+      }
+      // Of several lines, each concept is of its own, and one given away is of none.
+      if (desglose === 'abierta' || (whole.length > 1 && lineAmounts[k].isZero())) continue;
+      const code = whole[whole.length > 1 ? lineOf[k] : 0]?.accountCode;
+      const account = code ? porCodigo.get(code) : undefined;
+      if (account && cuentaDe(r) !== account) movedToRoleAccount.push({ line_number: r.line_number, account_id: account });
     }
   }
 
+  // A concept given away, or a meal that keeps no deductible share, has no amount to post, and a line of 0.00 is no line.
   return {
-    clasificacion, lineas, cuentasFaltantes, desglose, avisos, openedOffRoleAccount, movedToRoleAccount,
+    clasificacion, lineas: lineas.filter((l) => !new Decimal(l.debit_amount ?? l.credit_amount ?? 0).isZero()), cuentasFaltantes, desglose, avisos, openedOffRoleAccount, movedToRoleAccount,
     ...(revenueLinesMismatch ? { revenueLinesMismatch } : {}),
   };
 }

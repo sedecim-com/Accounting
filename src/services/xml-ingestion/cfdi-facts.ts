@@ -65,6 +65,27 @@ export interface PagoREP {
   docsRelacionados: DoctoRelacionado[];
 }
 
+/**
+ * One concept of the CFDI as the rules that reach only some of them read it: the meal beside a hotel
+ * night (MNE-001-1435), the rent beside its maintenance (MNE-001-1397).
+ */
+export interface ConceptFacts {
+  key: string;
+  description: string;
+  /** The amount of the concept before its own discount, exact as the file states it. */
+  gross: number;
+  /** The amount of the concept less its own discount. */
+  net: number;
+  /** The VAT (002) and the IEPS (003) the concept itself transfers. */
+  vat: number;
+  ieps: number;
+  /** The TasaOCuota of that VAT, when the concept states one. */
+  vatRate?: number;
+  /** The ISR (001) and the VAT (002) the concept itself withholds. */
+  isrWithheld: number;
+  vatWithheld?: number;
+}
+
 export interface CfdiFacts {
   // Identity
   uuid: string;
@@ -166,8 +187,95 @@ export interface CfdiFacts {
   usoCfdi?: string;
   /** Items with key 84111506 (advance payment) or an advance-payment description. */
   esAnticipo: boolean;
+  /** The keys and the descriptions of what the CFDI bills: a concept discounted whole is in neither (`billedConcepts`). */
   clavesProdServ: string[];
   conceptosDescripcion: string;
+  /** Every concept, in the order of the file, the ones given away too. `extractFacts` always sets it. */
+  concepts?: ConceptFacts[];
+}
+
+const comesToACent = (amount: Decimal.Value): boolean => !new Decimal(amount).toDecimalPlaces(2).isZero();
+
+/**
+ * MNE-001-1435 · A courtesy: a concept whose discount leaves nothing of it at the cent, whatever the issuer wrote past it
+ * (500.004 less 500.00). A discount that leaves a hundredth part or more took only some of it: a thousand calls of 0.012
+ * less 0.008 are 4.00, and none of them was a gift. It says what a concept cost before its discount (`grossOfWhatIsSold`)
+ * and which leftovers are counted together (`billedConcepts`).
+ */
+const discountedWhole = (c: ConceptFacts): boolean => givenAway(c) && !comesToACent(c.net);
+/** A discount that leaves under a hundredth part of the concept gave it away, though a cent of it is billed (20,000.00 less 19,999.99). */
+const givenAway = (c: ConceptFacts): boolean => c.net < c.gross && new Decimal(c.net).times(100).lessThan(c.gross);
+
+/**
+ * MNE-001-1435 · What the concepts of the CFDI cost before any discount, courtesies apart: the amount the thresholds of
+ * the panel are measured against. The exact amounts are added up and rounded once. Taken out of the SubTotal, which the
+ * issuer had already rounded, a courtesy of 500.005 made 20,000.00 of a service of 19,999.99. What was given away never
+ * counts at the price it was given away from, also when nothing else is billed: of it counts what is billed, a cent or more
+ * of a concept, or what the leftovers of a CFDI that bills nothing else come to between them.
+ */
+export function grossOfWhatIsSold(f: CfdiFacts): number {
+  const all = f.concepts ?? [];
+  if (all.length === 0) return f.subtotal;
+  const counted = all.every(discountedWhole) ? all : all.filter((c) => !discountedWhole(c));
+  return counted.reduce((s, c) => s.plus(givenAway(c) ? c.net : c.gross), new Decimal(0)).toDecimalPlaces(2).toNumber();
+}
+
+/**
+ * MNE-001-1397, MNE-001-1435 · The concepts that bill something, and so the only ones that decide anything: what kind of
+ * purchase the CFDI is, what is withheld on it and on which account. One discounted whole has no amount for a rule to act
+ * on, so its key, its words and its presence count for nothing. `by` says which amounts count: any, or the net alone for
+ * the ISR, which is withheld on it. The concepts of one key are measured together, at the cent the ledger posts, so a
+ * thousand calls of 0.004 are 4.00 and one alone is nothing. The courtesies of a key are measured apart from what it sells:
+ * one leaves nothing whatever its key bills elsewhere, and eight drinks of 500.004 less 500.00 leave 0.032 and a VAT of
+ * 0.00512, which the header has as 0.03 and 0.01. Those cents are the bar's: with each drink left out by itself they were
+ * of the service beside it, and so was a VAT it never charged. Fractions of several keys that come to a cent between them
+ * are something for the same reason. A CFDI that bills nothing is read whole.
+ */
+export function billedConcepts(concepts: readonly ConceptFacts[], by: 'any' | 'net' = 'any'): readonly ConceptFacts[] {
+  const amounts = (c: ConceptFacts) => (by === 'net' ? [c.net] : [c.net, c.vat, c.ieps]);
+  const groupOf = (c: ConceptFacts) => `${discountedWhole(c) ? 'given' : 'sold'} ${c.key}`;
+  const sums = new Map<string, Decimal[]>();
+  for (const c of concepts) {
+    const before = sums.get(groupOf(c));
+    sums.set(groupOf(c), amounts(c).map((a, i) => (before?.[i] ?? new Decimal(0)).plus(a)));
+  }
+  const some = concepts.filter((c) => amounts(c).some((a) => a !== 0));
+  const leftover = [...sums.values()].filter((group) => !group.some(comesToACent));
+  const together = amounts({} as ConceptFacts).map((_, i) => leftover.reduce((s, group) => s.plus(group[i]), new Decimal(0)));
+  const billed = by === 'any' && together.some(comesToACent) ? some : some.filter((c) => (sums.get(groupOf(c)) ?? []).some(comesToACent));
+  return billed.length > 0 ? billed : concepts;
+}
+
+/**
+ * What some concepts add up to: their net amount, VAT and IEPS, exact and of what is billed alone. A tax only the
+ * header states (no concept breaks it down) is shared by net amount.
+ */
+export function partOfConcepts(
+  f: CfdiFacts, included: (c: ConceptFacts) => boolean
+): { net: Decimal; vat: Decimal; ieps: Decimal } {
+  const all = billedConcepts(f.concepts ?? []);
+  const part = all.filter(included);
+  const add = (cs: readonly ConceptFacts[], of: (c: ConceptFacts) => number) => cs.reduce((s, c) => s.plus(of(c)), new Decimal(0));
+  const net = add(part, (c) => c.net);
+  const whole = add(all, (c) => c.net);
+  const tax = (header: Decimal, of: (c: ConceptFacts) => number): Decimal =>
+    add(all, of).isZero() && !whole.isZero() ? header.times(net).div(whole) : add(part, of);
+  return {
+    net,
+    vat: tax(new Decimal(f.ivaTrasladado16).plus(f.ivaTrasladado8), (c) => c.vat),
+    ieps: tax(new Decimal(f.iepsTrasladado), (c) => c.ieps),
+  };
+}
+
+/**
+ * MNE-001-1435 · The VAT the CFDI transfers, as its total has it. The CFDI standard (Anexo 20, DOF 13-01-2022, the header's
+ * transferred taxes) states the VAT of each rate apart, each the rounding of its own sum: lodging of 100.03 at 8 % (8.0024)
+ * and a bar of 10.02 at 16 % (1.6032) are 8.00 and 1.60, and the 9.61 of the two together left the entry a cent apart from
+ * the total.
+ */
+export function transferredVat(f: Pick<CfdiFacts, 'ivaTrasladado16' | 'ivaTrasladado8'>): Decimal {
+  const rates = [f.ivaTrasladado16, f.ivaTrasladado8].filter((vat) => vat !== 0).map((vat) => new Decimal(vat));
+  return rates.length === 1 ? rates[0] : rates.reduce((s, vat) => s.plus(vat.toDecimalPlaces(2)), new Decimal(0));
 }
 
 const CLAVE_ANTICIPO = '84111506';
@@ -215,6 +323,8 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
 
   const tax = breakdownTaxes(cfdi);
   const pagos = extractPagos(cfdi);
+  const concepts = cfdi.conceptos.map(conceptFacts);
+  const billed = billedConcepts(concepts);
 
   return {
     uuid: cfdi.timbreFiscalDigital?.uuid ?? '',
@@ -247,9 +357,30 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
     relations: cfdi.cfdiRelacionados,
 
     usoCfdi: cfdi.receptor.usoCFDI,
-    esAnticipo: detectAnticipo(cfdi),
-    clavesProdServ: cfdi.conceptos.map((c) => c.claveProdServ).filter(Boolean),
-    conceptosDescripcion: cfdi.conceptos.map((c) => c.descripcion).join(' | ').slice(0, 500),
+    esAnticipo: billed.some(isAdvance),
+    clavesProdServ: billed.map((c) => c.key).filter(Boolean),
+    conceptosDescripcion: billed.map((c) => c.description).join(' | ').slice(0, 500),
+    concepts,
+  };
+}
+
+function conceptFacts(c: CFDIParsed['conceptos'][number]): ConceptFacts {
+  const stated = (taxes: CFDIParsed['impuestos']['traslados'] | undefined, key: string) =>
+    (taxes ?? [])
+      .filter((t) => impuestoClave(t.impuesto) === key)
+      .reduce((s, t) => s.plus(num(t.importe)), new Decimal(0))
+      .toNumber();
+  const vatRate = c.impuestos?.traslados?.find((t) => impuestoClave(t.impuesto) === '002')?.tasaOCuota;
+  return {
+    key: c.claveProdServ ?? '',
+    description: c.descripcion ?? '',
+    gross: num(c.importe),
+    net: new Decimal(num(c.importe)).minus(num(c.descuento)).toNumber(),
+    vat: stated(c.impuestos?.traslados, '002'),
+    ieps: stated(c.impuestos?.traslados, '003'),
+    ...(vatRate === undefined ? {} : { vatRate }),
+    isrWithheld: stated(c.impuestos?.retenciones, '001'),
+    vatWithheld: stated(c.impuestos?.retenciones, '002'),
   };
 }
 
@@ -275,7 +406,8 @@ function breakdownTaxes(cfdi: CFDIParsed) {
     const traslados = c.impuestos?.traslados ?? [];
     const tieneIva = traslados.some((t) => impuestoClave(t.impuesto) === '002');
     if (!tieneIva && objetoImpClave(c.objetoImp) === '01') {
-      exento = exento.plus(num(c.importe));
+      // Net of its discount: the base of a freight withholding leaves out what the exempt concept bills, not its list price.
+      exento = exento.plus(num(c.importe)).minus(num(c.descuento));
     }
 
     for (const t of traslados) {
@@ -469,9 +601,5 @@ export function relatedUuids(f: WithRelations, ...tipos: string[]): string[] {
     .flatMap((r) => r.uuids);
 }
 
-function detectAnticipo(cfdi: CFDIParsed): boolean {
-  if (cfdi.conceptos.some((c) => c.claveProdServ === CLAVE_ANTICIPO)) return true;
-  // Matches the Spanish word "anticipo" in real invoice data — do not translate.
-  const desc = cfdi.conceptos.map((c) => c.descripcion ?? '').join(' ').toLowerCase();
-  return /\banticipo\b/.test(desc);
-}
+/** A concept that is an advance by its key, or by its description: the Spanish word "anticipo" of real invoice data, not to be translated. */
+export const isAdvance = (c: ConceptFacts): boolean => c.key === CLAVE_ANTICIPO || /\banticipo\b/i.test(c.description);

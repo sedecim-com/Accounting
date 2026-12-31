@@ -1,6 +1,6 @@
 import { withTransaction } from '../../database/connection.js';
 import { AccountingError, NotFoundError, type ErrorMessageKey } from '../../utils/errors.js';
-import { getDecision, type DecisionPoint } from './cfdi-decisions.js';
+import { getDecision, RESTAURANT_SPLIT, type DecisionPoint } from './cfdi-decisions.js';
 import { CODABLE_STATUSES } from './pre-registration-coding.js';
 
 // ============================================================
@@ -89,6 +89,8 @@ export interface EntryToJudge {
   openedOffRoleAccount: Readonly<Record<string, string | undefined>>;
   /** MNE-001-1004: the firm's answer to `capitalized_purchase_not_deductible`, when it was read. */
   capitalizedNotDeductible?: string;
+  /** `Classification.answeredOnNothing`: the decisions answered about concepts that come to 0.00. */
+  answeredOnNothing?: readonly string[];
 }
 
 /** MNE-001-1004: the panel key for a purchase answered both capitalized and non-deductible. */
@@ -111,6 +113,8 @@ export type AnsweredRole = { role: string | null; vatToNonDeductible?: true } | 
  *   answers contradict each other, and the CFDI waits naming them. An answer
  *   that defers (decision review #1511: «not fuel for vehicles», which sends
  *   the cash payment to the general limit) contradicts nothing: it yields.
+ *   One that says the question does not apply (MNE-001-1435, `keepsRoute`) names
+ *   no role on its own: the expense keeps the one it had without the question.
  * - an asset or an inventory answered non-deductible: its IVA is not creditable
  *   (LIVA art. 5o. fr. I), and where it goes is the firm's answer to
  *   `capitalized_purchase_not_deductible`. Any value but
@@ -126,13 +130,13 @@ export function answeredRole(answers: Record<string, string>, capitalizedNotDedu
     const d = getDecision(decision);
     const option = answeredPerDocument(d) ? d.options.find((o) => o.value === answer) : undefined;
     const role = option?.role;
-    return d && role ? [{ decision, answer, role, defers: option?.defers === true, offered: d.options.map((o) => o.role) }] : [];
+    return d && role ? [{ decision, answer, role, defers: option?.defers === true, keepsRoute: option?.keepsRoute === true, offered: d.options.map((o) => o.role) }] : [];
   });
   const moves = [...new Set(asked.map((a) => a.role).filter((r) => r !== 'gasto'))];
   const refused = asked.some(
     (a) => a.role === 'gasto' && !a.defers && a.offered.some((r) => r !== undefined && moves.includes(r))
   );
-  if (!refused && moves.length <= 1) return { role: moves[0] ?? (asked.length > 0 ? 'gasto' : null) };
+  if (!refused && moves.length <= 1) return { role: moves[0] ?? (asked.some((a) => !a.keepsRoute) ? 'gasto' : null) };
   const combination = asked.map((a) => `${a.decision} = ${a.answer}`).join(', ');
   const capitalized = moves.length === 2 && moves.includes('gasto_no_deducible') ? moves.find((r) => CAPITALIZED.has(r)) : undefined;
   if (refused || !capitalized) return { combination };
@@ -148,6 +152,8 @@ export function answeredRole(answers: Record<string, string>, capitalizedNotDedu
  *
  * `not_followed`: no line of the classifier sits on the role the answer names.
  * The classifier moves only the expense line, so a case with none follows no answer.
+ * MNE-001-1435: an answer about concepts that come to 0.00 (`answeredOnNothing`, a meal
+ * discounted whole) moves nothing and names no line: it is followed, and contradicts no other.
  *
  * `off_role_account`: the classifier follows the answer, but the posting plan
  * opens that role into the document's lines and at least one is coded to an
@@ -157,7 +163,10 @@ export function answeredRole(answers: Record<string, string>, capitalizedNotDedu
  *
  * An answer that names the plain expense role asks for no change: it is judged
  * only when no other answer moves the expense, and never by the lines' accounts,
- * which are the person's own coding of an expense.
+ * which are the person's own coding of an expense. MNE-001-1435: given to a question
+ * that offers no «non-deductible» (an expense or an asset, an advance), it says what
+ * the purchase is and not whether it is deducted, so the non-deductible expense that a
+ * bar bill or the firm's policy on meals makes of it follows it too.
  *
  * MNE-001-906, part 2: «non-deductible» is judged like any other answer since
  * its entry exists (cfdi-classifier.ts takes the IVA with the expense, and the
@@ -167,20 +176,29 @@ export function answeredRole(answers: Record<string, string>, capitalizedNotDedu
  * (`answeredRole`), and the CFDI waits naming all of them.
  */
 export function answerWithoutEntry(answers: Record<string, string>, entry: EntryToJudge): AnswerWithoutEntry | null {
-  const together = answeredRole(answers, entry.capitalizedNotDeductible);
+  // Left out before the answers are judged together, as the classifier does: about nothing, one contradicts nothing.
+  const standing = Object.fromEntries(Object.entries(answers).filter(([decision]) => !entry.answeredOnNothing?.includes(decision)));
+  const together = answeredRole(standing, entry.capitalizedNotDeductible);
   if ('combination' in together) {
     return { why: 'combination', answers: together.combination, ...(together.panelKey ? { panelKey: together.panelKey } : {}) };
   }
-  const asked = Object.entries(answers).flatMap(([decision, answer]) => {
-    const role = getDecision(decision)?.options.find((o) => o.value === answer)?.role;
-    return role ? [{ decision, answer, role }] : [];
+  const asked = Object.entries(standing).flatMap(([decision, answer]) => {
+    const options = getDecision(decision)?.options ?? [];
+    const option = options.find((o) => o.value === answer);
+    if (!option?.role || option.keepsRoute) return [];
+    // A split of under half a cent leaves all of it on the non-deductible expense, which is the other part of that answer;
+    // and an answer that defers says nothing of the deduction, so what the other questions leave of the expense follows it.
+    const eitherPart = answer === RESTAURANT_SPLIT || option.defers === true || !options.some((o) => o.role === 'gasto_no_deducible');
+    // Merchandise at cost of sales is an expense too (#1508), whose account no answer on its deduction names.
+    const follows = option.role !== 'gasto' ? [option.role] : ['gasto', 'costo_ventas', ...(eitherPart ? ['gasto_no_deducible'] : [])];
+    return [{ asked: { decision, answer, role: option.role }, follows }];
   });
   // Under `vat_to_non_deductible_expense` the non-deductible answer is the IVA's line, which a CFDI with no IVA has not.
   const vatOnly = 'vatToNonDeductible' in together ? 'gasto_no_deducible' : null;
-  const moves = asked.filter((a) => a.role !== 'gasto' && a.role !== vatOnly);
-  const unmet = (moves.length > 0 ? moves : asked).find((a) => !entry.lineRoles.has(a.role));
-  if (unmet) return { ...unmet, why: 'not_followed' };
-  const off = moves.find((a) => entry.openedOffRoleAccount[a.role] !== undefined);
+  const moves = asked.filter(({ asked: a }) => a.role !== 'gasto' && a.role !== vatOnly);
+  const unmet = (moves.length > 0 ? moves : asked).find(({ follows }) => !follows.some((r) => entry.lineRoles.has(r)));
+  if (unmet) return { ...unmet.asked, why: 'not_followed' };
+  const off = moves.map((m) => m.asked).find((a) => entry.openedOffRoleAccount[a.role] !== undefined);
   return off ? { ...off, why: 'off_role_account', account: entry.openedOffRoleAccount[off.role] } : null;
 }
 
