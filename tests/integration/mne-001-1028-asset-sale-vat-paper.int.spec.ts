@@ -42,7 +42,7 @@ import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/
  *   2120 in September: credit 41,600.00, so the tie-out is exact.
  *   proportion (art. 5o.-C fr. II, the van out): 80,000.00 / 100,000.00 = 0.800000
  *     → creditable 1,600.00 × 0.8 = 1,280.00
- *     (with the van in it would read 260,000 / 280,000 = 0.928571 → 1,485.71).
+ *     (with the van in it would read 260,000 / 280,000 = 0.9285 → 1,485.60).
  *
  * Restored on 2026-10-10: the mirror debits 2120 28,800.00 in October, so
  * October counts −180,000.00 / −28,800.00 at 16 %, and September keeps what it counted.

@@ -10,6 +10,7 @@ import { approveBill } from '../../src/services/ap/bill-service.js';
 import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { planIvaProrationClose } from '../../src/services/fiscal/iva-proration-close.js';
 import { construirDiot, esEntregable } from '../../src/services/sat/diot/index.js';
 import { registerDiotCommand } from '../../src/cli/diot-command.js';
 import { setLanguage } from '../../src/i18n/index.js';
@@ -34,7 +35,7 @@ import { ExitCode } from '../../src/cli/kernel/index.js';
 // Hand figures (the paper's case, MNE-001-385):
 //   2026-05  sale PUE 3,000.00 at 16 % · sale PUE 1,500.00 exempt
 //            purchase PUE 1,000.00 + 160.00, paid
-//   proportion 3,000 / 4,500 = 0.666667 · 160 × 3,000 / 4,500 = 106.6667
+//   proportion 3,000 / 4,500 = 0.6666, cut (CFF art. 17-A) · 160 × 0.6666 = 106.6560
 //   record: 12 = 1000 · 22 empty · 23 = 107 · 36 = 160 − 107 = 53
 //   2026-06  purchase PUE 500.00 + 80.00, paid; no sale: nothing to prorate,
 //            22 = 80 · 23 and 36 empty
@@ -163,12 +164,12 @@ describe('the default taxed_only no longer declares a prorated month as exclusiv
 });
 
 describe('workpaper_proration: the file declares what the paper credits', () => {
-  it('the DIOT reads the paper\'s proportion: same acts, same factor, 106.6667 of 160.0000', async () => {
+  it('the DIOT reads the paper\'s proportion: same acts, same factor, 106.6560 of 160.0000', async () => {
     const d = await diotOf(5);
     const paper = await buildIvaWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 5 });
     expect(esEntregable(d)).toBe(true);
     expect(d.proration).toEqual(paper.figures.proration);
-    expect(d.proration).toMatchObject({ factor: '0.666667', paid: '160.0000', creditable: '106.6667' });
+    expect(d.proration).toMatchObject({ factor: '0.666600', paid: '160.0000', creditable: '106.6560' });
     expect(codes(d)).toContain('aviso:DIOT-IVA-AT-WORKPAPER-PROPORTION');
     expect(codes(d).filter((c) => c.startsWith('bloqueante:'))).toEqual([]);
   });
@@ -182,9 +183,9 @@ describe('workpaper_proration: the file declares what the paper credits', () => 
   });
 
   it('diot check ties the IVA paid to the two proportion boxes, in English and in Spanish', async () => {
-    const tie = 'IVA paid in the month 160.00 at the IVA workpaper\'s proportion 0.666667 (3,000.00 taxed of 4,500.00 ' +
-      'collected, 2026-05-01 to 2026-05-31) = 106.67 creditable, in field 23 (§3.3; field 27 for a foreign supplier), ' +
-      '+ 53.33 not creditable, in field 36 (§3.4; field 44 for a foreign supplier).';
+    const tie = 'IVA paid in the month 160.00 at the IVA workpaper\'s proportion 0.666600 (3,000.00 taxed of 4,500.00 ' +
+      'collected, 2026-05-01 to 2026-05-31) = 106.66 creditable, in field 23 (§3.3; field 27 for a foreign supplier), ' +
+      '+ 53.34 not creditable, in field 36 (§3.4; field 44 for a foreign supplier).';
     const table = await run(['diot', 'check', ...MAY]);
     expect(table.out).toContain(tie);
     const json = await run(['diot', 'check', ...MAY, '--json']);
@@ -192,7 +193,7 @@ describe('workpaper_proration: the file declares what the paper credits', () => 
     setLanguage('es');
     const es = await run(['diot', 'check', ...MAY]);
     setLanguage('en');
-    expect(es.out).toContain('IVA pagado en el mes 160.00 a la proporción 0.666667 del papel de trabajo del IVA');
+    expect(es.out).toContain('IVA pagado en el mes 160.00 a la proporción 0.666600 del papel de trabajo del IVA');
   });
 
   it('June prorates nothing: 80 in field 22, the proportion boxes empty, no proportion notice', async () => {
@@ -201,6 +202,14 @@ describe('workpaper_proration: the file declares what the paper credits', () => 
     expect(codes(d)).not.toContain('aviso:DIOT-IVA-AT-WORKPAPER-PROPORTION');
     const record = (await run(['diot', 'export', '--period', '2026-06', '--layout', 'sat'])).out.split('|');
     expect([record[11], record[21], record[22], record[35]]).toEqual(['500', '80', '', '']);
+  });
+
+  // MNE-001-1431: the three readers of one proportion. No account or line states a destination here, so they
+  // say the same; with one stated, the DIOT still applies the proportion to every vendor's VAT.
+  it('the close draft takes out of 1130 what the paper does not credit: 160 × (1 − 0.6666) = 53.3440', async () => {
+    const plan = await planIvaProrationClose({ tenantId: f.tenantId, entityId: f.entityId }, '2026-05');
+    expect(plan).toMatchObject({ notCreditable: '53.3440', total: '53.34', notAllocated: '0.0000' });
+    expect(plan.accounts).toMatchObject([{ accountCode: '6100', mixed: '53.3440', amount: '53.34' }]);
   });
 
   it('under the annual proportion, a prior year with no act blocks the DIOT as it blocks the paper', async () => {

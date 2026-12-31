@@ -236,14 +236,14 @@ describe('the proration of LIVA art. 5 fr. V (MNE-001-385)', () => {
     expect(prorate('monthly', MAY, { taxed: new Decimal(100), notTaxed: new Decimal(0) }, '16')).toBeNull();
   });
 
-  it('the quotient is exact: 100 × 1 / 3 is 33.3333, not 100 × 0.333333', () => {
+  it('the proportion is cut at the ten-thousandth before it multiplies: 100 × 0.3333 is 33.3300, not 33.3333', () => {
     const p = prorate('monthly', MAY, { taxed: new Decimal(1000), notTaxed: new Decimal(2000) }, '100');
     expect(p).toEqual({
       method: 'monthly', reference: MAY, taxedActs: '1000.0000', totalActs: '3000.0000',
-      factor: '0.333333', paid: '100.0000', creditable: '33.3333',
+      factor: '0.333300', paid: '100.0000', creditable: '33.3300',
     });
     const big = prorate('annual', MAY, { taxed: new Decimal(1000), notTaxed: new Decimal(2000) }, '1000000');
-    expect(big?.creditable).toBe('333333.3333'); // × 0.333333 would give 333333.0000
+    expect(big?.creditable).toBe('333300.0000'); // the exact quotient would give 333333.3333
   });
 
   it('#1516: interest and shares the sales carried leave the acts too (art. 5o.-C fr. IV and VI)', () => {
@@ -295,10 +295,13 @@ describe('the proration of LIVA art. 5 fr. V (MNE-001-385)', () => {
     expect(spec.defaultRationale).toMatch(/LIVA art\. 5 fr\. V inc\. c/);
     expect(spec.options[0].label).toMatch(/inc\. c\)$/);
     expect(spec.defaultRationale).toMatch(/Art\. 5-B, as in force since its last reform \(DOF 12-11-2021\)/);
-    // Both options multiply all the IVA paid, and each label says so.
-    for (const o of spec.options) expect(o.label).toMatch(/over all the IVA paid/);
-    expect(spec.defaultRationale).toMatch(/overstates the credit for an exempt-only expense/);
-    expect(spec.defaultRationale).toMatch(/Unverified assumption: the proportion is used as an exact quotient/);
+    // With a use stated on an account or a line, only the rest is multiplied: no text of the key claims all of it.
+    for (const text of [spec.impact, spec.defaultRationale, spec.whatIDo, ...spec.options.map((o) => o.label)]) {
+      expect(text).not.toMatch(/all the IVA paid/);
+    }
+    expect(spec.whatIDo).toMatch(/states that it serves only taxed or only exempt acts, the proportion multiplies only the rest/);
+    expect(spec.defaultRationale).toMatch(/One nobody classified goes by the proportion, which overstates the credit if it was exempt-only/);
+    expect(spec.defaultRationale).toMatch(/The proportion is cut at the fourth decimal before it multiplies, as CFF art\. 17-A \(last paragraph\) orders/);
     expect(spec.whatIDo).toMatch(/I do not enforce the sixty-month lock/);
   });
 

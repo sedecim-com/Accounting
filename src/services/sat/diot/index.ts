@@ -66,7 +66,7 @@ export {
 export { linesToSplit, vatLinesOfCfdi, type CfdiTaxSummary } from './cfdi-split.js';
 
 export {
-  hechosDelMes, rangoDelMes, readVendorUndoIvaMonth, withheldVatStanding, APPLICATION_CREDIT_DATE, APPLIED_ON, CREDIT_DATE,
+  asReleased, hechosDelMes, releasesAhead, rangoDelMes, readVendorUndoIvaMonth, withheldVatStanding, APPLICATION_CREDIT_DATE, APPLIED_ON, CREDIT_DATE,
   UNDONE_ON, type HechoPagado, type RangoDelMes, type VendorUndoIvaMonth,
 } from './hechos.js';
 

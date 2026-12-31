@@ -11,7 +11,7 @@ describe('updateDeduction — the deduction times the factor, at the cent', () =
   });
 
   it('a factor below 1 is taken as 1, and half a cent goes up', () => {
-    expect(updateDeduction('13500.00', '0.9933')).toEqual({ applied: '1.0000', updated: '13500.00' });
+    expect(updateDeduction('13500.00', '0.9932')).toEqual({ applied: '1.0000', updated: '13500.00' });
     // 100.10 × 1.0050 = 100.6005; 333.00 × 1.0015 = 333.4995; 1.00 × 1.0050 = 1.005
     expect(updateDeduction('100.10', '1.0050').updated).toBe('100.60');
     expect(updateDeduction('333.00', '1.0015').updated).toBe('333.50');

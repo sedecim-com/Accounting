@@ -1768,7 +1768,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'exempt revenue in the fiscal year (accounts mapped to agrupador 401.07–401.09) or the IVA ' +
       'workpaper prorates the month. An entity with exempt acts answers "workpaper_proration": the ' +
       'file declares in the proportion boxes (§3.3 and §3.4) what the workpaper credits. It is not ' +
-      'the default because the workpaper applies the proportion to all the IVA paid, which ' +
+      'the default because those boxes apply the proportion to all the IVA paid, which ' +
       'overstates the credit of an expense tied only to exempt acts and understates that of one ' +
       'tied only to taxed acts (art. 5 frac. V inc. a and b): a person confirms that before the SAT ' +
       'receives it. "block" refuses the file and the IVA is allocated in the portal.',
@@ -3854,10 +3854,11 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'It moves the creditable IVA of every month with mixed activities, and so the IVA payable. "monthly" divides ' +
       'the taxed acts collected in the month by all the acts collected in it; "annual" uses that proportion over the ' +
-      'prior calendar year. Either way the proportion multiplies all the IVA paid in the month.',
+      'prior calendar year. Either way the proportion multiplies the IVA paid in the month, less that of the ' +
+      'accounts and bill lines you stated serve only taxed or only exempt acts.',
     options: [
-      { value: 'monthly', label: 'The month\'s proportion, over all the IVA paid (LIVA art. 5 fr. V inc. c)' },
-      { value: 'annual', label: 'The prior calendar year\'s proportion, over all the IVA paid (LIVA art. 5-B)' },
+      { value: 'monthly', label: 'The month\'s proportion, over the IVA paid (LIVA art. 5 fr. V inc. c)' },
+      { value: 'annual', label: 'The prior calendar year\'s proportion, over the IVA paid (LIVA art. 5-B)' },
     ],
     defaultValue: 'monthly',
     defaultRationale:
@@ -3865,20 +3866,21 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'acts in the proportion the taxed acts bear to all the acts of the month: it is the rule of the law, and it ' +
       'follows the entity\'s activity as it changes. Art. 5-B, as in force since its last reform (DOF 12-11-2021), ' +
       'lets the taxpayer instead apply the prior calendar year\'s proportion, and binds it to that option for sixty ' +
-      'months, so it is an election to make on purpose, not a default. The ledger does not say which expense serves ' +
-      'only taxed acts (inc. a, credited whole) or only exempt ones (inc. b, not creditable), so the month\'s ' +
-      'proportion is applied to all the IVA paid: that overstates the credit for an exempt-only expense and ' +
-      'understates it for a taxed-only one, and the workpaper warns every time. Unverified assumption: the proportion ' +
-      'is used as an exact quotient; if the Declaraciones y Pagos form captures it to a fixed number of decimals, the ' +
-      'credit can differ by cents.',
+      'months, so it is an election to make on purpose, not a default. An expense used only for taxed acts is ' +
+      'credited whole (inc. a) and one used only for exempt ones is not creditable (inc. b): the workpaper follows ' +
+      'that on the accounts and bill lines that say so. One nobody classified goes by the proportion, which ' +
+      'overstates the credit if it was exempt-only and understates it if it was taxed-only, and the workpaper warns ' +
+      'about it. The proportion is cut at the fourth decimal before it multiplies, as CFF art. 17-A (last paragraph) ' +
+      'orders when a provision has a factor or a proportion worked out.',
     whyAsking:
       'The law gives both proportions and the choice is the taxpayer\'s. The annual one smooths the months, and once ' +
       'chosen it must be kept for sixty months.',
     whatIDo:
-      'The monthly IVA workpaper credits all the IVA paid in the month times the proportion you choose here, shows ' +
-      'the proportion and its acts, and subtracts only the credited share. With "annual", a prior year without any ' +
-      'collected act, or one the ledger does not hold from January, stops the workpaper instead of guessing a ' +
-      'proportion. I do not enforce the sixty-month lock of art. 5-B: changing this answer is on you.',
+      'The monthly IVA workpaper credits the IVA paid in the month times the proportion you choose here, shows the ' +
+      'proportion and its acts, and subtracts only the credited share. When an account or a bill line states that ' +
+      'it serves only taxed or only exempt acts, the proportion multiplies only the rest. With "annual", a prior year without any collected act, or one ' +
+      'the ledger does not hold from January, stops the workpaper instead of guessing a proportion. I do not enforce ' +
+      'the sixty-month lock of art. 5-B: changing this answer is on you.',
     ifSkipped: 'I use the month\'s proportion.',
     priority: 42,
   },

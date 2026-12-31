@@ -202,6 +202,12 @@ export interface HechoPagado {
   ivaCabecera: string;
   /** El IVA acreditable que el mes reconoció, en moneda funcional. */
   ivaPagado: string;
+  /**
+   * MNE-001-1431 · `ivaPagado` as the ledger moved it: a payment releases its VAT at the cent and `ivaPagado` accumulates
+   * it at four decimals, so the two may part by the rounding of each application. Further apart than that it is not
+   * rounding but a cause the papers name, and this is `ivaPagado` at the cent.
+   */
+  releasedVat: string;
   /** El IVA retenido a este tercero en el tramo, en moneda funcional. */
   ivaRetenido: string;
   /**
@@ -233,6 +239,15 @@ export interface RangoDelMes {
   hasta: string;
 }
 
+/**
+ * MNE-001-1431 · What the ledger moved at the cent beside a paper's figure of it at four decimals. Each application
+ * rounds once, so they differ by at most a cent for each; past that the paper's figure stands, at the cent.
+ */
+export function asReleased(ledger: Decimal.Value, paper: Decimal.Value, applications = 1): string {
+  const near = new Decimal(ledger).minus(paper).abs().lessThanOrEqualTo(new Decimal('0.01').times(applications));
+  return q(near ? new Decimal(ledger) : new Decimal(paper).toDecimalPlaces(RELEASE_DECIMALS));
+}
+
 interface FilaGasto {
   id: string;
   bill_number: string;
@@ -254,6 +269,9 @@ interface FilaGasto {
   ledger_hasta_inicio?: string;
   /** MNE-001-909 · What the applications of the month that count at its end took to the parked role's account. */
   withheld_parked?: string;
+  /** MNE-001-1431 · What the applications released (`iva_reclass_amount`), at the same two cut-offs as the applied amounts, and how many they are. */
+  released_in_month?: string;
+  applications?: string;
   /** MNE-001-1325 · The VAT held for lack of a document, at the same four cut-offs as the applied amounts, and that document's day when it is later. */
   held_hasta_fin?: string;
   held_hasta_inicio?: string;
@@ -475,6 +493,9 @@ async function gastosPagadosEnElMes(
             ${ledgerAtStart}::text AS ledger_hasta_inicio,
             COALESCE(SUM(pa.withheld_vat_parked) FILTER (
               WHERE cd.credited_on >= $2::date AND ${countsOn('$3::date', '$4::boolean')}), 0)::text AS withheld_parked,
+            (${sumWhere(countsOn('$3::date', '$4::boolean'), 'iva_reclass_amount')}
+              - ${sumWhere(countsOn('($2::date - 1)', '$4::boolean'), 'iva_reclass_amount')})::text AS released_in_month,
+            COUNT(pa.id)::text AS applications,
             ${held(countsOn('$3::date', '$4::boolean'))} AS held_hasta_fin,
             ${held(countsOn('($2::date - 1)', '$4::boolean'))} AS held_hasta_inicio,
             ${held(stoodOn('$3::date'))} AS ledger_held_fin,
@@ -500,6 +521,56 @@ async function gastosPagadosEnElMes(
     [entityId, rango.desde, rango.hasta, amend]
   );
   return rows;
+}
+
+/**
+ * MNE-001-1431 · THE ROUNDING A BILL PAID IN PART OWES ITS NEXT PAYMENT, by bill, on the day before the range and on its
+ * last: what its releases put into the creditable account (cents, on the cumulative) less the papers' cumulative of it
+ * (four decimals). Half of 2.01 is 1.01 and 1.0050, 0.0050 ahead; the other half brings it back. It is a balance and not
+ * a flow, so what one month leaves is what the next one finds. A bill with nothing more to pay owes none, whatever its
+ * decimals. Further apart than its payments round is a cause the papers name, not this rounding (`asReleased`).
+ * Same applications, days and scope as `gastosPagadosEnElMes`; one statement, not one per bill.
+ */
+export async function releasesAhead(
+  client: pg.PoolClient,
+  entityId: string,
+  range: RangoDelMes,
+  undoMonth: VendorUndoIvaMonth
+): Promise<Map<string, { before: Decimal; after: Decimal }>> {
+  const at = (day: string, column = 'pa.amount_applied'): string =>
+    `COALESCE(SUM(${column}) FILTER (WHERE ${countsOn(day, '$4::boolean')}), 0)::text`;
+  const [start, end] = ['($2::date - 1)', '$3::date'];
+  const { rows } = await client.query<Record<
+    'id' | 'tax' | 'total' | 'rate' | 'due' | 'applied' | 'applications' | 'paid_before' | 'released_before' | 'paid_after' | 'released_after', string
+  >>(
+    `SELECT b.id, b.tax_amount::text AS tax, b.total_amount::text AS total, COALESCE(b.exchange_rate, 1)::text AS rate,
+            b.amount_due::text AS due, COALESCE(SUM(pa.amount_applied) FILTER (WHERE cd.undone_on IS NULL), 0)::text AS applied,
+            COUNT(pa.id)::text AS applications,
+            ${at(start)} AS paid_before, ${at(start, 'pa.iva_reclass_amount')} AS released_before,
+            ${at(end)} AS paid_after, ${at(end, 'pa.iva_reclass_amount')} AS released_after
+       FROM bills b
+       JOIN payment_applications pa ON pa.bill_id = b.id
+       JOIN vendor_payments vp ON vp.id = pa.payment_id
+      ${EVENT_DAYS}
+      WHERE b.entity_id = $1 AND vp.entity_id = $1
+        AND vp.journal_entry_id IS NOT NULL AND vp.status <> 'void'
+        AND b.status NOT IN ('void', 'cancelled') AND b.tax_amount > 0
+      GROUP BY b.id, b.tax_amount, b.total_amount, b.exchange_rate, b.amount_due`,
+    [entityId, range.desde, range.hasta, undoMonth === 'payment_month']
+  );
+  const ahead = new Map<string, { before: Decimal; after: Decimal }>();
+  for (const r of rows) {
+    const on = (paid: string, released: string): Decimal => {
+      const applied = new Decimal(paid);
+      const settled = applied.greaterThanOrEqualTo(r.total) || (applied.equals(r.applied) && new Decimal(r.due).isZero());
+      if (settled || applied.isZero()) return new Decimal(0);
+      const gap = new Decimal(released).minus(acumuladoDelDocumento(r.tax, paid, r.total, r.rate));
+      return gap.abs().lessThanOrEqualTo(new Decimal('0.01').times(r.applications)) ? gap : new Decimal(0);
+    };
+    const [before, after] = [on(r.paid_before, r.released_before), on(r.paid_after, r.released_after)];
+    if (!before.isZero() || !after.isZero()) ahead.set(r.id, { before, after });
+  }
+  return ahead;
 }
 
 interface CheckRow extends FilaGasto {
@@ -863,6 +934,8 @@ export async function hechosDelMes(
     event,
     ivaCabecera: g.tax_amount,
     ivaPagado,
+    releasedVat: event === 'payment' ? asReleased(g.released_in_month ?? '0', ivaPagado, Number(g.applications ?? 1))
+      : q(new Decimal(ivaPagado).toDecimalPlaces(RELEASE_DECIMALS)),
     ivaRetenido: porcionDelDocumento(retenciones.get(g.id) ?? '0', porcion),
     withheldParked: q(new Decimal(event === 'payment' ? g.withheld_parked ?? '0' : '0')),
     nonCreditableVat,

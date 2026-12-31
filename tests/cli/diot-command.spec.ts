@@ -594,7 +594,7 @@ describe('diot check · las invariantes por nombre, con el contrato §4', () => 
       politicas: [{ clave: 'diot_creditable_iva_proportion', valor: 'workpaper_proration', definida: true }],
       proration: {
         method: 'monthly', reference: { desde: '2026-02-01', hasta: '2026-02-28' },
-        taxedActs: '3000.0000', totalActs: '4500.0000', factor: '0.666667', paid: '800.0000', creditable: '533.3333',
+        taxedActs: '3000.0000', totalActs: '4500.0000', factor: '0.666600', paid: '800.0000', creditable: '533.2800',
       },
       borderRegion: { region: 'northern', from: '2026-01-01' },
     });

@@ -575,6 +575,26 @@ provides:
     # entries, `inputs.customer_advances` carries the key, its value and the amount added, the
     # warning ISR-WP-ADVANCES-ADDED names it, and ISR-WP-ADVANCES keeps only what was not added,
     # by key. Under warn_only the paper is as before. No migration; the ledger does not change.
+    # CONTRACT (MNE-001-1431, compatible in shape): the ratios of `filing workpaper generate`
+    # are cut at the fourth decimal (CFF art. 17-A, last paragraph). The VAT proportion used to
+    # multiply as an exact quotient and the INPC factor used to be rounded half up. AMOUNTS
+    # CHANGE, towards more tax except in a month whose VAT paid is negative: the prorated
+    # creditable VAT by less than 1.00 per 10,000.00, and what the INPC updates (the pending
+    # losses here, the deduction in `asset tax-schedule export`, the sale of an asset) by at
+    # most 100.00 per 1,000,000.00. No field is renamed or reshaped. A paper already generated
+    # is not rewritten. The close draft of the proportion shares what the month's
+    # payments released into the creditable VAT account, at the cent, where it rounded each
+    # expense alone. The rounding of a bill paid in part waits in that account for its next
+    # payment, so once the bills are paid whole its accounts and the determination leave no cent
+    # there. A cent that no expense of the month can take, because each is whole or would turn
+    # into a credit, goes to the next month. What a month starts with is what the closes and the
+    # determinations in force took, so a month closed by an earlier version, or before a
+    # destination was changed, is taken as it was posted. The draft is refused while the month's
+    # determination in force credits another figure than the paper, and it may debit the
+    # creditable VAT account, when an expense had taken more than its share or a payment is undone.
+    # What it gives back comes from the expense whose close took it, never more than its closes took
+    # nor than that account is short of. The whole draft is read from one snapshot of the database.
+    # Rollback: revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-1438): `cfdi show` and `cfdi list` print `receptor_rfc` of a payroll
     # receipt as `employee show` prints that person, also as JSON and CSV; before, as recorded.
     # `cfdi show --format xml` of one needs `--output <file>`, a file that does not exist yet:
@@ -661,6 +681,13 @@ provides:
     # before it, in the month of its entry, and lowers the creditable IVA of its record; what
     # is above the month's acts is named by the warning DIOT-RETURNS-ABOVE-ACTS. The amounts of
     # the `generate` receipt and of the working paper are net of the notes, as 1130 is.
+    # CONTRACT (MNE-001-1431, compatible in shape): under diot_creditable_iva_proportion =
+    # workpaper_proration the creditable and proportion boxes of the .txt use the IVA paper's
+    # proportion, cut at the fourth decimal (CFF art. 17-A, last paragraph); they used the
+    # exact quotient of the acts.
+    # No box or field moves, but AMOUNTS CHANGE: 160,000 of VAT at 800,000 of 1,200,000 is
+    # 106,656 and 53,344, not 106,667 and 53,333. Under any other answer the file is the same,
+    # and a file already generated is not rewritten. Rollback: revert the commit.
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers
     # in, because they become the Concepto of the Anexo 24 Polizas XML (#654,

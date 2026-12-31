@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
 import { AccountingError, ValidationError } from '../../../utils/errors.js';
+import { cutTaxRatio, TAX_RATIO_DECIMALS } from '../tax-ratio.js';
 import {
   compararPeriodos,
   formatearPeriodo,
@@ -42,7 +43,7 @@ import {
 // ============================================================
 
 /** El diezmilésimo: el corte con el que el factor se publica y se revisa. */
-export const DECIMALES_FACTOR = 4;
+export const DECIMALES_FACTOR = TAX_RATIO_DECIMALS;
 const MIN_DECIMALES_FACTOR = 2;
 const MAX_DECIMALES_FACTOR = 10;
 
@@ -181,7 +182,7 @@ export function factorDeActualizacion(
   }
 
   return {
-    factor: vReciente.dividedBy(vAntiguo).toFixed(decimales, Decimal.ROUND_HALF_UP),
+    factor: cutTaxRatio(vReciente, vAntiguo, decimales).toFixed(decimales),
     antiguo: { ...antiguo, base: baseAntiguo },
     reciente: { ...reciente, base: baseReciente },
     base: baseAntiguo,

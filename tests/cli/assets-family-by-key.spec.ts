@@ -1122,10 +1122,10 @@ describe('MNE-001-917 · asset tax-schedule export speaks by key', () => {
     setLanguage('es');
     expect((await cli(EXPORT)).err).toContain('  ⚠ AF-2026-00002 no se actualiza y no está en el total: su calendario fiscal no tiene renglón de');
 
-    vi.mocked(investmentDeductionSchedule).mockResolvedValue(schedule([row({ factor: '0.9933', factor_applied: '1.0000' })]));
+    vi.mocked(investmentDeductionSchedule).mockResolvedValue(schedule([row({ factor: '0.9932', factor_applied: '1.0000' })]));
     const below = await cli(EXPORT);
     expect(below.code).toBe(ExitCode.OK);
-    expect(below.err).toContain('AF-2026-00001: el factor sale en 0.9933, menor que 1, así que se aplica 1 (CFF art. 17-A).');
+    expect(below.err).toContain('AF-2026-00001: el factor sale en 0.9932, menor que 1, así que se aplica 1 (CFF art. 17-A).');
   });
 
   it('a year that is not one is a usage error, before any read', async () => {

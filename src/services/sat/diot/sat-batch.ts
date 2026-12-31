@@ -257,11 +257,8 @@ export interface SatBatchOptions {
 /** The answers the file accepts; 'block' and anything else refuse it whole. */
 const PROPORTIONS_WRITTEN: readonly string[] = ['taxed_only', 'workpaper_proration'];
 
-/** MNE-001-1167 · The paper's acts, taxed over all: what multiplies a record's IVA paid. */
-interface Share {
-  taxed: Decimal;
-  total: Decimal;
-}
+/** CONTRACT (MNE-001-1167, 1431): the paper's proportion, cut at the fourth decimal, multiplies a record's IVA paid. */
+type Share = Decimal;
 
 /** CFF art. 20 by analogy: 1–50 cents go to the lower peso, 51–99 to the upper one. */
 export function toWholeUnits(amount: string): string {
@@ -424,7 +421,7 @@ function record(r: RenglonDiot, share: Share | null, border: Border, refuse: (m:
       taxed(valueIndex, ivaIndex, base, iva);
       return;
     }
-    const credited = new Decimal(iva).times(share.taxed).dividedBy(share.total).toDecimalPlaces(DECIMALES_DIOT).toFixed(DECIMALES_DIOT);
+    const credited = new Decimal(iva).times(share).toDecimalPlaces(DECIMALES_DIOT).toFixed(DECIMALES_DIOT);
     taxed(valueIndex, ivaIndex + 1, base, credited);
     amount(notCreditableIndex, new Decimal(toWholeUnits(iva)).minus(toWholeUnits(credited)).toFixed(0));
   };
@@ -525,7 +522,7 @@ export function serializeSatBatch(
   // MNE-001-1167 · Only an answered `workpaper_proration` writes the proportion boxes; `taxed_only` is refused
   // upstream (DIOT-WORKPAPER-PRORATION-UNDER-TAXED-ONLY) when the paper prorates the month.
   const p = options.proportion === 'workpaper_proration' ? diot.proration : null;
-  const share = p ? { taxed: new Decimal(p.taxedActs), total: new Decimal(p.totalActs) } : null;
+  const share: Share | null = p ? new Decimal(p.factor) : null;
   const border: Border = {
     region: borderRegionOfMonth(diot),
     declared: diot.borderRegion?.region ?? 'undeclared',
