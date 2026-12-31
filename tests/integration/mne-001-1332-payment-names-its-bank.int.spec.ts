@@ -220,9 +220,11 @@ describe('two active banks and none named: refused by key, naming both, with not
       ['vendor_payments', await restPayment(b.id, { bank_account_id: id.toUpperCase() }), '1192 -1160.00'],
     ] as const) {
       expect(r.status, JSON.stringify(r.body)).toBe(201);
-      const { payment_id, bank_account_id } = (r.body as { data: { payment_id: string; bank_account_id: string } }).data;
+      const { journal_entry_id, bank_account_id } = (r.body as { data: { journal_entry_id: string; bank_account_id: string } }).data;
       expect(bank_account_id).toBe(id);
-      expect(await moved(table, payment_id)).toEqual({ bank: id, line });
+      const kept = await query<{ id: string }>(`SELECT id FROM ${table} WHERE journal_entry_id = $1`, [journal_entry_id]);
+      expect(kept.rows).toHaveLength(1);
+      expect(await moved(table, kept.rows[0].id)).toEqual({ bank: id, line });
     }
   }, 90_000);
 
