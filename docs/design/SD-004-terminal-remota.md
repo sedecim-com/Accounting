@@ -70,7 +70,7 @@ Tres piezas se llaman «gateway», y en el código, los documentos y los mensaje
 `POST /v1/cli/<comando>`, con las palabras del comando separadas por diagonales: `entry post` es `POST /v1/cli/entry/post`. La tiene cada comando que corre el servidor, que no es una conversación ni de larga duración, y que tiene su permiso (S9): 351 de los 398.
 
 - **Se generan al arrancar el servidor**, de `docs/command-manifest.json`, que es el registro de comandos. El servidor no carga el programa de la terminal para esto, y nadie escribe una ruta a mano: un comando nuevo gana la suya con sus declaraciones.
-- **Cada ruta hereda y publica lo de su comando:** la clase de riesgo, lo que escribe, el permiso, el alcance de su llave, si la aprueba una persona (S17) y si está abierta a un agente. Lo están 169 de las 351: las 156 lecturas y las 13 escrituras que el registro declara de sólo borrador.
+- **Cada ruta hereda y publica lo de su comando:** la clase de riesgo, lo que escribe, el permiso, el alcance de su llave, si la aprueba una persona (S17) y si está abierta a un agente. Lo están 168 de las 351: las 155 lecturas y las 13 escrituras que el registro declara de sólo borrador.
 - **Un alias no tiene ruta.** La terminal manda siempre el nombre del comando.
 - **`GET /v1/cli`** contesta quién es la persona para ese servidor, su despacho, las entidades que alcanza (`id`, nombre y RFC), sus permisos y la versión del servidor. Sólo pide un token válido. La terminal lo usa para `whoami` y para cambiar por su `id` el nombre o el RFC de una entidad.
 
@@ -120,7 +120,7 @@ El servidor revisa la forma: que los argumentos no falten ni sobren, que cada op
 - **Un nombre es sólo la última parte de la ruta:** sin `/` ni `\`, sin caracteres de control, sin punto ni guion al principio, de hasta 120 caracteres y 255 bytes. Así no hay ruta absoluta ni `..`. No hay dos iguales en una petición; se comparan sin distinguir mayúsculas y con el Unicode normalizado, porque hay discos que no los distinguen. Un archivo vacío sí vale.
 - **Todo se queda en la carpeta de la petición** (S6): lo que entra, en `in/`, y lo que el comando escribe, en `out/`. De ahí sólo vuelven archivos de verdad: un enlace no se sigue ni se devuelve.
 
-**Lo que una petición no lleva.** Un hijo no tiene teclado, así que nada que se conteste a medio comando puede viajar, salvo un sí o un no (S13). Tampoco viaja una opción que hace escribir o salir a una lectura. Estos ocho casos se rechazan con un 422 que dice el remedio, antes de arrancar nada:
+**Lo que una petición no lleva.** Un hijo no tiene teclado, así que nada que se conteste a medio comando puede viajar, salvo un sí o un no (S13). Tampoco viaja una opción que hace escribir o salir a una lectura, ni la que pide aplicar un lote a medias. Estos nueve casos se rechazan con un 422 que dice el remedio, antes de arrancar nada:
 
 | Lo que no viaja | Qué se hace en su lugar |
 |---|---|
@@ -131,9 +131,21 @@ El servidor revisa la forma: que los argumentos no falten ni sobren, que cada op
 | `pending define` sin el valor | Escribirlo: `pending define <clave> <valor>`. `pending explain` enseña las opciones |
 | `question answer` sin el identificador o sin la respuesta | Escribir los dos. `question list` enseña las preguntas |
 | `outbox run` sin identificadores, salvo con `--dry-run` | Escribirlos. `outbox list` los enseña |
-| `cfdi status show --refresh` | Sin la opción enseña lo último que contestó el SAT, con su fecha. Para preguntarle otra vez, `cfdi status sync --live`, que es un acto externo con su aprobación y su llave; o en la máquina del servidor |
+| `cfdi status show --refresh` | Sin la opción enseña lo último que contestó el SAT, con su fecha. Para preguntarle otra vez por ese UUID, `cfdi status show <uuid> --refresh` en la máquina del servidor. `cfdi status sync --live` no la sustituye: es un barrido, y puede no llegar a él |
+| `batch post --partial` | Corregir las filas inválidas, o quitarlas del archivo, e importar otra vez: así el lote se revisa y se aplica entero. O aplicarlo a medias en la máquina del servidor |
 
-**`cfdi status show` es una lectura; con `--refresh` ya no lo es.** Llama al SAT, cambia su espejo en `xml_documents` y, si contesta «Cancelado», marca la factura y la compra. El registro declara la clase del comando entero, así que sin este renglón entraría como lectura: con sólo `bills:read`, sin aprobación, sin llave y sin renglón en la bitácora. Es la única de las 156 con una opción así. Se rechaza para todos, también para quien tiene todos los permisos y con un sí, y no llega al SAT ni cambia una fila. La suite de conformidad (C10) cuida que no aparezca otra: corre cada lectura con cada una de sus opciones, y la pone en rojo una llamada hacia afuera o una fila cambiada fuera de la bitácora.
+**`cfdi status show` es una lectura; con `--refresh` ya no lo es.** Llama al SAT, cambia su espejo en `xml_documents` y, si contesta «Cancelado», marca la factura y la compra. El registro declara la clase del comando entero, así que sin este renglón entraría como lectura: con sólo `bills:read`, sin aprobación, sin llave y sin renglón en la bitácora. Es la única de las 155 con una opción así. Se rechaza para todos, también para quien tiene todos los permisos y con un sí, y no llega al SAT ni cambia una fila. La suite de conformidad (C10) cuida que no aparezca otra: corre cada lectura con cada una de sus opciones, y la pone en rojo una llamada hacia afuera o una fila cambiada.
+
+**`cfdi status sync --live` es un barrido de toda la entidad, no la consulta de un UUID.** Pregunta sólo por los CFDI que nunca se han consultado o cuya última consulta tiene más de 24 horas (`--stale-hours`): primero los que nunca se han consultado, después los más viejos, y 100 en cada corrida (`--limit`). Así, uno consultado hace una hora queda fuera, y uno de hace 25 horas va detrás de todos los que nunca se han consultado y puede no entrar. Es además un acto externo: pide `settings:manage`, y no el `bills:read` de la lectura, con su ensayo, su aprobación (S17) y su llave.
+
+**Se siguieron las 155, con todas sus opciones, hasta las funciones que llaman**, en el commit `a8e72caa`: ninguna otra cambia una fila ni llama a un servicio de fuera. Lo que sí hacen es esto, y no cuenta como un cambio en los datos:
+
+- escriben el archivo de `-o`, que queda en `out/`, y pueden anotar el idioma de la entidad en el `HOME` de la petición, que se borra con ella;
+- `sat cred status` pregunta a la bóveda si contesta. Con la bóveda en AWS la pregunta sale de la máquina, pero no lee ningún secreto, y la bóveda es de la instalación, como la base. La de desarrollo, que no vale en producción, crea su llave si no la tiene.
+
+**La bitácora también cuenta.** Un renglón que sólo anotara que alguien miró no cambiaría un dato del despacho, pero hoy ninguna lectura lo deja. Por eso la suite no la aparta: un renglón nuevo la pone en rojo, y si algún día una lectura debe dejar uno, se nombra aquí. Así se ve también una lectura que en realidad escribe, como `batch check` (S9).
+
+**`batch post --partial` aplica una parte del lote, y aquí un acto entra completo o no entra (S13).** Con una fila válida y otra inválida, el ensayo propone la válida y termina con 4; el acto, en la terminal, la postea y también termina con 4. Ese código no dice qué quedó escrito, así que no sirve para aprobar (S17). La opción se rechaza siempre: también en el ensayo, con un sí y aunque todas las filas sean válidas, porque entonces no hace falta. No se postea nada y el lote sigue como estaba. El contraste es un lote revisado con dos filas válidas, sin `--partial`: su ensayo termina con 0, se aprueba, y las dos pólizas se postean una sola vez.
 
 ### S4 · La respuesta
 
@@ -161,7 +173,7 @@ Una corrida que ocurrió contesta con `data`, haya terminado como haya terminado
 - **`files`** es lo que quedó en `out/`, con sus bytes en base64 y el nombre que se pidió. Sólo `sat package download` escribe una carpeta, y los suyos llevan dos partes: la carpeta y el archivo.
 - **`result`** es la salida estándar cuando es un solo documento JSON; si no, `null`.
 - **`resolved`** es lo que el comando escogió y nadie tecleó: la entidad (`entity`), la credencial (`credential`, una huella de su identificador), la cuenta bancaria (`account`), el día (`date`), el periodo (`period`) y los documentos (`documents`, una huella de sus identificadores). En los 75 actos de S17 trae además `content`, una huella de lo que el acto escribiría o mandaría (S13). Trae la entidad siempre que la corrida tiene una, y lo demás, sólo si lo escogió.
-- **`approval`** viene en el ensayo de un acto que aprueba una persona: el número que se aprueba (`nonce`) y hasta cuándo vale (`expires_at`). En lo demás es `null`, y también en un ensayo que no cupo entero (S17).
+- **`approval`** viene en el ensayo de un acto que aprueba una persona: el número que se aprueba (`nonce`) y hasta cuándo vale (`expires_at`). En lo demás es `null`, y también en un ensayo que no terminó con 0 o que no cupo entero (S17).
 - **`truncated`** es `true` cuando lo que volvía pasó de 20 MB. El texto se corta ahí. Un archivo nunca se corta: el que no cabe viene sin `content`. La terminal lo dice, y sale con 1 si el código era 0. Lo decide el servidor, que cuenta los bytes: un ensayo con `truncated` no se puede aprobar (S17).
 
 **Una negativa del propio servidor** trae `errors[]` y no trae `data`. Así distingue la terminal un 409 del comando de uno de la llave.
@@ -202,7 +214,7 @@ Todo es *expand*: nada publicado se renombra ni se retira, así que no hay un pa
 
 | Contrato que cambia | Cómo | Versión |
 |---|---|---|
-| `docs/command-manifest.json` | Cada comando gana `writes`, `permissions` y `approval`; la raíz, `--remote`; `audit list`, el filtro por petición (S14); y cinco comandos, `--dry-run` (S17) | El esquema sigue en 1, porque sólo se añaden campos |
+| `docs/command-manifest.json` | Cada comando gana `writes`, `permissions` y `approval`; la raíz, `--remote`; `audit list`, el filtro por petición (S14); y cinco comandos, `--dry-run` (S17). `batch check` pasa de lectura a escritura y deja de estar abierto a un agente (S9) | El esquema sigue en 1: se añaden campos y ninguno cambia de forma |
 | `docs/openapi.json` | De 191 a 543 operaciones: las 351 rutas y `GET /v1/cli`. Se publican aunque la pasarela esté apagada, y la descripción lo dice | Sigue en `v1` |
 | La llave en `/v1` | En las rutas generadas cubre también las escrituras que se deshacen (S12), y se puede preguntar por una respuesta sin correr nada (S13) | Las rutas escritas a mano no cambian |
 | La terminal | `--remote`, `MNEMOSINE_REMOTE` y la llave `remote` de la configuración de la persona; con un servidor nombrado, `--idempotency-key` en toda escritura (S12) | Sin ellas todo sigue igual |
@@ -279,11 +291,11 @@ La variable que nombra un archivo o una carpeta entra con su ruta completa, porq
 Un sí sólo puede darlo quien está delante de la pantalla, así que la pregunta se hace ahí:
 
 1. **Los 75 actos que aprueba una persona (S17)** se mandan primero como ensayo (`dryRun`). La terminal enseña lo que el comando dice que haría, pregunta, y con un sí pide la aprobación y manda el acto con `yes`. Con un no, no manda nada más y sale con 10. `--yes` quita la pregunta, no el ensayo ni la aprobación.
-2. **Las otras 120 escrituras** van como se teclearon. Si la corrida contesta 10, porque el comando quería preguntar, la terminal enseña lo que dijo, pregunta y, con un sí, la manda otra vez con `yes`.
+2. **Las otras 121 escrituras** van como se teclearon. Si la corrida contesta 10, porque el comando quería preguntar, la terminal enseña lo que dijo, pregunta y, con un sí, la manda otra vez con `yes`.
 3. **Si no hay a quién preguntar ni navegador que abrir**, uno de los 75 no se manda, tampoco con `--yes`: la terminal sale con 10.
-4. **Con `--yes`**, en las otras 120 no hay pregunta, igual que en la terminal.
+4. **Con `--yes`**, en las otras 121 no hay pregunta, igual que en la terminal.
 
-Los 65 comandos irreversibles o externos que corre el servidor tienen `--dry-run` y `--yes`. Las 130 escrituras que se deshacen tienen `--yes`, pero 67 no tienen `--dry-run`. Cinco de esas 67 son de los 75 y lo ganan (S17); por las demás, la regla 2 no empieza con un ensayo.
+Los 65 comandos irreversibles o externos que corre el servidor tienen `--dry-run` y `--yes`. Las 131 escrituras que se deshacen tienen `--yes`, pero 68 no tienen `--dry-run`. Cinco de esas 68 son de los 75 y lo ganan (S17); por las demás, la regla 2 no empieza con un ensayo.
 
 **Se hace lo que se confirmó, o nada.** Un comando escoge a veces lo que nadie tecleó, y toma lo que hay en ese momento: la entidad, la credencial, la cuenta bancaria, el día, el periodo o los documentos. La corrida que se enseñó, sea el ensayo o la que contestó 10, dice en `resolved` lo que escogió, y la terminal lo manda con el acto. El acto escoge de nuevo y lo compara antes de escribir nada; lo que escogió vale para toda esa corrida. Si ya no es lo mismo, porque pasó la medianoche, porque otra persona cerró el mes o porque la e.firma se cambió por otra, no se hace: el comando dice qué cambió y sale con 6. Nunca trabaja con lo que llega: sólo lo compara.
 
@@ -305,7 +317,7 @@ Los 65 comandos irreversibles o externos que corre el servidor tienen `--dry-run
 - **El acto la calcula otra vez en la misma transacción que escribe,** con los asientos y sus renglones ya bloqueados y a partir de las filas que va a postear, no de una lectura anterior. Si no es la aprobada, es un conflicto: la transacción se deshace, no se postea nada y sale con 6. Compararla antes y postear después dejaría un hueco entre las dos cosas.
 - **Lo que sale al mundo se compara antes de salir,** con el documento bloqueado, y se manda lo que se comparó: no se arma otra vez.
 - **La huella es un argumento de la función que escribe,** como lo es ya el usuario: `postJournalEntry` recibe hoy el identificador y nada más. Desde la terminal no se pasa y nada cambia.
-- **Un acto de varios documentos entra completo o no entra.** La huella es de todos, en su orden. El acto los bloquea todos, los compara todos y los escribe todos en una sola transacción: si uno solo ya no es el aprobado, no se escribe ninguno. `batch post` ya usa una sola. `draft approve` revisa hoy el conjunto y después confirma una transacción por borrador, y `bill inbox run` guarda documento por documento: así, un cambio en el segundo dejaría posteado el primero. En una corrida de la pasarela usan una sola, y mientras no lo hagan no tienen ruta, tampoco para un documento. En la terminal siguen como están.
+- **Un acto de varios documentos entra completo o no entra.** La huella es de todos, en su orden. El acto los bloquea todos, los compara todos y los escribe todos en una sola transacción: si uno solo ya no es el aprobado, no se escribe ninguno. `batch post` ya usa una sola. `draft approve` revisa hoy el conjunto y después confirma una transacción por borrador, y `bill inbox run` guarda documento por documento: así, un cambio en el segundo dejaría posteado el primero. `depreciation post`, `prepaid run`, `deferred-revenue run`, `rep reconcile` y los pasos de `closing run` guardan también uno por uno: si uno falla después de un ensayo que terminó con 0, lo anterior ya quedó escrito. En una corrida de la pasarela todos usan una sola, y mientras no lo hagan no tienen ruta, tampoco para un documento. En la terminal siguen como están.
 - **Si varios documentos salen al mundo,** se bloquean y se comparan todos antes de que salga el primero. Lo que ya salió no se recoge: si después falla otro, los que faltan no se mandan, la respuesta dice cuáles salieron, y lo que falta pide otro ensayo y otra aprobación. Ese final nunca es un 6.
 
 Un comando de los 75 no tiene ruta hasta que su ensayo enseña ese contenido y su acto lo compara así: lo pone en rojo la misma prueba que mira el mapa (S9). Los casos que la cierran son tres, con una póliza de 100 por lado: cambiada a 200 antes de repetir el ensayo, un 409; cambiada entre ese ensayo y la escritura, salida 6; en los dos, la póliza sigue en borrador y no hay póliza nueva, saldo movido ni aprobación que sirva otra vez. Sin cambio, se postea una sola vez.
@@ -344,7 +356,7 @@ Si la conexión nunca se abrió, no se mandó nada, y la terminal lo dice. Las l
 7. Junta lo que dijo, borra la carpeta y contesta.
 8. La terminal escribe la salida y los errores tal como vinieron, y sale con el mismo código.
 
-La suite de conformidad (C10) recorre este camino con las 156 lecturas y compara sus bytes con los de la terminal en la misma máquina.
+La suite de conformidad (C10) recorre este camino con las 155 lecturas y compara sus bytes con los de la terminal en la misma máquina. Las dos corridas parten del mismo estado: cada una corre sobre su propia copia de la misma base, nunca de la que dejó la otra, y al final las dos copias siguen como la original. Sobre una sola base, la primera corrida podría cambiar lo que contesta la segunda: con `batch check`, la primera deja el lote revisado y la segunda contesta un conflicto.
 
 ### Flujo 2 · Una escritura que no se deshace (RF-03, RF-05, RF-07, RF-13)
 
@@ -416,20 +428,20 @@ Son constantes con su razón escrita al lado, no configuración. La respuesta di
 
 ### S12 · La llave que impide repetir un acto
 
-Una sola regla para las 195 escrituras que corre el servidor:
+Una sola regla para las 196 escrituras que corre el servidor:
 
 1. **Entra sólo por su cabecera.** Hasta 200 caracteres, letras, números y `_ . : @ + / = -`.
-2. **Toda escritura la acepta:** las 60 irreversibles, las 5 externas y las 130 que se deshacen. Las lecturas no la miran.
+2. **Toda escritura la acepta:** las 60 irreversibles, las 5 externas y las 131 que se deshacen. Las lecturas no la miran.
 3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición del mismo comando, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir la misma persona, la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, ni la aprobación, porque no cambian el acto. Cada comando lleva sus propias llaves (S16): la de uno no choca con la de otro. Con `Idempotency-Replay-Only`, una llave sin respuesta es un 412 y no arranca nada. Antes de repetir una respuesta se vuelve a pedir el permiso.
 4. **Se guardan tres finales:** la corrida que terminó con 0 o con 11, porque también con 11 quedó algo hecho, la pregunta o el borrador que espera a una persona; la que no terminó por sí misma (la detuvo el límite de tiempo, el apagado o una señal), porque no se sabe si escribió; y la que al terminar no tenía a quién contestar, con cualquier otro código. Dos finales no se guardan nunca, tampoco si no había a quién contestar: el 10, y el 6 de una corrida que escogió otra cosa que el `resolved` que se le mandó (S13). En los dos no se escribió nada, tampoco en un acto de varios documentos, que entra completo o no entra, y el sí que llega después con la misma llave es la misma petición: guardados, recibiría la respuesta vieja y el acto no se haría. Cualquier otro final deja libre la llave: la persona vio el motivo, lo corrige y repite, como en la terminal.
-5. **Se le pasa al comando sólo si la honra:** 31 lo hacen, bajo su propio alcance. Otros 27 no la necesitan, 10 la rechazan y 127 no la ofrecen: a ésos no les llega, y los protege lo que guarda el servidor.
+5. **Se le pasa al comando sólo si la honra:** 31 lo hacen, bajo su propio alcance. Otros 27 no la necesitan, 10 la rechazan y 128 no la ofrecen: a ésos no les llega, y los protege lo que guarda el servidor.
 6. **Se guarda el sobre sin los bytes de los archivos:** quedan su nombre, su tamaño y su `sha256`. Se guarda en la base del propio despacho, y lo impreso, sólo 30 días (S16). Quien usa la misma llave más tarde recibe el código de salida y el aviso de que el texto ya no está, y no corre nada.
 7. **Un acto de los 75 pide `dryRun` o `yes`;** sin uno de los dos es un 400, y con `yes` y sin una aprobación que valga, un 403 (S17). Ninguno arranca nada. No los piden las cuatro consultas de S13, los seis comandos sin `--live`, ni quien sólo pregunta por una respuesta.
 8. **La llave es de quien firmó.** La persona entra en la huella de la petición por el `id` de su usuario en mnemosine, y no por su token: renovar la sesión no la cambia, y su reintento recibe la respuesta guardada. La misma llave en manos de otra persona es un 409, también si la primera corrida sigue o si sólo se pregunta con `Idempotency-Replay-Only`. Dice lo mismo que el de otra petición: ni de quién es la llave, ni si el acto terminó, ni cómo. No corre nada. Los 31 comandos que la llevan a su propio registro comparan ahí otra huella, y en una corrida de la pasarela también lleva a la persona: si no, después de una caída la segunda recibiría lo que hizo la primera. No hace falta una columna nueva.
 
 Un ensayo va sin llave. Si alguien usa la misma llave para el ensayo y para el acto, el acto recibe 409, porque son dos peticiones distintas: nunca recibe el texto del ensayo.
 
-La terminal pone una llave nueva en cada escritura, salvo que la persona teclee la suya con `--idempotency-key`. Con un servidor nombrado, las 195 aceptan esa opción, también las 127 que en la terminal no la ofrecen. Las llaves en curso se llevan en la memoria del servidor, porque hay uno por instalación, y no se apartan en la base antes del acto: un servidor que cayera dejaría la llave ocupada y el reintento bloqueado.
+La terminal pone una llave nueva en cada escritura, salvo que la persona teclee la suya con `--idempotency-key`. Con un servidor nombrado, las 196 aceptan esa opción, también las 128 que en la terminal no la ofrecen. Las llaves en curso se llevan en la memoria del servidor, porque hay uno por instalación, y no se apartan en la base antes del acto: un servidor que cayera dejaría la llave ocupada y el reintento bloqueado.
 
 ### Qué pasa cuando algo falla
 
@@ -442,6 +454,7 @@ La tabla habla de la primera respuesta a un envío. Mientras la terminal pregunt
 | La persona no tiene el permiso, no alcanza la entidad que nombró o no alcanza ninguna | 403 | Sale con 7 |
 | Falta la aprobación de una persona, venció, ya se usó o es de otro acto (S17) | 403, que dice cuál de las cuatro | Sale con 7. No corrió nada: se ensaya y se aprueba otra vez |
 | El ensayo no cabe entero en la respuesta (S4, S17) | El del código del ensayo, con `truncated` y sin `approval` | Enseña lo que llegó, dice que así no se puede aprobar, no pregunta y sale con 1. Se hace con menos documentos o en el servidor |
+| El ensayo no termina con 0 (S17) | El del código del ensayo, con `data` y sin `approval` | Enseña lo que llegó, dice que así no se puede aprobar, no pregunta y sale con ese código. No se escribió nada: se corrige y se ensaya otra vez, o se hace en el servidor |
 | Lo que el ensayo enseñó ya cambió (S17) | 409 | Sale con 6. No corrió nada: se ensaya y se aprueba otra vez, aunque todo vuelva a quedar como estaba |
 | Lo que se iba a escribir cambió después de repetir el ensayo (S13) | El del código 6 del comando | Sale con 6. La transacción se deshizo: no se escribió nada, y se ensaya y se aprueba otra vez |
 | La persona alcanza varias entidades y no nombró una | 400, con sus nombres | Sale con 2 |
@@ -531,6 +544,13 @@ El valor de `--action` se compara como lo lee el comando, y uno que no está en 
 
 **La regla 7 y el plan se contradicen, y se dice cuál prevalece (P-3).** La aceptación de MNE-001-705 pide que `src/auth/roles.ts` gane «los permisos que faltan», y #1383 los nombra en su tabla. Se escribieron antes que este mapa. RS-3 dejó el mapa a este diseño y su aprobación al dueño: si lo aprueba, prevalece la regla 7. Entonces MNE-001-705 declara el mapa del Anexo A, comando por comando, y no toca `src/auth/roles.ts`. Hasta que su aceptación diga eso, nadie la toma (`docs/PROCESS.md` §5).
 
+**Un comando que escribe no se sirve como lectura, aunque se declare así.** El registro declara `batch check` como lectura, y no lo es: sin ninguna opción anota en el lote cuántas filas son inválidas, lo pasa de `staged` a `checked` si no hay ninguna y deja un renglón en la bitácora. Es el único de los que el registro declara lectura que escribe sin que se le pida (S3). Por eso:
+
+- **Se sirve como escritura que se deshace,** con `journal_entries:create`, el permiso de `entry import`, que prepara el mismo lote. Lleva su llave (S12) y su renglón (S14), y va sin la aprobación de S17: no postea, y `batch post` vuelve a juzgar cada fila antes de escribir.
+- **Su declaración cambia antes de que tenga ruta,** en el pull request que le da su permiso (C1, MNE-001-705): pasa a escritura, y mientras diga lectura no tiene ruta. Una escritura que no deja un borrador no puede estar abierta a un agente, así que el agente deja de poder correrla solo, también en la terminal. Para una persona, ahí nada cambia.
+- **Quien sólo lee no mueve un lote.** Un `viewer`, un `auditor` o un `revisor` que pide `batch check` recibe un 403, y el lote queda igual: su estado, su cuenta de filas inválidas y su bitácora. Se prueba con un lote con todas sus filas válidas y con otro con una inválida. Lo que ellos ven es `batch list` y `batch show`: en qué estado está, qué filas trae, cuáles no se pudieron leer y cuántas inválidas contó la importación o la última revisión. El motivo de cada rechazo lo da la revisión.
+- **Quien tiene el permiso lo revisa una vez por llave.** Con todas las filas válidas sale con 0 y el lote queda en `checked`; la misma llave recibe la misma respuesta, no un conflicto. Con una inválida sale con 4 y el lote sigue en `staged`, con la cuenta en 1. Ese final deja libre la llave (S12), y repetirlo vuelve a juzgar las filas, que es lo que hace falta después de abrir un periodo o de dar de alta una cuenta.
+
 El mapa dice qué pide un comando. Quién lo tiene lo dicen los roles, y en el clúster, los grupos del token (MNE-001-266): ninguno de los dos cambia al otro.
 
 | Rol | De los 351 | En pocas palabras |
@@ -539,9 +559,9 @@ El mapa dice qué pide un comando. Quién lo tiene lo dicen los roles, y en el c
 | `admin` | 337 | Todo menos la bitácora (2) y cerrar o reabrir periodos (12) |
 | `contador` | 293 | Opera y aprueba, salvo lo que dice P-2 |
 | `controller` | 184 | El mayor, el cierre, los reportes y la bitácora. Nada de compras, ventas, nómina ni configuración, ni cambiar o archivar cuentas |
-| `auditor` | 139 | Lee lo mismo que `viewer`, y además la nómina (15) y la bitácora (2) |
-| `revisor` | 127 | Lee lo mismo que `viewer` y hace cinco actos: `bill approve`, `entry post`, `batch post`, `bank reconciliation approve` y `bank reconciliation post` |
-| `viewer` | 122 | Sólo lee, sin nómina, configuración, bitácora ni revisión del cierre |
+| `auditor` | 138 | Lee lo mismo que `viewer`, y además la nómina (15) y la bitácora (2) |
+| `revisor` | 126 | Lee lo mismo que `viewer` y hace cinco actos: `bill approve`, `entry post`, `batch post`, `bank reconciliation approve` y `bank reconciliation post` |
+| `viewer` | 121 | Sólo lee, sin nómina, configuración, bitácora ni revisión del cierre |
 
 La tabla cuenta comandos. Una opción puede quedar fuera aunque su comando esté dentro: a `admin` se le niega `bill support add --reopen`; a `controller`, `opening-balance import --subledger` y `closing explain benefits-accrued`; y a `contador`, `bill support add --reopen` y `bill inbox run --action reject`.
 
@@ -589,7 +609,7 @@ Son 47: 25 ya decididos y 22 propuestos. El Anexo B los nombra con su motivo. Co
 
 ### S17 · La aprobación de una persona
 
-`AGENTS.md` (invariante 1) pide que una persona apruebe lo que escribe el mayor o sale al mundo, y que su aprobación sea un registro con integridad, no una bandera. A distancia, `yes` es una bandera: la manda cualquier programa que tenga el token de la persona, y el token no dice quién lo usa. Por eso 75 de las 195 escrituras piden además una prueba que el servidor comprueba.
+`AGENTS.md` (invariante 1) pide que una persona apruebe lo que escribe el mayor o sale al mundo, y que su aprobación sea un registro con integridad, no una bandera. A distancia, `yes` es una bandera: la manda cualquier programa que tenga el token de la persona, y el token no dice quién lo usa. Por eso 75 de las 196 escrituras piden además una prueba que el servidor comprueba.
 
 **Cuáles son.** Las 65 irreversibles o externas, por su clase, y diez que se deshacen, por su nombre:
 
@@ -611,8 +631,18 @@ No la piden los ensayos, las cuatro consultas de S13, los seis comandos sin `--l
 6. **Repite el ensayo** y lo compara con el que se enseñó, también en su huella. Si ya no es el mismo, o esta vez no cupo entero, es un 409 y no corre nada: así, una póliza que alguien editó entre la pregunta y el sí no se postea. El hijo recibe el `resolved` que el servidor recordó, no el que mande el cliente, y lo compara también (S13). El ensayo y el acto comparten los 120 segundos.
 7. **Lo anota y después corre.** El renglón de la aprobación entra a la bitácora, que sólo admite añadir, antes que el acto (S14). Si no se pudo escribir, el acto no corre.
 
+**Un ensayo que no termina con 0 no se aprueba, aunque en la terminal el acto escribiría.** Ningún otro código la ofrece, ni el 4: quiere decir «hay algo que mirar», y no dice si queda algo escrito, ni qué. Así el acto no corre a distancia. Se corrige lo que el ensayo señaló y se ensaya otra vez; si no se puede corregir, se hace en la máquina del servidor. Además de `batch post --partial`, que se rechaza antes (S3), hay cinco que en la terminal escriben después de un ensayo así:
+
+| Acto | Cuándo termina el ensayo con 4 | Qué escribiría en la terminal |
+|---|---|---|
+| `bank fee post`, `bank interest post` | Un movimiento del mes no se puede postear: su signo es el contrario, su periodo está cerrado, tiene más decimales que la moneda o, en las comisiones, pasa de `--max-amount` | Los demás movimientos |
+| `closing run` | La revisión previa al cierre encuentra algo que lo detiene | Los asientos de los pasos anteriores: provisiones, pagos anticipados, ingresos diferidos, depreciación y tipo de cambio |
+| `pay-run approve` | La nómina tiene un hallazgo que bloquea | La aprobación, completa |
+| `payroll accrue` | La ficha de un trabajador no permite calcular su provisión | La provisión de los demás |
+
 **Los casos que lo cierran:**
 
+- **Un ensayo con 4.** Un mes con dos comisiones, una en un periodo cerrado: el ensayo de `bank fee post` termina con 4 y sin `approval`, y el acto recibe un 403 aunque la terminal lo mande. No hay póliza nueva. Con las dos en un periodo abierto termina con 0, se aprueba, y cada una se postea una sola vez.
 - **Una aprobación que ya se negó.** Una póliza de 100 se ensaya y se aprueba; pasa a 200, y el envío recibe un 409; vuelve a 100, y el mismo envío con esa aprobación recibe un 403. Sigue en borrador, y no hay saldo movido.
 - **Dos envíos a la vez** con la misma aprobación y llaves distintas: corre uno, el otro recibe un 403 y hay una sola póliza posteada. Con la misma llave, el segundo recibe el 409 de la llave (S12).
 - **Un ensayo en el límite.** Con 20 MB exactos trae `approval`; con un byte más, o con un archivo que no cupo, no la trae, y el acto recibe un 403 aunque la terminal lo mande.
@@ -624,7 +654,7 @@ El *ID token* sólo aprueba: no abre ninguna ruta, no se guarda y no va al regis
 - **Prueba** que alguien que puede entrar como esa persona lo hizo después del ensayo y para ese acto. Un programa que sólo tiene el token no puede.
 - **No prueba que fuera ella.** Un programa que tuviera también su contraseña entraría igual si no hay un segundo factor (S15).
 - **No prueba que leyó lo que aprobó.** Lo enseña la terminal; la página del proveedor no lo dice.
-- **No dice quién está detrás de lo demás.** En las otras 120 escrituras el servidor no distingue a la persona de un programa con su token. 13 están abiertas a un agente. Las otras 107 no, y ahí la ruta lo avisa pero no lo impide: quedan firmadas por la persona. Ninguna declara que postea o que sale al mundo.
+- **No dice quién está detrás de lo demás.** En las otras 121 escrituras el servidor no distingue a la persona de un programa con su token. 13 están abiertas a un agente. Las otras 108 no, y ahí la ruta lo avisa pero no lo impide: quedan firmadas por la persona. Ninguna declara que postea o que sale al mundo.
 - **Quedan unos segundos** entre repetir el ensayo y escribir. Un cambio hecho ahí lo detiene la huella del contenido, que el acto calcula en la misma transacción que escribe (S13).
 
 **Qué queda para después:**
@@ -706,7 +736,7 @@ Los renglones que escribe el propio comando llevan el mismo identificador de pet
 
 1. **Lo que cada comando declara:** dónde corre (MNE-001-695, 696 y 697), y `--json` en las ocho lecturas que no lo tienen (MNE-001-699, 700 y 701).
 2. **Las rutas, publicadas y sin montar en el servidor:** MNE-001-703 y 710.
-3. **Los permisos, que niegan por omisión:** MNE-001-704 y 705.
+3. **Los permisos, que niegan por omisión:** MNE-001-704 y 705, y con ellos la declaración de `batch check` (S9).
 4. **El ejecutor, detrás del interruptor apagado:** MNE-001-706.
 5. **Quién firma y quién aprueba:** MNE-001-288 y 707, y la tarea nueva de S17. El dueño revisa el pull request de MNE-001-707 (RS-8).
 6. **Los archivos y las llaves:** MNE-001-708 y 709.
@@ -735,6 +765,8 @@ El diseño es para los dos lugares (RS-7). En el clúster cambia esto:
 | Pasarle al hijo lo tecleado en su línea o en un archivo | La línea la ve cualquier usuario de la máquina, y un archivo puede sobrevivir a una caída |
 | Aprobar un acto con el sí de la terminal | Es la palabra del cliente: un programa con el token de la persona puede mandar lo mismo (S17) |
 | Dejar en el servidor todo lo que toca el mayor | La terminal a distancia no serviría para llevar la contabilidad |
+| Servir `batch check` como una consulta que se deshace al terminar, o dejarlo en el servidor | `batch post` sin `--partial` sólo toma un lote revisado: sin ese paso, un lote importado a distancia no se podría aplicar a distancia (S9) |
+| Aprobar también un ensayo que termina con 4 | Ese código no dice qué queda escrito: la persona aprobaría una parte sin saber cuál (S17) |
 | Un servidor MCP | PRD-003 lo dejó fuera (D-07): basta el manifiesto de comandos |
 | Apartar la llave en la base antes del acto | Un proceso que cayera la dejaría ocupada y bloquearía el reintento |
 | Que la terminal repita sola un acto cuya respuesta se perdió | Un cierre caería en el mes que sigue y un alta quedaría dos veces, sin que nadie lo confirmara. La terminal pregunta, y repetir lo decide una persona (S13) |
@@ -794,8 +826,8 @@ Los 351 comandos que corre el servidor, cada uno una vez. Con dos permisos, se p
 | `accounts:create` | 2 | `account create`, `chart import` |
 | `accounts:update` | 8 | `account edit`, `account map import`, `account map set`, `account restore`, `account role seed`, `account role set`, `account role sync`, `account set` |
 | `accounts:delete` | 1 | `account archive` |
-| `journal_entries:read` | 53 | `ai stats`, `asset book diff`, `asset list`, `asset reconcile`, `asset show`, `asset tax-schedule export`, `bank account list`, `bank account show`, `bank book-item list`, `bank match preview`, `bank reconciliation generate`, `bank reconciliation list`, `bank reconciliation status`, `bank reconciling-item list`, `bank statement check`, `bank statement list`, `bank statement show`, `bank transaction list`, `bank transaction show`, `batch check`, `batch list`, `batch show`, `compact`, `depreciation run`, `draft explain`, `draft list`, `draft show`, `drafts`, `entry check`, `entry explain`, `entry export`, `entry line list`, `entry list`, `entry preview`, `entry show`, `entry support list`, `inventory card show`, `inventory cost-of-sales show`, `inventory item list`, `inventory item show`, `inventory reconcile`, `inventory valuation show`, `ledger auxiliary show`, `ledger balance show`, `ledger check`, `ledger stale-draft list`, `ledger subcent list`, `opening-balance check`, `prepaid list`, `prepaid show`, `question list`, `sessions`, `usage` |
-| `journal_entries:create` | 54 | `annual figure record`, `annual income-tax close`, `annual income-tax record`, `annual inventory close`, `asset category create`, `asset category seed`, `asset create`, `asset dispose`, `asset edit`, `asset import`, `asset retire`, `bank account create`, `bank account edit`, `bank account set`, `bank adjustment create`, `bank match apply`, `bank match create`, `bank match run`, `bank match unapply`, `bank reconciliation close`, `bank reconciliation open`, `bank reconciliation run`, `bank reconciling-item assign`, `bank reconciling-item correct`, `bank statement import`, `bank transaction reclassify`, `deferred-revenue cancel`, `deferred-revenue create`, `draft reject`, `e-accounting balance generate`, `e-accounting catalog generate`, `e-accounting subledger generate`, `e-accounting voucher generate`, `entry create`, `entry edit`, `entry import`, `entry support add`, `entry trace record`, `filing balance record`, `filing correct`, `filing post`, `filing record`, `inventory count record`, `inventory item create`, `inventory nrv record`, `inventory opening record`, `ledger subcent correct`, `memory correct`, `memory restore`, `memory retire`, `memory teach`, `prepaid cancel`, `prepaid create`, `question answer` |
+| `journal_entries:read` | 52 | `ai stats`, `asset book diff`, `asset list`, `asset reconcile`, `asset show`, `asset tax-schedule export`, `bank account list`, `bank account show`, `bank book-item list`, `bank match preview`, `bank reconciliation generate`, `bank reconciliation list`, `bank reconciliation status`, `bank reconciling-item list`, `bank statement check`, `bank statement list`, `bank statement show`, `bank transaction list`, `bank transaction show`, `batch list`, `batch show`, `compact`, `depreciation run`, `draft explain`, `draft list`, `draft show`, `drafts`, `entry check`, `entry explain`, `entry export`, `entry line list`, `entry list`, `entry preview`, `entry show`, `entry support list`, `inventory card show`, `inventory cost-of-sales show`, `inventory item list`, `inventory item show`, `inventory reconcile`, `inventory valuation show`, `ledger auxiliary show`, `ledger balance show`, `ledger check`, `ledger stale-draft list`, `ledger subcent list`, `opening-balance check`, `prepaid list`, `prepaid show`, `question list`, `sessions`, `usage` |
+| `journal_entries:create` | 55 | `annual figure record`, `annual income-tax close`, `annual income-tax record`, `annual inventory close`, `asset category create`, `asset category seed`, `asset create`, `asset dispose`, `asset edit`, `asset import`, `asset retire`, `bank account create`, `bank account edit`, `bank account set`, `bank adjustment create`, `bank match apply`, `bank match create`, `bank match run`, `bank match unapply`, `bank reconciliation close`, `bank reconciliation open`, `bank reconciliation run`, `bank reconciling-item assign`, `bank reconciling-item correct`, `bank statement import`, `bank transaction reclassify`, `batch check`, `deferred-revenue cancel`, `deferred-revenue create`, `draft reject`, `e-accounting balance generate`, `e-accounting catalog generate`, `e-accounting subledger generate`, `e-accounting voucher generate`, `entry create`, `entry edit`, `entry import`, `entry support add`, `entry trace record`, `filing balance record`, `filing correct`, `filing post`, `filing record`, `inventory count record`, `inventory item create`, `inventory nrv record`, `inventory opening record`, `ledger subcent correct`, `memory correct`, `memory restore`, `memory retire`, `memory teach`, `prepaid cancel`, `prepaid create`, `question answer` |
 | `journal_entries:create` y `journal_entries:post` | 15 | `asset restore`, `asset sale apply`, `bank check reconcile`, `bank fee post`, `bank interest post`, `bank reconciliation reopen`, `batch reverse`, `deferred-revenue run`, `depreciation post`, `draft approve`, `entry reverse`, `inventory receipt record`, `inventory sale assign`, `opening-balance import`, `prepaid run` |
 | `journal_entries:post` | 4 | `bank reconciliation approve`, `bank reconciliation post`, `batch post`, `entry post` |
 | `journal_entries:void` | 1 | `entry void` |

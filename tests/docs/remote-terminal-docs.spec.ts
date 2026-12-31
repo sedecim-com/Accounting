@@ -194,6 +194,9 @@ describe('SD-004 · how the remote terminal is built', () => {
   const staying = rows(section(SD, 'Anexo B'), /^(?!Por qué|-|\*\*).+/);
   const served = map.flatMap(([, , commands]) => names(commands));
   const local = staying.flatMap(([, , , commands]) => names(commands));
+  const asks = new Map(map.flatMap(([permissions, , commands]) => names(commands).map((command) => [command, names(permissions)])));
+  /** What a request does not carry, and what to do instead: the only table of S3 with two columns. */
+  const refusals = rows(choice('S3'), /^`/).filter((row) => row.length === 2);
   const failing = part(SD, 'Qué pasa cuando algo falla');
   const personal = part(SD, 'Datos personales');
 
@@ -327,7 +330,6 @@ describe('SD-004 · how the remote terminal is built', () => {
   });
 
   it('asks a payroll permission of each command that prints pay for each worker', () => {
-    const asks = new Map(map.flatMap(([permissions, , commands]) => names(commands).map((command) => [command, names(permissions)])));
     const paying = ['isn calculate', 'isr annual-adjustment calculate', 'payslip list', 'payslip show', 'ptu allocate', 'w2 reconcile'];
     expect(paying.filter((command) => !asks.get(command)?.some((permission) => permission.startsWith('payroll:')))).toEqual([]);
     const accrued = rows(choice('S9'), /^`closing explain benefits-accrued`$/).map(([, adds]) => names(adds));
@@ -421,14 +423,117 @@ describe('SD-004 · how the remote terminal is built', () => {
   });
 
   it('never serves as a read the option of a read that asks the SAT and writes', () => {
-    const refused = rows(choice('S3'), /^`cfdi status show --refresh`$/);
+    const refused = refusals.filter(([what]) => what === '`cfdi status show --refresh`');
     expect(refused).toHaveLength(1);
-    expect(refused[0][1]).toContain('`cfdi status sync --live`');
-    expect(rows(choice('S3'), /^`[a-z].*/).filter(([, remedy]) => remedy !== undefined).length, 'the count the text gives').toBeGreaterThanOrEqual(8);
-    expect(choice('S3')).toContain('Estos ocho casos');
+    expect(lacks(refused[0][1], ['`cfdi status show <uuid> --refresh`', 'en la máquina del servidor'])).toEqual([]);
     const why = passage(choice('S3'), 'con `--refresh` ya no lo es');
     expect(lacks(why, ['no llega al SAT ni cambia una fila', 'C10', 'cada una de sus opciones'])).toEqual([]);
     expect(owed('RF-10')).toContain('ninguna llama a un servicio de fuera ni cambia un dato');
+  });
+
+  it('counts the refusals of its table as the text does', () => {
+    const words = ['siete', 'ocho', 'nueve', 'diez', 'once', 'doce'];
+    expect(choice('S3')).toContain(`Estos ${words[refusals.length - 7]} casos`);
+  });
+
+  it('calls the sweep of the SAT a sweep: its limits, its permission, and that it may not reach one CFDI', () => {
+    const [[, remedy]] = refusals.filter(([what]) => what === '`cfdi status show --refresh`');
+    expect(remedy, 'the sweep is not the remedy for one CFDI').toMatch(/`cfdi status sync --live` no la sustituye/);
+    const sweep = passage(choice('S3'), 'es un barrido de toda la entidad');
+    const limits = ['`cfdi status sync --live`', '24 horas', '`--stale-hours`', 'primero los que nunca se han consultado', '100', '`--limit`'];
+    expect(lacks(sweep, limits)).toEqual([]);
+    expect(lacks(sweep, ['hace una hora', 'hace 25 horas', '`settings:manage`', 'aprobación'])).toEqual([]);
+    expect(asks.get('cfdi status sync'), 'the permission the text gives').toEqual(['settings:manage']);
+  });
+
+  it('serves as a write the check of a batch, which writes: nobody who only reads moves a batch', () => {
+    expect(asks.get('batch check')).toEqual(['journal_entries:create']);
+    for (const command of ['batch show', 'batch list']) expect(asks.get(command), command).toEqual(['journal_entries:read']);
+    for (const role of ['viewer', 'auditor', 'revisor'] as const) {
+      expect(ROLES[role].permissions as readonly string[], role).not.toContain('journal_entries:create');
+    }
+    const why = passage(choice('S9'), '**Un comando que escribe no se sirve como lectura');
+    expect(lacks(why, ['`batch check`', '`staged`', '`checked`', 'bitácora'])).toEqual([]);
+    const served = passage(choice('S9'), '**Se sirve como escritura');
+    expect(lacks(served, ['`journal_entries:create`', 'S12', 'S14', 'sin la aprobación de S17', 'vuelve a juzgar cada fila'])).toEqual([]);
+    const declared = passage(choice('S9'), '**Su declaración cambia antes de que tenga ruta');
+    expect(lacks(declared, ['MNE-001-705', 'no tiene ruta', 'un agente'])).toEqual([]);
+    const reader = passage(choice('S9'), '**Quien sólo lee no mueve un lote');
+    expect(lacks(reader, ['403', 'todas sus filas válidas', 'una inválida', 'su estado', 'su cuenta', '`batch show`', '`batch list`'])).toEqual([]);
+    const allowed = passage(choice('S9'), '**Quien tiene el permiso');
+    expect(lacks(allowed, ['la misma llave', 'no un conflicto', 'sale con 4', 'sigue en `staged`'])).toEqual([]);
+    expect(owed('RF-02')).toMatch(/\(d\)[^(]*válido o con una fila inválida[^(]*`batch check`[^(]*403[^(]*queda como estaba/);
+    expect(rows(choice('S17'), /^(Dejan|Autorizan|Firman) /).flatMap(([, , commands]) => names(commands))).not.toContain('batch check');
+  });
+
+  it('counts the reads and the writes in every place as the PRD does', () => {
+    const count = (kind: RegExp): number => Number(rows(PRD, kind)[0][2]);
+    const reads = count(/^Lectura$/);
+    const undoable = count(/^Escritura$/);
+    const writes = undoable + count(/^Irreversible$/) + count(/^Externo$/);
+    const said = (text: string, what: RegExp): number[] => [...text.matchAll(what)].map(([, n]) => Number(n));
+    const allReads = said(`${SD}\n${PRD}`, /\b(?:las|Las) (\d{3}) lecturas\b/g);
+    expect(allReads.length).toBeGreaterThanOrEqual(3);
+    expect(allReads.filter((n) => n !== reads), 'reads').toEqual([]);
+    expect(said(SD, /de las (\d+) con una opción así/g), 'the only one of the reads').toEqual([reads]);
+    const allWrites = said(SD, /\blas (\d{3}) escrituras\b/g);
+    expect(allWrites.length).toBeGreaterThanOrEqual(2);
+    expect(allWrites.filter((n) => n !== writes), 'writes').toEqual([]);
+    expect(rule(choice('S12'), 2)).toContain(`las ${undoable} que se deshacen`);
+    expect(choice('S13')).toContain(`Las ${undoable} escrituras que se deshacen`);
+    const keys = /(\d+) lo hacen[^.]*\. Otros (\d+) no la necesitan, (\d+) la rechazan y (\d+) no la ofrecen/.exec(rule(choice('S12'), 5)) ?? [];
+    expect(keys.slice(1).reduce((sum, n) => sum + Number(n), 0), 'what each write does with a key').toBe(writes);
+    const [, open, , drafts] = /Lo están (\d+) de las (\d+): las \d+ lecturas y las (\d+) escrituras/.exec(choice('S1')) ?? [];
+    expect(Number(open), 'open to an agent').toBe(reads + Number(drafts));
+    const [, agent, person] = /(\d+) están abiertas a un agente\. Las otras (\d+) no/.exec(choice('S17')) ?? [];
+    expect(agent).toBe(drafts);
+    const [, others] = /otras (\d+) escrituras/.exec(choice('S17')) ?? [];
+    expect(Number(agent) + Number(person)).toBe(Number(others));
+  });
+
+  it('compares the two doors from the same state, never from what the first run left', () => {
+    const suite = passage(part(SD, 'Flujo 1 · '), 'La suite de conformidad (C10)');
+    expect(lacks(suite, ['su propia copia de la misma base', 'nunca de la que dejó la otra', 'las dos copias siguen como la original', '`batch check`'])).toEqual([]);
+    expect(owed('RF-10')).toMatch(/dos copias iguales de una base[^.]*sin partir de lo que dejó la otra[^.]*las dos copias quedan como estaban/);
+  });
+
+  it('says what a read leaves behind, and that a row of the trail counts as a change', () => {
+    expect(passage(choice('S3'), '**Se siguieron las')).toContain('`a8e72caa`');
+    expect(passage(choice('S3'), '`sat cred status`')).toContain('la bóveda');
+    expect(choice('S3')).toContain('el archivo de `-o`');
+    const trail = passage(choice('S3'), 'sólo anotara que alguien miró');
+    expect(lacks(trail, ['ninguna lectura lo deja', 'la pone en rojo'])).toEqual([]);
+    expect(choice('S3'), 'the trail is not left out').not.toContain('fuera de la bitácora');
+  });
+
+  it('refuses the option that posts part of a batch, before it is rehearsed', () => {
+    const [[, remedy]] = [...refusals.filter(([what]) => what === '`batch post --partial`'), ['', '']];
+    expect(lacks(remedy, ['Corregir', 'quitarlas', 'importar', 'en la máquina del servidor'])).toEqual([]);
+    const why = passage(choice('S3'), '**`batch post --partial`');
+    expect(lacks(why, ['termina con 4', 'también en el ensayo', 'aunque todas las filas sean válidas', 'el lote sigue como estaba'])).toEqual([]);
+    expect(lacks(why, ['dos filas válidas', 'sin `--partial`', 'termina con 0', 'las dos pólizas', 'una sola vez']), 'the contrast').toEqual([]);
+    expect(section(PRD, '6. ')).toContain('`batch post --partial`');
+  });
+
+  it('approves no rehearsal that ends with another code than 0, and names the acts that write all the same', () => {
+    expect(rule(choice('S17'), 1)).toContain('Si termina con 0');
+    const closed = passage(choice('S17'), '**Un ensayo que no termina con 0 no se aprueba');
+    expect(lacks(closed, ['Ningún otro código', 'ni el 4', 'no corre a distancia', 'en la máquina del servidor'])).toEqual([]);
+    const partial = rows(choice('S17'), /^`(bank|closing|pay)/);
+    const acts = partial.flatMap(([commands]) => names(commands));
+    expect(acts).toEqual(['bank fee post', 'bank interest post', 'closing run', 'pay-run approve', 'payroll accrue']);
+    expect(acts.filter((command) => !served.includes(command))).toEqual([]);
+    for (const row of partial) expect(row.filter((cell) => cell.length < 10), row[0]).toEqual([]);
+    expect(passage(choice('S4'), '- **`approval`**')).toContain('no terminó con 0');
+    expect(rows(failing, /^El ensayo no termina con 0/).join(' ')).toContain('sin `approval`');
+    expect(owed('RF-13')).toMatch(/\(g\)[^(]*no termina con 0[^(]*no ofrece aprobación[^(]*no corre a distancia/);
+  });
+
+  it('names every act that saves document by document today, so that none is served halfway', () => {
+    const whole = passage(choice('S13'), '**Un acto de varios documentos');
+    const today = ['depreciation post', 'prepaid run', 'deferred-revenue run', 'rep reconcile', 'closing run'];
+    expect(lacks(whole, today.map((command) => `\`${command}\``))).toEqual([]);
+    expect(today.filter((command) => !served.includes(command))).toEqual([]);
   });
 
   it('says what an approval does not prove, and what is left for later', () => {
@@ -453,7 +558,7 @@ describe('SD-004 · how the remote terminal is built', () => {
   it('asks for a lost answer, and never runs the act again on its own', () => {
     for (const id of ['S3', 'S12', 'S13']) expect(choice(id), id).toContain('`Idempotency-Replay-Only`');
     expect(lacks(choice('S13'), ['412', '401', '409', '502', '503', '`--idempotency-key <llave>`'])).toEqual([]);
-    expect(passage(choice('S12'), '`--idempotency-key`'), 'every write takes a typed key').toContain('las 195 aceptan');
+    expect(passage(choice('S12'), '`--idempotency-key`'), 'every write takes a typed key').toContain('las 196 aceptan');
     for (const text of [rule(choice('S12'), 3), passage(choice('S13'), '`--idempotency-key <llave>`')]) {
       expect(text, 'a key belongs to its command').toContain('otra petición del mismo comando');
     }
