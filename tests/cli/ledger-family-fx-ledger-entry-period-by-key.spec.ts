@@ -74,7 +74,7 @@ vi.mock('../../src/services/accounting/fiscal-calendar-service.js', async (origi
   lockPeriod: vi.fn(),
   listFiscalYears: vi.fn(async () => []),
   getFiscalYear: vi.fn(),
-  createFiscalYear: vi.fn(async () => ({ yearNumber: 2027, fiscalYearId: 'Y1', periods: 13 })),
+  createFiscalYear: vi.fn(async () => ({ yearNumber: 2027, fiscalYearId: 'Y1', periods: 13, calendar: { start: '2027-01-01', months: 12 } })),
   carryForwardIntoYear: vi.fn(),
 }));
 // MNE-001-951: `period reopen` reads what of the month was filed before it
@@ -284,7 +284,7 @@ const existingYear = (periods: number) => () => {
 /** `year create` on a year whose predecessor was sealed before it existed (#594). */
 const bornOnSealedBooks = (accounts: number) => () => {
   vi.mocked(createFiscalYear).mockResolvedValueOnce({
-    created: true, yearNumber: 2027, fiscalYearId: 'Y1', periods: 13,
+    created: true, yearNumber: 2027, fiscalYearId: 'Y1', periods: 13, calendar: { start: '2027-01-01', months: 12 },
     opening: {
       previous: { period_name: 'Year-end adjustments 2026', status: 'hard_close' },
       carry: { carried: accounts, periods: ['January 2027'], stopped_at_locked: null },
@@ -757,8 +757,8 @@ const CASES: Case[] = [
   { key: 'ledger.period.year.would_create', argv: ['year', 'create', '2027', '--dry-run'], where: 'out',
     en: '\nWould create fiscal year 2027 with', es: '\nCrearía el ejercicio 2027 con' },
   { key: 'ledger.period.year.would_create_detail', argv: ['year', 'create', '2027', '--dry-run'], where: 'out',
-    en: " with 12 monthly periods from the month the entity's fiscal year starts in, and the year-end adjustment period (13); months already past and the current one open, the rest future\n\n",
-    es: ' con 12 periodos mensuales desde el mes en que empieza el ejercicio de la entidad, y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future\n\n' },
+    en: " with 12 monthly periods from 2027-01-01, the first day of the fiscal year, and the year-end adjustment period (13); months already past and the current one open, the rest future\n\n",
+    es: ' con 12 periodos mensuales desde el 2027-01-01, primer día del ejercicio, y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future\n\n' },
   { key: 'ledger.period.year.would_carry', argv: ['year', 'create', '2027', '--dry-run'], where: 'out', setup: bornOnSealedBooks(3),
     en: 'the rest future\n  Would carry opening balances from Year-end adjustments 2026: 3 accounts\n\n',
     es: 'el resto future\n  Arrastraría saldos iniciales desde Year-end adjustments 2026: 3 cuentas\n\n' },
@@ -767,7 +767,12 @@ const CASES: Case[] = [
   { key: 'ledger.period.year.created', argv: ['year', 'create', '2027'], where: 'out',
     en: '✔ Fiscal year 2027 created with', es: '✔ Ejercicio 2027 creado con' },
   { key: 'ledger.period.year.created_detail', argv: ['year', 'create', '2027'], where: 'out',
-    en: ' with 12 monthly periods and the year-end adjustment period (13)\n', es: ' con 12 periodos mensuales y el periodo de ajuste de fin de ejercicio (13)\n' },
+    en: ' with 12 monthly periods from 2027-01-01 and the year-end adjustment period (13)\n',
+    es: ' con 12 periodos mensuales desde el 2027-01-01 y el periodo de ajuste de fin de ejercicio (13)\n' },
+  // MNE-001-348: a company's first year says its own months and its first day.
+  { key: 'ledger.period.year.created_detail', argv: ['year', 'create', '2027'], where: 'out',
+    setup: () => { vi.mocked(createFiscalYear).mockResolvedValueOnce({ created: true, yearNumber: 2027, fiscalYearId: 'Y1', periods: 2, calendar: { start: '2027-12-31', months: 1 } }); },
+    en: ' with 1 monthly period from 2027-12-31 and', es: ' con 1 periodo mensual desde el 2027-12-31 y' },
   { key: 'ledger.period.year.carried', argv: ['year', 'create', '2027'], where: 'out', setup: bornOnSealedBooks(3),
     en: '(13)\n  Opening balances carried from Year-end adjustments 2026: 3 accounts\n  Open a future month',
     es: '(13)\n  Saldos iniciales arrastrados desde Year-end adjustments 2026: 3 cuentas\n  Abre un mes futuro' },

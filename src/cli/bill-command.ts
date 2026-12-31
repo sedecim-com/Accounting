@@ -48,6 +48,7 @@ import { resolvePeriodRange } from '../services/reporting/report-service.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { AppError, ConflictError, ErrorCodes } from '../utils/errors.js';
 import type { Palette } from './palette.js';
+import { periodRangeNote } from './period-note.js';
 import { IVA_CREDIT_DESTINATIONS, type IvaCreditDestination } from '../types/index.js';
 import {
   declareRisk,
@@ -536,6 +537,8 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           const range = await resolvePeriodRange(ctx.entityId, opts.period);
           since = range.start_date;
           until = range.end_date;
+          // Only the entity's own year is said here: this list never announced a calendar range.
+          if (range.fiscal_year) process.stderr.write(deps.palette.dim(`${periodRangeNote(range, opts.period)}\n`));
         }
 
         const vendorId = opts.vendor ? (await resolveVendor(ctx.entityId, opts.vendor)).id : undefined;

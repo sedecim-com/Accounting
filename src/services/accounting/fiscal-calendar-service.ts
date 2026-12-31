@@ -105,7 +105,7 @@ export async function listFiscalPeriods(
     : 'SELECT * FROM fiscal_periods fp';
 
   const result = await query<FiscalPeriodRow>(
-    `${select} ${`WHERE ${where.join(' AND ')}`} ORDER BY fp.start_date`,
+    `${select} ${`WHERE ${where.join(' AND ')}`} ORDER BY fp.start_date, fp.period_number`,
     params
   );
   return result.rows;
@@ -168,7 +168,7 @@ export async function resolvePeriod(
     `SELECT fp.*, fy.year_number, (fp.end_date < CURRENT_DATE) AS overdue
      FROM fiscal_periods fp JOIN fiscal_years fy ON fy.id = fp.fiscal_year_id
      WHERE fp.entity_id = $1 AND fp.period_name ILIKE $2
-     ORDER BY fp.start_date`,
+     ORDER BY fp.start_date, fp.period_number`,
     [entityId, `%${trimmed}%`]
   );
   if (byName.rows.length === 0) throw new NotFoundError('Fiscal period', trimmed);
@@ -526,6 +526,10 @@ async function inquilinoDeEntidad(client: pg.PoolClient, entityId: string): Prom
   return tenantOfTheEntity(entityId, r.rows[0]?.tenant_id);
 }
 
+function notOfTheTenant(entity: string, tenant: string): NotFoundError {
+  return new NotFoundError({ key: 'error.RESOURCE_NOT_FOUND.period.other_tenant', params: { entity, tenant } });
+}
+
 /**
  * The entity's tenant, held against the context's.
  *
@@ -539,10 +543,7 @@ async function inquilinoDeEntidad(client: pg.PoolClient, entityId: string): Prom
 function tenantOfTheEntity(entityId: string, ofTheEntity: string | undefined): string {
   const ofTheContext = currentTenant();
   if (ofTheContext && ofTheContext !== ofTheEntity) {
-    throw new NotFoundError({
-      key: 'error.RESOURCE_NOT_FOUND.period.other_tenant',
-      params: { entity: entityId, tenant: ofTheContext },
-    });
+    throw notOfTheTenant(entityId, ofTheContext);
   }
   if (!ofTheEntity) {
     throw new AccountingError('TENANT_NO_RESUELTO', { key: 'error.TENANT_NO_RESUELTO.period', params: { entity: entityId } });
@@ -666,7 +667,12 @@ export interface EnsureFiscalYearResult {
   opening?: FiscalYearOpening;
   /** Only on a dry run: the creation ran and was rolled back, so nothing above exists. */
   dryRun?: true;
+  /** Only when the year was created: its first day, and how many monthly periods it has from it. */
+  calendar?: { start: string; months: number };
 }
+
+/** What `createFiscalYear` answers: the year is always a new one. */
+export type CreatedFiscalYear = EnsureFiscalYearResult & Required<Pick<EnsureFiscalYearResult, 'calendar'>>;
 
 /** How `ensureFiscalYear` creates: for real or as a rehearsal, and on whose behalf. */
 export interface EnsureFiscalYearOptions {
@@ -681,6 +687,13 @@ export interface EnsureFiscalYearOptions {
   actor?: () => Promise<string>;
 }
 
+/** A day in UTC, of the year as written: `Date.UTC` reads 0 to 99 as 1900 to 1999. */
+export function utcDay(year: number, monthIndex: number, day: number): Date {
+  const at = new Date(0);
+  at.setUTCFullYear(year, monthIndex, day);
+  return at;
+}
+
 /**
  * The first and last day of fiscal year `yearNumber` for an entity whose year
  * starts in `startMonth` (MNE-001-330). A year is named by the year it ends
@@ -689,9 +702,40 @@ export interface EnsureFiscalYearOptions {
 export function fiscalYearBounds(yearNumber: number, startMonth: number): { start: string; end: string } {
   const startYear = startMonth === 1 ? yearNumber : yearNumber - 1;
   return {
-    start: isoDay(new Date(Date.UTC(startYear, startMonth - 1, 1))),
-    end: isoDay(new Date(Date.UTC(startYear, startMonth + 11, 0))),
+    start: isoDay(utcDay(startYear, startMonth - 1, 1)),
+    end: isoDay(utcDay(startYear, startMonth + 11, 0)),
   };
+}
+
+/**
+ * The dates of fiscal year `yearNumber` for an entity incorporated on
+ * `incorporatedOn` (MNE-001-348): a company's first year starts that day, not
+ * on the first of its first month (LGSM art. 8o.-A and CFF art. 11; a short
+ * tax year in IRS Pub. 538), and ends when every year does. Null when the year
+ * ended before the company existed. With no date stated, the whole year.
+ */
+export function entityFiscalYearBounds(
+  yearNumber: number,
+  startMonth: number,
+  incorporatedOn: string | null | undefined
+): { start: string; end: string } | null {
+  const { start, end } = fiscalYearBounds(yearNumber, startMonth);
+  if (!incorporatedOn || incorporatedOn <= start) return { start, end };
+  return incorporatedOn > end ? null : { start: incorporatedOn, end };
+}
+
+/** The same dates, or the refusal by key of a year that ended before the company existed. */
+export function entityFiscalYearBoundsOrRefuse(
+  yearNumber: number,
+  startMonth: number,
+  incorporatedOn: string | null | undefined
+): { start: string; end: string } {
+  const bounds = entityFiscalYearBounds(yearNumber, startMonth, incorporatedOn);
+  if (bounds) return bounds;
+  throw new AccountingError('FISCAL_YEAR_BEFORE_INCORPORATION', {
+    key: 'error.FISCAL_YEAR_BEFORE_INCORPORATION',
+    params: { year: yearNumber, end: fiscalYearBounds(yearNumber, startMonth).end, date: String(incorporatedOn) },
+  });
 }
 
 /** The fiscal year `day` falls in, named by the year it ends in. Local time, as the calendar's current month. */
@@ -720,7 +764,8 @@ class RolledBack<T> extends Error {
 const isoDay = (d: Date): string => d.toISOString().split('T')[0];
 
 /**
- * The fiscal year and its twelve monthly periods, idempotent.
+ * The fiscal year and its monthly periods, idempotent: twelve, or the ones
+ * from the day a company was incorporated in its first year.
  *
  * Extracted verbatim from the onboarding wizard (s1-identity.ts:154) with one
  * generalisation: the wizard could only ever build the CURRENT year, so it
@@ -732,10 +777,17 @@ const isoDay = (d: Date): string => d.toISOString().split('T')[0];
  * (MNE-001-330, J0.6): its fiscal authority's package says whether the month
  * is the entity's (US, IRC §441) or the law's (MX, CFF art. 11, January), and
  * a Mexican row stored with another month is refused here, as the entity door
- * refuses it. The entity is read in the query that looks for the year.
- * `is_calendar_year` is true only for a year starting in January. A 52-53
+ * refuses it. The entity is read under its row lock, in the transaction that
+ * creates the year.
+ * `is_calendar_year` is true only for a whole year starting in January. A 52-53
  * week or 4-4-5 calendar is a different shape with its own rules and is not
  * invented here.
+ *
+ * CONTRACT (MNE-001-348): the year that holds the entity's `incorporated_on`
+ * starts on that day. The months before it are not created, the first period
+ * starts on it, and each keeps its number: incorporated on 15 May, a January
+ * year has periods 5 to 12, and 13. A year that ended before that day is
+ * refused, naming it. No date stated: the whole year, as before.
  *
  * And a thirteenth, the year-end ADJUSTMENT period (#304), when the package
  * keeps it (both do). It is where the annual close posts its entries and what
@@ -762,52 +814,61 @@ export async function ensureFiscalYear(
   now: Date = new Date(),
   opts: EnsureFiscalYearOptions = {}
 ): Promise<EnsureFiscalYearResult> {
-  const existing = await query<{
-    id: string | null; n: string; fiscal_year_start_month: number;
-    incorporation_country: string | null; accounting_standard: string | null; tenant_id: string;
-  }>(
-    `SELECT fy.id, count(fp.id)::text AS n,
-            le.fiscal_year_start_month, le.incorporation_country, le.accounting_standard, le.tenant_id
-     FROM legal_entities le
-     LEFT JOIN fiscal_years fy ON fy.entity_id = le.id AND fy.year_number = $2
-     LEFT JOIN fiscal_periods fp ON fp.fiscal_year_id = fy.id
-     WHERE le.id = $1
-     GROUP BY le.id, fy.id`,
-    [entityId, yearNumber]
-  );
-  const entity = existing.rows[0];
-  if (!entity) throw new NotFoundError('Legal entity', entityId);
-  if (entity.id !== null) {
-    return {
-      created: false,
-      fiscalYearId: entity.id,
-      yearNumber,
-      periods: parseInt(entity.n, 10),
-    };
-  }
+  const tenantInForce = currentTenant();
+  const create = () => withTransaction(async (client): Promise<EnsureFiscalYearResult> => {
+    // The row lock comes before anything is read: `entity edit` takes the same
+    // one to change the day of incorporation, so of a year and a day decided at
+    // once, the second sees the first. NOTE: `NO KEY UPDATE` and not `UPDATE`,
+    // which would stop the foreign key check of every entry of the entity: a
+    // hard close holds the period this waits for below, and writes entries.
+    // Another tenant's entity is neither locked nor told from one that is not there.
+    const { rows: [entity] } = await client.query<{
+      fiscal_year_start_month: number; incorporation_country: string | null;
+      accounting_standard: string | null; tenant_id: string; incorporated_on: string | null;
+    }>(
+      `SELECT le.fiscal_year_start_month, le.incorporation_country, le.accounting_standard, le.tenant_id,
+              le.incorporated_on::text AS incorporated_on
+         FROM legal_entities le WHERE le.id = $1 AND ($2::uuid IS NULL OR le.tenant_id = $2::uuid)
+          FOR NO KEY UPDATE`,
+      [entityId, tenantInForce ?? null]
+    );
+    if (!entity) {
+      if (tenantInForce) throw notOfTheTenant(entityId, tenantInForce);
+      throw new NotFoundError('Legal entity', entityId);
+    }
+    // A statement of its own: it has to see the year the lock waited for.
+    const { rows: [kept] } = await client.query<{ id: string; n: string }>(
+      `SELECT fy.id, count(fp.id)::text AS n
+         FROM fiscal_years fy LEFT JOIN fiscal_periods fp ON fp.fiscal_year_id = fy.id
+        WHERE fy.entity_id = $1 AND fy.year_number = $2
+        GROUP BY fy.id`,
+      [entityId, yearNumber]
+    );
+    if (kept) return { created: false, fiscalYearId: kept.id, yearNumber, periods: parseInt(kept.n, 10) };
 
-  // MNE-001-1175: the year and its opening row are the entity's tenant's, read
-  // above with the entity; a context of another tenant writes no year at all.
-  const tenantId = tenantOfTheEntity(entityId, entity.tenant_id);
-  const fiscal = jurisdictionOf(entity).fiscal;
-  const startMonth = fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month);
-  const { adjustmentPeriod } = JURISDICTIONS[fiscal].fiscalYear;
-  const bounds = fiscalYearBounds(yearNumber, startMonth);
-  const startYear = startMonth === 1 ? yearNumber : yearNumber - 1;
+    // MNE-001-1175: the year and its opening row are the entity's tenant's, read
+    // above with the entity; a context of another tenant writes no year at all.
+    const tenantId = tenantOfTheEntity(entityId, entity.tenant_id);
+    const fiscal = jurisdictionOf(entity).fiscal;
+    const startMonth = fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month);
+    const { adjustmentPeriod } = JURISDICTIONS[fiscal].fiscalYear;
+    const whole = fiscalYearBounds(yearNumber, startMonth);
+    const bounds = entityFiscalYearBoundsOrRefuse(yearNumber, startMonth, entity.incorporated_on);
+    const startYear = startMonth === 1 ? yearNumber : yearNumber - 1;
 
-  const periods = adjustmentPeriod ? YEAR_END_PERIOD_NUMBER : 12;
-  const create = () => withTransaction(async (client) => {
     const fy = await client.query<{ id: string }>(
       `INSERT INTO fiscal_years (entity_id, year_number, start_date, end_date, is_calendar_year, status)
        VALUES ($1, $2, $3, $4, $5, 'open') RETURNING id`,
-      [entityId, yearNumber, bounds.start, bounds.end, startMonth === 1]
+      [entityId, yearNumber, bounds.start, bounds.end, startMonth === 1 && bounds.start === whole.start]
     );
 
     let status = 'future';
     let firstPeriodId = '';
+    let months = 0;
     for (let m = 1; m <= 12; m++) {
-      const start = new Date(Date.UTC(startYear, startMonth + m - 2, 1));
-      const end = new Date(Date.UTC(startYear, startMonth + m - 1, 0));
+      const start = utcDay(startYear, startMonth + m - 2, 1);
+      const end = utcDay(startYear, startMonth + m - 1, 0);
+      if (isoDay(end) < bounds.start) continue; // The company did not exist yet.
       // Months already over, and the month we are living in, start open; the
       // rest start 'future' and are opened deliberately with `period open`.
       const isCurrentMonth = start.getUTCFullYear() === now.getFullYear() && start.getUTCMonth() === now.getMonth();
@@ -822,10 +883,11 @@ export async function ensureFiscalYear(
           // Period names are stored, not translated at render time; the CLI UI
           // is English, so they are minted in English.
           start.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' }) + ` ${start.getUTCFullYear()}`,
-          isoDay(start), isoDay(end), status,
+          isoDay(start) < bounds.start ? bounds.start : isoDay(start), isoDay(end), status,
         ]
       );
-      if (m === 1) firstPeriodId = period.rows[0].id;
+      if (months === 0) firstPeriodId = period.rows[0].id;
+      months++;
     }
     if (adjustmentPeriod) {
       // CONTRACT: period 13 of type 'adjustment' is what the Anexo 24 closing
@@ -864,7 +926,10 @@ export async function ensureFiscalYear(
         },
       });
     }
-    const result: EnsureFiscalYearResult = { created: true, yearNumber, periods, fiscalYearId: fy.rows[0].id, opening };
+    const result: EnsureFiscalYearResult = {
+      created: true, yearNumber, periods: months + (adjustmentPeriod ? 1 : 0), fiscalYearId: fy.rows[0].id, opening,
+      calendar: { start: bounds.start, months },
+    };
     if (opts.dryRun) throw new RolledBack({ ...result, dryRun: true as const });
     return result;
   });
@@ -894,7 +959,7 @@ export async function createFiscalYear(
   yearNumber: number,
   now: Date = new Date(),
   opts: EnsureFiscalYearOptions = {}
-): Promise<EnsureFiscalYearResult> {
+): Promise<CreatedFiscalYear> {
   assertFiscalYearNumber(yearNumber);
   const result = await ensureFiscalYear(entityId, yearNumber, now, opts);
   if (!result.created) {
@@ -902,7 +967,7 @@ export async function createFiscalYear(
       `Fiscal year ${yearNumber} already exists for this entity, with ${result.periods} period(s).`
     );
   }
-  return result;
+  return result as CreatedFiscalYear;
 }
 
 /** One account whose beginning balance the carry changes, in the ledger's sign (debit positive). */

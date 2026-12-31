@@ -1263,12 +1263,15 @@ export async function getPeriodCloseStatus(
   // que cierran estrictamente en orden y despachos que adelantan un mes con
   // ajuste posterior), and since MNE-001-950 the panel answers it:
   // `previous_period_open_at_close`, `block` by default (ADR-0006).
+  // In the books' order, (start_date, period_number), as the carry reads it: in
+  // the first year of a company incorporated on its last day, periods 12 and 13
+  // start the same day (MNE-001-348).
   const periodoAnterior = await q<{ period_name: string; status: string }>(
     `SELECT period_name, status FROM fiscal_periods
       WHERE entity_id = $1
-        AND start_date < (SELECT start_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1)
+        AND (start_date, period_number) < (SELECT start_date, period_number FROM fiscal_periods WHERE id = $2 AND entity_id = $1)
         AND status NOT IN ('soft_close', 'hard_close', 'locked')
-      ORDER BY start_date ASC LIMIT 1`,
+      ORDER BY start_date ASC, period_number ASC LIMIT 1`,
     [entityId, periodId]
   );
   const anterior = periodoAnterior.rows[0];

@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { query } from '../../database/connection.js';
+import { currentTenant, query } from '../../database/connection.js';
 import { ConflictError } from '../../utils/errors.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
@@ -51,10 +51,12 @@ function priorYearFinding(rule: string, key: TranslationKey, params: MessagePara
  * What stops an opening dated `cutoff` from closing the year that ends that
  * day: the month it lands in is sealed (a reload, before reopening it), or
  * the year already holds entries of this system other than an opening and
- * the mirror of a voided one. One query; nothing when the year does not exist.
+ * the mirror of a voided one. When the year does not exist the load creates
+ * it, unless the company was incorporated after it ended (MNE-001-348): the
+ * calendar would refuse that year, so the dry run says it first. One query.
  */
 export async function priorYearFindings(entityId: string, cutoff: string): Promise<OpeningFinding[]> {
-  const r = await query<{ year_number: number; sealed: boolean; entries: number }>(
+  const r = await query<{ year_number: number | null; sealed: boolean; entries: number; incorporated_after: string | null }>(
     `SELECT fy.year_number,
             NOT EXISTS (SELECT 1 FROM fiscal_periods fp
                          WHERE fp.entity_id = fy.entity_id AND fp.fiscal_year_id = fy.id
@@ -67,13 +69,20 @@ export async function priorYearFindings(entityId: string, cutoff: string): Promi
                 AND je.source_type IS DISTINCT FROM 'opening_balance'
                 AND NOT EXISTS (SELECT 1 FROM journal_entries o
                                  WHERE o.id = je.reverses_entry_id AND o.entity_id = je.entity_id
-                                   AND o.source_type = 'opening_balance'))::int AS entries
-       FROM fiscal_years fy
-      WHERE fy.entity_id = $1 AND fy.end_date = $2::date`,
-    [entityId, cutoff]
+                                   AND o.source_type = 'opening_balance'))::int AS entries,
+            CASE WHEN le.incorporated_on > $2::date THEN le.incorporated_on::text END AS incorporated_after
+       FROM legal_entities le
+       LEFT JOIN fiscal_years fy ON fy.entity_id = le.id AND fy.end_date = $2::date
+      WHERE le.id = $1 AND ($3::uuid IS NULL OR le.tenant_id = $3::uuid)`,
+    [entityId, cutoff, currentTenant() ?? null]
   );
   const year = r.rows[0];
   if (year === undefined) return [];
+  if (year.year_number === null) {
+    return year.incorporated_after === null
+      ? []
+      : [priorYearFinding('APE-ANTERIOR-A-LA-CONSTITUCION', 'migration.opening.before_incorporation', { date: cutoff, incorporated: year.incorporated_after })];
+  }
   return [
     ...(year.sealed
       ? [priorYearFinding('APE-EJERCICIO-ANTERIOR-SELLADO', 'migration.opening.prior_year_sealed', {
@@ -93,19 +102,14 @@ export async function priorYearFindings(entityId: string, cutoff: string): Promi
 
 /**
  * The year the opening closes, with its periods, when the entity does not
- * keep it: `ensureFiscalYear`, idempotent. In its own transaction, before the
+ * keep it: `ensureFiscalYear`, idempotent, also for two loads at once: the
+ * second waits for the first and finds the year. In its own transaction, before the
  * load's: the posting engine validates the entry's period outside the caller's
  * transaction, so a year created inside it would not be seen. A load that
  * then fails leaves that year empty and open, and the next run takes it.
  */
 export async function ensurePriorYear(entityId: string, yearNumber: number, userId: string): Promise<void> {
-  try {
-    await ensureFiscalYear(entityId, yearNumber, new Date(), { actor: async () => userId });
-  } catch (e) {
-    // Two loads at once: the other one created it between the look and the insert.
-    const err = e as { code?: string; constraint?: string };
-    if (err.code !== '23505' || err.constraint !== 'fiscal_years_entity_id_year_number_key') throw e;
-  }
+  await ensureFiscalYear(entityId, yearNumber, new Date(), { actor: async () => userId });
 }
 
 /** What sealing the year of an opening did. */

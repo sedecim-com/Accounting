@@ -1,10 +1,15 @@
-import { query, enterTenant, currentTenant } from '../../database/connection.js';
+import { query, enterTenant, currentTenant, withTenant } from '../../database/connection.js';
 import { checkEntities } from '../../ai/doctor-service.js';
 import { ensureEntityAccounting } from '../../services/accounting/entity-accounting.js';
-import { createEntity as createEntityService } from '../../services/entity/entity-service.js';
-import { currentFiscalYearNumber, ensureFiscalYear } from '../../services/accounting/fiscal-calendar-service.js';
+import { createEntity as createEntityService, normalizeTaxId } from '../../services/entity/entity-service.js';
+import { parseIncorporationDate, rfcPersonType } from '../../services/entity/fiscal-identity.js';
+import {
+  currentFiscalYearNumber, ensureFiscalYear, entityFiscalYearBoundsOrRefuse, fiscalYearNumberOn,
+} from '../../services/accounting/fiscal-calendar-service.js';
+import { fiscalYearStartMonth } from '../../services/jurisdiction/jurisdiction.js';
 import type { CheckIdentity, CheckResult } from '../../ai/doctor-service.js';
 import { t } from '../../i18n/index.js';
+import { AppError } from '../../utils/errors.js';
 import { followCreatedEntity } from '../kernel/entity-context.js';
 import { resolveEnvTarget, upsertEnvVar } from './s0-infra.js';
 import type { SectionContext, SectionStatus, SetupSection } from './section.js';
@@ -101,9 +106,10 @@ export class IdentidadSection implements SetupSection {
       for (const e of existing.rows) ctx.print(`    · ${e.name} (${e.tax_id})`);
       const add = await ctx.confirm(`  ${t('init.identity.add_another')}`, false);
       if (!add) {
-        // Pin the tenant of the first one so RLS stays active.
+        // Pin the tenant of the first one so RLS stays active, once its year is
+        // there: a year that is refused leaves the .env and this process as they were.
+        await withTenant(existing.rows[0].tenant_id, () => this.ensureFiscalYear(existing.rows[0].id, ctx));
         await this.persistTenant(existing.rows[0].tenant_id, ctx);
-        await this.ensureFiscalYear(existing.rows[0].id, ctx);
         await this.ensureContabilidad(existing.rows[0].id, existing.rows[0].tenant_id, ctx);
         return;
       }
@@ -119,19 +125,64 @@ export class IdentidadSection implements SetupSection {
     const country: Country = countryRaw === 'USA' ? 'USA' : 'MX';
     const cat = CATALOGS[country];
     const taxLabel = country === 'MX' ? 'RFC' : 'EIN';
-    const taxId = ctx.flags.rfc ?? (await ctx.askText(`  ${taxLabel}: `));
-    if (!taxId) {
+    const typedTaxId = ctx.flags.rfc ?? (await ctx.askText(`  ${taxLabel}: `));
+    if (!typedTaxId) {
       ctx.print(`  ${t('init.identity.no_tax_id', { label: taxLabel })}`);
       return;
     }
+    // As the entity will keep it: with a hyphen or a space it says no person type.
+    const taxId = normalizeTaxId(typedTaxId, country);
     const currency = ctx.flags.currency ?? cat.currency;
+    const incorporatedOn = await this.askIncorporation(taxId, country, ctx);
+    if (incorporatedOn === null) {
+      ctx.print(`  ${t('init.identity.input_ended')}`);
+      return;
+    }
 
-    const created = await this.createEntity({ name, taxId, country, currency, cat });
+    const created = await this.createEntity({ name, taxId, country, currency, cat, incorporatedOn });
     await this.persistTenant(created.tenantId, ctx);
     await followCreatedEntity(created.entityId, this.deps.home);
     ctx.print(`  ✔ ${t('init.identity.created', { name, taxId, country, currency })}`);
     await this.ensureFiscalYear(created.entityId, ctx);
     await this.ensureContabilidad(created.entityId, created.tenantId, ctx);
+  }
+
+  /**
+   * The day a company was incorporated (MNE-001-348), asked before its first
+   * year is created: the year starts on it. An empty answer, no terminal and
+   * --yes all mean «before this fiscal year», a whole year. Input that ends
+   * answers nothing, least of all a date just refused: null, and the caller
+   * stops. A Mexican natural
+   * person is not asked: only companies are incorporated. A day after the
+   * current fiscal year, the one this section creates, is asked again: here
+   * nothing is written yet, and `ensureFiscalYear` would refuse it once the
+   * entity and its tenant were.
+   */
+  private async askIncorporation(taxId: string, country: Country, ctx: SectionContext): Promise<string | null | undefined> {
+    if (rfcPersonType(taxId) === 'fisica') return undefined;
+    const startMonth = fiscalYearStartMonth(country === 'USA' ? 'US' : 'MX');
+    const year = fiscalYearNumberOn(new Date(), startMonth);
+    // Only `askLine` tells Enter from the end of the input (section.ts).
+    const canEnd = ctx.askLine && ctx.rl !== null && ctx.flags.yes !== true;
+    const ask = canEnd ? ctx.askLine! : ctx.askText;
+    for (;;) {
+      const typed = await ask(`  ${t('init.identity.incorporated_prompt')} `);
+      if (typed === null && canEnd) return null;
+      if (!typed) return undefined;
+      try {
+        const day = parseIncorporationDate(typed, taxId);
+        entityFiscalYearBoundsOrRefuse(year, startMonth, day);
+        return day;
+      } catch (err) {
+        if (!(err instanceof AppError)) throw err;
+        ctx.print(`  ${err.localized()}`);
+        if (err.code === 'FISCAL_YEAR_BEFORE_INCORPORATION') {
+          ctx.print(`  ${t('init.identity.incorporated_later', {
+            create: 'mnemosine entity create --incorporated-on', year: 'mnemosine year create',
+          })}`);
+        }
+      }
+    }
   }
 
   /** Pins the tenant in .env and in the process: RLS scopes from startup. */
@@ -160,13 +211,14 @@ export class IdentidadSection implements SetupSection {
    */
   private async createEntity(input: {
     name: string; taxId: string; country: Country; currency: string;
-    cat: typeof CATALOGS[Country];
+    cat: typeof CATALOGS[Country]; incorporatedOn?: string;
   }): Promise<{ tenantId: string; entityId: string }> {
     const r = await createEntityService({
       name: input.name,
       taxId: input.taxId,
       country: input.country,
       currency: input.currency,
+      incorporatedOn: input.incorporatedOn,
       // Si el asistente ya fijó inquilino —o venía de .env— se respeta; si no,
       // el servicio decide, y con varios exige elegir en vez de adivinar.
       // Y la sociedad se CREA bajo el inquilino efectivo: crearla bajo el del
@@ -215,7 +267,7 @@ export class IdentidadSection implements SetupSection {
   }
 
   /**
-   * Current fiscal year with 12 monthly periods: without this nothing posts.
+   * Current fiscal year with its monthly periods: without this nothing posts.
    * «Current» is the entity's: a year starting in July is named by the year
    * it ends in, so in December 2026 it is 2027 (MNE-001-330).
    * The calendar itself now lives in services/accounting/fiscal-calendar-service.ts,
@@ -226,7 +278,7 @@ export class IdentidadSection implements SetupSection {
     const year = await currentFiscalYearNumber(entityId);
     const result = await ensureFiscalYear(entityId, year);
     if (result.created) {
-      ctx.print(`  ✔ ${t('init.identity.year_created', { year })}`);
+      ctx.print(`  ✔ ${t('init.identity.year_created', { year, ...result.calendar })}`);
     } else if (result.periods === 0) {
       // The year row exists but carries no periods, so nothing can be posted.
       // ensureFiscalYear will not fill it in (the INSERT would collide on

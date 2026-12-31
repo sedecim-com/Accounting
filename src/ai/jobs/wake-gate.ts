@@ -103,7 +103,7 @@ async function checkCloseVerification(ctx: AgentContext): Promise<GateResult> {
   const overdue = await query<{ id: string; period_name: string }>(
     `SELECT id, period_name FROM fiscal_periods
      WHERE ${overdueWhere}
-     ORDER BY start_date ASC
+     ORDER BY start_date ASC, period_number ASC
      LIMIT ${SAMPLE_LIMIT}`,
     [ctx.entityId]
   );

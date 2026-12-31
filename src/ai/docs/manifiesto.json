@@ -133,7 +133,7 @@
   "hashes": {
     "src/services/accounting/posting.ts": "85f2b227a3f13e9300019ede6b69de8a5f4eb0e0",
     "src/services/accounting/validation.ts": "ca63af3f17fa2291db04425328eba825d8411709",
-    "src/services/accounting/fiscal-calendar-service.ts": "b3e9fff121065f7224e83040846e12e6021074c1",
+    "src/services/accounting/fiscal-calendar-service.ts": "a63bd379864dbf3a099823b37f7492f08bab4052",
     "src/cli/entry-command.ts": "efb87da0c22a55e779d10743d12ae4f091648eb2",
     "src/services/accounting/iva-cash-basis.ts": "da61d402ae4027dc8c5336e04ff1b2c593403f1e",
     "src/services/xml-ingestion/cfdi-taxonomy.ts": "fce3b02872bc4329f0c941a9ad1c84531b537f59",
@@ -161,7 +161,7 @@
     "src/services/integrations/index.ts": "dbc0e6ce18781390ac18dfab30d2f70576156225",
     "src/database/rls-policies.sql": "96c90d5ff95f97e50bc1da51b47c9f5f731a5c0f",
     "src/services/fiscal-credentials/service.ts": "cd973cce21e3721e79f9a3db50b5c8669161e2c8",
-    "src/services/reporting/report-service.ts": "4cea57d2c64a4fabfdb527a13cd29affdd70181f",
+    "src/services/reporting/report-service.ts": "ffc7f88c82f2531cac6908071ce3d6bf9bea3597",
     "src/services/ar/invoice-service.ts": "158d00c30944f61727d0ffe998c5da68ba6b655b",
     "src/services/ar/customer-service.ts": "ab8d7aa6c73d771f797f5edbe46ed7b63cd4f6b2",
     "src/services/ar/credit-note-service.ts": "a5ec2b93d04b2f8d7a1bda8bc79a1e149834a236",
@@ -183,11 +183,11 @@
     "src/ai/tools/report-tools.ts": "ae3b01e4ff39ecd109fa1d7161bd16fb03a51c93",
     "src/ai/tools/question-tools.ts": "139e032e35e2a3d5e5406b8c65c4751e8d9a81a8",
     "src/ai/memory-service.ts": "51ffab1e042294ece8d9976beadedbe694d60dfc",
-    "src/services/accruals/ptu.ts": "e95e63706cd2815b2ab87c44e5d25396e2f525ac",
+    "src/services/accruals/ptu.ts": "59196d8f66832c0b1c3fabfceabdd0409e950c7d",
     "src/services/accruals/provisions-run.ts": "8dc780402887484d9e4bcc9f763784120cfb1fe4",
     "src/services/accruals/amortization-run.ts": "59eb8163b4074795a9de4a58ca100db722d3dab3",
     "src/services/accruals/prepaid-service.ts": "0dc8f453060f4d0c50d77a669fbf685996061bce",
-    "src/services/assets/depreciation.ts": "a1fe8be434de03fe9ab62f1edabafc18f869c905",
+    "src/services/assets/depreciation.ts": "977591b3913f720fd6967533d90a789d0293c4c8",
     "src/services/assets/asset-service.ts": "f245a1c9adc709cd12db3300bf59a327cb7bbb14",
     "src/services/accounting/closing-conductor.ts": "84b5e388b9482fa7c76fc60baa16dd655182efb5",
     "src/services/payroll/common/gl-posting-service.ts": "a3c2dd157d5d4f0b4ad5c1bedc98583234187d2f",
@@ -201,7 +201,7 @@
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
     "src/services/fiscal/provisional-income-tax.ts": "b885b573a30044af1bae093effa0cf68480b7941",
     "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba",
-    "src/services/entity/fiscal-identity.ts": "1411f46e81951b90f0501e9bb6401d6ea3021364",
+    "src/services/entity/fiscal-identity.ts": "1298cec5e9c62bf1d975f68a0aba9e784b05950d",
     "src/services/payroll/mx/annual-isr.ts": "9e010d366addcf563688e246b98036b0ce05aff8"
   }
 }

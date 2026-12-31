@@ -109,7 +109,7 @@ npm run mnemosine -- report trial-balance show -e OTRO910202XY3 --period 2026-08
 npm run mnemosine -- year create 2026
 ```
 
-Crea el ejercicio, sus doce periodos mensuales y el de ajustes de cierre (el 13) de un golpe. Si quieres ver el calendario antes de escribirlo:
+Crea el ejercicio, sus doce periodos mensuales y el de ajustes de cierre (el 13) de un golpe. Si la sociedad se constituyó durante el ejercicio, dilo antes con `mnemosine entity edit <entidad> --incorporated-on 2026-05-15` (o al darla de alta): el ejercicio empieza ese día y los meses anteriores no se crean (LGSM art. 8o.-A, CFF art. 11). Si quieres ver el calendario antes de escribirlo:
 
 ```bash
 npm run mnemosine -- year create 2026 --dry-run

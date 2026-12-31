@@ -1,3 +1,4 @@
+import type pg from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
 import { MINIMUM_WAGE_ZONES } from '../../../database/enums.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
@@ -77,10 +78,11 @@ export async function setEntityMinimumWageZone(
   entityId: string,
   tenantId: string,
   value: string,
-  audit: { userId: string; tenantId: string; reason?: string }
+  audit: { userId: string; tenantId: string; reason?: string },
+  client?: pg.PoolClient
 ): Promise<{ minimum_wage_zone: MinimumWageZone; minimum_wage_zone_declared_at: string }> {
   const zone = parseMinimumWageZone(value);
-  return withTransaction(async (client) => {
+  const write = async (client: pg.PoolClient): Promise<{ minimum_wage_zone: MinimumWageZone; minimum_wage_zone_declared_at: string }> => {
     const before = await client.query<{ minimum_wage_zone: string; minimum_wage_zone_declared_at: string | null }>(
       `SELECT minimum_wage_zone, minimum_wage_zone_declared_at FROM legal_entities
         WHERE id = $1 AND tenant_id = $2 AND is_active = true FOR UPDATE`,
@@ -108,5 +110,6 @@ export async function setEntityMinimumWageZone(
       reason: audit.reason,
     });
     return { minimum_wage_zone: zone, minimum_wage_zone_declared_at: new Date(updated.rows[0].declared_at).toISOString() };
-  });
+  };
+  return client ? write(client) : withTransaction(write);
 }

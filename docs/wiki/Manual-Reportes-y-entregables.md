@@ -87,7 +87,7 @@ Columnas: código de cuenta, nombre, tipo, saldo inicial, cargos del periodo, ab
 
 El mes anterior se pide por su nombre o por su `YYYY-MM`: no hay expresiones relativas.
 
-Cuando la expresión casa con un periodo fiscal exacto, el reporte usa **ese periodo por su identificador**, que es la lectura estricta. Cuando no casa con ninguno, te lo dice y usa el rango de calendario. Es un aviso, no un error, y conviene leerlo.
+Cuando la expresión casa con un periodo fiscal exacto, el reporte usa **ese periodo por su identificador**, que es la lectura estricta. Cuando no casa con ninguno, te lo dice y usa el rango de calendario. Un año es el **ejercicio de la entidad**, nombrado por el año en que termina: si empieza en julio, `--period 2027` va del 1 de julio de 2026 al 30 de junio de 2027, y el aviso dice las dos fechas. Es un aviso, no un error, y conviene leerlo.
 
 Alternativas: `--as-of 2026-08-31` da el **acumulado** hasta esa fecha en vez de la actividad del periodo, y `--since`/`--until` un rango libre. Y `--date-basis document|posting|value` decide sobre qué fecha se filtra; por omisión es la de posteo.
 

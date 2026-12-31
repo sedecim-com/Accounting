@@ -102,7 +102,7 @@ describe('pg_restore reads what pg_dump wrote', () => {
   it('is not started for a file that was changed, cut, or made with another key', async () => {
     await dump();
     const good = fs.readFileSync(target());
-    for (const bad of [good.subarray(0, good.byteLength - 1), Buffer.concat([good.subarray(0, 2_000_000), Buffer.from('x'), good.subarray(2_000_001)])]) {
+    for (const bad of [good.subarray(0, good.byteLength - 1), Buffer.concat([good.subarray(0, 2_000_000), Buffer.of(good[2_000_000] ^ 1), good.subarray(2_000_001)])]) {
       fs.writeFileSync(target(), bad);
       await expect(restore()).rejects.toMatchObject({ reason: 'altered' });
     }

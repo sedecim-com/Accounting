@@ -1916,6 +1916,20 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.entity.language_unsupported':
     '«{value}» no es un idioma que pueda tener una entidad. Usa uno de: {supported}. No se escribió nada.',
   // ---- end of MNE-001-467 ----
+  // ---- MNE-001-348 · the first, short fiscal year of a company; see en.ts ----
+  'error.FISCAL_YEAR_BEFORE_INCORPORATION':
+    'El ejercicio {year} termina el {end}, antes de que la sociedad se constituyera el {date}: nunca tuvo ese ejercicio. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.incorporation_date_unreadable':
+    '"{value}" no es un día del calendario: escribe el día en que se constituyó la sociedad como AAAA-MM-DD. No se escribió nada.',
+  'error.VALIDATION_ERROR.entity.incorporation_date_natural_person':
+    'El RFC {taxId} es de una persona física, que no se constituye: el primer ejercicio irregular es de las sociedades (LGSM art. 8o.-A, CFF art. 11). No se escribió nada.',
+  'platform.entity.edit.incorporation_year_kept':
+    'La fecha de constitución {date} no cabe con el ejercicio {year}, que esta entidad ya lleva desde el {start}. Sus periodos no se borran ni se reescriben, así que la fecha no se escribió.',
+  'platform.entity.edit.incorporation_updated': '{name}: constituida el {date}; su primer ejercicio empieza ese día',
+  'platform.entity.edit.incorporation_unchanged': '{name} ya constaba como constituida el {date}; esa fecha no cambió',
+  'help.entity.option.incorporated_on':
+    'día en que se constituyó la sociedad (AAAA-MM-DD): su primer ejercicio empieza ese día (LGSM art. 8o.-A, CFF art. 11); omítelo si fue antes de los ejercicios que se llevan aquí',
+  // ---- end of MNE-001-348 ----
   // ---- #1340 · the CURP of an entity that is a natural person; see en.ts ----
   'error.VALIDATION_ERROR.entity.curp_invalid':
     'La CURP dada no es una CURP: 18 caracteres, como la expide el RENAPO y la escribe el esquema del SAT. No se escribió nada.',
@@ -1927,7 +1941,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Si va a pagar sueldos, fíjala con: mnemosine entity edit {taxId} --file <archivo>',
   'platform.entity.edit.curp_updated': 'CURP de {name}: {curp}',
   'platform.entity.edit.nothing_to_set':
-    'Nada que fijar: pasa --tax-regime, --tax-postal-code, --imss-registration o --file (la CURP de una persona física).',
+    'Nada que fijar: pasa --tax-regime, --tax-postal-code, --imss-registration, --incorporated-on o --file (la CURP de una persona física).',
   'help.entity.option.file':
     'objeto JSON con "curp", la CURP de una entidad persona física: nunca va en la línea de comandos; la declara el CFDI de nómina',
   // ---- end of #1340, the CURP ----
@@ -9355,9 +9369,10 @@ QUÉ QUEDA REGISTRADO
     'El ejercicio {year} ya existe para {entity} con {count, plural, one {# periodo} other {# periodos}}. No se crearía nada.',
   'ledger.period.year.would_create': 'Crearía el ejercicio {year}',
   'ledger.period.year.would_create_detail':
-    'con 12 periodos mensuales desde el mes en que empieza el ejercicio de la entidad, y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future',
+    'con {months, plural, one {# periodo mensual} other {# periodos mensuales}} desde el {start}, primer día del ejercicio, y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future',
   'ledger.period.year.created': 'Ejercicio {year} creado',
-  'ledger.period.year.created_detail': 'con 12 periodos mensuales y el periodo de ajuste de fin de ejercicio (13)',
+  'ledger.period.year.created_detail':
+    'con {months, plural, one {# periodo mensual} other {# periodos mensuales}} desde el {start} y el periodo de ajuste de fin de ejercicio (13)',
   'ledger.period.year.carried':
     '  Saldos iniciales arrastrados desde {period}: {count, plural, one {# cuenta} other {# cuentas}}',
   'ledger.period.year.would_carry':
@@ -9467,8 +9482,13 @@ QUÉ QUEDA REGISTRADO
   'init.identity.add_another': '¿Agrego otra entidad?',
   'init.identity.name_prompt': 'Nombre de la entidad legal:',
   'init.identity.country_prompt': 'País [{choices}] ({default}):',
+  'init.identity.incorporated_prompt':
+    'Día en que se constituyó la sociedad, AAAA-MM-DD (Enter: antes de este ejercicio):',
+  'init.identity.incorporated_later':
+    'Este asistente crea el ejercicio en curso. Una sociedad constituida después se da de alta con {create}, y su primer ejercicio con {year}.',
   'init.identity.no_name': 'Sin un nombre no puedo crear la entidad; la sección queda incompleta.',
   'init.identity.no_tax_id': 'Sin {label} no puedo crear la entidad; la sección queda incompleta.',
+  'init.identity.input_ended': 'La entrada terminó antes de contestar el día: no se creó ninguna entidad.',
   'init.identity.created': 'Se creó la entidad "{name}" ({taxId}, {country}, {currency})',
   'init.identity.tenant_pinned': 'Inquilino fijado en {path} (aislamiento RLS activo)',
   'init.identity.chart_seeded':
@@ -9481,7 +9501,7 @@ QUÉ QUEDA REGISTRADO
   'init.identity.expected_code': '{role} → código esperado {code}',
   'init.identity.map_with': 'Asígnalos con: {command}',
   'init.identity.year_created':
-    'Se creó el ejercicio fiscal {year} con 12 periodos mensuales y el periodo de ajuste de cierre (13)',
+    'Se creó el ejercicio fiscal {year} con {months, plural, one {# periodo mensual} other {# periodos mensuales}} desde el {start} y el periodo de ajuste de cierre (13)',
   'init.identity.year_empty':
     'El ejercicio fiscal {year} existe pero no tiene periodos — no se puede contabilizar nada. Borra la fila vacía de fiscal_years y vuelve a correr, o crea otro ejercicio con `{command}`.',
   'init.identity.year_has':
@@ -10134,6 +10154,7 @@ QUÉ QUEDA REGISTRADO
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====
   // Same keys, same order as en.ts; the plurals are ICU. Commands, policy keys and values, flags, periods, dates and amounts are parameters.
   'report.period.calendar_fallback': '"{period}" no coincide con un solo periodo fiscal; se usa el rango de calendario {start} → {end}.',
+  'report.period.fiscal_year': '"{period}" se lee con el ejercicio fiscal de esta entidad: {start} → {end}.',
   'report.period.required': '{command} necesita un periodo: pasa --period (2026-07, 2026-Q3, FY2026) o --since y --until juntos. Un estado de flujos de efectivo es un movimiento entre dos fechas.',
   'report.status_not_applicable': '--status no aplica a "{command}": informa saldos contabilizados, no un estado del ciclo de vida.',
   'report.scope.cumulative': 'acumulado al {date}',
@@ -10812,6 +10833,8 @@ QUÉ QUEDA REGISTRADO
     'El ejercicio {year} está sellado al {date}, el día en que esta apertura se fecha como su saldo final. Para ' +
     'cargarla otra vez, reabre ese mes con `period reopen`, anula la apertura anterior con su espejo al {date} y ' +
     'vuelve a correr ésta.',
+  'migration.opening.before_incorporation':
+    'El archivo es el saldo del {date} y la sociedad se constituyó el {incorporated}, después: no hay ejercicio anterior que pueda cerrar. Revisa el archivo, o la fecha con entity show.',
   'migration.opening.prior_year_has_entries':
     'El ejercicio {year} ya tiene {count} asiento(s) de este sistema. La apertura es el saldo final que el sistema ' +
     'anterior presentó para ese ejercicio, fechado el {date}: encima de ellos contaría el ejercicio dos veces.',
@@ -11370,7 +11393,7 @@ QUÉ QUEDA REGISTRADO
   'help.year.show.description': 'Muestra un ejercicio fiscal con cada uno de sus periodos y su estado',
   'help.year.show.argument.year': 'año de cuatro dígitos, p. ej. 2026',
   'help.year.create.description':
-    'Crea un ejercicio fiscal: sus doce periodos mensuales y el periodo de ajustes de cierre (13)',
+    'Crea un ejercicio fiscal: sus periodos mensuales y el periodo de ajustes de cierre (13)',
   'help.year.create.argument.year': 'año de cuatro dígitos, p. ej. 2027; un ejercicio que no empieza en enero se nombra por el año en que termina',
   'help.year.create.option.dry_run': 'muestra el calendario que se crearía y los saldos iniciales que arrastraría; no escribe nada',
   'help.year.create.option.json': 'salida JSON',

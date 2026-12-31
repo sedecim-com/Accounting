@@ -9,7 +9,7 @@ import { parseMinimumWageZone } from '../payroll/mx/minimum-wage-zone.js';
 import { entityLocaleOf, fiscalYearStartMonth, jurisdictionOf, type EntityLanguage } from '../jurisdiction/jurisdiction.js';
 import { LOCALES, normalizeLocale, type Locale } from '../../utils/locale-tags.js';
 import { EMPLOYEE_FISCAL_PATTERNS, maskedIdentifier } from '../payroll/common/employee-service.js';
-import { imssRegistrationProblem, regimeInForce, regimePersonMismatch, regimesFor, rfcPersonType } from './fiscal-identity.js';
+import { imssRegistrationProblem, parseIncorporationDate, regimeInForce, regimePersonMismatch, regimesFor, rfcPersonType } from './fiscal-identity.js';
 
 // ============================================================
 // ENTITY CREATION — the root of the dependency graph
@@ -110,6 +110,8 @@ export interface CreateEntityInput {
   fiscalYearStartMonth?: number;
   /** es-MX | en-US (or es, en), or `auto`. Omitted or `auto`: its jurisdiction's (#651). */
   language?: string;
+  /** YYYY-MM-DD, of a company: its first fiscal year starts that day (MNE-001-348). Omitted: not stated, whole years. */
+  incorporatedOn?: string;
 }
 
 export interface CreateEntityResult {
@@ -131,6 +133,8 @@ export interface CreateEntityResult {
   curp: string | null;
   /** The first month of its fiscal year, as written in `legal_entities.fiscal_year_start_month`. */
   fiscalYearStartMonth: number;
+  /** The day it was incorporated; null when it was not stated. */
+  incorporatedOn: string | null;
   /** The language in effect and who decided it (`entityLocaleOf`). */
   language: Locale;
   languageSource: EntityLanguage['source'];
@@ -271,13 +275,16 @@ function profileOf(row: { tax_regime: string | null; tax_postal_code: string | n
  * SECURITY: the CURP comes masked to its last three characters, as an
  * employee's does; the whole one never leaves the service.
  */
-export async function getEntityTaxProfile(entityId: string, tenantId: string): Promise<EntityTaxProfile & { curp: string | null }> {
-  const r = await query<{ tax_regime: string | null; tax_postal_code: string | null; curp: string | null }>(
-    'SELECT tax_regime, tax_postal_code, curp FROM legal_entities WHERE id = $1 AND tenant_id = $2',
+export async function getEntityTaxProfile(
+  entityId: string,
+  tenantId: string
+): Promise<EntityTaxProfile & { curp: string | null; incorporated_on: string | null }> {
+  const r = await query<{ tax_regime: string | null; tax_postal_code: string | null; curp: string | null; incorporated_on: string | null }>(
+    'SELECT tax_regime, tax_postal_code, curp, incorporated_on::text AS incorporated_on FROM legal_entities WHERE id = $1 AND tenant_id = $2',
     [entityId, tenantId]
   );
   if (r.rows.length === 0) throw new NotFoundError('Legal entity', entityId);
-  return { ...profileOf(r.rows[0]), curp: maskedCurp(r.rows[0].curp) };
+  return { ...profileOf(r.rows[0]), curp: maskedCurp(r.rows[0].curp), incorporated_on: r.rows[0].incorporated_on };
 }
 
 /**
@@ -285,13 +292,15 @@ export async function getEntityTaxProfile(entityId: string, tenantId: string): P
  * an active entity, validated before the transaction opens, with the tenant in
  * the UPDATE and the change audited, the CURP masked. The regime and the CURP
  * against the RFC need the stored RFC, so those checks run on the locked row,
- * before the UPDATE (MNE-001-1041, #1340).
+ * before the UPDATE (MNE-001-1041, #1340). With `client`, inside the caller's
+ * transaction: `entity edit` writes all it was given in one, or nothing.
  */
 export async function updateEntityTaxProfile(
   entityId: string,
   tenantId: string,
   patch: EntityTaxProfilePatch,
-  audit: { userId: string; tenantId: string; reason?: string }
+  audit: { userId: string; tenantId: string; reason?: string },
+  client?: pg.PoolClient
 ): Promise<EntityTaxProfile & { imss_registro_patronal?: string; curp?: string | null }> {
   const changes = validateEntityTaxProfile(patch);
   const columns = Object.keys(changes) as Array<keyof typeof changes>;
@@ -299,7 +308,7 @@ export async function updateEntityTaxProfile(
     throw new ValidationError({ key: 'platform.entity.edit.nothing_to_set' });
   }
 
-  return withTransaction(async (client) => {
+  const write = async (client: pg.PoolClient): Promise<EntityTaxProfile & { imss_registro_patronal?: string; curp?: string | null }> => {
     const before = await client.query<{ tax_id: string | null; tax_regime: string | null; tax_postal_code: string | null; curp: string | null }>(
       `SELECT tax_id, tax_regime, tax_postal_code, curp FROM legal_entities
         WHERE id = $1 AND tenant_id = $2 AND is_active = true FOR UPDATE`,
@@ -339,7 +348,8 @@ export async function updateEntityTaxProfile(
       ...(registration ? { imss_registro_patronal: registration } : {}),
       ...(changes.curp ? { curp: maskedCurp(changes.curp) } : {}),
     };
-  });
+  };
+  return client ? write(client) : withTransaction(write);
 }
 
 // ============================================================
@@ -382,16 +392,18 @@ export interface EntityLanguageUpdate {
 /**
  * Sets the language of an active entity, or gives it back to its jurisdiction
  * with `auto`: judged before the transaction opens, scoped to the tenant and
- * audited with the stored values, NULL included.
+ * audited with the stored values, NULL included. With `client`, inside the
+ * caller's transaction.
  */
 export async function setEntityLanguage(
   entityId: string,
   tenantId: string,
   value: string,
-  audit: { userId: string; tenantId: string; reason?: string }
+  audit: { userId: string; tenantId: string; reason?: string },
+  client?: pg.PoolClient
 ): Promise<EntityLanguageUpdate> {
   const language = parseEntityLanguage(value);
-  return withTransaction(async (client) => {
+  const write = async (client: pg.PoolClient): Promise<EntityLanguageUpdate> => {
     const before = await client.query<{ language: string | null; incorporation_country: string }>(
       `SELECT language, incorporation_country FROM legal_entities
         WHERE id = $1 AND tenant_id = $2 AND is_active = true FOR UPDATE`,
@@ -423,7 +435,8 @@ export async function setEntityLanguage(
       reason: audit.reason,
     });
     return { ...result, changed: true };
-  });
+  };
+  return client ? write(client) : withTransaction(write);
 }
 
 export function normalizeTaxId(taxId: string, country: Country): string {
@@ -533,6 +546,7 @@ export async function createEntity(
   const taxPostalCode = fiscal.tax_postal_code ?? null;
   const minimumWageZone = input.minimumWageZone === undefined ? null : parseMinimumWageZone(input.minimumWageZone);
   const language = input.language === undefined ? null : parseEntityLanguage(input.language);
+  const incorporatedOn = input.incorporatedOn === undefined ? null : parseIncorporationDate(input.incorporatedOn, taxId);
   const effectiveLanguage = entityLocaleOf({ incorporation_country: profile.iso2, language });
   // The calendar asks the same rule (ensureFiscalYear): a Mexican entity in July is refused here, before any write.
   const fiscalYearStart = fiscalYearStartMonth(
@@ -587,14 +601,14 @@ export async function createEntity(
          organization_id, tenant_id, name, entity_type, tax_id, tax_id_type,
          incorporation_country, functional_currency, accounting_standard,
          minimum_wage_zone, minimum_wage_zone_declared_at,
-         fiscal_year_start_month, tax_regime, tax_postal_code, curp, language
+         fiscal_year_start_month, tax_regime, tax_postal_code, curp, language, incorporated_on
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,
          COALESCE($10::text, 'general'), CASE WHEN $10::text IS NULL THEN NULL ELSE NOW() END,
-         $11,$12,$13,$14,$15) RETURNING id`,
+         $11,$12,$13,$14,$15,$16) RETURNING id`,
       [
         org.rows[0].id, tenantId, name, profile.entityType, taxId,
         profile.taxIdType, profile.iso2, currency, profile.standard,
-        minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode, fiscal.curp ?? null, language,
+        minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode, fiscal.curp ?? null, language, incorporatedOn,
       ]
     );
     const entityId = entity.rows[0].id;
@@ -620,6 +634,7 @@ export async function createEntity(
       taxPostalCode,
       curp: maskedCurp(fiscal.curp),
       fiscalYearStartMonth: fiscalYearStart,
+      incorporatedOn,
       language: effectiveLanguage.tag,
       languageSource: effectiveLanguage.source,
       warnings,

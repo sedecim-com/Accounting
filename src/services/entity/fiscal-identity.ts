@@ -1,3 +1,5 @@
+import { ValidationError } from '../../utils/errors.js';
+import { isRealCalendarDate } from '../../utils/calendar-date.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
 
 // ============================================================
@@ -66,6 +68,29 @@ export function rfcPersonType(taxId: string | null | undefined): PersonType | nu
   const rfc = (taxId ?? '').trim().toUpperCase();
   if (!RFC_SHAPE.test(rfc) || rfc === RFC_GENERICO_NACIONAL || rfc === RFC_GENERICO_EXTRANJERO) return null;
   return rfc.length === 12 ? 'moral' : 'fisica';
+}
+
+/**
+ * The day a company was incorporated, as typed (MNE-001-348). Refused by key:
+ * what is not a day of the calendar, and any day for a Mexican natural person,
+ * who is not incorporated (LGSM art. 8o.-A and CFF art. 11 speak of companies).
+ * The RFC only says which person it is: the day is never read off its digits.
+ */
+export function parseIncorporationDate(value: string, taxId: string | null | undefined): string {
+  const day = value.trim();
+  if (rfcPersonType(taxId) === 'fisica') {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.entity.incorporation_date_natural_person', params: { taxId: String(taxId).trim().toUpperCase() } },
+      'incorporated_on'
+    );
+  }
+  if (!isRealCalendarDate(day)) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.entity.incorporation_date_unreadable', params: { value } },
+      'incorporated_on'
+    );
+  }
+  return day;
 }
 
 /** True when the sheet in force lists the code. */

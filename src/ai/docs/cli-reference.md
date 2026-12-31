@@ -1649,6 +1649,10 @@ Options:
   --fiscal-year-start <month>  first month of the fiscal year, 1 to 12 (default
                                1); a Mexican entity starts in January (CFF art.
                                11)
+  --incorporated-on <date>     day the company was incorporated (YYYY-MM-DD):
+                               its first fiscal year starts on it (LGSM art.
+                               8o.-A, CFF art. 11); omit it when that was before
+                               the years kept here
   --language <tag>             language the entity gives its users: es-MX or
                                en-US; omit it (or auto) for its jurisdiction's
   --json                       JSON output
@@ -1662,6 +1666,8 @@ Examples:
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
   # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
+  # A company incorporated on 15 May: year create 2026 starts that day (LGSM art. 8o.-A).
+  mnemosine entity create "Grupo Alameda SA de CV" --tax-id GAL260515QK8 --incorporated-on 2026-05-15
   # A US company whose firm reads Spanish; without --language it is its jurisdiction's, English.
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --language es-MX
   # A natural person: the CURP from a file, {"curp": "…"}, so it never reaches shell history.
@@ -1704,6 +1710,10 @@ Options:
                                    (YYYY-MM-DD)
   --border-region-evidence <text>  evidence of a northern or southern region:
                                    the folio or date of the decree's aviso
+  --incorporated-on <date>         day the company was incorporated
+                                   (YYYY-MM-DD): its first fiscal year starts on
+                                   it (LGSM art. 8o.-A, CFF art. 11); omit it
+                                   when that was before the years kept here
   --language <tag>                 language the entity gives its users: es-MX or
                                    en-US; auto goes back to its jurisdiction's
   --reason <text>                  justification recorded in the audit trail
@@ -4117,8 +4127,8 @@ Commands:
                                  state and close progress
   show|ver [options] <year>      Show a fiscal year with each of its periods and
                                  their states
-  create|crear [options] <year>  Create a fiscal year: its twelve monthly
-                                 periods and the year-end adjustment period (13)
+  create|crear [options] <year>  Create a fiscal year: its monthly periods and
+                                 the year-end adjustment period (13)
   carry-forward|arrastre         The carry-forward of balances into a fiscal
                                  year
   help [command]                 display help for command
@@ -4186,8 +4196,8 @@ Examples:
 ```
 Usage: mnemosine year create|crear [options] <year>
 
-Create a fiscal year: its twelve monthly periods and the year-end adjustment
-period (13)
+Create a fiscal year: its monthly periods and the year-end adjustment period
+(13)
 
 Arguments:
   year                     four-digit year, e.g. 2027; a year that does not
@@ -4205,7 +4215,8 @@ Options:
   -h, --help               display help for command
 
 Examples:
-  # Create a fiscal year: twelve monthly periods and the year-end adjustment period (13).
+  # Create a fiscal year: its monthly periods and the year-end adjustment period (13).
+  # A company's first year starts on the day it was incorporated (entity edit --incorporated-on).
   mnemosine year create 2027
   # See the calendar it would create, writing nothing.
   mnemosine year create 2027 --dry-run

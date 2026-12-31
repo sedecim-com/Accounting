@@ -311,7 +311,8 @@ Examples:
 
   yearCreate: `
 Examples:
-  # Create a fiscal year: twelve monthly periods and the year-end adjustment period (13).
+  # Create a fiscal year: its monthly periods and the year-end adjustment period (13).
+  # A company's first year starts on the day it was incorporated (entity edit --incorporated-on).
   mnemosine year create 2027
   # See the calendar it would create, writing nothing.
   mnemosine year create 2027 --dry-run
@@ -966,7 +967,7 @@ export function registerYearCommand(program: Command, deps: PeriodCommandDeps): 
         }
         process.stdout.write(
           `\n${deps.palette.bold(t('ledger.period.year.would_create', { year: yearNumber }))} ` +
-            `${deps.palette.dim(t('ledger.period.year.would_create_detail'))}\n` +
+            `${deps.palette.dim(t('ledger.period.year.would_create_detail', result.calendar))}\n` +
             (carried
               ? deps.palette.dim(`${t('ledger.period.year.would_carry', { period: carried.from, count: carried.accounts })}\n`)
               : '') +
@@ -984,7 +985,7 @@ export function registerYearCommand(program: Command, deps: PeriodCommandDeps): 
       }
       process.stdout.write(
         `${deps.palette.green('✔')} ${t('ledger.period.year.created', { year: deps.palette.bold(String(result.yearNumber)) })} ` +
-          `${deps.palette.dim(t('ledger.period.year.created_detail'))}\n` +
+          `${deps.palette.dim(t('ledger.period.year.created_detail', result.calendar))}\n` +
           (carried
             ? deps.palette.dim(`${t('ledger.period.year.carried', { period: carried.from, count: carried.accounts })}\n`)
             : '') +

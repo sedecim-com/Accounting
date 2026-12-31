@@ -56,6 +56,15 @@ beforeEach(() => {
 });
 afterEach(() => resetLanguage());
 
+describe('entity create --incorporated-on (MNE-001-348)', () => {
+  it('passes the day as typed: the service reads it, and refuses what is not one', async () => {
+    await run('en', 'Acme SA', '--tax-id', 'AAA260515AAA', '--incorporated-on', '2026-05-15');
+    expect(createEntity.mock.calls[0][0].incorporatedOn).toBe('2026-05-15');
+    await run('en', 'Acme SA', '--tax-id', 'AAA260515AAA');
+    expect(createEntity.mock.calls[1][0].incorporatedOn).toBeUndefined();
+  });
+});
+
 describe('entity create --fiscal-year-start', () => {
   it('passes the month to the service as a number', async () => {
     const r = await run('en', 'Acme Inc', '--tax-id', '12-3456789', '--country', 'USA', '--fiscal-year-start', '07');

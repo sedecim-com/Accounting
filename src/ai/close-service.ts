@@ -58,7 +58,7 @@ export async function listClosablePeriods(ctx: AgentContext): Promise<ClosablePe
      FROM fiscal_periods fp
      JOIN fiscal_years fy ON fy.id = fp.fiscal_year_id
      WHERE fp.entity_id = $1 AND fp.status IN ('open', 'soft_close')
-     ORDER BY fp.start_date ASC`,
+     ORDER BY fp.start_date ASC, fp.period_number ASC`,
     [ctx.entityId]
   );
   return r.rows;

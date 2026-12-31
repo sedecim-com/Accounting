@@ -141,10 +141,14 @@ export async function periodoDeLaEntidad(
  * the fiscal year of the period run: a MACRS percentage belongs to a tax year
  * (IRS Pub. 946, Table A-1), and a United States entity picks its own (IRC
  * §441). One query per run, by primary key, scoped by entity in the SQL.
+ *
+ * It is the month after the one the year ends in: a company's first year is
+ * short and starts on the day it was incorporated (MNE-001-348), which says
+ * nothing of the years after it.
  */
 export async function taxYearStartMonth(entityId: string, fiscalPeriodId: string): Promise<number> {
   const r = await query<{ month: number }>(
-    `SELECT EXTRACT(MONTH FROM fy.start_date)::int AS month
+    `SELECT EXTRACT(MONTH FROM fy.end_date + 1)::int AS month
        FROM fiscal_periods fp
        JOIN fiscal_years fy ON fy.id = fp.fiscal_year_id AND fy.entity_id = fp.entity_id
       WHERE fp.id = $1 AND fp.entity_id = $2`,

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 
-vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
+vi.mock('../../src/database/connection.js', () => ({ query: vi.fn(), currentTenant: vi.fn(() => 'tenant-1') }));
 vi.mock('../../src/services/audit/audit-log.js', () => ({
   registrarAuditoria: vi.fn(),
   tenantDe: vi.fn(async () => 'tenant-1'),
@@ -12,7 +12,7 @@ vi.mock('../../src/services/accounting/period-close.js', () => ({
 }));
 
 import type pg from 'pg';
-import { query } from '../../src/database/connection.js';
+import { currentTenant, query } from '../../src/database/connection.js';
 import { registrarAuditoria } from '../../src/services/audit/audit-log.js';
 import { ensureFiscalYear } from '../../src/services/accounting/fiscal-calendar-service.js';
 import { carryForwardBalances, closeFiscalYearIfSealed } from '../../src/services/accounting/period-close.js';
@@ -46,9 +46,27 @@ describe('priorYearFindings', () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
     expect(await priorYearFindings('ent-1', '2025-12-31')).toEqual([]);
     const [sql, params] = mockQuery.mock.calls[0] as [string, unknown[]];
-    expect(sql).toContain('fy.entity_id = $1 AND fy.end_date = $2::date');
+    expect(sql).toContain('fy.entity_id = le.id AND fy.end_date = $2::date');
     expect(sql).toContain("je.source_type IS DISTINCT FROM 'opening_balance'");
-    expect(params).toEqual(['ent-1', '2025-12-31']);
+    expect(params).toEqual(['ent-1', '2025-12-31', 'tenant-1']);
+  });
+
+  it('outside a firm, where the row policies decide alone, it asks for none', async () => {
+    vi.mocked(currentTenant).mockReturnValueOnce(undefined);
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    expect(await priorYearFindings('ent-1', '2025-12-31')).toEqual([]);
+    expect(mockQuery.mock.calls[0][1]).toEqual(['ent-1', '2025-12-31', null]);
+  });
+
+  it("a year the entity does not keep is the load's to create, unless the company came after it (MNE-001-348)", async () => {
+    const none = { year_number: null, sealed: false, entries: 0 };
+    mockQuery.mockResolvedValueOnce({ rows: [{ ...none, incorporated_after: null }] });
+    expect(await priorYearFindings('ent-1', '2025-12-31')).toEqual([]);
+    mockQuery.mockResolvedValueOnce({ rows: [{ ...none, incorporated_after: '2026-01-01' }] });
+    expect((await priorYearFindings('ent-1', '2025-12-31')).map((f) => [f.regla, f.severidad, f.messageKey])).toEqual([
+      ['APE-ANTERIOR-A-LA-CONSTITUCION', 'bloquea',
+        { key: 'migration.opening.before_incorporation', params: { date: '2025-12-31', incorporated: '2026-01-01' } }],
+    ]);
   });
 
   it('nothing for a year still open and empty', async () => {
@@ -77,14 +95,7 @@ describe('ensurePriorYear', () => {
     expect(await opts.actor()).toBe('user-1');
   });
 
-  it('a load racing it to the same year is not an error', async () => {
-    mockEnsure.mockRejectedValueOnce(Object.assign(new Error('dup'), {
-      code: '23505', constraint: 'fiscal_years_entity_id_year_number_key',
-    }));
-    await expect(ensurePriorYear('ent-1', 2025, 'user-1')).resolves.toBeUndefined();
-  });
-
-  it('any other failure goes out', async () => {
+  it('a failure goes out: a load racing it to the same year is not one, the calendar waits for it', async () => {
     const other = Object.assign(new Error('dup'), { code: '23505', constraint: 'fiscal_periods_fiscal_year_id_period_number_key' });
     mockEnsure.mockRejectedValueOnce(other);
     await expect(ensurePriorYear('ent-1', 2025, 'user-1')).rejects.toBe(other);

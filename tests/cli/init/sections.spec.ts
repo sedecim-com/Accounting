@@ -12,7 +12,8 @@ const { sembrarContabilidad, altaDeEntidad } = vi.hoisted(() => ({
 }));
 // El asistente ya no hace el alta a mano: delega en el servicio de entidad,
 // que es quien se niega a adivinar el inquilino cuando hay varios.
-vi.mock('../../../src/services/entity/entity-service.js', () => ({
+vi.mock('../../../src/services/entity/entity-service.js', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
   createEntity: (...a: unknown[]) => altaDeEntidad(...a),
 }));
 vi.mock('../../../src/services/accounting/entity-accounting.js', () => ({
@@ -24,6 +25,7 @@ vi.mock('../../../src/database/connection.js', () => ({
   withTransaction: vi.fn(),
   enterTenant: vi.fn(),
   currentTenant: vi.fn(),
+  withTenant: vi.fn(async (_tenant: string, fn: () => Promise<unknown>) => fn()),
 }));
 
 import { InfraSection, migratorCommand, upsertEnvVar, readEnvVar } from '../../../src/cli/init/s0-infra.js';
@@ -77,6 +79,8 @@ beforeEach(() => {
     });
   mockQuery.mockReset();
   mockTx.mockReset();
+  // The transaction of the fiscal year reads through the same double as `query`.
+  mockTx.mockImplementation((fn: (client: unknown) => unknown) => fn({ query: mockQuery }));
   mockEnterTenant.mockReset();
   (currentTenant as unknown as Mock).mockReset();
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'init-'));

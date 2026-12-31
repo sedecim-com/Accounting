@@ -55,14 +55,14 @@ beforeEach(() => {
   pkg.usAdjustmentPeriod = true;
 });
 
-/** The first read: the entity, and no year of that number yet. */
+/** The first two reads: the entity, and no year of that number yet. */
 function entity(month: number, country = 'US', standard = 'us_gaap') {
-  mockQuery.mockResolvedValueOnce({
+  client.query.mockResolvedValueOnce({
     rows: [{
-      id: null, n: '0', fiscal_year_start_month: month, incorporation_country: country, accounting_standard: standard,
+      fiscal_year_start_month: month, incorporation_country: country, accounting_standard: standard,
       tenant_id: 'tenant-1',
     }],
-  });
+  }).mockResolvedValueOnce({ rows: [] });
 }
 
 /** The regular periods written, as [number, name, start, end, status]. */
@@ -88,18 +88,20 @@ describe('the year is named by the year it ends in', () => {
 });
 
 describe('ensureFiscalYear reads fiscal_year_start_month', () => {
-  it('reads the entity in the same query that looks for the year', async () => {
+  it('reads the entity under its row lock, once, and then looks for the year', async () => {
     entity(7);
     await ensureFiscalYear(ENTITY, 2027, new Date('2026-12-01T12:00:00Z'));
 
-    expect(mockQuery).toHaveBeenCalledTimes(1);
-    const sql = String(mockQuery.mock.calls[0][0]).replace(/\s+/g, ' ');
-    expect(sql).toMatch(/le\.fiscal_year_start_month/);
+    expect(mockQuery).not.toHaveBeenCalled();
+    const [read, kept] = client.query.mock.calls.map((call) => String(call[0]).replace(/\s+/g, ' '));
+    expect(read).toMatch(/le\.fiscal_year_start_month/);
     // MNE-001-1175: the tenant of the year's audit row comes from this read, with the entity.
-    expect(sql).toMatch(/le\.tenant_id/);
-    expect(sql).toMatch(/FROM legal_entities le LEFT JOIN fiscal_years fy ON fy\.entity_id = le\.id AND fy\.year_number = \$2/);
-    expect(sql).toMatch(/WHERE le\.id = \$1/);
-    expect(mockQuery.mock.calls[0][1]).toEqual([ENTITY, 2027]);
+    expect(read).toMatch(/le\.tenant_id/);
+    // MNE-001-348: inside a firm, only its own entity is locked.
+    expect(read).toMatch(/FROM legal_entities le WHERE le\.id = \$1 AND \(\$2::uuid IS NULL OR le\.tenant_id = \$2::uuid\) FOR NO KEY UPDATE$/);
+    expect(client.query.mock.calls[0][1]).toEqual([ENTITY, 'tenant-1']);
+    expect(kept).toMatch(/WHERE fy\.entity_id = \$1 AND fy\.year_number = \$2/);
+    expect(client.query.mock.calls[1][1]).toEqual([ENTITY, 2027]);
   });
 
   it('a US entity that starts in July: FY2027 runs July 2026 to June 2027, not a calendar year', async () => {
@@ -107,8 +109,8 @@ describe('ensureFiscalYear reads fiscal_year_start_month', () => {
     const result = await ensureFiscalYear(ENTITY, 2027, new Date('2026-12-01T12:00:00Z'));
 
     expect(result).toMatchObject({ created: true, fiscalYearId: 'fy1', yearNumber: 2027, periods: 13 });
-    expect(String(client.query.mock.calls[0][0])).toMatch(/INSERT INTO fiscal_years/);
-    expect(client.query.mock.calls[0][1]).toEqual([ENTITY, 2027, '2026-07-01', '2027-06-30', false]);
+    expect(String(client.query.mock.calls[2][0])).toMatch(/INSERT INTO fiscal_years/);
+    expect(client.query.mock.calls[2][1]).toEqual([ENTITY, 2027, '2026-07-01', '2027-06-30', false]);
     expect(periodRows()).toEqual([
       [1, 'July 2026', '2026-07-01', '2026-07-31', 'open'],
       [2, 'August 2026', '2026-08-01', '2026-08-31', 'open'],
@@ -126,7 +128,7 @@ describe('ensureFiscalYear reads fiscal_year_start_month', () => {
       // Period 13 on the year's last day, following June.
       [13, 'Year-end adjustments 2027', '2027-06-30', '2027-06-30', 'future'],
     ]);
-    expect(String(client.query.mock.calls[13][0])).toMatch(/'adjustment'/);
+    expect(String(client.query.mock.calls[15][0])).toMatch(/'adjustment'/);
   });
 
   it('February of a leap year has its 29th day', async () => {
@@ -138,7 +140,7 @@ describe('ensureFiscalYear reads fiscal_year_start_month', () => {
   it('the fiscal axis decides: a Delaware entity keeping NIF books may start in July', async () => {
     entity(7, 'US', 'mx_nif');
     await ensureFiscalYear(ENTITY, 2027, new Date('2026-12-01T12:00:00Z'));
-    expect(client.query.mock.calls[0][1]).toEqual([ENTITY, 2027, '2026-07-01', '2027-06-30', false]);
+    expect(client.query.mock.calls[2][1]).toEqual([ENTITY, 2027, '2026-07-01', '2027-06-30', false]);
   });
 
   it('a Mexican entity stored with month 7 is refused (CFF art. 11) before anything is written', async () => {
@@ -146,21 +148,21 @@ describe('ensureFiscalYear reads fiscal_year_start_month', () => {
     const err = await ensureFiscalYear(ENTITY, 2027).catch((e: unknown) => e as AccountingError);
     expect(err).toBeInstanceOf(AccountingError);
     expect((err as AccountingError).code).toBe('FISCAL_YEAR_START_FIXED_BY_LAW');
-    expect(client.query).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalledTimes(2);
   });
 
   it('an existing year is reported as it is, without judging the month again', async () => {
-    mockQuery.mockResolvedValueOnce({
-      rows: [{ id: 'fy0', n: '13', fiscal_year_start_month: 1, incorporation_country: 'MX', accounting_standard: 'mx_nif' }],
-    });
+    client.query
+      .mockResolvedValueOnce({ rows: [{ fiscal_year_start_month: 7, incorporation_country: 'MX', accounting_standard: 'mx_nif' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'fy0', n: '13' }] });
     expect(await ensureFiscalYear(ENTITY, 2026)).toEqual({ created: false, fiscalYearId: 'fy0', yearNumber: 2026, periods: 13 });
-    expect(client.query).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalledTimes(2);
   });
 
   it('an entity it cannot see is a 404, not a foreign-key error', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
+    client.query.mockResolvedValueOnce({ rows: [] });
     await expect(ensureFiscalYear(ENTITY, 2027)).rejects.toThrow(NotFoundError);
-    expect(client.query).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalledTimes(1);
   });
 
   it('period 13 is the package’s: a package without it gives twelve periods', async () => {

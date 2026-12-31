@@ -130,7 +130,7 @@ export interface PaqueteDeJurisdiccion {
   calendario: {
     ejercicioNaturalObligatorio: boolean;   // MX: true (CFF 11); US: false (IRC §441)
     permitePeriodoDeAjuste: boolean;        // periodo 13
-    primerEjercicioIrregular: boolean;      // MX: desde la fecha de constitución
+    // El primer ejercicio irregular no es un ajuste del paquete: es la fecha de constitución de la entidad (§3.6)
     folioPorEjercicio: boolean;             // hoy: año natural del documento (sequence.ts:36-46)
   };
   panel: Record<string, AjusteDeClave>;     // §3.3: por clave, si aplica y con qué default y texto
@@ -268,7 +268,7 @@ Códigos oficiales: México tiene un catálogo obligatorio (c_CodAgrup del Anexo
 
 ### 3.6 El calendario por entidad
 
-`ensureFiscalYear` lee `legal_entities.fiscal_year_start_month` y construye los doce periodos desde ese mes. El paquete decide si el mes es libre: **MX lo fuerza a 1** (CFF 11: el ejercicio fiscal coincide con el año de calendario) y la puerta de alta lo rechaza si viene otro; **US lo permite** (IRC §441). El periodo 13 se crea sólo si `permitePeriodoDeAjuste`. El primer ejercicio irregular (CFF 11, desde la constitución) queda declarado y pendiente. Quién escribe `fiscal_years.status='closed'` y `fiscal_periods.status='locked'` es el conductor del cierre, tramo A6 (issue [#121](https://github.com/sedecim-com/Accounting/issues/121)) — este documento no lo duplica, lo enlaza.
+`ensureFiscalYear` lee `legal_entities.fiscal_year_start_month` y construye los doce periodos desde ese mes. El paquete decide si el mes es libre: **MX lo fuerza a 1** (CFF 11: el ejercicio fiscal coincide con el año de calendario) y la puerta de alta lo rechaza si viene otro; **US lo permite** (IRC §441). El periodo 13 se crea sólo si `permitePeriodoDeAjuste`. El primer ejercicio irregular empieza el día de la constitución (LGSM 8o.-A, CFF 11; en Estados Unidos, *short tax year*, IRS Pub. 538): `legal_entities.incorporated_on` lo guarda, los meses anteriores no se crean y un ejercicio que terminó antes se rechaza (MNE-001-348). Sin fecha, el ejercicio es completo. Quién escribe `fiscal_years.status='closed'` y `fiscal_periods.status='locked'` es el conductor del cierre, tramo A6 (issue [#121](https://github.com/sedecim-com/Accounting/issues/121)) — este documento no lo duplica, lo enlaza.
 
 ### 3.7 Los informes por jurisdicción
 

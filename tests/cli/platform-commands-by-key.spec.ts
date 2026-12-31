@@ -13,6 +13,7 @@ import { Readable } from 'node:stream';
 const CTX = { tenantId: 't1', entityId: 'e1', entityName: 'Entidad Sintetica SA', taxId: 'ESI010101AA1', country: 'MX', currency: 'MXN', accountingStandard: 'mx_nif' };
 vi.mock('../../src/ai/context.js', () => ({ bootstrapTenant: vi.fn(), resolveEntity: vi.fn(async () => CTX), listEntities: vi.fn(async () => []), resolveArchivedEntity: vi.fn(), inquilinoDeLaSesion: vi.fn(() => ({ tenantId: 't1' })) }));
 vi.mock('../../src/ai/draft-service.js', () => ({ resolveReviewer: vi.fn(async () => ({ email: 'ana@example.com', userId: 'u1' })) }));
+vi.mock('../../src/database/connection.js', async (o) => ({ ...(await o<Record<string, unknown>>()), withTransaction: vi.fn(async (work: (client: unknown) => Promise<unknown>) => work({})) }));
 vi.mock('../../src/services/policy/today.js', () => ({ zoneFor: vi.fn(async () => 'America/Mexico_City') }));
 vi.mock('../../src/ai/memory-service.js', () => ({ listMemory: vi.fn(), memoryStats: vi.fn(), correctMemory: vi.fn(), retireMemory: vi.fn(), restoreMemory: vi.fn(), teachMemory: vi.fn(), detectMemoryConflicts: vi.fn(), digestCoverage: vi.fn() }));
 vi.mock('../../src/cli/kernel/entity-context.js', async (o) => ({ ...(await o<Record<string, unknown>>()), resolveActiveEntity: vi.fn(), useEntity: vi.fn() }));
