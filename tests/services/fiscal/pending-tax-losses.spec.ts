@@ -129,10 +129,13 @@ describe('the provisional payment, against the figure of four decimals', () => {
     }
   });
 
-  it('a sweep of amounts, factors and incomes gives every line of the settlement as it was, in both options', async () => {
-    for (let i = 1; i <= 3000; i += 1) {
+  // 3,000 points, 500 for each factor.
+  const factors = ['0.9900', '1.0000', '1.0102', '1.0250', '1.0375', '1.1234'];
+  it.each(factors)('a sweep of amounts and incomes at %s gives every line of the settlement as it was, in both options', async (factor) => {
+    let points = 0;
+    for (let i = factors.indexOf(factor) || factors.length; i <= 3000; i += factors.length) {
+      points += 1;
       const value = new Decimal((i * 7919) % 1000003).div(i % 2 ? 100 : 10000).toFixed(4);
-      const factor = ['0.9900', '1.0000', '1.0102', '1.0250', '1.0375', '1.1234'][i % 6];
       const income = new Decimal(value).times(10).plus((i * 104729) % 5000).toFixed(2);
       const was = new Decimal(value).times(Decimal.max(factor, 1)).toFixed(4);
       const older = new Decimal(value).times('0.37').toFixed(4);
@@ -143,6 +146,7 @@ describe('the provisional payment, against the figure of four decimals', () => {
         }
       }
     }
+    expect(points).toBe(500);
   });
 });
 
