@@ -84,6 +84,8 @@ El PRD dice *qué* y *por qué*, nunca *cómo*. No se aprueba con una pregunta a
 
 **El segundo es el del producto completo:** [PRD-003](PRD-003-producto-completo.md), que el dueño aprobó el 2026-12-12. No tiene un backlog aparte: sus requisitos entraron como issues de la 1.1 y la 1.2, y sus tareas están en el de PRD-001. Su diseño de sistema todavía no se ha escrito. El número 002 queda reservado para la integración con la plataforma (#379).
 
+**El tercero es el de la terminal remota:** [PRD-004](PRD-004-terminal-remota.md), con su diseño, [SD-004](../design/SD-004-terminal-remota.md). El dueño aprueba los dos al fusionar su pull request. Tampoco tiene un backlog aparte: sus tareas son MNE-001-691 a 719 y MNE-001-288, en el de PRD-001, repartidas entre la 1.1 y la 1.2 (#952).
+
 - **Qué se edita:** `docs/backlog/PRD-<nnn>.json`. El framework lo llama `.yaml`; aquí es JSON porque el repo no declara un parser de YAML.
 - **Qué se regenera:** `npx tsx scripts/backlog.ts` valida el backlog, **calcula el sprint sugerido** —por dependencias, prioridad y capacidad— y escribe la vista.
 - **Qué lo vigila:** `tests/scripts/backlog.spec.ts`, dentro de `npm test`, falla si la vista quedó vieja o si una tarea deja de ser atómica.
