@@ -23,6 +23,15 @@ export function payRunReference(payRunId: string): string {
   return `pay-run:${payRunId}`;
 }
 
+/**
+ * TWO REFERENCES OF ONE RUN ARE ONE, however its id was written (MNE-001-1099).
+ * An id is accepted in capitals, in braces or without hyphens, and a draft kept
+ * the reference as it was typed: comparing the text misses it. Both sides are
+ * compared by this key; `referenceKeySql` is the same thing in SQL.
+ */
+export const referenceKey = (reference: string): string => reference.toLowerCase().replace(/[{}-]/g, '');
+export const referenceKeySql = (expression: string): string => `translate(lower(${expression}), '{}-', '')`;
+
 const REFERENCE_RE = /^pay-run:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /**

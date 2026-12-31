@@ -213,6 +213,7 @@ describe('the locality baseline', () => {
       // MNE-001-886 part 2: asset reconcile reads the database only.
       'asset reconcile': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-1348: it reads the bank's data of the company and writes the bank file, both on this machine.
+      'pay-run void': local({ remote: 'server', file_outputs: ['output'] }),
       'pay-run deposit generate': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
       // MNE-001-1269: asset import reads the CSV on this machine and writes the database only.
       'asset import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),

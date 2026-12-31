@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Command } from 'commander';
 import { v4 as uuidv4 } from 'uuid';
-import { query, closeDatabase } from '../../src/database/connection.js';
+import { query, closeDatabase, withTransaction } from '../../src/database/connection.js';
 import { entityScope, type EntityScope } from '../../src/database/scope.js';
 import { resolveEntity } from '../../src/ai/context.js';
 import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
@@ -13,11 +13,13 @@ import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { approvePayRun, calculatePayRun, createPayRun, markPayRunPaid } from '../../src/services/payroll/common/pay-run-service.js';
 import { draftPayRunEntry, postPayRunEntry, previewPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
+import { voidPayRun } from '../../src/services/payroll/common/pay-run-void.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
+import { TYPED, whileBlocked } from './helpers/typed-ids.js';
 
 // ============================================================
 // MNE-001-943 (#1419), part 2 · THE RUN THAT PAYS THE PTU OF 2025
@@ -51,7 +53,7 @@ const same = (x: string): string => x;
 const plain = { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same };
 
 interface CliResult { exitCode?: number; out: string; err: string }
-async function cli(argv: string[], fx: Fixture = f): Promise<CliResult> {
+async function cli(argv: string[], fx: Fixture = f, confirm?: (question: string) => Promise<boolean>): Promise<CliResult> {
   const r: CliResult = { out: '', err: '' };
   const out = vi.spyOn(process.stdout, 'write').mockImplementation((c) => { r.out += String(c); return true; });
   const err = vi.spyOn(process.stderr, 'write').mockImplementation((c) => { r.err += String(c); return true; });
@@ -61,6 +63,7 @@ async function cli(argv: string[], fx: Fixture = f): Promise<CliResult> {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
+      ...(confirm && { confirm }),
     });
     await p.parseAsync(['node', 'mnemosine', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
   } finally {
@@ -85,6 +88,14 @@ async function employee(number: string, hired: string, left: string | null): Pro
        '500.0000', '01', '02', 'salary', 'MXN')`,
     [worker[number], f.tenantId, f.entityId, number, hired, left, left ? 'terminated' : 'active']
   );
+}
+
+/** Moves a worker to a sister company, and answers how to bring them back. */
+async function toSister(number: string): Promise<() => Promise<unknown>> {
+  const sister = await crearEntidadHermana(f, 'MNE-001-1099 · PTU sister');
+  const move = (entityId: string) => query('UPDATE employees SET entity_id = $2 WHERE id = $1', [worker[number], entityId]);
+  await move(sister.entityId);
+  return () => move(f.entityId);
 }
 
 async function period(start: string, end: string, paid: string): Promise<string> {
@@ -248,6 +259,11 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
       ['A', '45000.00', '1759.65', '9865.77', '35134.23', '0.00', '0.00'],
       ['B', '33000.00', '1759.65', '6230.05', '26769.95', '0.00', '0.00'],
     ]);
+    // Not in the ledger yet, and one of the two is of a sister company today: both doors state the PTU of the whole run.
+    const back = await toSister('B');
+    expect(rowOf(await cli(['ptu', 'void', runs.first, '--dry-run', '--json']))).toMatchObject({ employees: 2, ptu: '78000.00', reversals: [] });
+    expect((await voidPayRun(scope, runs.first, { userId: f.userId, reason: 'x', dryRun: true })).ptu).toEqual({ year: 2025, amount: '78000.00' });
+    await back();
   });
 
   it('refuses to approve and to post a run that no longer ties to its sheet', async () => {
@@ -323,6 +339,19 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
     expect(rowOf(rehearsal)).toMatchObject({ outcome: 'dry_run', employees: 1, ptu: '12007.06' });
     expect(await provision()).toBe('0.00');
 
+    // The pay changes while the question waits: nothing is written, and it is asked again.
+    const asked: string[] = [];
+    const net = (by: number) => query('UPDATE paychecks SET net_pay = net_pay + $2 WHERE pay_run_id = $1', [runs.second, by]);
+    const no = await cli(['ptu', 'void', runs.second, '--reason', 'x'], f, async (question) => {
+      asked.push(question);
+      if (asked.length === 1) await net(1);
+      return asked.length === 1;
+    });
+    expect(asked, no.err).toHaveLength(2);
+    expect(no.err).toContain('changed after it was shown');
+    expect(await provision()).toBe('0.00');
+    await net(-1);
+
     const done = await cli(['ptu', 'void', runs.second, '--reason', 'Paid from the wrong account', '--yes', '--json']);
     expect(done.err).toBe('');
     expect((rowOf(done).reversals as string[]).length).toBe(2);
@@ -385,6 +414,31 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
     expect(offCycle.err).toContain('is of type off_cycle');
     const within = await ptuRun(await bonusRun(await period('2025-12-15', '2025-12-20', '2025-12-20')));
     expect(within.err).toContain('is paid after 31 December 2025');
+  });
+
+  // The PTU was added over the workers of this company while the entry of the whole run was reversed (MNE-001-1099).
+  it('one of its two workers is of a sister company since it was posted: what is asked, reversed and audited is the whole run', async () => {
+    await query(`UPDATE paychecks SET cfdi_status = 'cancelled' WHERE pay_run_id = $1 AND cfdi_status IS NOT NULL`, [runs.first]);
+    const back = await toSister('B');
+    const before = await provision();
+    const asked: string[] = [];
+    const no = await cli(['ptu', 'void', runs.first, '--reason', 'x'], f, async (question) => { asked.push(question); return false; });
+    expect(asked, no.err).toEqual([expect.stringContaining('pays 78000.00 of PTU of 2025 to 2 workers, and reverse 2 posted entries')]);
+    expect(await provision()).toBe(before);
+    const rehearsal = await voidPayRun(scope, runs.first, { userId: f.userId, reason: 'x', dryRun: true });
+    expect(rehearsal.shown).toMatchObject({ ptu: { year: 2025, amount: '78000.00' }, others: 1, employees: [expect.stringContaining(worker.A)] });
+    const done = await cli(['ptu', 'void', runs.first, '--reason', 'Paid from the wrong account', '--yes', '--json']);
+    expect(rowOf(done), done.err).toMatchObject({ outcome: 'voided', employees: 2, ptu: '78000.00' });
+    expect(Number(await provision()) - Number(before)).toBe(78000);
+    const { rows: audit } = await query<{ ptu: string; all: string }>(
+      `SELECT new_values ->> 'ptu' AS ptu, new_values::text AS all FROM audit_log
+        WHERE tenant_id = $1 AND entity_type = 'pay_runs' AND entity_id = $2 AND action = 'void'`, [f.tenantId, runs.first]);
+    expect(audit.map((a) => a.ptu)).toEqual(['78000.00']);
+    // Whose record is elsewhere is counted, never named.
+    for (const said of [JSON.stringify(rehearsal), done.out, done.err, audit[0].all]) {
+      for (const theirs of [worker.B, '33000.00', '26769.95']) expect(said).not.toContain(theirs);
+    }
+    await back();
   });
 });
 
@@ -456,6 +510,33 @@ describe('ptu run, a worker with less than three years of service', () => {
     expect((await sheet()).row).toMatchObject({ position_average: '55000.00', prior_average: '0.00', cap: '55000.00', paid: '55000.00' });
     expect((await sheet('--position-average', 'N=58000')).row).toMatchObject({ position_average: '58000.00', paid: '58000.00' });
     runId = await bonusRun(await period('2026-06-01', '2026-06-30', '2026-06-30'));
+    expect(rowOf(await run())).toMatchObject({ employees: 1, gross: '55000.00' });
+  });
+
+  // MNE-001-1099: the act is one, and this door takes the lock of the PTU year too.
+  it('`pay-run void` voids a PTU run as well, and its worker can be paid again', async () => {
+    // Its only worker is of a sister company today: the figure is the run's, and nobody is named.
+    const back = await toSister('N');
+    const whole = await voidPayRun(scope, runId, { userId: f.userId, reason: 'x', dryRun: true });
+    expect(whole).toMatchObject({ workers: 1, ptu: { year: 2025, amount: '55000.00' }, shown: { employees: [], others: 1 } });
+    expect(JSON.stringify(whole)).not.toContain(worker.N);
+    // `ptu void` takes it as well: it is a PTU run whoever its worker is of today.
+    expect(rowOf(await cli(['ptu', 'void', runId, '--dry-run', '--json']))).toMatchObject({ employees: 1, ptu: '55000.00' });
+    // The lock of the year is one, however the company was typed.
+    for (const typed of [String, ...Object.values(TYPED)]) {
+      let rehearsing: Promise<unknown> | undefined;
+      await withTransaction(async (holder) => {
+        await holder.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`ptu_run:${f.entityId}:2025`]);
+        rehearsing = voidPayRun(entityScope(typed(f.tenantId), typed(f.entityId)), typed(runId), { userId: f.userId, reason: 'x', dryRun: true });
+        expect(await whileBlocked(rehearsing), typed(f.entityId)).toBe('waits');
+      });
+      await rehearsing;
+    }
+    await back();
+    const done = await voidPayRun(scope, runId, { userId: f.userId, reason: 'Paid with the wrong average' });
+    expect(done).toMatchObject({ from: 'calculated', workers: 1, ptu: { year: 2025, amount: '55000.00' }, reversals: [] });
+    await expect(voidPayRun(scope, runId, { userId: f.userId, reason: 'again' })).rejects.toThrow('was already voided');
+    runId = await bonusRun(await period('2026-07-01', '2026-07-31', '2026-07-31'));
     expect(rowOf(await run())).toMatchObject({ employees: 1, gross: '55000.00' });
   });
 });

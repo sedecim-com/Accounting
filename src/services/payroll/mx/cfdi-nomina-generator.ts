@@ -331,6 +331,7 @@ async function stampHoldingThePaycheck(
     // The worker's regime as the complement states it below: it decides the subsidy node.
     regime: parties.regime,
     employee: r.emp_number,
+    run: r.run_id,
   });
 
   const leavesNode = payrollLeavesNode(earnings, deductions);
@@ -568,8 +569,9 @@ export function employmentSubsidyOtherPayment(p: {
   cashHandedOver: string;
   /** The worker's regime key, as the complement states it. */
   regime: string;
-  /** The employee's number, for the refusal to name. */
+  /** The employee's number and the run, for the refusal to name. */
   employee: string;
+  run: string;
 }): { xml: string; total: string } | null {
   const caused = new Decimal(p.subsidyCaused);
   const cash = new Decimal(p.cashHandedOver);
@@ -578,7 +580,7 @@ export function employmentSubsidyOtherPayment(p: {
     throw new ValidationError(
       {
         key: 'error.VALIDATION_ERROR.payroll.cfdi_subsidy_outside_regime',
-        params: { employee: p.employee, regime: p.regime, caused: caused.toFixed(2), cash: cash.toFixed(2) },
+        params: { employee: p.employee, regime: p.regime, caused: caused.toFixed(2), cash: cash.toFixed(2), run: p.run },
       },
       'tipo_regimen_sat'
     );

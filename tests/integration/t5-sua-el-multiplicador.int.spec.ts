@@ -1,14 +1,19 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { query, closeDatabase } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import type pg from 'pg';
+import { query, closeDatabase, withTransaction } from '../../src/database/connection.js';
+import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { generateSuaFile } from '../../src/services/payroll/mx/sua-generator.js';
 import {
   acumularPasivoPatronal,
+  QuotasUndetermined,
   resplitStraddlingLiabilities,
 } from '../../src/services/payroll/common/employer-liability-service.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { findingText } from '../../src/i18n/payroll-finding-text.js';
+import { entityScope } from '../../src/database/scope.js';
+import { voidPayRun } from '../../src/services/payroll/common/pay-run-void.js';
+import { TYPED, whileBlocked } from './helpers/typed-ids.js';
 
 /**
  * T5·SUA (#92) · EL ARCHIVO QUE SE LE ENTREGA AL IMSS MULTIPLICA LAS CUOTAS.
@@ -418,18 +423,398 @@ describe('the straddling week is split by the contribution days of each month', 
     ]);
     await bothMonthsTieOut();
 
-    // Switching back to per-run while those month rows are pending counts the
-    // months twice; the blocking finding names each month row it collides with.
+    // Switching back to per-run while those month rows are pending: this run is
+    // in them, so it is not booked again; and one approved now books its own
+    // rows with the blocking finding, which names each month row beside them.
     // `resolvePolicy` only takes pending decisions; the panel redefines in place.
     await query(
       `UPDATE policy_decisions SET resolved_value = 'por_corrida'
         WHERE tenant_id = $1 AND key = 'provision_cuotas_patronales'`,
       [f.tenantId]
     );
-    const back = await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
+    await expect(acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun })).rejects.toThrow(/was not booked again/);
+    expect(await straddlerRows()).toEqual([]);
+    const week = randomUUID();
+    await query(
+      `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year)
+       VALUES ($1,$2,$3,'2026-02-26','2026-03-04','2026-03-04',2026)`, [week, f.tenantId, HORARIO]);
+    const approvedNow = await corridaSobre(week, 'approved');
+    const back = await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: approvedNow, first: true });
+    await query('DELETE FROM employer_tax_liabilities WHERE pay_run_id = $1', [approvedNow]);
+    await query('DELETE FROM paychecks WHERE pay_run_id = $1', [approvedNow]);
+    await query('DELETE FROM pay_runs WHERE id = $1', [approvedNow]);
+    await query('DELETE FROM pay_periods WHERE id = $1', [week]);
     const both = back.hallazgos.find((h) => h.codigo === 'pasivo_mensual_y_por_corrida_a_la_vez');
     expect(both?.severidad).toBe('bloqueante');
     expect(findingText(both!, 'es')).toContain('imss_employer 1285.71 del mes que inicia el 2026-02-01');
     expect(findingText(both!, 'es')).toContain('imss_employer 1214.29 del mes que inicia el 2026-03-01');
   }, 180_000);
+
+  // MNE-001-1099: the run keeps the rows it holds by itself month by month, not whole.
+  describe('the panel passes to mensual_al_cierre with one month of the run settled', () => {
+    const answer = (value: string) => query(
+      `UPDATE policy_decisions SET resolved_value = $2 WHERE tenant_id = $1 AND key = 'provision_cuotas_patronales'`, [f.tenantId, value]);
+    const all = async () => (await query<{ row: string }>(
+      `SELECT concat_ws(' ', CASE WHEN pay_run_id IS NULL THEN 'month' ELSE 'run' END, tax_type, period_start::text, amount::text, status) AS row
+         FROM employer_tax_liabilities WHERE tenant_id = $1 ORDER BY 1`, [f.tenantId]
+    )).rows.map((r) => r.row);
+    beforeEach(async () => {
+      await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1`, [f.tenantId]);
+      await answer('por_corrida');
+      await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
+      await answer('mensual_al_cierre');
+    });
+
+    it('the first month deposited: it stays as paid, and the second passes to its month once', async () => {
+      await query(`UPDATE employer_tax_liabilities SET status = 'deposited' WHERE tenant_id = $1 AND period_start = '2026-02-25'`, [f.tenantId]);
+      const expected = [
+        // February's two fortnights, without the days the run already paid; March's two, with the 214.29 and 107.14 of the run.
+        'month imss_employer 2026-02-01 1000.00 pending', 'month imss_employer 2026-03-01 1214.29 pending',
+        'month infonavit_employer 2026-02-01 500.00 pending', 'month infonavit_employer 2026-03-01 607.14 pending',
+        'run imss_employer 2026-02-25 285.71 deposited', 'run infonavit_employer 2026-02-25 142.86 deposited',
+      ];
+      await resplitStraddlingLiabilities(f.tenantId, { apply: true });
+      expect(await all()).toEqual(expected);
+      expect(await resplitStraddlingLiabilities(f.tenantId, { apply: true })).toEqual([]);
+      await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
+      expect(await all()).toEqual(expected);
+    }, 180_000);
+
+    it('a row an earlier version booked whole in one month and deposited covers the run: no month adds it again', async () => {
+      await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND period_start = '2026-02-25'`, [f.tenantId]);
+      await query(
+        `UPDATE employer_tax_liabilities SET status = 'deposited', period_start = '2026-02-25', period_end = '2026-03-03',
+                amount = CASE tax_type WHEN 'imss_employer' THEN 500 ELSE 250 END WHERE tenant_id = $1`, [f.tenantId]);
+      await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
+      expect((await all()).filter((r) => r.startsWith('month imss'))).toEqual([
+        'month imss_employer 2026-02-01 1000.00 pending', 'month imss_employer 2026-03-01 1000.00 pending',
+      ]);
+    }, 180_000);
+
+    /** The accrual of the run with something done right after the statement `at` picks. */
+    const accrueWith = (tenantId: string, at: (text: string) => boolean, then: () => Promise<void>) =>
+      withTransaction((client) => acumularPasivoPatronal({ tenantId, payRunId: straddlerRun }, new Proxy(client, {
+        get: (target, name): unknown => name !== 'query' ? Reflect.get(target, name) : async (text: string, values?: unknown[]) => {
+          const result = await target.query(text, values);
+          if (at(text)) await then();
+          return result;
+        },
+      }) as pg.PoolClient));
+    const march = async () => (await all()).filter((r) => r.includes('imss_employer 2026-03'));
+
+    // The key of the lock was the text of the tenant as somebody typed it, so the void of another run did not wait.
+    it.each(Object.entries(TYPED))('booked again with the tenant %s while another run of March is voided: March is left with the run alone', async (_how, typed) => {
+      const payPeriod = randomUUID();
+      await query(
+        `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year)
+         VALUES ($1,$2,$3,'2026-03-05','2026-03-11','2026-03-11',2026)`, [payPeriod, f.tenantId, HORARIO]);
+      const other = await corridaSobre(payPeriod, 'approved');
+      await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: other });
+      expect(await march()).toEqual(['month imss_employer 2026-03-01 1500.00 pending', 'run imss_employer 2026-03-01 214.29 pending']);
+      let voiding: Promise<unknown> | undefined;
+      let readings = 0;
+      await accrueWith(typed(f.tenantId), (text) => text.includes('AS asked,') && ++readings === 2, async () => {
+        voiding = voidPayRun(entityScope(f.tenantId, f.entityId), other, { userId: f.userId, reason: 'Wrong wages' });
+        await whileBlocked(voiding);
+      });
+      await voiding;
+      expect(await march()).toEqual(['month imss_employer 2026-03-01 1214.29 pending']);
+      await query('DELETE FROM paychecks WHERE pay_run_id = $1', [other]);
+      await query('DELETE FROM pay_runs WHERE id = $1', [other]);
+      await query('DELETE FROM pay_periods WHERE id = $1', [payPeriod]);
+    }, 180_000);
+
+    it.each(Object.entries(TYPED))('the backfill takes the same lock of the month with the tenant %s', async (_how, typed) => {
+      let booking: Promise<unknown> | undefined;
+      await withTransaction(async (holder) => {
+        const key = [f.tenantId, f.entityId, 'imss_employer', 'MX', '2026-02-01'].join('|');
+        await holder.query('SELECT pg_advisory_xact_lock(hashtext($1)::bigint)', [key]);
+        booking = resplitStraddlingLiabilities(typed(f.tenantId), { apply: true });
+        expect(await whileBlocked(booking)).toBe('waits');
+      });
+      expect((await booking as Array<{ outcome: string }>).map((r) => r.outcome)).toEqual(['resplit']);
+      expect(await march()).toEqual(['month imss_employer 2026-03-01 1214.29 pending']);
+    }, 180_000);
+
+    // What was paid is of March's two fortnights, 1000.00; the week of the run owes 214.29 more, in one row or the other.
+    describe('the row of March is deposited by another session', () => {
+      const deposit = (by: { query: (text: string, values: unknown[]) => Promise<unknown> } = { query }) => by.query(
+        `UPDATE employer_tax_liabilities SET status = 'deposited'
+          WHERE tenant_id = $1 AND pay_run_id IS NULL AND period_start = '2026-03-01' AND status = 'pending'`, [f.tenantId]);
+      const apart = ['month imss_employer 2026-03-01 1000.00 deposited', 'run imss_employer 2026-03-01 214.29 pending'];
+      const together = ['month imss_employer 2026-03-01 1214.29 deposited'];
+      let locks = 0;
+      const again = () => acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
+      beforeEach(async () => {
+        const { rows: [first] } = await query<{ id: string }>(
+          `SELECT r.id FROM pay_runs r JOIN pay_periods p ON p.id = r.pay_period_id
+            WHERE r.tenant_id = $1 AND r.status = 'approved' AND p.period_start = '2026-03-01'`, [f.tenantId]);
+        await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: first.id });
+        expect(await march()).toEqual(['month imss_employer 2026-03-01 1000.00 pending', 'run imss_employer 2026-03-01 214.29 pending']);
+      });
+
+      it('before the run is booked again: the run keeps its row', async () => {
+        await deposit();
+        await again();
+        expect(await march()).toEqual(apart);
+      }, 180_000);
+
+      it.each([
+        ['the month is held', (text: string) => text.includes('pg_advisory_xact_lock') && ++locks === 4],
+        ['the rows of the run are chosen', (text: string) => text.includes('NOT EXISTS') && text.includes('l.pay_run_id')],
+        ['the payslips are read', (text: string) => text.includes('AS asked,')],
+        ['the rows of the run are deleted', (text: string) => text.startsWith('DELETE FROM employer_tax_liabilities') && text.includes('$3::uuid[]')],
+      ])('after %s: no quota is lost, and none is paid twice', async (_when, at) => {
+        let depositing: Promise<unknown> | undefined;
+        await accrueWith(f.tenantId, (text) => depositing === undefined && at(text), async () => {
+          depositing = deposit();
+          await whileBlocked(depositing);
+        });
+        await depositing;
+        expect([apart, together]).toContainEqual(await march());
+        const settled = await march();
+        await again();
+        expect(await march()).toEqual(settled);
+      }, 180_000);
+
+      it('recorded but not committed when the run is booked again: it is waited for, and the run keeps its row', async () => {
+        let booking: Promise<unknown> | undefined;
+        await withTransaction(async (paying) => {
+          await deposit(paying);
+          booking = again();
+          expect(await whileBlocked(booking)).toBe('waits');
+        });
+        await booking;
+        expect(await march()).toEqual(apart);
+      }, 180_000);
+
+      it('after the run is booked again: what is paid has the run in it', async () => {
+        await again();
+        await deposit();
+        expect(await march()).toEqual(together);
+        await again();
+        expect(await march()).toEqual(together);
+      }, 180_000);
+    });
+
+    // The list of runs is read before any of them is held.
+    it('a whole row deposited, or the run voided, after the backfill read its list: the first is reported and the second left out', async () => {
+      await answer('por_corrida');
+      for (const [change, undo, expected] of [
+        [`UPDATE employer_tax_liabilities SET status = 'deposited' WHERE pay_run_id = $1`, `UPDATE employer_tax_liabilities SET status = 'pending' WHERE pay_run_id = $1`, ['skipped_settled']],
+        [`UPDATE pay_runs SET status = 'voided' WHERE id = $1`, `UPDATE pay_runs SET status = 'approved' WHERE id = $1`, []],
+      ] as Array<[string, string, string[]]>) {
+        await seedLegacyWholeRows('pending');
+        const before = await all();
+        let booking: Promise<unknown> | undefined;
+        await withTransaction(async (other) => {
+          await other.query(change, [straddlerRun]);
+          booking = resplitStraddlingLiabilities(f.tenantId, { apply: true });
+          booking.catch(() => undefined);
+          await whileBlocked(booking);
+        });
+        expect((await booking as Array<{ outcome: string }>).map((r) => r.outcome)).toEqual(expected);
+        await query(undo, [straddlerRun]);
+        expect(await all()).toEqual(before);
+      }
+    }, 180_000);
+
+    // One month deposited with the run, the other in the row of the month, and the panel back to `por_corrida`.
+    it.each([
+      ['February', '2026-02-25', '2026-03-01'], ['March', '2026-03-01', '2026-02-01'],
+    ])('%s deposited by the run and the other month by its own row: no quota is owed again', async (_first, ofRun, ofMonth) => {
+      const deposit = (start: string) => query(
+        `UPDATE employer_tax_liabilities SET status = 'deposited' WHERE tenant_id = $1 AND period_start = $2`, [f.tenantId, start]);
+      await deposit(ofRun);
+      await resplitStraddlingLiabilities(f.tenantId, { apply: true });
+      await deposit(ofMonth);
+      const paid = await all();
+      expect(paid.filter((r) => r.startsWith('run'))).toHaveLength(2);
+      expect(await resplitStraddlingLiabilities(f.tenantId, { apply: true })).toEqual([]);
+      await answer('por_corrida');
+      for (const apply of [false, true, true]) {
+        expect(await resplitStraddlingLiabilities(f.tenantId, { apply })).toEqual([expect.objectContaining({
+          payRunId: straddlerRun, outcome: 'undetermined', removed: [], added: [],
+          findings: [expect.objectContaining({ codigo: 'run_quotas_undetermined', severidad: 'bloqueante' })],
+        })]);
+        expect(await all()).toEqual(paid);
+      }
+      await expect(acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun })).rejects.toBeInstanceOf(QuotasUndetermined);
+      expect(await all()).toEqual(paid);
+    }, 180_000);
+
+    // An earlier version put the whole week in the row of March, the month it ends in.
+    it('the whole week paid in the row of March, and nothing of it in February: February does not take it', async () => {
+      await query('DELETE FROM employer_tax_liabilities WHERE tenant_id = $1', [f.tenantId]);
+      await query(
+        `INSERT INTO employer_tax_liabilities (tenant_id, entity_id, pay_run_id, tax_type, jurisdiction, period_start, period_end, amount, status)
+         VALUES ($1, $2, NULL, 'imss_employer', 'MX', '2026-03-01', '2026-03-31', 1500, 'deposited'),
+                ($1, $2, NULL, 'imss_employer', 'MX', '2026-02-01', '2026-02-28', 1000, 'pending')`, [f.tenantId, f.entityId]);
+      const before = await all();
+      for (const mode of ['mensual_al_cierre', 'por_corrida']) {
+        await answer(mode);
+        expect((await resplitStraddlingLiabilities(f.tenantId, { apply: true })).map((r) => r.outcome)).toEqual(['undetermined']);
+        expect(await all()).toEqual(before);
+      }
+    }, 180_000);
+
+    describe('two workers in the run, and one of them is of another entity since', () => {
+      let sister: string;
+      const move = (to: string) => query('UPDATE employees SET entity_id = $2 WHERE id = $1', [SOLO_BORRADOR, to]);
+      const again = () => acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
+      const kept = async () => (await again()).hallazgos.find((h) => h.codigo === 'run_quotas_kept_beside_the_month');
+      beforeAll(async () => {
+        sister = (await crearEntidadHermana(f, 'T5 · where Grace went')).entityId;
+        await query(
+          `INSERT INTO paychecks (id, tenant_id, pay_run_id, employee_id, gross_earnings, net_pay, imss_employee, imss_employer, infonavit_withheld, infonavit_employer)
+           VALUES ($1,$2,$3,$4, 10000, 8500, $5, $6, $7, $8)`,
+          [randomUUID(), f.tenantId, straddlerRun, SOLO_BORRADOR, CUOTA.imssEe, CUOTA.imssEr, CUOTA.infEe, CUOTA.infEr]);
+      });
+      afterEach(() => move(f.entityId));
+      afterAll(() => query('DELETE FROM paychecks WHERE tenant_id = $1 AND pay_run_id = $2 AND employee_id = $3', [f.tenantId, straddlerRun, SOLO_BORRADOR]));
+
+      // 571.42 and 285.72 of February for the two; the whole week of the one who stays is 500.00 and 250.00, less than that.
+      it('February deposited: March is not lost, and once the worker is back it passes to its month', async () => {
+        await query(`UPDATE employer_tax_liabilities SET status = 'deposited' WHERE tenant_id = $1 AND period_start = '2026-02-25'`, [f.tenantId]);
+        await move(sister);
+        const deposited = ['run imss_employer 2026-02-25 571.42 deposited', 'run infonavit_employer 2026-02-25 285.72 deposited'];
+        const expected = [
+          'month imss_employer 2026-02-01 1000.00 pending', 'month imss_employer 2026-03-01 1000.00 pending',
+          'month infonavit_employer 2026-02-01 500.00 pending', 'month infonavit_employer 2026-03-01 500.00 pending',
+          deposited[0], 'run imss_employer 2026-03-01 428.58 pending', deposited[1], 'run infonavit_employer 2026-03-01 214.28 pending',
+        ];
+        expect((await kept())?.mensaje).toEqual({ key: 'payroll.finding.run_quotas_kept_beside_the_month', params: { count: 2 } });
+        expect(await all()).toEqual(expected);
+        await again();
+        expect(await all()).toEqual(expected);
+        await move(f.entityId);
+        const back = [
+          'month imss_employer 2026-02-01 1000.00 pending', 'month imss_employer 2026-03-01 1428.58 pending',
+          'month infonavit_employer 2026-02-01 500.00 pending', 'month infonavit_employer 2026-03-01 714.28 pending', ...deposited,
+        ];
+        for (let i = 0; i < 2; i++) {
+          expect(await kept()).toBeUndefined();
+          expect(await all()).toEqual(back);
+        }
+      }, 180_000);
+
+      it('nothing deposited: the rows of both months stay with the run, and no month adds it', async () => {
+        await move(sister);
+        for (let i = 0; i < 2; i++) {
+          await again();
+          expect((await all()).filter((r) => r.includes('imss_employer'))).toEqual([
+            'month imss_employer 2026-02-01 1000.00 pending', 'month imss_employer 2026-03-01 1000.00 pending',
+            'run imss_employer 2026-02-25 571.42 pending', 'run imss_employer 2026-03-01 428.58 pending',
+          ]);
+        }
+        // The command names the run every time and says that nothing changes.
+        for (let i = 0; i < 2; i++) {
+          expect(await resplitStraddlingLiabilities(f.tenantId, { apply: true })).toEqual([expect.objectContaining({
+            payRunId: straddlerRun, outcome: 'kept', removed: [], added: [],
+            findings: [expect.objectContaining({ codigo: 'run_quotas_kept_beside_the_month' })],
+          })]);
+        }
+        await move(f.entityId);
+        expect((await resplitStraddlingLiabilities(f.tenantId, { apply: true })).map((r) => r.outcome)).toEqual(['resplit']);
+        expect(await resplitStraddlingLiabilities(f.tenantId, { apply: true })).toEqual([]);
+      }, 180_000);
+
+      // Another session moves the worker after the nth reading of the payslips: no quota is lost or counted twice.
+      it.each([
+        ['deposited', 1], ['deposited', 2], ['pending', 1], ['pending', 2],
+      ])('February %s, and the worker moved after reading %i of the payslips', async (february, nth) => {
+        await query(`UPDATE employer_tax_liabilities SET status = $2 WHERE tenant_id = $1 AND period_start = '2026-02-25'`, [f.tenantId, february]);
+        let readings = 0;
+        await withTransaction((client) => acumularPasivoPatronal({
+          tenantId: f.tenantId, payRunId: straddlerRun,
+        }, new Proxy(client, {
+          get: (target, name): unknown => name !== 'query' ? Reflect.get(target, name) : async (text: string, values?: unknown[]) => {
+            const result = await target.query(text, values);
+            if (text.includes('AS asked,') && ++readings === nth) await move(sister);
+            return result;
+          },
+        }) as pg.PoolClient));
+        const { rows } = await query<{ row: string }>(
+          `SELECT concat_ws(' ', tax_type, to_char(period_start, 'YYYY-MM'), SUM(amount)::text) AS row
+             FROM employer_tax_liabilities WHERE tenant_id = $1 GROUP BY tax_type, to_char(period_start, 'YYYY-MM') ORDER BY 1`, [f.tenantId]);
+        // Each month: its two fortnights, and the share of the two workers of the week.
+        expect(rows.map((r) => r.row)).toEqual([
+          'imss_employer 2026-02 1571.42', 'imss_employer 2026-03 1428.58',
+          'infonavit_employer 2026-02 785.72', 'infonavit_employer 2026-03 714.28',
+        ]);
+        expect(readings).toBe(2);
+        // Booked again with the worker elsewhere, by the service and by the backfill: what the month took of them stays.
+        const once = await all();
+        for (let i = 0; i < 2; i++) {
+          await again();
+          expect(await all()).toEqual(once);
+          await resplitStraddlingLiabilities(f.tenantId, { apply: true });
+          expect(await all()).toEqual(once);
+        }
+      }, 180_000);
+
+      it('the panel stays at por_corrida: the rows of the run keep the one who left', async () => {
+        await answer('por_corrida');
+        const booked = await all();
+        await move(sister);
+        await again();
+        expect(await all()).toEqual(booked);
+        expect(await resplitStraddlingLiabilities(f.tenantId, { apply: true })).toEqual([]);
+        // A row an earlier version booked whole is split with everybody who adds up to it.
+        await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND period_start = '2026-03-01'`, [f.tenantId]);
+        await query(
+          `UPDATE employer_tax_liabilities SET period_end = '2026-03-03', amount = CASE tax_type WHEN 'imss_employer' THEN 1000 ELSE 500 END
+            WHERE tenant_id = $1`, [f.tenantId]);
+        expect((await resplitStraddlingLiabilities(f.tenantId, { apply: true })).map((r) => r.outcome)).toEqual(['resplit']);
+        expect(await all()).toEqual(booked);
+        // And one that adds up to nobody's quotas is not.
+        await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND period_start = '2026-03-01'`, [f.tenantId]);
+        await query(`UPDATE employer_tax_liabilities SET period_end = '2026-03-03', amount = 777 WHERE tenant_id = $1`, [f.tenantId]);
+        const odd = await all();
+        expect((await resplitStraddlingLiabilities(f.tenantId, { apply: true })).map((r) => r.outcome)).toEqual(['undetermined']);
+        expect(await all()).toEqual(odd);
+      }, 180_000);
+
+      it('another run of March approved after the worker left: the month keeps their quota', async () => {
+        await again();
+        expect(await march()).toEqual(['month imss_employer 2026-03-01 1428.58 pending']);
+        await move(sister);
+        const week = randomUUID();
+        await query(
+          `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year)
+           VALUES ($1,$2,$3,'2026-03-05','2026-03-11','2026-03-11',2026)`, [week, f.tenantId, HORARIO]);
+        const next = await corridaSobre(week, 'approved');
+        await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: next, first: true });
+        expect(await march()).toEqual(['month imss_employer 2026-03-01 1928.58 pending']);
+        await query('DELETE FROM paychecks WHERE pay_run_id = $1', [next]);
+        await query('DELETE FROM pay_runs WHERE id = $1', [next]);
+        await query('DELETE FROM pay_periods WHERE id = $1', [week]);
+      }, 180_000);
+
+      it('February deposited and the worker already elsewhere when the rows were booked: March passes to its month', async () => {
+        await move(sister);
+        await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1`, [f.tenantId]);
+        await answer('por_corrida');
+        await again();
+        await answer('mensual_al_cierre');
+        await query(`UPDATE employer_tax_liabilities SET status = 'deposited' WHERE tenant_id = $1 AND period_start = '2026-02-25'`, [f.tenantId]);
+        expect(await kept()).toBeUndefined();
+        expect((await all()).filter((r) => r.includes('imss_employer'))).toEqual([
+          'month imss_employer 2026-02-01 1000.00 pending', 'month imss_employer 2026-03-01 1214.29 pending',
+          'run imss_employer 2026-02-25 285.71 deposited',
+        ]);
+      }, 180_000);
+    });
+
+    it('the month itself deposited without the run: the row of the run is not deleted, for nothing would replace it', async () => {
+      await query(
+        `INSERT INTO employer_tax_liabilities (tenant_id, entity_id, pay_run_id, tax_type, jurisdiction, period_start, period_end, amount, status)
+         VALUES ($1, $2, NULL, 'imss_employer', 'MX', '2026-03-01', '2026-03-31', 1000, 'deposited')`, [f.tenantId, f.entityId]);
+      await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
+      expect((await all()).filter((r) => r.includes('imss_employer'))).toEqual([
+        'month imss_employer 2026-02-01 1285.71 pending', 'month imss_employer 2026-03-01 1000.00 deposited',
+        'run imss_employer 2026-03-01 214.29 pending',
+      ]);
+    }, 180_000);
+  });
 });

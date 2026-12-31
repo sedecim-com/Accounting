@@ -672,6 +672,54 @@ provides:
     # idioma <tag> sets one for you (MNE-001-468, #655). A US entity's user who chose nothing
     # reads English. No key of json or csv changes. Rollback: revert the commit; the key
     # `entityLanguage` left in ~/.mnemosine/state.json is ignored.
+    # CONTRACT (MNE-001-1099, compatible, #1416): `pay-run void <id> --reason` is new. It leaves
+    # a draft, calculated or approved run `voided`, a state only `ptu void` wrote, and frees its
+    # period; `ptu void` answers as before. Under provision_cuotas_patronales =
+    # mensual_al_cierre the month's row of employer quotas is deleted when no run owes it any
+    # more, and it no longer adds a run that holds rows of its own (approved while the key said
+    # por_corrida), so `pay-run approve` may show a lower month than before: that run was counted
+    # twice. The census against the books no longer reads the CFDI of a voided run as booked.
+    # Refusals of the void, all of exit code 5 and with nothing written: the month's row of
+    # quotas no longer pending when the run has a share of it, whatever its amount
+    # (payrun.void.month_not_pending); and what the question showed no longer true when it is
+    # answered (payrun.void.changed), after which `pay-run void` and `ptu void` ask again. What
+    # they list is of the company of the run only; what they state of the run, its PTU too, is of
+    # the whole run, also when a worker of it is of another company today. A draft of the run counts however its id was
+    # written in the reference (capitals, braces, no hyphens), in the void and in `pay-run post`,
+    # which posted the run beside one written in another case.
+    # A run is out of the month's row only for the months its own rows cover, and
+    # `provision_cuotas_patronales` = mensual_al_cierre no longer deletes a row of a run whose
+    # month is already settled: with one month of a run deposited, the other used to be lost.
+    # Nor does it delete a row that is not what the month would add for the run, because a worker
+    # of it is of another company now: booking an approved run again (`npm run
+    # backfill:straddling-liabilities`) finds `run_quotas_kept_beside_the_month`, and the month
+    # leaves the run out for those days. That script names such a run every time, with the
+    # outcome `kept` and no row removed or added; it used to list only runs whose rows change.
+    # Booking a run again leaves the quotas booked and paid of each month as they were: it no
+    # longer lowers a row by the quota of a worker who is of another company now (nor does the
+    # approval of another run of the month), and it no longer writes the run beside a row of
+    # the month, pending or paid, that may have it: that script names the run with the new
+    # outcome `undetermined` (finding `run_quotas_undetermined`), writes nothing of it, with or
+    # without --apply, and ends with exit code 1. It used to write it and say `resplit`.
+    # An entry of the run reversed by hand, and its mirror too, stands again: the void reverses
+    # the last mirror, so nothing of the run stays in the books.
+    # A void also answers with exit code 5 (payrun.void.month_undetermined) when the amount of
+    # the month's row does not say what it holds of each run: nothing adds up to it, or two
+    # ways of reading it leave the other runs different amounts, because a worker has changed
+    # company, a run across two months may be split or whole in the last one, or a run that
+    # holds its own rows may be in the month as well. The months beside those of the run are
+    # read too. The months change by exactly what the voided run charged, or not at all. The
+    # run is the same however its id is typed (capitals, braces, no hyphens).
+    # Approving a run, or booking it again, waits for a payment of the month's row under way and
+    # makes the next one wait: the quota of the run was in neither what was paid nor its own row.
+    # Rollback: revert the commit; nothing is migrated, and a run already voided stays so.
+    # CONTRACT (MNE-001-1245, compatible, #1416): of a PAID run that gave the employment subsidy
+    # to a worker whose record today is not of wages, `pay-run void` refuses with the ISR missing
+    # by employee number (exit code 5, as any paid run). The 422 of the stamp
+    # (error.VALIDATION_ERROR.payroll.cfdi_subsidy_outside_regime, same key and status) names
+    # that way out where it said there was none, and gains the param `run`. A paycheck with the
+    # subsidy of a worker of another company today is counted beside the list (param `others`),
+    # so that the list is not read as the whole run. Rollback: revert.
   - file: sat-anexo24            # XML de catálogo, balanza, pólizas y auxiliares (a requerimiento, MNE-001-054); DIOT, SUA, CFDI de nómina (los presenta el contribuyente, en el portal).
     # CONTRACT: under efirma_sellado_contabilidad_electronica = sellar_con_custodia,
     # `e-accounting catalog seal` and `balance seal` hand over the archived CtaCatalogo and

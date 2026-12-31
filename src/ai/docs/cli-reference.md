@@ -11231,6 +11231,9 @@ Commands:
                                      review`; --post posts it directly
   deposit|deposito                   The US direct-deposit file of a run, the
                                      one a person delivers to the bank
+  void|anular [options] <id>         Void a run that is not paid, whole and with
+                                     its reason: its entries are reversed and
+                                     its period takes a new run; irreversible
   help [command]                     display help for command
 ```
 
@@ -11443,6 +11446,41 @@ Examples:
     mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach
   A paycheck goes in one file only; one never delivered, or refused by the bank, is replaced by its id:
     mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07-b.ach --replace 1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e --reason "The bank refused it"
+```
+
+### `mnemosine pay-run void` (alias: anular)
+
+```
+Usage: mnemosine pay-run void|anular [options] <id>
+
+Void a run that is not paid, whole and with its reason: its entries are reversed
+and its period takes a new run; irreversible
+
+Arguments:
+  id                                       pay run to void: a draft, calculated or approved one
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  not needed: this command already deduplicates on the state it writes; accepted and ignored
+  --reason <text>                          justification recorded in the audit trail (required)
+  -h, --help                               display help for command
+
+Reverses the entry of the run and its payment entry, takes its pending employer tax out, and leaves the run voided with its reason. With the quotas booked once a month, the month is added again from the runs that stay. To take one worker out of a run that is not approved, calculate it again without them. If the run changes while you answer, nothing is written and it asks again.
+Refused when the run is paid, when a paycheck has a payroll CFDI in force or is in a deposit file, when its draft waits in `mnemosine review`, or when one of its taxes, or the row of the month with the quotas, is no longer pending. Of a paid run that gave the employment subsidy outside the regime 02, it says how much ISR is missing and of whom.
+
+Examples:
+  See what it would undo, then do it:
+    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
+    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --reason "Calculated with the wages of another month"
 ```
 
 ## `mnemosine pay-schedule` (alias: calendario-nomina)
@@ -12956,7 +12994,7 @@ Calculate a bonus pay run that pays each worker their PTU of the year, as `ptu
 allocate` splits it
 
 Arguments:
-  pay-run                                  id of the unapproved run of type bonus that pays the PTU (`mnemosine pay-run create --type bonus`)
+  pay-run                                  id of the unapproved run of type bonus that pays the PTU (`mnemosine pay-run create --period <id> --type bonus`)
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)

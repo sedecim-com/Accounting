@@ -803,7 +803,8 @@ describe('G · correr el cierre dos veces', () => {
   it('el camino inverso (mensual → por corrida) no se calla el solape', async () => {
     // Al revés que la prueba anterior: el renglón MENSUAL agrega varias
     // corridas, así que este cierre no lo puede retirar sin llevarse el
-    // pasivo de las demás. Lo que no puede hacer es escribir encima y callar.
+    // pasivo de las demás. Lo que no puede hacer es escribir encima y callar:
+    // booked again, the run may be in that row, so nothing is written (MNE-001-1099).
     const { fx, corrida } = await montar('F08a · ataque · provisión al revés');
     await resolvePolicy(
       { tenantId: fx.tenantId, entityId: fx.entityId },
@@ -818,15 +819,18 @@ describe('G · correr el cierre dos veces', () => {
         WHERE tenant_id = $1 AND key = 'provision_cuotas_patronales'`,
       [fx.tenantId]
     );
-    const r = await acumularPasivoPatronal({ tenantId: fx.tenantId, payRunId: corrida });
+    const before = await pasivos(fx.tenantId);
+    await expect(acumularPasivoPatronal({ tenantId: fx.tenantId, payRunId: corrida })).rejects.toMatchObject({
+      finding: { codigo: 'run_quotas_undetermined', severidad: 'bloqueante' },
+    });
+    expect(await pasivos(fx.tenantId)).toEqual(before);
 
-    const imss = (await pasivos(fx.tenantId)).filter((p) => p.tax_type === 'imss_employer');
-    const total = imss.reduce((a, x) => a.plus(x.amount), new Decimal(0));
-    const unaVez = new Decimal(imss[0].amount);
-    // El solape existe —el mes queda con el renglón mensual Y el de la
-    // corrida—, y esta prueba lo fija tal cual: lo que no se tolera es que
-    // ocurra en silencio.
-    expect(total.toFixed(2)).toBe(unaVez.times(2).toFixed(2));
+    // Another run of the month, approved now, is in no row yet: it goes beside the month's, and the finding says so.
+    const another = uuidv4();
+    await query(
+      `INSERT INTO pay_runs (id, tenant_id, pay_period_id, run_type, status, tax_year_used)
+       SELECT $1, tenant_id, pay_period_id, 'bonus', 'approved', tax_year_used FROM pay_runs WHERE id = $2`, [another, corrida]);
+    const r = await acumularPasivoPatronal({ tenantId: fx.tenantId, payRunId: another, first: true });
     const h = r.hallazgos.find((x) => x.codigo === 'pasivo_mensual_y_por_corrida_a_la_vez');
     expect(h, 'el mes se cuenta dos veces y nadie lo dice').toBeTruthy();
     expect(h!.severidad).toBe('bloqueante');

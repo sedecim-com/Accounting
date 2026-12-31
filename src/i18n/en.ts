@@ -2001,6 +2001,10 @@ export const EN = {
     'The run has {count} Mexican payslip(s) and the employer IMSS adds up to zero. Check the SBC of those workers: without it there is no contribution to accrue and the labour cost of the run falls short.',
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
     '{count} employer contribution row(s) this run had booked on its own were removed: `provision_cuotas_patronales` now says «mensual_al_cierre» and the month\'s row already includes them. Leaving them would have doubled the employer IMSS of the month.',
+  'payroll.finding.run_quotas_kept_beside_the_month':
+    '{count, plural, one {# employer contribution row this run booked on its own stays, although} other {# employer contribution rows this run booked on its own stay, although}} `provision_cuotas_patronales` says «mensual_al_cierre»: {count, plural, one {it is} other {they are}} not what the workers of this entity today owe for the run, because a worker of it has changed entity since it was approved. The month\'s row does not add the run for those days, so nothing is counted twice and no contribution is lost.',
+  'payroll.finding.run_quotas_undetermined':
+    'Run {run} was not booked again: what is already booked or paid of its employer contributions cannot be told ({rows}), and writing it could owe them twice or lose them. The row of a month does not say which runs or which workers it counted: this run may be in it, also if it is already deposited, or a worker of the month has changed entity since. Compare the rows of those months, paid and pending, with the payslips and settle the difference by hand. Nothing was written.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
     'There are {count} employer contribution row(s) provisioned AT MONTH END in the months this run touches ({rows}), and this run is also booking them PER RUN because `provision_cuotas_patronales` changed to «por_corrida». The provision is counted twice. The monthly row adds up several runs and this close cannot remove it without taking the liability of the others with it: resolve it by hand before filing.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} of the month starting {monthStart}',
@@ -2233,8 +2237,10 @@ export const EN = {
     'The paycheck of employee {employee} was not stamped: it causes an employment subsidy of {caused}, {cash} of it handed over in cash, and ' +
     'their TipoRegimen {regime} cannot declare one (NOM106: only the regime 02 states TipoOtroPago 002). If they are a wage earner, correct ' +
     'their record with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime 02` and stamp again. If they are not, the ' +
-    'subsidy was not theirs and less ISR was withheld than was due: this run is already approved, no command calculates it again or voids ' +
-    'it, and its receipt cannot be stamped here. The next run causes no subsidy for them. Nothing was sent to the PAC and nothing was written.',
+    'subsidy was not theirs and less ISR was withheld than was due: this run is already approved, it is not calculated again, and this receipt ' +
+    'cannot be stamped here. While the run is not paid and none of its receipts is stamped, void it with `mnemosine pay-run void {run} --reason ' +
+    '<text>` and pay the period in a new run, which causes no subsidy for them. Once it is paid, the employer owes the ISR it did not withhold, ' +
+    'and `mnemosine pay-run void {run} --dry-run` says how much and of whom. Nothing was sent to the PAC and nothing was written.',
   'error.VALIDATION_ERROR.payroll.cfdi_subsidy_recovery_outside_regime':
     'The paycheck of employee {employee} was not stamped: it takes back {amount} of employment subsidy that the month did not grant, and ' +
     'their TipoRegimen {regime} cannot state it (NOM106: only the regime 02 states TipoOtroPago 007 or 008). The run was calculated with ' +
@@ -12547,6 +12553,17 @@ WHAT IS RECORDED
   'help.pay_run.post.option.method':
     'how the net pay moves: direct_deposit, check or cash; required, never assumed: a terminal asks for it',
   'help.pay_run.post.option.post': 'post the entry to the ledger now instead of leaving a draft for review',
+  'help.pay_run.void.description':
+    'Void a run that is not paid, whole and with its reason: its entries are reversed and its period takes a new run; irreversible',
+  'help.pay_run.void.argument.id': 'pay run to void: a draft, calculated or approved one',
+  'help.pay_run.void.footer':
+    'Reverses the entry of the run and its payment entry, takes its pending employer tax out, and leaves the run voided with its reason. With the ' +
+    'quotas booked once a month, the month is added again from the runs that stay. To take one worker out of a run that is not approved, calculate it again without them. If the run changes while you answer, nothing is written and it asks again.\n' +
+    'Refused when the run is paid, when a paycheck has a payroll CFDI in force or is in a deposit file, when its draft waits in `mnemosine review`, or when one of its taxes, or the row of the month with the quotas, is no longer pending. Of a paid run that gave the employment subsidy outside the regime 02, it says how much ISR is missing and of whom.\n' +
+    '\nExamples:\n' +
+    '  See what it would undo, then do it:\n' +
+    '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run\n' +
+    '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --reason "Calculated with the wages of another month"',
   'help.pay_run.deposit.description': 'The US direct-deposit file of a run, the one a person delivers to the bank',
   'help.pay_run.deposit.generate.description':
     'Build the ACH (NACHA) file of an approved US run and name each paycheck it does not carry, with the reason; nothing is sent to the bank',
@@ -13512,7 +13529,7 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: no worker with that number was paid salary in {year} by an approved run of this entity. Nothing was read.',
   // ==== MNE-001-943 · the run that pays the PTU (issue #1419) ====
   'help.ptu.run.description': 'Calculate a bonus pay run that pays each worker their PTU of the year, as `ptu allocate` splits it',
-  'help.ptu.run.argument.pay_run': 'id of the unapproved run of type bonus that pays the PTU (`mnemosine pay-run create --type bonus`)',
+  'help.ptu.run.argument.pay_run': 'id of the unapproved run of type bonus that pays the PTU (`mnemosine pay-run create --period <id> --type bonus`)',
   'help.ptu.run.option.year': 'fiscal year whose PTU is paid (YYYY); the run is paid after it ends',
   'help.ptu.run.option.unclaimed': 'employee numbers, comma-separated, who have not collected: their share stays in the PTU provision and a later run pays it',
   'help.ptu.run.footer':
@@ -13523,15 +13540,15 @@ WHAT IS RECORDED
     '  The PTU of 2025, with the general manager out and one former worker who has not collected:\n' +
     '    mnemosine ptu run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --year 2025 --excluded E001 --unclaimed E014',
   'ptu.run.next': 'Calculated from the sheet; nothing was posted. Next: `mnemosine pay-run approve {id} --dry-run`.',
-  'error.VALIDATION_ERROR.ptu.run.not_a_bonus_run': 'Pay run {run} is of type {type}: the PTU is paid in a run of its own, of type bonus (`mnemosine pay-run create --type bonus`). Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.run.not_a_bonus_run': 'Pay run {run} is of type {type}: the PTU is paid in a run of its own, of type bonus (`mnemosine pay-run create --period <id> --type bonus`). Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.paid_within_the_year': 'The run is paid on {date}: the PTU of {year} is paid after 31 December {year}, once the year\'s profit is known. Nothing was written.',
-  'error.VALIDATION_ERROR.ptu.run.other_roles': 'Run {run} already pays the PTU of {year} from a sheet with other workers in --excluded, --eventual or --confidence. Name the same ones, or void that run (`mnemosine ptu void {run}`). Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.run.other_roles': 'Run {run} already pays the PTU of {year} from a sheet with other workers in --excluded, --eventual or --confidence. Name the same ones, or void that run (`mnemosine ptu void {run} --reason "<why>"`). Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.position_average_missing': 'The PTU of {year} would be cut without a figure the law counts: {workers}. With less than three years of service, the cap also counts the average PTU of the last three years of their position (LFT art. 127 fr. VIII), and the program does not have it. Give it with --position-average <number>=<amount>, or =0 when nobody in that position was paid PTU; or leave them for a later run with --unclaimed. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.unclaimed_without_share': '--unclaimed names {workers}: no worker with that number has a share to pay in the PTU of {year}. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.nobody_left': 'No worker is left to pay in the PTU of {year}: each one with a share is in another run or in --unclaimed. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.typed_line': 'The PTU of {year} has its `ptu close`, so its amounts come from the distribution sheet and are not typed. Take the `ptu` lines out and pay it with `mnemosine ptu run <pay-run> --year {year}`, in a bonus run. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.paid_twice': 'Pay run {run} pays the PTU of {year} to workers another run already pays: {workers}. Calculate it again with `mnemosine ptu run {run} --year {year}`, or void one of the two. Nothing was written.',
-  'error.VALIDATION_ERROR.ptu.run.not_the_sheet': 'Pay run {run} no longer ties to the PTU sheet of {year} (paid ≠ sheet): {workers}. If it is not approved, calculate it again with `mnemosine ptu run`; if it is, void it first (`mnemosine ptu void {run}`). Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.run.not_the_sheet': 'Pay run {run} no longer ties to the PTU sheet of {year} (paid ≠ sheet): {workers}. If it is not approved, calculate it again with `mnemosine ptu run {run} --year {year}`; if it is, void it first (`mnemosine ptu void {run} --reason "<why>"`). Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.provision_short': 'Pay run {run} pays {amount} of PTU of {year} and the provision {account} holds {held} for that year. Post the `ptu close` of {year} for what the sheet distributes and try again: the difference is never charged to expense here. Nothing was written.',
   'help.ptu.void.description': 'Void an unpaid PTU run: its entries are reversed and the PTU provision comes back',
   'help.ptu.void.argument.pay_run': 'id of the run that `ptu run` calculated',
@@ -13546,7 +13563,7 @@ WHAT IS RECORDED
   'ptu.void.no_terminal': 'There is no terminal to confirm on: pass --yes to void the run. Nothing was written.',
   'ptu.void.confirm': 'Void run {run}, which pays {amount} of PTU of {year} to {workers} workers, and reverse {entries} posted entries?',
   'ptu.void.dry_run': 'Dry run: this is what voiding would undo; nothing was written.',
-  'ptu.void.done': 'Run voided. The PTU of {year} it paid can be paid again with `mnemosine ptu run`.',
+  'ptu.void.done': 'Run voided. The PTU of {year} it paid can be paid again in a new run: `mnemosine pay-run create --period <id> --type bonus`, and then `mnemosine ptu run <pay-run> --year {year}`.',
   'error.VALIDATION_ERROR.ptu.void.not_a_ptu_run': 'Pay run {run} was not calculated by `ptu run`: this leaf voids only PTU runs. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.void.status': 'Pay run {run} is {status}: only a calculated or approved PTU run is voided here. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.void.paycheck_out': 'Pay run {run} has a paycheck with a live payroll CFDI or in a deposit file: cancel the CFDI or take it out of the file first. Nothing was written.',
@@ -17009,7 +17026,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   // A period holds one regular run (MNE-001-659, #601).
   'payrun.create.regular_run_exists':
     'Pay period {period} already has a regular run, {run}, in status {status}: a period holds one regular run. ' +
-    'No run was created. That run is calculated again while it is not approved; a payment apart from the ' +
+    'No run was created. That run is calculated again while it is not approved, and one not yet paid is voided whole ' +
+    '(`mnemosine pay-run void {run} --reason "<why>"`), which frees the period; a payment apart from the ' +
     'regular one (a year-end bonus, a final settlement, an off-cycle payment) goes in a run of that type ' +
     '(bonus, final, off_cycle).',
   'payrun.calculate.file_required':
@@ -17052,12 +17070,66 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payroll.parameter.uma_monthly': 'Monthly UMA',
   'payrun.approve.confirm':
     'You are about to APPROVE run {id} ({employees, plural, one {# employee} other {# employees}}, ' +
-    'net pay {net}) and write its employer liability. Approval is not undone. Continue?',
+    'net pay {net}) and write its employer liability. An approved run is not calculated again. Continue?',
   'payrun.approve.aborted': 'Nothing changed: the run was not approved.',
   'payrun.approve.done': 'Run {id} approved · {status}',
   'payrun.approve.repeated': 'Run {id} was already approved under this key: the recorded result is shown · {status}',
   'payrun.approve.dry_run': 'Dry run: run {id} was approved and rolled back; it is still {status}.',
   'payrun.mark_paid.not_approved': 'Run {id} is {status}: only an approved run is marked paid. Nothing was written.',
+  // --- pay-run void (MNE-001-1099, #1416) ---
+  'payrun.void.key_not_needed': 'a voided run is refused the second time, so a retry changes nothing',
+  'payrun.void.confirm':
+    'Void run {id} ({status}, {employees, plural, one {# employee} other {# employees}}, net pay {net}) and reverse ' +
+    '{entries, plural, =0 {no entry} one {# posted entry} other {# posted entries}}? A voided run does not come back.',
+  'payrun.void.changed':
+    'Pay run {run} changed after it was shown: its status, its pay or its posted entries are no longer the ones confirmed. Nothing was written. Look at it again and confirm again.',
+  'payrun.void.aborted': 'Nothing changed: the run was not voided. Without a terminal to answer on, pass --yes.',
+  'payrun.void.dry_run': 'Dry run: run {id} was voided and rolled back; nothing was written.',
+  'payrun.void.done': 'Run {id} voided. Its period takes a new run of the same type: `mnemosine pay-run create --period {period} --type {type}`.',
+  'payrun.void.sua_generated':
+    'The SUA of {months} of this company was already generated: its file may still have the days of this run. Generate it again before it is filed; if it was, correct it with the IMSS.',
+  'payrun.void.later_calculated':
+    'These calculated runs pay the same workers and may have counted this one (yearly caps, subsidy of the month, same period): calculate them again: {runs}',
+  'payrun.void.later_approved':
+    'These approved or paid runs pay the same workers and may have counted this one; they keep their figures. Review them: {runs}',
+  'payrun.void.federal_dates_kept':
+    'The due dates of the federal deposits of the other runs are not calculated again: one this run brought forward stays on the earlier day, never on a later one.',
+  'payrun.void.paid':
+    'Pay run {run} is paid: the money already left, and it is not voided here. What a worker is still owed goes in another run ' +
+    'of the period (`mnemosine pay-run create --period {period} --type correction`). Nothing was written.',
+  'payrun.void.paid_subsidy_outside_regime':
+    'Pay run {run} is paid: the money already left, and it is not voided here. It gave the employment subsidy to workers whose record is ' +
+    'not one of wages today (regime 02 with a contract 01 to 08), so it withheld less ISR than was due from each. Missing, by employee: ' +
+    '{workers}.{cash, select, 0.00 {} other { Of what is listed, {cash} was subsidy handed over in cash.}}{others, plural, =0 {} one { One more ' +
+    'paycheck of the run gave the subsidy to a worker who is of another company today, and it is not in this list.} other { # more paychecks of the ' +
+    'run gave the subsidy to workers who are of another company today, and they are not in this list.}} What another paycheck of the month took ' +
+    'back is not discounted. The employer owes the SAT what it did not withhold (CFF arts. 6 and 26 fr. I), and once the return of the month is ' +
+    'filed it states it in an amended one (CFF art. 32). If one of them does earn wages, the subsidy was theirs and the record is wrong: ' +
+    '`mnemosine employee edit <employee> --sat-contract <key> --sat-regime 02`. Nothing was written.',
+  'payrun.void.already': 'Pay run {run} was already voided. Nothing was written.',
+  'payrun.void.calculating':
+    'Pay run {run} was left half calculated: finish it with `mnemosine pay-run calculate {run} --file <path>` and then void it. Nothing was written.',
+  'payrun.void.stamped':
+    'Pay run {run} is not voided: {count, plural, one {# of its paychecks has} other {# of its paychecks have}} a payroll CFDI in ' +
+    'force, which would still state the pay before the SAT. The CFDI is cancelled first, and no command here cancels one of payroll ' +
+    'yet. Nothing was written.',
+  'payrun.void.in_deposit_file':
+    'Pay run {run} is not voided: {count, plural, one {# of its paychecks is} other {# of its paychecks are}} in a deposit file. If the ' +
+    'bank has the file, those workers are being paid. No command here takes a file back without putting another in its place. Nothing was written.',
+  'payrun.void.draft_open':
+    'Pay run {run} waits for review in {drafts}: reject each of those drafts in `mnemosine review` first. Nothing was written.',
+  'payrun.void.tax_not_pending':
+    'Pay run {run} is not voided: these taxes of it are no longer pending, and what was deposited is not rewritten: {rows}. Settle the ' +
+    'deposit with the authority and keep the run; what a worker is still owed goes in another run of the period. Nothing was written.',
+  'payrun.void.month_not_pending':
+    'Pay run {run} is not voided: the row of the month with the employer quotas is no longer pending, and it does not say which runs it ' +
+    'paid, so this one may be in it: {rows}. Settle the payment with the authority and keep the run; what a worker is still owed goes ' +
+    'in another run of the period. Nothing was written.',
+  'payrun.void.month_undetermined':
+    'Pay run {run} is not voided: the amount of the row of the month with the employer quotas does not say what it holds of each run, ' +
+    'so what the other runs owe cannot be told: {rows}. Either a worker of the runs of the month has changed company, or a run across ' +
+    'two months may be split between them or whole in the last one. Keep the run; what a worker is still owed goes in another run of ' +
+    'the period. Nothing was written.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} is not valid: use one of {allowed}. Nothing was written.',
   'paycalendar.number_invalid': '{flag} {value} is not valid: use a whole number from {min} to {max}.',

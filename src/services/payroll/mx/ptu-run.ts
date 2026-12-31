@@ -88,9 +88,14 @@ export function paysOnlyPtu(earnings: ReadonlyArray<{ earning_type: string }>): 
 const sameRoles = (a: NamedRoles, b: NamedRoles): boolean =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([n, role]) => b[n] === role);
 
-/** Two runs of one entity and year wait for each other, whether they calculate, approve, post or void. */
+/**
+ * Two runs of one entity and year wait for each other, whether they calculate, approve, post or void.
+ * The key is text, so Postgres writes the id in it: an entity typed in capitals is the same lock.
+ */
 export async function lockPtuYear(client: pg.PoolClient, entityId: string, year: number): Promise<void> {
-  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`ptu_run:${entityId}:${year}`]);
+  await client.query(
+    `SELECT pg_advisory_xact_lock(hashtextextended(concat_ws(':', 'ptu_run', $1::uuid, $2::int), 0))`, [entityId, year]
+  );
 }
 
 interface OtherPtu {
@@ -277,6 +282,26 @@ export async function ptuRunFacts(client: pg.PoolClient, tenantId: string, payRu
     positionAverages: rows[0].detail.position_averages ?? {},
     workers: rows.map(({ employee_id, employee_number, paid }) => ({ employee_id, employee_number, paid })),
   };
+}
+
+/**
+ * The year and the PTU of the WHOLE run (MNE-001-1099), or null for any other
+ * run. It is what the void of the run undoes and what its entry debited, so it
+ * reads the paychecks and nobody's record: whoever their workers are of today,
+ * the figure is one, and it names none of them.
+ */
+export async function ptuOfRun(
+  client: pg.PoolClient, tenantId: string, payRunId: string
+): Promise<{ year: number; amount: string } | null> {
+  const { rows: [run] } = await client.query<{ year: number | null; amount: string }>(
+    `SELECT MIN((p.calculation_details -> $3 ->> 'year')::int) AS year,
+            COALESCE(SUM((SELECT SUM(pe.amount) FROM paycheck_earnings pe
+                           WHERE pe.paycheck_id = p.id AND pe.earning_type = $4)), 0)::numeric(19,2)::text AS amount
+       FROM paychecks p
+      WHERE p.pay_run_id = $1 AND p.tenant_id = $2 AND p.calculation_details ? $3`,
+    [payRunId, tenantId, PTU_DETAIL, PTU_EARNING]
+  );
+  return run.year === null ? null : { year: run.year, amount: run.amount };
 }
 
 /**

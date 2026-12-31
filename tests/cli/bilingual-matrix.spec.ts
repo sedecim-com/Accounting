@@ -324,7 +324,7 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   prepaid: { create: 'crear', list: 'listar', show: 'ver', run: 'ejecutar', cancel: 'cancelar' },
   'deferred-revenue': { create: 'crear', run: 'ejecutar', cancel: 'cancelar' },
   payroll: { accrue: 'devengar' },
-  'pay-run': { create: 'crear', calculate: 'calcular', approve: 'aprobar' },
+  'pay-run': { create: 'crear', calculate: 'calcular', approve: 'aprobar', void: 'anular' },
   'pay-schedule': { create: 'crear', list: 'listar' },
   'pay-period': { create: 'crear', list: 'listar' },
   chart: { import: 'importar' },

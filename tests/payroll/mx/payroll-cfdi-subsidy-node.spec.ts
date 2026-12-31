@@ -158,7 +158,7 @@ describe('the employment subsidy node of the payroll CFDI', () => {
     expect(xml).toContain('TotalOtrosPagos="0.00"');
     expect(xml).toContain('<nomina12:Deduccion TipoDeduccion="002" Clave="ISR" Concepto="ISR" Importe="50.00"/>');
     expectTotalIdentity(xml);
-    const ordinary = { subsidyCaused: '100.00', cashHandedOver: '0', employee: 'E1' };
+    const ordinary = { subsidyCaused: '100.00', cashHandedOver: '0', employee: 'E1', run: 'R1' };
     expect(employmentSubsidyOtherPayment({ isr: '150.00', ...ordinary, regime: '02' })?.total).toBe('0.00');
     expect(employmentSubsidyOtherPayment({ isr: '100.00', ...ordinary, regime: '02' })?.total).toBe('0.00');
     // Outside TipoRegimen 02 the key 002 is not allowed (NOM106): no node, as before.
@@ -170,7 +170,7 @@ describe('the employment subsidy node of the payroll CFDI', () => {
   });
 
   it('the pure function states the cash it is given and never more than the subsidy caused', () => {
-    const excess = { isr: '10.00', subsidyCaused: '100.00', regime: '02', employee: 'E1' };
+    const excess = { isr: '10.00', subsidyCaused: '100.00', regime: '02', employee: 'E1', run: 'R1' };
     expect(employmentSubsidyOtherPayment({ ...excess, cashHandedOver: '0' })?.total).toBe('0.00');
     expect(employmentSubsidyOtherPayment({ ...excess, cashHandedOver: '90' })?.total).toBe('90.00');
     expect(() => employmentSubsidyOtherPayment({ ...excess, cashHandedOver: '100.01' })).toThrow(/100\.01.*100\.00/);

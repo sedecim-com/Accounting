@@ -1768,6 +1768,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'La corrida tiene {count} recibo(s) mexicanos y el IMSS patronal suma cero. Revisa el SBC de esos trabajadores: sin él no hay cuota que acumular y el costo laboral de la corrida queda corto.',
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
     '{count} renglón(es) de cuotas patronales que esta corrida había apuntado por su cuenta se retiraron: `provision_cuotas_patronales` dice ahora «mensual_al_cierre» y el renglón del mes ya los incluye. Dejarlos habría duplicado el IMSS patronal del mes.',
+  'payroll.finding.run_quotas_kept_beside_the_month':
+    '{count, plural, one {# renglón de cuotas patronales que esta corrida apuntó por su cuenta se conserva, aunque} other {# renglones de cuotas patronales que esta corrida apuntó por su cuenta se conservan, aunque}} `provision_cuotas_patronales` dice «mensual_al_cierre»: no {count, plural, one {es} other {son}} lo que deben por la corrida los trabajadores que hoy son de esta entidad, porque alguno de ella cambió de entidad desde que se aprobó. El renglón del mes no suma la corrida por esos días, así que nada se cuenta dos veces ni se pierde ninguna cuota.',
+  'payroll.finding.run_quotas_undetermined':
+    'La corrida {run} no se volvió a apuntar: no se puede saber qué está ya apuntado o pagado de sus cuotas patronales ({rows}), y escribirlo podría deberlas dos veces o perderlas. El renglón de un mes no dice qué corridas ni qué trabajadores contó: ésta puede estar en él, también si ya se depositó, o alguien del mes cambió de entidad desde entonces. Compara los renglones de esos meses, pagados y pendientes, con los recibos y resuelve la diferencia a mano. No se escribió nada.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
     'Hay {count} renglón(es) de cuotas patronales provisionados AL CIERRE DEL MES en los meses que toca esta corrida ({rows}), y esta corrida los está apuntando además POR CORRIDA porque `provision_cuotas_patronales` cambió a «por_corrida». Lo provisionado queda contado dos veces. El renglón mensual agrega varias corridas y este cierre no lo puede retirar sin llevarse el pasivo de las demás: resuélvelo a mano antes de declarar.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} del mes que inicia el {monthStart}',
@@ -1982,8 +1986,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'El recibo del empleado {employee} no se timbró: causa un subsidio para el empleo de {caused}, {cash} de él entregado en efectivo, y ' +
     'su TipoRegimen {regime} no puede declararlo (NOM106: sólo el régimen 02 lleva el TipoOtroPago 002). Si es asalariado, corrige su ' +
     'registro con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime 02` y vuelve a timbrar. Si no lo es, el subsidio ' +
-    'no le tocaba y se le retuvo menos ISR del debido: esta corrida ya está aprobada, ningún comando la vuelve a calcular ni la anula, y ' +
-    'su recibo no se puede timbrar aquí. La siguiente corrida ya no le causa subsidio. No se envió nada al PAC ni se escribió nada.',
+    'no le tocaba y se le retuvo menos ISR del debido: esta corrida ya está aprobada, no se vuelve a calcular, y este recibo no se puede ' +
+    'timbrar aquí. Mientras la corrida no esté pagada ni tenga un recibo timbrado, anúlala con `mnemosine pay-run void {run} --reason ' +
+    '<texto>` y paga el periodo en una corrida nueva, que ya no le causa subsidio. Si ya está pagada, el patrón debe el ISR que no retuvo, y ' +
+    '`mnemosine pay-run void {run} --dry-run` dice cuánto y de quién. No se envió nada al PAC ni se escribió nada.',
   'error.VALIDATION_ERROR.payroll.cfdi_subsidy_recovery_outside_regime':
     'El recibo del empleado {employee} no se timbró: recupera {amount} de subsidio para el empleo que el mes no daba, y su TipoRegimen ' +
     '{regime} no puede declararlo (NOM106: sólo el régimen 02 lleva el TipoOtroPago 007 u 008). La corrida se calculó con el régimen 02: ' +
@@ -11266,6 +11272,17 @@ QUÉ QUEDA REGISTRADO
     'cómo sale el neto: direct_deposit, check o cash; obligatorio y nunca supuesto: en una terminal lo pregunta',
   'help.pay_run.post.option.post':
     'contabiliza la póliza en el mayor de inmediato, en lugar de dejarla en borrador para revisión',
+  'help.pay_run.void.description':
+    'Anula completa una corrida que no está pagada, con su motivo: sus pólizas se reversan y su periodo admite una corrida nueva; irreversible',
+  'help.pay_run.void.argument.id': 'corrida de nómina que se anula: en borrador, calculada o aprobada',
+  'help.pay_run.void.footer':
+    'Reversa la póliza de la corrida y la de su pago, retira sus impuestos patronales pendientes y deja la corrida anulada con su motivo. Si las ' +
+    'cuotas se apuntan una vez al mes, el mes se vuelve a sumar con las corridas que quedan. Para sacar a un trabajador de una corrida sin aprobar, vuelve a calcularla sin él. Si la corrida cambia mientras contestas, no se escribe nada y se pregunta otra vez.\n' +
+    'Se niega si la corrida está pagada, si un recibo tiene un CFDI de nómina vigente o va en un archivo de depósito, si su borrador espera en `mnemosine review`, o si uno de sus impuestos, o el renglón del mes con las cuotas, ya no está pendiente. De una corrida pagada que dio subsidio para el empleo fuera del régimen 02, dice cuánto ISR falta y de quién.\n' +
+    '\nEjemplos:\n' +
+    '  Ver qué desharía, y luego hacerlo:\n' +
+    '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run\n' +
+    '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --reason "Se calculó con los sueldos de otro mes"',
   'help.pay_run.deposit.description': 'El archivo de depósito directo de EE. UU. de una corrida, el que una persona entrega al banco',
   'help.pay_run.deposit.generate.description':
     'Arma el archivo ACH (NACHA) de una corrida aprobada de EE. UU. y nombra cada recibo que no lleva, con su razón; no se envía nada al banco',
@@ -12232,7 +12249,7 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: ningún trabajador con ese número cobró salario en {year} en una corrida aprobada de esta entidad. No se leyó nada.',
   // ==== MNE-001-943 · the run that pays the PTU (issue #1419) ====
   'help.ptu.run.description': 'Calcula una corrida de tipo bonus que paga a cada trabajador su PTU del ejercicio, como la reparte `ptu allocate`',
-  'help.ptu.run.argument.pay_run': 'id de la corrida de tipo bonus, sin aprobar, que paga la PTU (`mnemosine pay-run create --type bonus`)',
+  'help.ptu.run.argument.pay_run': 'id de la corrida de tipo bonus, sin aprobar, que paga la PTU (`mnemosine pay-run create --period <id> --type bonus`)',
   'help.ptu.run.option.year': 'ejercicio cuya PTU se paga (AAAA); la corrida se paga después de que termina',
   'help.ptu.run.option.unclaimed': 'números de empleado, separados por comas, que no han cobrado: su parte queda en la provisión de PTU y la paga una corrida posterior',
   'help.ptu.run.footer':
@@ -12243,15 +12260,15 @@ QUÉ QUEDA REGISTRADO
     '  La PTU de 2025, sin el gerente general y con un extrabajador que no ha cobrado:\n' +
     '    mnemosine ptu run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --year 2025 --excluded E001 --unclaimed E014',
   'ptu.run.next': 'Calculada desde la hoja; no se posteó nada. Sigue: `mnemosine pay-run approve {id} --dry-run`.',
-  'error.VALIDATION_ERROR.ptu.run.not_a_bonus_run': 'La corrida {run} es de tipo {type}: la PTU se paga en una corrida propia, de tipo bonus (`mnemosine pay-run create --type bonus`). No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.not_a_bonus_run': 'La corrida {run} es de tipo {type}: la PTU se paga en una corrida propia, de tipo bonus (`mnemosine pay-run create --period <id> --type bonus`). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.paid_within_the_year': 'La corrida se paga el {date}: la PTU de {year} se paga después del 31 de diciembre de {year}, ya conocida la utilidad del ejercicio. No se escribió nada.',
-  'error.VALIDATION_ERROR.ptu.run.other_roles': 'La corrida {run} ya paga la PTU de {year} desde una hoja con otros trabajadores en --excluded, --eventual o --confidence. Nombra a los mismos, o anula esa corrida (`mnemosine ptu void {run}`). No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.other_roles': 'La corrida {run} ya paga la PTU de {year} desde una hoja con otros trabajadores en --excluded, --eventual o --confidence. Nombra a los mismos, o anula esa corrida (`mnemosine ptu void {run} --reason "<motivo>"`). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.position_average_missing': 'La PTU de {year} se recortaría sin una cifra que la ley cuenta: {workers}. Con menos de tres años de antigüedad, el tope cuenta también el promedio de PTU de los últimos tres años de su puesto (LFT art. 127 fr. VIII), y el programa no lo tiene. Dalo con --position-average <número>=<importe>, o =0 cuando nadie en ese puesto recibió PTU; o déjalos para una corrida posterior con --unclaimed. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.unclaimed_without_share': '--unclaimed nombra a {workers}: ningún trabajador con ese número tiene parte que pagar en la PTU de {year}. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.nobody_left': 'No queda ningún trabajador por pagar en la PTU de {year}: cada uno con parte está en otra corrida o en --unclaimed. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.typed_line': 'La PTU de {year} ya tiene su `ptu close`, así que sus importes salen de la hoja de reparto y no se teclean. Quita los renglones `ptu` y págala con `mnemosine ptu run <pay-run> --year {year}`, en una corrida bonus. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.paid_twice': 'La corrida {run} paga la PTU de {year} a trabajadores que otra corrida ya paga: {workers}. Vuelve a calcularla con `mnemosine ptu run {run} --year {year}`, o anula una de las dos. No se escribió nada.',
-  'error.VALIDATION_ERROR.ptu.run.not_the_sheet': 'La corrida {run} ya no cuadra con la hoja de PTU de {year} (pagado ≠ hoja): {workers}. Si no está aprobada, vuelve a calcularla con `mnemosine ptu run`; si lo está, anúlala primero (`mnemosine ptu void {run}`). No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.not_the_sheet': 'La corrida {run} ya no cuadra con la hoja de PTU de {year} (pagado ≠ hoja): {workers}. Si no está aprobada, vuelve a calcularla con `mnemosine ptu run {run} --year {year}`; si lo está, anúlala primero (`mnemosine ptu void {run} --reason "<motivo>"`). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.provision_short': 'La corrida {run} paga {amount} de PTU de {year} y la provisión {account} tiene {held} de ese ejercicio. Postea el `ptu close` de {year} por lo que reparte la hoja y vuelve a intentarlo: la diferencia nunca se carga aquí al gasto. No se escribió nada.',
   'help.ptu.void.description': 'Anula una corrida de PTU sin pagar: sus pólizas se reversan y la provisión de PTU regresa',
   'help.ptu.void.argument.pay_run': 'id de la corrida que calculó `ptu run`',
@@ -12266,7 +12283,7 @@ QUÉ QUEDA REGISTRADO
   'ptu.void.no_terminal': 'No hay terminal donde confirmar: pasa --yes para anular la corrida. No se escribió nada.',
   'ptu.void.confirm': '¿Anular la corrida {run}, que paga {amount} de PTU de {year} a {workers} trabajadores, y reversar {entries} pólizas posteadas?',
   'ptu.void.dry_run': 'Ensayo: esto es lo que desharía la anulación; no se escribió nada.',
-  'ptu.void.done': 'Corrida anulada. La PTU de {year} que pagaba se puede volver a pagar con `mnemosine ptu run`.',
+  'ptu.void.done': 'Corrida anulada. La PTU de {year} que pagaba se puede volver a pagar en una corrida nueva: `mnemosine pay-run create --period <id> --type bonus`, y luego `mnemosine ptu run <pay-run> --year {year}`.',
   'error.VALIDATION_ERROR.ptu.void.not_a_ptu_run': 'La corrida {run} no la calculó `ptu run`: esta hoja sólo anula corridas de PTU. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.void.status': 'La corrida {run} está en {status}: aquí sólo se anula una corrida de PTU calculada o aprobada. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.void.paycheck_out': 'La corrida {run} tiene un recibo con CFDI de nómina vivo o en un archivo de depósito: cancela el CFDI o sácalo del archivo primero. No se escribió nada.',
@@ -15667,7 +15684,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.create.regular_run_exists':
     'El periodo de pago {period} ya tiene una corrida ordinaria, {run}, en estado {status}: un periodo lleva ' +
     'una sola corrida ordinaria (tipo regular). No se creó ninguna corrida. Esa corrida se vuelve a calcular ' +
-    'mientras no esté aprobada; un pago aparte del ordinario (un aguinaldo, un finiquito, un pago fuera de ' +
+    'mientras no esté aprobada, y una que no está pagada se anula completa (`mnemosine pay-run void {run} --reason "<motivo>"`), ' +
+    'lo que libera el periodo; un pago aparte del ordinario (un aguinaldo, un finiquito, un pago fuera de ' +
     'ciclo) va en una corrida de ese tipo (bonus, final, off_cycle).',
   'payrun.calculate.file_required':
     'Falta --file: los insumos del periodo (percepciones y deducciones) vienen de un archivo JSON.',
@@ -15707,12 +15725,66 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payroll.parameter.uma_monthly': 'UMA mensual',
   'payrun.approve.confirm':
     'Vas a APROBAR la corrida {id} ({employees, plural, one {# empleado} other {# empleados}}, ' +
-    'neto {net}) y a escribir su pasivo patronal. La aprobación no se deshace. ¿Continuar?',
+    'neto {net}) y a escribir su pasivo patronal. Una corrida aprobada no se vuelve a calcular. ¿Continuar?',
   'payrun.approve.aborted': 'Sin cambios: la corrida no se aprobó.',
   'payrun.approve.done': 'Corrida {id} aprobada · {status}',
   'payrun.approve.repeated': 'La corrida {id} ya se aprobó con esta llave: se muestra el resultado grabado · {status}',
   'payrun.approve.dry_run': 'Ensayo: la corrida {id} se aprobó y se deshizo; sigue en {status}.',
   'payrun.mark_paid.not_approved': 'La corrida {id} está en {status}: sólo una corrida aprobada se marca pagada. No se escribió nada.',
+  // --- pay-run void (MNE-001-1099, #1416) ---
+  'payrun.void.key_not_needed': 'una corrida anulada se niega la segunda vez, así que un reintento no cambia nada',
+  'payrun.void.confirm':
+    '¿Anular la corrida {id} ({status}, {employees, plural, one {# empleado} other {# empleados}}, neto {net}) y reversar ' +
+    '{entries, plural, =0 {ninguna póliza} one {# póliza posteada} other {# pólizas posteadas}}? Una corrida anulada no regresa.',
+  'payrun.void.changed':
+    'La corrida {run} cambió después de mostrarse: su estado, sus pagos o sus pólizas posteadas ya no son los que se confirmaron. No se escribió nada. Vuelve a verla y confirma otra vez.',
+  'payrun.void.aborted': 'Sin cambios: la corrida no se anuló. Si no hay terminal donde contestar, pasa --yes.',
+  'payrun.void.dry_run': 'Ensayo: la corrida {id} se anuló y se deshizo; no se escribió nada.',
+  'payrun.void.done': 'Corrida {id} anulada. Su periodo admite una corrida nueva del mismo tipo: `mnemosine pay-run create --period {period} --type {type}`.',
+  'payrun.void.sua_generated':
+    'El SUA de {months} de esta empresa ya se había generado: su archivo puede llevar todavía los días de esta corrida. Vuelve a generarlo antes de presentarlo; si ya se presentó, corrígelo ante el IMSS.',
+  'payrun.void.later_calculated':
+    'Estas corridas calculadas pagan a los mismos trabajadores y pueden haber contado ésta (topes del año, subsidio del mes, mismo periodo): vuelve a calcularlas: {runs}',
+  'payrun.void.later_approved':
+    'Estas corridas aprobadas o pagadas pagan a los mismos trabajadores y pueden haber contado ésta; conservan sus cifras. Revísalas: {runs}',
+  'payrun.void.federal_dates_kept':
+    'Las fechas de los depósitos federales de las otras corridas no se vuelven a calcular: una que esta corrida adelantó conserva ese día más temprano, nunca uno posterior.',
+  'payrun.void.paid':
+    'La corrida {run} está pagada: el dinero ya salió y aquí no se anula. Lo que todavía se le deba a un trabajador va en otra corrida ' +
+    'del periodo (`mnemosine pay-run create --period {period} --type correction`). No se escribió nada.',
+  'payrun.void.paid_subsidy_outside_regime':
+    'La corrida {run} está pagada: el dinero ya salió y aquí no se anula. Dio subsidio para el empleo a trabajadores cuyo registro hoy no es ' +
+    'de asalariado (régimen 02 con un contrato 01 a 08), así que a cada uno le retuvo menos ISR del debido. Falta, por empleado: ' +
+    '{workers}.{cash, select, 0.00 {} other { De lo listado, {cash} fue subsidio entregado en efectivo.}}{others, plural, =0 {} one { Un recibo más ' +
+    'de la corrida dio el subsidio a un trabajador que hoy es de otra empresa, y no está en esta lista.} other { # recibos más de la corrida ' +
+    'dieron el subsidio a trabajadores que hoy son de otra empresa, y no están en esta lista.}} No se descuenta lo que otro recibo del ' +
+    'mes ya haya recuperado. El patrón le debe al SAT lo que no retuvo (CFF arts. 6 y 26 fr. I), y si la declaración del mes ya se presentó lo ' +
+    'declara en una complementaria (CFF art. 32). Si alguno sí es asalariado, el subsidio le tocaba y el registro está mal: ' +
+    '`mnemosine employee edit <empleado> --sat-contract <clave> --sat-regime 02`. No se escribió nada.',
+  'payrun.void.already': 'La corrida {run} ya estaba anulada. No se escribió nada.',
+  'payrun.void.calculating':
+    'La corrida {run} se quedó a medio calcular: termínala con `mnemosine pay-run calculate {run} --file <ruta>` y después anúlala. No se escribió nada.',
+  'payrun.void.stamped':
+    'La corrida {run} no se anula: {count, plural, one {# de sus recibos tiene} other {# de sus recibos tienen}} un CFDI de nómina ' +
+    'vigente, que seguiría declarando el pago ante el SAT. Primero se cancela el CFDI, y aquí todavía ningún comando cancela uno de ' +
+    'nómina. No se escribió nada.',
+  'payrun.void.in_deposit_file':
+    'La corrida {run} no se anula: {count, plural, one {# de sus recibos va} other {# de sus recibos van}} en un archivo de depósito. Si el ' +
+    'banco tiene el archivo, a esos trabajadores se les está pagando. Aquí ningún comando retira un archivo sin poner otro en su lugar. No se escribió nada.',
+  'payrun.void.draft_open':
+    'La corrida {run} espera revisión en {drafts}: rechaza primero cada uno de esos borradores en `mnemosine review`. No se escribió nada.',
+  'payrun.void.tax_not_pending':
+    'La corrida {run} no se anula: estos impuestos suyos ya no están pendientes, y lo depositado no se reescribe: {rows}. Aclara el ' +
+    'depósito con la autoridad y conserva la corrida; lo que todavía se le deba a un trabajador va en otra corrida del periodo. No se escribió nada.',
+  'payrun.void.month_not_pending':
+    'La corrida {run} no se anula: el renglón del mes con las cuotas patronales ya no está pendiente y no dice qué corridas pagó, así que ' +
+    'ésta puede estar en él: {rows}. Aclara el pago con la autoridad y conserva la corrida; lo que todavía se le deba a un trabajador va ' +
+    'en otra corrida del periodo. No se escribió nada.',
+  'payrun.void.month_undetermined':
+    'La corrida {run} no se anula: el importe del renglón del mes con las cuotas patronales no dice qué tiene de cada corrida, así que ' +
+    'no se puede saber qué deben las demás: {rows}. O un trabajador de las corridas del mes cambió de empresa, o una corrida entre dos ' +
+    'meses puede estar repartida entre ellos o completa en el último. Conserva la corrida; lo que todavía se le deba a un trabajador va ' +
+    'en otra corrida del periodo. No se escribió nada.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} no es válido: usa uno de {allowed}. No se escribió nada.',
   'paycalendar.number_invalid': '{flag} {value} no es válido: usa un número entero de {min} a {max}.',

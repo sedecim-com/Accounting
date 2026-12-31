@@ -14,7 +14,9 @@ import { logOperatorError } from '../src/utils/safe-error-log.js';
 // whole in the month of its `period_end`. This re-accrues those runs with the
 // same code an approval runs, so each month gets its share by contribution
 // days. By default it writes NOTHING: it prints what --apply would change.
-// Running it again after --apply finds nothing.
+// Running it again after --apply finds nothing, except the runs that keep rows
+// of their own beside the month's, and those whose booked quotas cannot be told:
+// they are named every time, and not changed.
 //
 //   npm run backfill:straddling-liabilities -- --tenant <uuid>
 //   npm run backfill:straddling-liabilities -- --tenant <uuid> --apply
@@ -49,9 +51,15 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       continue;
     }
+    // Nothing of it is written, in the census or with --apply: its finding says why.
+    if (r.outcome === 'undetermined') process.exitCode = 1;
     for (const row of r.removed) console.log(`  - ${row}`);
     for (const row of r.added) console.log(`  + ${row}`);
     for (const f of r.findings) console.log(`  ⚠ ${f.codigo}: ${findingText(f, getLanguage())}`);
+  }
+  if (!results.some((r) => r.outcome === 'resplit')) {
+    console.log('\nNothing to write.');
+    return;
   }
   console.log(apply ? '\nApplied.' : '\nCensus only, nothing written. Re-run with --apply to write it.');
 }
