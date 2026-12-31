@@ -29,16 +29,29 @@ import { Check, HelpCircle, ShieldAlert, Sparkles, Terminal, X } from 'lucide-re
 import { useApp } from '@/context/AppContext';
 import { KnowledgeLinkButton, RiskBadge, SoftLabel, formatMoney } from '@/components/SoftLabel';
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
+import { toCents } from '@/utils/money';
+import { useRowsGone } from '@/utils/rows-gone';
 
 export const AiReviewPage: React.FC = () => {
   const navigate = useNavigate();
-  const { activeEntity, aiDrafts, resolveAiDraft, aiQuestions, answerAiQuestion, dismissAiQuestion, aiPrecedents } = useApp();
+  const { activeEntity, aiDrafts, resolveAiDraft, aiQuestions, answerAiQuestion, dismissAiQuestion, aiPrecedents, counted } = useApp();
   const [tab, setTab] = useState(0);
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [saveAsPrecedent, setSaveAsPrecedent] = useState<Record<string, boolean>>({});
   const [precSearch, setPrecSearch] = useState('');
+
+  useRowsGone(aiDrafts, (was) => {
+    if (rejectId !== was.id) return;
+    setRejectId(null);
+    setRejectReason('');
+  });
+  useRowsGone(aiQuestions, (was) => {
+    const without = <T,>(byQuestion: Record<string, T>) => Object.fromEntries(Object.entries(byQuestion).filter(([id]) => id !== was.id));
+    setAnswers(without);
+    setSaveAsPrecedent(without);
+  });
 
   const filteredPrecedents = useMemo(() => {
     const q = precSearch.trim().toLowerCase();
@@ -93,9 +106,9 @@ export const AiReviewPage: React.FC = () => {
 
       <Card>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Borradores IA (${pendingDrafts} pendientes)`} />
-          <Tab label={`Aclaraciones (${pendingQuestions} abiertas)`} />
-          <Tab label={`Precedentes de la firma (${aiPrecedents.length})`} />
+          <Tab label={`Borradores IA (${counted(pendingDrafts, 'drafts')} pendientes)`} />
+          <Tab label={`Aclaraciones (${counted(pendingQuestions, 'questions')} abiertas)`} />
+          <Tab label={`Precedentes de la firma (${counted(aiPrecedents.length, 'precedents')})`} />
         </Tabs>
 
         {tab === 0 && (
@@ -113,7 +126,7 @@ export const AiReviewPage: React.FC = () => {
                             {draft.status}
                           </SoftLabel>
                           <RiskBadge risk="irreversible" />
-                          <Chip label={`Confianza ${Math.round(draft.confidence * 100)}%`} size="small" variant="outlined" />
+                          <Chip label={Number.isFinite(draft.confidence) ? `Confianza ${Math.round(draft.confidence * 100)}%` : 'Confianza no informada'} size="small" variant="outlined" />
                         </Stack>
                         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
                           Fecha: {draft.entry_date} · Fuente: <code>{draft.source_ref}</code>
@@ -164,8 +177,8 @@ export const AiReviewPage: React.FC = () => {
                           <TableRow key={`${draft.id}-${idx}`}>
                             <TableCell><span className="mono-num">{ln.account_code}</span> · {ln.account_name}</TableCell>
                             <TableCell>{ln.memo || '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.debit ? formatMoney(ln.debit, activeEntity.currency) : '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.credit ? formatMoney(ln.credit, activeEntity.currency) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.debit) ? formatMoney(ln.debit, activeEntity.currency) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.credit) ? formatMoney(ln.credit, activeEntity.currency) : '—'}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>

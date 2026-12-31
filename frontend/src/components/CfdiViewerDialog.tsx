@@ -25,12 +25,15 @@ import {
 import { Copy, FileCode2, FileDown, Printer, X } from 'lucide-react';
 import { SoftLabel, formatMoney } from '@/components/SoftLabel';
 import {
+  NOT_STATED,
   buildQrMatrix,
   downloadCfdiPdf,
   downloadCfdiXml,
+  folioOf,
   type CfdiVisualModel,
 } from '@/utils/cfdi-pdf';
 import { useApp } from '@/context/AppContext';
+import { isAmount, quantityText } from '@/utils/money';
 
 interface CfdiViewerDialogProps {
   model: CfdiVisualModel | null;
@@ -44,6 +47,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
   const qrGrid = useMemo(() => (model ? buildQrMatrix(model.satVerifyUrl) : []), [model]);
 
   if (!model) return null;
+  const cfdi = ['CFDI', model.version].filter(Boolean).join(' ');
 
   const handleExportPdf = () => {
     const file = downloadCfdiPdf(model);
@@ -52,7 +56,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
 
   const handleExportXml = () => {
     const file = downloadCfdiXml(model);
-    notify(`XML CFDI 4.0 descargado: ${file}`);
+    notify(`XML ${cfdi} descargado: ${file}`);
   };
 
   return (
@@ -61,12 +65,12 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
         <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
           <Box>
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-              <Typography variant="h6">Visualizador CFDI {model.version}</Typography>
+              <Typography variant="h6">Visualizador {cfdi}</Typography>
               <Chip label={model.tipoLabel} size="small" color="primary" />
-              <SoftLabel color={model.metodoPago === 'PUE' ? 'success' : 'warning'}>{model.metodoPago}</SoftLabel>
+              <SoftLabel color={model.metodoPago === 'PUE' ? 'success' : 'warning'}>{model.metodoPago || `Método: ${NOT_STATED}`}</SoftLabel>
             </Stack>
             <Typography variant="caption" color="text.secondary" className="mono-num">
-              UUID: {model.uuid}
+              UUID: {model.uuid || NOT_STATED}
             </Typography>
           </Box>
           <IconButton size="small" onClick={onClose} aria-label="Cerrar visualizador CFDI">
@@ -76,8 +80,8 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
       </DialogTitle>
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ px: 3, borderBottom: 1, borderColor: 'divider' }}>
-        <Tab label="Representación impresa (CFDI 4.0)" />
-        <Tab label="XML CFDI 4.0" />
+        <Tab label={`Representación impresa (${cfdi})`} />
+        <Tab label={`XML ${cfdi}`} />
       </Tabs>
 
       <DialogContent dividers>
@@ -94,17 +98,17 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
             >
               <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1}>
                 <Box>
-                  <Typography variant="subtitle1" fontWeight={700} color="inherit">{model.emisorNombre}</Typography>
+                  <Typography variant="subtitle1" fontWeight={700} color="inherit">{model.emisorNombre || NOT_STATED}</Typography>
                   <Typography variant="caption" className="mono-num" sx={{ color: 'rgba(255,255,255,0.88)' }}>
-                    RFC Emisor: {model.emisorRfc} · Régimen: {model.emisorRegimen}
+                    RFC Emisor: {model.emisorRfc || NOT_STATED} · Régimen: {model.emisorRegimen}
                   </Typography>
                 </Box>
                 <Box textAlign={{ sm: 'right' }}>
                   <Typography variant="subtitle2" className="mono-num" color="inherit">
-                    Serie / Folio: {model.serie}-{model.folio}
+                    Serie / Folio: {folioOf(model) || NOT_STATED}
                   </Typography>
                   <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.85)' }} display="block">
-                    Emisión: {model.fecha} · CP {model.lugarExpedicion}
+                    Emisión: {model.fecha || NOT_STATED} · CP {model.lugarExpedicion}
                   </Typography>
                 </Box>
               </Stack>
@@ -116,7 +120,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                 <Paper variant="outlined" sx={{ p: 1.75, height: '100%' }}>
                   <Typography variant="overline" color="primary.main" fontWeight={700}>Receptor</Typography>
                   <Typography variant="subtitle2">{model.receptorNombre}</Typography>
-                  <Typography variant="caption" className="mono-num" display="block">RFC: {model.receptorRfc}</Typography>
+                  <Typography variant="caption" className="mono-num" display="block">RFC: {model.receptorRfc || NOT_STATED}</Typography>
                   <Typography variant="caption" color="text.secondary" display="block">Uso CFDI: {model.receptorUsoCfdi}</Typography>
                 </Paper>
               </Grid>
@@ -145,13 +149,16 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                   </TableRow>
                 </TableHead>
                 <TableBody>
+                  {model.conceptos.length === 0 && (
+                    <TableRow><TableCell colSpan={6}>Conceptos: {NOT_STATED}</TableCell></TableRow>
+                  )}
                   {model.conceptos.map((c, idx) => (
                     <TableRow key={idx}>
-                      <TableCell className="mono-num">{c.clave_prod_serv}</TableCell>
-                      <TableCell align="right" className="mono-num">{c.cantidad}</TableCell>
-                      <TableCell className="mono-num">{c.clave_unidad}</TableCell>
-                      <TableCell>{c.descripcion}</TableCell>
-                      <TableCell align="right" className="mono-num">{formatMoney(c.valor_unitario, model.moneda)}</TableCell>
+                      <TableCell className="mono-num">{c.clave_prod_serv || '—'}</TableCell>
+                      <TableCell align="right" className="mono-num">{quantityText(c.cantidad, '—')}</TableCell>
+                      <TableCell className="mono-num">{c.clave_unidad || '—'}</TableCell>
+                      <TableCell>{c.descripcion || '—'}</TableCell>
+                      <TableCell align="right" className="mono-num">{formatMoney(c.valor_unitario, model.moneda, true)}</TableCell>
                       <TableCell align="right" className="mono-num" sx={{ fontWeight: 600 }}>{formatMoney(c.importe, model.moneda)}</TableCell>
                     </TableRow>
                   ))}
@@ -165,11 +172,13 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                 <Paper variant="outlined" sx={{ p: 1.75, height: '100%' }}>
                   <Typography variant="caption" color="text.secondary" fontWeight={700}>IMPORTE CON LETRA</Typography>
                   <Typography variant="body2" fontWeight={700} sx={{ mt: 0.4 }}>{model.totalEnLetra}</Typography>
-                  <Alert severity={model.metodoPago === 'PUE' ? 'success' : 'warning'} variant="outlined" sx={{ mt: 1.25, py: 0.25 }}>
-                    {model.metodoPago === 'PUE'
-                      ? 'Método PUE: efecto fiscal de IVA sobre flujo inmediato.'
-                      : 'Método PPD: el IVA se registra en cuenta puente (1190/2090) hasta recibir/emitir REP.'}
-                  </Alert>
+                  {model.metodoPago && (
+                    <Alert severity={model.metodoPago === 'PUE' ? 'success' : 'warning'} variant="outlined" sx={{ mt: 1.25, py: 0.25 }}>
+                      {model.metodoPago === 'PUE'
+                        ? 'Método PUE: efecto fiscal de IVA sobre flujo inmediato.'
+                        : 'Método PPD: el IVA se registra en cuenta puente (1190/2090) hasta recibir/emitir REP.'}
+                    </Alert>
+                  )}
                 </Paper>
               </Grid>
               <Grid size={{ xs: 12, md: 5 }}>
@@ -179,13 +188,15 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                       <Typography variant="body2" color="text.secondary">Subtotal:</Typography>
                       <Typography variant="body2" className="mono-num">{formatMoney(model.subtotal, model.moneda)}</Typography>
                     </Stack>
-                    <Stack direction="row" justifyContent="space-between">
-                      <Typography variant="body2" color="text.secondary">IVA Trasladado (16%):</Typography>
-                      <Typography variant="body2" className="mono-num">{formatMoney(model.iva, model.moneda)}</Typography>
-                    </Stack>
+                    {model.desglose.map(({ concepto, importe, sinImporte }) => (
+                      <Stack key={concepto} direction="row" justifyContent="space-between">
+                        <Typography variant="body2" color="text.secondary">{concepto}:</Typography>
+                        <Typography variant="body2" className="mono-num">{isAmount(importe) ? formatMoney(importe, model.moneda) : sinImporte}</Typography>
+                      </Stack>
+                    ))}
                     <Divider />
                     <Stack direction="row" justifyContent="space-between">
-                      <Typography variant="subtitle1" fontWeight={700}>Total ({model.moneda}):</Typography>
+                      <Typography variant="subtitle1" fontWeight={700}>Total ({model.moneda || NOT_STATED}):</Typography>
                       <Typography variant="subtitle1" fontWeight={700} className="mono-num" color="primary.main">
                         {formatMoney(model.total, model.moneda)}
                       </Typography>
@@ -207,7 +218,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                       row.map((on, c) => (on ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#111" /> : null)),
                     )}
                   </svg>
-                  <Typography variant="caption" color="text.secondary" display="block">QR verificación SAT</Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">{model.isSimulated ? 'QR simulado (no válido ante el SAT)' : 'QR ilustrativo: no sirve para verificar ante el SAT'}</Typography>
                 </Grid>
                 <Grid size={{ xs: 12, sm: 9 }}>
                   <Stack spacing={1}>
@@ -246,7 +257,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                 disabled={!model.xmlRaw}
                 onClick={() => {
                   navigator.clipboard?.writeText(model.xmlRaw);
-                  notify('XML CFDI 4.0 copiado al portapapeles.');
+                  notify(`XML ${cfdi} copiado al portapapeles.`);
                 }}
               >
                 Copiar XML

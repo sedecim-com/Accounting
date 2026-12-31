@@ -29,10 +29,11 @@ import { KnowledgeLinkButton, SoftLabel, StatWidgetCard, formatMoney } from '@/c
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
+import { useRowsGone } from '@/utils/rows-gone';
 
 export const BankingPage: React.FC = () => {
   const navigate = useNavigate();
-  const { apiConfig, activeEntity, bankAccounts, bankLines, matchBankLine, autoMatchBankLines, importBankLines } = useApp();
+  const { apiConfig, activeEntity, bankAccounts, bankLines, matchBankLine, autoMatchBankLines, importBankLines, counted } = useApp();
   const [selectedBankAccountId, setSelectedBankAccountId] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
@@ -40,6 +41,10 @@ export const BankingPage: React.FC = () => {
   const [refCode, setRefCode] = useState('SPEI-99421');
   const [amount, setAmount] = useState('24500');
   const [lineType, setLineType] = useState<'credit' | 'debit'>('debit');
+
+  useRowsGone(bankAccounts, (was, now) => {
+    if (!now && selectedBankAccountId === was.id) setSelectedBankAccountId('');
+  });
 
   const filteredLines = useMemo(
     () => bankLines.filter((l) => matchesPeriodFilter(l.date, periodFilter)),
@@ -133,7 +138,7 @@ export const BankingPage: React.FC = () => {
             disabled={apiConfig.mode === 'demo' && suggested === 0}
             onClick={() => autoMatchBankLines(selectedBankAccountId || bankAccounts[0]?.id)}
           >
-            Auto-cotejar ({suggested})
+            Auto-cotejar ({counted(suggested, 'bankLines')})
           </Button>
           <Button variant="contained" size="small" startIcon={<Upload size={15} />} onClick={() => setImportOpen(true)}>
             Importar CSV / línea
@@ -144,19 +149,19 @@ export const BankingPage: React.FC = () => {
       <PeriodFilterBar
         value={periodFilter}
         onChange={setPeriodFilter}
-        resultCount={filteredLines.length}
+        resultCount={counted(filteredLines.length, 'bankLines')}
         resultLabel="movimientos bancarios"
       />
 
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <StatWidgetCard title="Cotejados" value={matched} subtitle="Enlazados con póliza del mayor" color="success" icon={<CheckCheck size={22} />} />
+          <StatWidgetCard title="Cotejados" value={counted(matched, 'bankLines')} subtitle="Enlazados con póliza del mayor" color="success" icon={<CheckCheck size={22} />} />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <StatWidgetCard title="Sugeridos" value={suggested} subtitle="Listos para confirmación o auto-cotejo" color="warning" icon={<Landmark size={22} />} />
+          <StatWidgetCard title="Sugeridos" value={counted(suggested, 'bankLines')} subtitle="Listos para confirmación o auto-cotejo" color="warning" icon={<Landmark size={22} />} />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <StatWidgetCard title="Pendientes de cotejo" value={unmatched} subtitle="En staging sin tocar contabilidad" color="error" icon={<Upload size={22} />} />
+          <StatWidgetCard title="Pendientes de cotejo" value={counted(unmatched, 'bankLines')} subtitle="En staging sin tocar contabilidad" color="error" icon={<Upload size={22} />} />
         </Grid>
       </Grid>
 

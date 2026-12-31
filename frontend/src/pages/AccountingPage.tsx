@@ -27,12 +27,15 @@ import {
   Typography,
 } from '@mui/material';
 import { AlertTriangle, Archive, CheckCircle2, Lock, Pencil, Plus, RotateCcw, Send, ShieldAlert, Trash2 } from 'lucide-react';
-import { useApp } from '@/context/AppContext';
+import { NOT_READ, useApp } from '@/context/AppContext';
 import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLabel';
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
 import type { AccountItem } from '@/types/mnemosine';
+import { centsText, isPositive, minus, sumOf, toCents, typed } from '@/utils/money';
+import { NOT_STATED } from '@/utils/cfdi-pdf';
+import { useRowsGone } from '@/utils/rows-gone';
 
 interface DraftLine {
   account_code: string;
@@ -56,9 +59,12 @@ export const AccountingPage: React.FC = () => {
     closeStatus,
     resolveBlockerDemo,
     runPeriodClose,
+    counted,
+    apiConfig,
   } = useApp();
 
   const [tab, setTab] = useState(0);
+  const blockers = counted(closeStatus.blockers.length, 'close');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
   const [accountQuery, setAccountQuery] = useState('');
   const [accountDialog, setAccountDialog] = useState(false);
@@ -67,7 +73,7 @@ export const AccountingPage: React.FC = () => {
 
   const [entryDialog, setEntryDialog] = useState(false);
   const [entryDesc, setEntryDesc] = useState('');
-  const [entryDate, setEntryDate] = useState('2026-12-26');
+  const [entryDate, setEntryDate] = useState(apiConfig.mode === 'live' ? '' : '2026-12-26');
   const [draftLines, setDraftLines] = useState<DraftLine[]>([
     { account_code: '6015-01', debit: '10000', credit: '', memo: 'Base gravable' },
     { account_code: '1180-01', debit: '1600', credit: '', memo: 'IVA 16%' },
@@ -75,6 +81,14 @@ export const AccountingPage: React.FC = () => {
   ]);
 
   const postableAccounts = useMemo(() => accounts.filter((a) => !a.is_header && a.is_active), [accounts]);
+  useRowsGone(accounts, (was, now) => {
+    if (editAcc?.id === was.id) {
+      setAccountDialog(false);
+      setEditAcc(null);
+      setNewAcc({ code: '', name: '', account_type: 'expense', sat_code: '' });
+    }
+    if (now?.code !== was.code) setDraftLines((prev) => prev.map((l) => (l.account_code === was.code ? { ...l, account_code: '' } : l)));
+  });
   const filteredEntries = useMemo(
     () => journalEntries.filter((e) => matchesPeriodFilter(e.entry_date, periodFilter)),
     [journalEntries, periodFilter],
@@ -91,10 +105,10 @@ export const AccountingPage: React.FC = () => {
   }, [accounts, accountQuery]);
 
   const totals = useMemo(() => {
-    const deb = draftLines.reduce((s, l) => s + (Number(l.debit) || 0), 0);
-    const cred = draftLines.reduce((s, l) => s + (Number(l.credit) || 0), 0);
-    const diff = Number((deb - cred).toFixed(2));
-    return { deb, cred, diff, balanced: deb > 0 && Math.abs(diff) < 0.01 };
+    const deb = sumOf(draftLines.map((l) => typed(l.debit)));
+    const cred = sumOf(draftLines.map((l) => typed(l.credit)));
+    const diff = centsText(minus(deb, cred));
+    return { deb, cred, diff, balanced: isPositive(deb) && toCents(diff) === 0n };
   }, [draftLines]);
 
   const handleSaveAccount = async () => {
@@ -131,12 +145,12 @@ export const AccountingPage: React.FC = () => {
         return {
           account_code: l.account_code,
           account_name: acc?.name ?? l.account_code,
-          debit: Number(l.debit) || 0,
-          credit: Number(l.credit) || 0,
+          debit: typed(l.debit),
+          credit: typed(l.credit),
           memo: l.memo.trim() || undefined,
         };
       })
-      .filter((l) => l.debit > 0 || l.credit > 0);
+      .filter((l) => isPositive(l.debit) || isPositive(l.credit));
     if (lines.length < 2) return;
     await addJournalEntry({
       entry_date: entryDate,
@@ -170,9 +184,9 @@ export const AccountingPage: React.FC = () => {
 
       <Card>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Catálogo de cuentas (${accounts.length})`} />
-          <Tab label={`Pólizas y mayor (${filteredEntries.length})`} />
-          <Tab label={`Diagnóstico de cierre (${closeStatus.blockers.length} bloqueos)`} />
+          <Tab label={`Catálogo de cuentas (${counted(accounts.length, 'accounts')})`} />
+          <Tab label={`Pólizas y mayor (${counted(filteredEntries.length, 'entries')})`} />
+          <Tab label={`Diagnóstico de cierre (${blockers} bloqueos)`} />
         </Tabs>
 
         {tab === 0 && (
@@ -223,7 +237,7 @@ export const AccountingPage: React.FC = () => {
                         </SoftLabel>
                       </TableCell>
                       <TableCell align="right" className="mono-num">
-                        {formatMoney(acc.balance ?? 0, acc.currency_code)}
+                        {formatMoney(acc.balance ?? (apiConfig.mode === 'live' ? NaN : 0), acc.currency_code)}
                       </TableCell>
                       <TableCell align="right">
                         {!acc.is_header && acc.is_active && (
@@ -264,7 +278,7 @@ export const AccountingPage: React.FC = () => {
               <PeriodFilterBar
                 value={periodFilter}
                 onChange={setPeriodFilter}
-                resultCount={filteredEntries.length}
+                resultCount={counted(filteredEntries.length, 'entries')}
                 resultLabel="pólizas"
               />
               <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1}>
@@ -318,12 +332,13 @@ export const AccountingPage: React.FC = () => {
                         </TableRow>
                       </TableHead>
                       <TableBody>
+                        {je.lines.length === 0 && <TableRow><TableCell colSpan={4}>Partidas: {NOT_STATED}</TableCell></TableRow>}
                         {je.lines.map((ln, idx) => (
                           <TableRow key={`${je.id}-${idx}`}>
                             <TableCell><span className="mono-num">{ln.account_code}</span> · {ln.account_name}</TableCell>
                             <TableCell>{ln.memo || '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.debit ? formatMoney(ln.debit, je.currency_code) : '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.credit ? formatMoney(ln.credit, je.currency_code) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.debit) ? formatMoney(ln.debit, je.currency_code) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.credit) ? formatMoney(ln.credit, je.currency_code) : '—'}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -339,8 +354,11 @@ export const AccountingPage: React.FC = () => {
           <CardContent>
             <Stack spacing={2.5}>
               <Alert severity={closeStatus.can_close ? 'success' : 'warning'} variant="outlined">
-                <strong>Periodo {closeStatus.period_name}</strong> · Estado actual: <code>{closeStatus.period_status}</code>.{' '}
-                {closeStatus.can_close
+                <strong>Periodo {closeStatus.period_name}</strong> · Estado actual:{' '}
+                <code>{blockers === NOT_READ ? NOT_READ : closeStatus.period_status}</code>.{' '}
+                {blockers === NOT_READ
+                  ? 'No se leyó el diagnóstico de cierre: no se sabe si hay bloqueos.'
+                  : closeStatus.can_close
                   ? 'Sin bloqueos activos. Puedes ejecutar cierre preliminar (soft-close) o definitivo (hard-close).'
                   : `Existen ${closeStatus.blockers.length} bloqueo(s) que impiden el cierre definitivo (MNE-FUN-044).`}
               </Alert>
@@ -348,9 +366,11 @@ export const AccountingPage: React.FC = () => {
               <Grid container spacing={2}>
                 <Grid size={{ xs: 12, md: 6 }}>
                   <Card variant="outlined">
-                    <CardHeader title={`Bloqueos (${closeStatus.blockers.length})`} avatar={<ShieldAlert size={18} />} />
+                    <CardHeader title={`Bloqueos (${blockers})`} avatar={<ShieldAlert size={18} />} />
                     <CardContent sx={{ pt: 0 }}>
-                      {closeStatus.blockers.length === 0 ? (
+                      {blockers === NOT_READ ? (
+                        <Typography variant="body2" color="text.secondary">No se leyeron.</Typography>
+                      ) : closeStatus.blockers.length === 0 ? (
                         <Typography variant="body2" color="text.secondary">Ningún bloqueo pendiente.</Typography>
                       ) : (
                         <Stack spacing={1.25}>
@@ -371,7 +391,7 @@ export const AccountingPage: React.FC = () => {
 
                 <Grid size={{ xs: 12, md: 6 }}>
                   <Card variant="outlined">
-                    <CardHeader title={`Advertencias (${closeStatus.warnings.length}) y verificaciones (${closeStatus.checks.length})`} avatar={<AlertTriangle size={18} />} />
+                    <CardHeader title={`Advertencias (${counted(closeStatus.warnings.length, 'close')}) y verificaciones (${counted(closeStatus.checks.length, 'close')})`} avatar={<AlertTriangle size={18} />} />
                     <CardContent sx={{ pt: 0 }}>
                       <Stack spacing={1}>
                         {closeStatus.warnings.map((w) => (
@@ -382,7 +402,7 @@ export const AccountingPage: React.FC = () => {
                         ))}
                         {closeStatus.checks.map((c) => (
                           <Stack key={c.code} direction="row" spacing={1} alignItems="center">
-                            <CheckCircle2 size={16} color="#00A76F" />
+                            {c.status === 'passed' ? <CheckCircle2 size={16} color="#00A76F" /> : <AlertTriangle size={16} color="#FFAB00" />}
                             <Typography variant="body2">{c.label}</Typography>
                           </Stack>
                         ))}

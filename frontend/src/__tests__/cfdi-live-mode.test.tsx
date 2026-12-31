@@ -57,7 +57,9 @@ const samplePreReg: CfdiPreRegistration = {
   suggested_account: '6015-01 · Servicios',
   classification_reason: 'Live pre-reg sin XML adjunto',
   confidence: 0.95,
-  status: 'pending',
+  status: 'ready',
+  requires_approval: true,
+  approval_status: 'pending',
 };
 
 const sampleInvoice: CustomerInvoice = {
@@ -124,6 +126,7 @@ function makeLiveAppState() {
     addBill: vi.fn(),
     approveBill: vi.fn(),
     recordBillPayment: vi.fn(),
+    counted: (n: number) => n,
     notify: vi.fn(),
   };
 }
@@ -143,15 +146,15 @@ describe('CFDI visual builders in live mode', () => {
 
     for (const model of models) {
       expect(model.isSimulated).toBe(true);
-      expect(model.selloCfdi).toBe('SIN TIMBRE FISCAL (NO TIMBRADO)');
-      expect(model.selloSat).toBe('SIN TIMBRE FISCAL (NO TIMBRADO)');
-      expect(model.noCertificadoEmisor).toBe('N/A');
-      expect(model.noCertificadoSat).toBe('N/A');
-      expect(model.fechaTimbrado).toBe('PENDIENTE');
       expect(model.satVerifyUrl).toMatch(/^SIMULACION-NO-VALIDA-SAT:/);
       expect(model.cadenaOriginal).toContain('SIMULACION');
       expect(model.xmlRaw).toBe('');
     }
+
+    // Only the invoice is known to have no stamp: its status says so. Of the others the list does not say.
+    const stamps = models.map((m) => [m.selloCfdi, m.selloSat, m.fechaTimbrado, m.noCertificadoEmisor, m.noCertificadoSat]);
+    const [unknown, unstamped] = [Array(5).fill('No informado'), ['SIN TIMBRE FISCAL (NO TIMBRADO)', 'SIN TIMBRE FISCAL (NO TIMBRADO)', 'PENDIENTE', 'N/A', 'N/A']];
+    expect(stamps).toEqual([unknown, unstamped, unknown]);
   });
 
   it('preserves authentic SAT stamps and raw XML in live mode when present', () => {
@@ -184,8 +187,11 @@ describe('CFDI visual builders in live mode', () => {
   });
 });
 
+/** The two seals the viewer shows, each below its heading. */
+const seals = () => ['SELLO DIGITAL DEL CFDI', 'SELLO DIGITAL DEL SAT'].map((heading) => screen.getByText(heading).nextElementSibling?.textContent);
+
 describe('UI callers forward apiConfig.mode into cfdi-pdf builders', () => {
-  it('FiscalCfdiPage passes live mode and renders unstamped placeholder without synthetic XML', () => {
+  it('FiscalCfdiPage passes live mode and says the stamp is not stated, without synthetic XML', () => {
     mockUseApp.mockReturnValue(makeLiveAppState());
 
     render(
@@ -196,10 +202,10 @@ describe('UI callers forward apiConfig.mode into cfdi-pdf builders', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Ver CFDI/i }));
 
-    expect(screen.getAllByText('SIN TIMBRE FISCAL (NO TIMBRADO)').length).toBeGreaterThanOrEqual(2);
+    expect(seals()).toEqual(['No informado', 'No informado']);
     expect(screen.getByRole('button', { name: /Descargar XML/i }).hasAttribute('disabled')).toBe(true);
 
-    fireEvent.click(screen.getByRole('tab', { name: /XML CFDI 4\.0/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /^XML CFDI$/i }));
     expect(screen.getByText(/Sin XML timbrado disponible/i)).toBeTruthy();
     expect(screen.queryByText(/<cfdi:Comprobante/i)).toBeNull();
   });
@@ -222,7 +228,7 @@ describe('UI callers forward apiConfig.mode into cfdi-pdf builders', () => {
     fireEvent.click(screen.getByLabelText(/Cerrar visualizador CFDI/i));
     fireEvent.click(screen.getByRole('tab', { name: /Facturas proveedores/i }));
     fireEvent.click(screen.getByRole('button', { name: /CFDI\/PDF/i }));
-    expect(screen.getAllByText('SIN TIMBRE FISCAL (NO TIMBRADO)').length).toBeGreaterThanOrEqual(2);
+    expect(seals()).toEqual(['No informado', 'No informado']);
     expect(screen.getByRole('button', { name: /Descargar XML/i }).hasAttribute('disabled')).toBe(true);
   });
 
@@ -241,7 +247,7 @@ describe('UI callers forward apiConfig.mode into cfdi-pdf builders', () => {
 
     // First row: CFDI pre-reg
     fireEvent.click(viewButtons[0]);
-    expect(screen.getAllByText('SIN TIMBRE FISCAL (NO TIMBRADO)').length).toBeGreaterThanOrEqual(2);
+    expect(seals()).toEqual(['No informado', 'No informado']);
     expect(screen.getByRole('button', { name: /Descargar XML/i }).hasAttribute('disabled')).toBe(true);
 
     // Second row: Customer invoice
@@ -249,5 +255,59 @@ describe('UI callers forward apiConfig.mode into cfdi-pdf builders', () => {
     fireEvent.click(viewButtons[1]);
     expect(screen.getAllByText('SIN TIMBRE FISCAL (NO TIMBRADO)').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole('button', { name: /Descargar XML/i }).hasAttribute('disabled')).toBe(true);
+  });
+});
+
+// MNE-001-1440: an entity without an RFC on file is shown, and printed, without one.
+describe('an entity without an RFC, with real data', { timeout: 30_000 }, () => {
+  const INVENTED = /GIN180422KQ9|XAXX010101000/;
+  const page = (node: React.ReactElement) => {
+    mockUseApp.mockReturnValue({ ...makeLiveAppState(), activeEntity: { ...sampleEntity, rfc: undefined } });
+    render(<MemoryRouter>{node}</MemoryRouter>);
+  };
+  const viewerShows = (given: string) => {
+    const text = screen.getByRole('dialog').textContent;
+    expect(text).toContain(given);
+    expect(text).not.toMatch(INVENTED);
+    fireEvent.click(screen.getByLabelText(/Cerrar visualizador CFDI/i));
+  };
+  const pdfHolds = async (button: HTMLElement, given: string) => {
+    const blobs: Blob[] = [];
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => (blobs.push(b), 'blob:x'), revokeObjectURL: () => undefined }));
+    fireEvent.click(button);
+    const text = await new Promise<string>((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(String(reader.result));
+      reader.readAsText(blobs[0], 'latin1');
+    });
+    vi.unstubAllGlobals();
+    expect(text).toContain(given);
+    expect(text).not.toMatch(INVENTED);
+  };
+
+  it('Fiscal: the view and the PDF of a pre-registration', async () => {
+    page(<FiscalCfdiPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Ver CFDI/i }));
+    viewerShows('PRV190101AA1');
+    await pdfHolds(screen.getByRole('button', { name: /^PDF$/i }), 'PRV190101AA1');
+  });
+
+  it('Commercial: the view of an invoice and of a bill', () => {
+    page(<CommercialPage />);
+    fireEvent.click(screen.getByRole('button', { name: /CFDI\/PDF/i }));
+    viewerShows('CLI190202BB2');
+    fireEvent.click(screen.getByRole('tab', { name: /Facturas proveedores/i }));
+    fireEvent.click(screen.getByRole('button', { name: /CFDI\/PDF/i }));
+    viewerShows(sampleBill.vendor_rfc!);
+  });
+
+  it('Audit: the view and the PDF of both', async () => {
+    page(<ProfileExecutiveAuditPage />);
+    fireEvent.click(screen.getByRole('tab', { name: /CFDI y facturas/i }));
+    for (const [row, given] of ['PRV190101AA1', 'CLI190202BB2'].entries()) {
+      fireEvent.click(screen.getAllByRole('button', { name: /^Ver$/i })[row]);
+      viewerShows(given);
+      await pdfHolds(screen.getAllByRole('button', { name: /^PDF$/i })[row], given);
+    }
   });
 });

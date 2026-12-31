@@ -22,20 +22,24 @@ import {
   Typography,
 } from '@mui/material';
 import { CheckCircle2, Download, Eye, FileDown, FileSpreadsheet, Landmark, Scale, Search, ShieldCheck } from 'lucide-react';
-import { useApp } from '@/context/AppContext';
+import { NOT_READ, useApp } from '@/context/AppContext';
 import { SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
-import { downloadCfdiPdf, fromCfdiPreReg, fromCustomerInvoice, type CfdiVisualModel } from '@/utils/cfdi-pdf';
+import { NOT_STATED, downloadCfdiPdf } from '@/utils/cfdi-pdf';
+import { useDocumentView } from '@/utils/document-view';
 import { DEFAULT_PERIOD_FILTER, describePeriodFilter, matchesPeriodFilter, periodSlug, type PeriodFilterValue } from '@/utils/period-filter';
+import { toCents } from '@/utils/money';
+import { statesOf } from '@/utils/states';
 
 export const ProfileExecutiveAuditPage: React.FC = () => {
   const navigate = useNavigate();
-  const { apiConfig, activeEntity, trialBalance, journalEntries, cfdiPreRegs, invoices, bankLines, auditLog, anchors, notify } = useApp();
+  const { apiConfig, activeEntity, trialBalance, journalEntries, cfdiPreRegs, invoices, bankLines, auditLog, anchors, counted, notify } = useApp();
+  const live = apiConfig.mode === 'live';
   const [tab, setTab] = useState(0);
   const [query, setQuery] = useState('');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
-  const [viewerModel, setViewerModel] = useState<CfdiVisualModel | null>(null);
+  const documentView = useDocumentView();
 
   const fin = useMemo(() => {
     const assets = trialBalance.filter((r) => r.account_type === 'asset').reduce((s, r) => s + r.ending_balance, 0);
@@ -46,8 +50,10 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
     const exp = trialBalance.filter((r) => r.account_type === 'expense').reduce((s, r) => s + r.ending_balance, 0);
     const net = rev - exp;
     const balanced = Math.abs(assets - (liab + eq + net)) < 0.01;
+    // With real data nothing gives these figures: they are not zero, they are not known.
+    if (live) return { assets: NaN, cash: NaN, rev: NaN, net: NaN, margin: null, balanced: null };
     return { assets, cash, rev, net, margin: rev > 0 ? Math.round((net / rev) * 100) : 0, balanced };
-  }, [trialBalance]);
+  }, [live, trialBalance]);
 
   const q = query.trim().toLowerCase();
 
@@ -110,16 +116,24 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
     [auditLog, periodFilter],
   );
 
+  const documentsCount = counted(filteredCfdi.length + filteredInvoices.length, 'preRegs', 'invoices');
+  const recordsCount = counted(
+    filteredEntries.length + filteredCfdi.length + filteredInvoices.length + filteredBank.length,
+    'entries', 'preRegs', 'invoices', 'bankLines',
+  );
+  /** In the file, a number nobody read is null. */
+  const orNull = (n: number | string) => (n === NOT_READ ? null : n);
+
   const exportAuditPack = () => {
     const payload = {
       entity: activeEntity,
       period_filter: describePeriodFilter(periodFilter),
       generated_at: new Date().toISOString(),
       financial_summary: fin,
-      journal_entries_count: filteredEntries.length,
-      cfdi_count: filteredCfdi.length + filteredInvoices.length,
-      audit_decisions: filteredAudit,
-      blockchain_anchors: anchors,
+      journal_entries_count: orNull(counted(filteredEntries.length, 'entries')),
+      cfdi_count: orNull(documentsCount),
+      audit_decisions: live ? null : filteredAudit,
+      blockchain_anchors: live ? null : anchors,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -162,20 +176,20 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
           <StatWidgetCard title="Caja y bancos" value={formatMoney(fin.cash, activeEntity.currency)} subtitle="Saldos en cuentas 1020-*" color="primary" icon={<Landmark size={20} />} />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <StatWidgetCard title="Utilidad neta" value={formatMoney(fin.net, activeEntity.currency)} subtitle={`Margen neto: ${fin.margin}%`} color="success" icon={<Scale size={20} />} />
+          <StatWidgetCard title="Utilidad neta" value={formatMoney(fin.net, activeEntity.currency)} subtitle={fin.margin === null ? NOT_STATED : `Margen neto: ${fin.margin}%`} color="success" icon={<Scale size={20} />} />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <StatWidgetCard title="Ecuación contable" value={fin.balanced ? 'Cuadrada' : 'Revisar'} subtitle={`Activo: ${formatMoney(fin.assets, activeEntity.currency)}`} color={fin.balanced ? 'success' : 'error'} icon={<CheckCircle2 size={20} />} />
+          <StatWidgetCard title="Ecuación contable" value={fin.balanced === null ? NOT_STATED : fin.balanced ? 'Cuadrada' : 'Revisar'} subtitle={`Activo: ${formatMoney(fin.assets, activeEntity.currency)}`} color={fin.balanced === null ? 'info' : fin.balanced ? 'success' : 'error'} icon={<CheckCircle2 size={20} />} />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <StatWidgetCard title="Atestaciones" value={anchors.length} subtitle={`${auditLog.length} decisiones en bitácora`} color="secondary" icon={<ShieldCheck size={20} />} />
+          <StatWidgetCard title="Atestaciones" value={counted(anchors.length, 'anchors')} subtitle={`${counted(auditLog.length, 'auditLog')} decisiones en bitácora`} color="secondary" icon={<ShieldCheck size={20} />} />
         </Grid>
       </Grid>
 
       <PeriodFilterBar
         value={periodFilter}
         onChange={setPeriodFilter}
-        resultCount={filteredEntries.length + filteredCfdi.length + filteredInvoices.length + filteredBank.length}
+        resultCount={recordsCount}
         resultLabel="registros auditables"
       />
 
@@ -198,10 +212,10 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
         </CardContent>
 
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Asientos del mayor (${filteredEntries.length})`} />
-          <Tab label={`CFDI y facturas (${filteredCfdi.length + filteredInvoices.length})`} />
-          <Tab label={`Transacciones bancarias (${filteredBank.length})`} />
-          <Tab label={`Bitácora 4 ojos e integridad (${filteredAudit.length})`} />
+          <Tab label={`Asientos del mayor (${counted(filteredEntries.length, 'entries')})`} />
+          <Tab label={`CFDI y facturas (${documentsCount})`} />
+          <Tab label={`Transacciones bancarias (${counted(filteredBank.length, 'bankLines')})`} />
+          <Tab label={`Bitácora 4 ojos e integridad (${counted(filteredAudit.length, 'auditLog')})`} />
         </Tabs>
 
         {tab === 0 && (
@@ -230,12 +244,13 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                         </TableRow>
                       </TableHead>
                       <TableBody>
+                        {je.lines.length === 0 && <TableRow><TableCell colSpan={4}>Partidas: {NOT_STATED}</TableCell></TableRow>}
                         {je.lines.map((ln, idx) => (
                           <TableRow key={idx}>
                             <TableCell><span className="mono-num">{ln.account_code}</span> · {ln.account_name}</TableCell>
                             <TableCell>{ln.memo || '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.debit ? formatMoney(ln.debit, je.currency_code) : '—'}</TableCell>
-                            <TableCell align="right" className="mono-num">{ln.credit ? formatMoney(ln.credit, je.currency_code) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.debit) ? formatMoney(ln.debit, je.currency_code) : '—'}</TableCell>
+                            <TableCell align="right" className="mono-num">{toCents(ln.credit) ? formatMoney(ln.credit, je.currency_code) : '—'}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -265,28 +280,28 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                 <TableBody>
                   {filteredCfdi.map((c) => (
                     <TableRow key={c.id} hover>
-                      <TableCell className="mono-num" sx={{ fontSize: '0.74rem' }}>{c.uuid.slice(0, 18)}…</TableCell>
+                      <TableCell className="mono-num" sx={{ fontSize: '0.74rem' }}>{c.uuid ? `${c.uuid.slice(0, 18)}…` : NOT_STATED}</TableCell>
                       <TableCell>
                         <Typography variant="body2">{c.emisor_nombre}</Typography>
                         <Typography variant="caption" color="text.secondary" className="mono-num">{c.emisor_rfc} · {c.fecha}</Typography>
                       </TableCell>
                       <TableCell>
-                        <SoftLabel color={c.metodo_pago === 'PUE' ? 'success' : 'warning'}>{c.metodo_pago}</SoftLabel>{' '}
-                        <Chip label={`Tipo ${c.tipo_comprobante}`} size="small" variant="outlined" />
+                        <SoftLabel color={c.metodo_pago === 'PUE' ? 'success' : 'warning'}>{c.metodo_pago || `Método: ${NOT_STATED.toLowerCase()}`}</SoftLabel>{' '}
+                        <Chip label={`Tipo ${c.tipo_comprobante || NOT_STATED.toLowerCase()}`} size="small" variant="outlined" />
                       </TableCell>
                       <TableCell>
                         <Typography variant="caption" display="block" fontWeight={600}>{c.suggested_account}</Typography>
                         <Typography variant="caption" color="text.secondary">{c.classification_reason}</Typography>
                       </TableCell>
                       <TableCell align="right" className="mono-num">{formatMoney(c.total, c.moneda)}</TableCell>
-                      <TableCell><SoftLabel color={c.status === 'approved' ? 'success' : 'warning'}>{c.status}</SoftLabel></TableCell>
+                      <TableCell>{statesOf(c).map(({ text, color }) => <SoftLabel key={text} color={color}>{text}</SoftLabel>)}</TableCell>
                       <TableCell align="right">
                         <Stack direction="row" spacing={0.5} justifyContent="flex-end">
                           <Button
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
+                            onClick={() => documentView.view('cfdiPreRegs', c.id)}
                           >
                             Ver
                           </Button>
@@ -295,7 +310,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             variant="contained"
                             startIcon={<FileDown size={13} />}
                             onClick={() => {
-                              const file = downloadCfdiPdf(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }));
+                              const file = downloadCfdiPdf(documentView.modelOf('cfdiPreRegs', c.id)!);
                               notify(`PDF exportado: ${file}`);
                             }}
                           >
@@ -310,19 +325,19 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                       <TableCell className="mono-num">{inv.invoice_number}</TableCell>
                       <TableCell>
                         <Typography variant="body2">{inv.customer_name}</Typography>
-                        <Typography variant="caption" color="text.secondary" className="mono-num">{inv.issue_date} · {inv.cfdi_uuid || 'Sin timbrar'}</Typography>
+                        <Typography variant="caption" color="text.secondary" className="mono-num">{inv.issue_date} · {inv.cfdi_uuid || (inv.cfdi_status === 'none' ? 'Sin timbrar' : `UUID: ${NOT_STATED.toLowerCase()}`)}</Typography>
                       </TableCell>
                       <TableCell><Chip label="Emitida CxC" size="small" /></TableCell>
-                      <TableCell>Cuenta control 1050-01 · Clientes Nacionales</TableCell>
+                      <TableCell>{live ? NOT_STATED : 'Cuenta control 1050-01 · Clientes Nacionales'}</TableCell>
                       <TableCell align="right" className="mono-num">{formatMoney(inv.total, inv.currency)}</TableCell>
-                      <TableCell><SoftLabel color={inv.cfdi_status === 'stamped' ? 'success' : 'info'}>{inv.status} / {inv.cfdi_status}</SoftLabel></TableCell>
+                      <TableCell><SoftLabel color={inv.cfdi_status === 'stamped' ? 'success' : 'info'}>{inv.status} / {inv.cfdi_status || `CFDI: ${NOT_STATED.toLowerCase()}`}</SoftLabel></TableCell>
                       <TableCell align="right">
                         <Stack direction="row" spacing={0.5} justifyContent="flex-end">
                           <Button
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
+                            onClick={() => documentView.view('invoices', inv.id)}
                           >
                             Ver
                           </Button>
@@ -331,7 +346,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             variant="contained"
                             startIcon={<FileDown size={13} />}
                             onClick={() => {
-                              const file = downloadCfdiPdf(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }));
+                              const file = downloadCfdiPdf(documentView.modelOf('invoices', inv.id)!);
                               notify(`PDF exportado: ${file}`);
                             }}
                           >
@@ -417,16 +432,21 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                 </Table>
               </TableContainer>
 
-              <Alert severity="success" variant="outlined" icon={<ShieldCheck size={18} />}>
+              {live && (
+                <Alert severity="info" variant="outlined" icon={<ShieldCheck size={18} />}>
+                  Con datos reales, la consola todavía no lee la bitácora ni los sellos: aquí no se verificó la integridad.
+                </Alert>
+              )}
+              {!live && <Alert severity="success" variant="outlined" icon={<ShieldCheck size={18} />}>
                 <strong>Integridad criptográfica verificada:</strong> {anchors.length} sello(s) Merkle registrados. Última raíz:{' '}
                 <code>{anchors[0]?.merkle_root.slice(0, 28)}…</code> ({anchors[0]?.chain}).
-              </Alert>
+              </Alert>}
             </Stack>
           </CardContent>
         )}
       </Card>
 
-      <CfdiViewerDialog model={viewerModel} onClose={() => setViewerModel(null)} />
+      <CfdiViewerDialog model={documentView.model} onClose={documentView.close} />
     </Stack>
   );
 };

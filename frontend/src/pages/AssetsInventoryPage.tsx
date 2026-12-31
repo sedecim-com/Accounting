@@ -30,7 +30,7 @@ import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer'
 
 export const AssetsInventoryPage: React.FC = () => {
   const navigate = useNavigate();
-  const { activeEntity, fixedAssets, addFixedAsset, runMonthlyDepreciation, inventoryItems } = useApp();
+  const { activeEntity, fixedAssets, addFixedAsset, runMonthlyDepreciation, inventoryItems, counted } = useApp();
   const [tab, setTab] = useState(0);
   const [assetOpen, setAssetOpen] = useState(false);
   const [code, setCode] = useState('AF-2026-09');
@@ -89,8 +89,8 @@ export const AssetsInventoryPage: React.FC = () => {
 
       <Card>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Activos fijos NIF vs LISR (${fixedAssets.length})`} />
-          <Tab label={`Inventario y VNR (${inventoryItems.length})`} />
+          <Tab label={`Activos fijos NIF vs LISR (${counted(fixedAssets.length, 'assets')})`} />
+          <Tab label={`Inventario y VNR (${counted(inventoryItems.length, 'inventory')})`} />
         </Tabs>
 
         {tab === 0 && (

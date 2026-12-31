@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -23,16 +23,19 @@ import {
   buildHeaders,
   executeMnemosineRequest,
   generateIdempotencyKey,
+  refusalOf,
   type ApiExecutionResult,
 } from '@/services/mnemosine-api';
 import { useApp } from '@/context/AppContext';
 import { MethodBadge, RiskBadge, SoftLabel } from '@/components/SoftLabel';
 import type { OpenApiOperation } from '@/types/mnemosine';
 
+const isRefusal = (result: ApiExecutionResult): boolean => result.status === 401 || result.status === 403;
+
 export const ApiExplorerPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { apiConfig, notify } = useApp();
+  const { apiConfig, accessAfter, asking, liveSyncing, notify, reading, syncs } = useApp();
 
   const [ops, setOps] = useState<OpenApiOperation[]>([]);
   const [query, setQuery] = useState(searchParams.get('search') || '');
@@ -46,7 +49,11 @@ export const ApiExplorerPage: React.FC = () => {
   const [dryRun, setDryRun] = useState(false);
   const [useIdemp, setUseIdemp] = useState(true);
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<ApiExecutionResult | null>(null);
+  // An answer belongs to the operation, the entity and the session it was asked with, and to the time before the next
+  // sync: after any of them changes it is not shown, whether it was on screen or on its way.
+  const [answer, setAnswer] = useState<{ op: string; reading: number; syncs: number; result: ApiExecutionResult } | null>(null);
+  /** Whether something was asked with what the form holds. */
+  const formSent = useRef(false);
 
   useEffect(() => {
     loadOpenApiCatalog().then((data) => {
@@ -93,23 +100,48 @@ export const ApiExplorerPage: React.FC = () => {
     [ops, selectedId, filtered],
   );
 
+  const result = answer && answer.op === selected?.id && answer.reading === reading && answer.syncs === syncs ? answer.result : null;
+
+  /** The ids and the body that were typed leave the form. */
+  const clearForm = useCallback(() => {
+    formSent.current = false;
+    setParamValues({});
+    setBodyText(selected?.requestBodyExample ? JSON.stringify(selected.requestBodyExample, null, 2) : '');
+  }, [selected]);
+
   useEffect(() => {
     if (!selected) return;
-    setParamValues({});
-    setBodyText(selected.requestBodyExample ? JSON.stringify(selected.requestBodyExample, null, 2) : '');
+    clearForm();
     setDryRun(Boolean(selected.requiresDryRun));
     setUseIdemp(Boolean(selected.requiresIdempotency) || selected.method === 'POST');
-    setResult(null);
+    setAnswer(null);
   }, [selected?.id]);
+
+  // Nor does the form keep what was typed for another entity or session, what was asked before a sync, or what was
+  // refused: a refusal stays only to say why.
+  useEffect(clearForm, [reading]);
+  useEffect(() => {
+    if (formSent.current) clearForm();
+  }, [syncs]);
+  useEffect(() => {
+    if (result && isRefusal(result)) clearForm();
+  }, [result]);
+  useEffect(() => {
+    setAnswer((last) => (last?.reading === reading && last.syncs === syncs ? last : null));
+  }, [reading, syncs]);
 
   const handleRun = async () => {
     if (!selected) return;
     setRunning(true);
+    formSent.current = true;
+    const show = (shownIn: number, result: ApiExecutionResult) => setAnswer({ op: selected.id, reading: shownIn, syncs, result });
     try {
       let resolvedPath = selected.path;
       const queryParams: Record<string, string> = {};
+      const sent: string[] = [];
       for (const p of selected.parameters) {
         const val = paramValues[p.name] || (p.in === 'path' ? 'demo-id' : '');
+        sent.push(val);
         if (p.in === 'path') {
           resolvedPath = resolvedPath.replace(`{${p.name}}`, encodeURIComponent(val));
         } else if (p.in === 'query' && val) {
@@ -122,7 +154,7 @@ export const ApiExplorerPage: React.FC = () => {
         try {
           parsedBody = JSON.parse(bodyText);
         } catch {
-          setResult({
+          show(reading, {
             ok: false,
             status: 0,
             durationMs: 0,
@@ -137,11 +169,14 @@ export const ApiExplorerPage: React.FC = () => {
         }
       }
 
-      const res = await executeMnemosineRequest(apiConfig, selected.method, resolvedPath, parsedBody, queryParams, {
+      const asked = asking();
+      const res = await executeMnemosineRequest(asked.config, selected.method, resolvedPath, parsedBody, queryParams, {
         dryRun,
         idempotencyKey: useIdemp && selected.method !== 'GET' ? generateIdempotencyKey() : undefined,
       });
-      setResult(res);
+      const shownIn = accessAfter(asked, resolvedPath, res.status, selected.permissions);
+      if (shownIn === null) return;
+      show(shownIn, isRefusal(res) ? refusalOf(res, `${apiConfig.baseUrl.replace(/\/$/, '')}${selected.path}`, sent) : res);
     } finally {
       setRunning(false);
     }
@@ -349,7 +384,7 @@ export const ApiExplorerPage: React.FC = () => {
                     <Button
                       variant="contained"
                       startIcon={<Play size={15} />}
-                      disabled={running}
+                      disabled={running || liveSyncing}
                       onClick={handleRun}
                     >
                       {apiConfig.mode === 'demo' ? 'Simular petición (Demo)' : 'Ejecutar en API en Vivo'}

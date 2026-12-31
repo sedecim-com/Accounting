@@ -27,6 +27,7 @@ import { useApp } from '@/context/AppContext';
 import { DEMO_MONTHLY_FINANCIALS } from '@/data/demo-data';
 import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLabel';
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
+import { FiguresNotRead } from '@/components/FiguresNotRead';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import {
   DEFAULT_PERIOD_FILTER,
@@ -35,9 +36,13 @@ import {
   periodSlug,
   type PeriodFilterValue,
 } from '@/utils/period-filter';
+import { type Amount, demoNumber } from '@/utils/money';
+
+/** The day the demo's documents are aged at. Real ones are aged by the terminal, at the day it is asked for. */
+const DEMO_CUTOFF = '2026-12-26';
 
 const agingBucket = (dueDate: string) => {
-  const ref = new Date('2026-12-26').getTime();
+  const ref = new Date(DEMO_CUTOFF).getTime();
   const due = new Date(dueDate).getTime();
   const days = Math.floor((ref - due) / (1000 * 60 * 60 * 24));
   if (days <= 0) return 'corriente';
@@ -48,12 +53,13 @@ const agingBucket = (dueDate: string) => {
 };
 
 export const ReportsPage: React.FC = () => {
-  const { activeEntity, trialBalance, journalEntries, invoices, bills } = useApp();
+  const { apiConfig, activeEntity, trialBalance, journalEntries, invoices, bills } = useApp();
   const [tab, setTab] = useState(0);
   const [incomeMode, setIncomeMode] = useState<'function' | 'nature'>('function');
   const [ledgerAccount, setLedgerAccount] = useState<string>('1020-01');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
 
+  const live = apiConfig.mode === 'live';
   const filteredMonthly = useMemo(
     () => DEMO_MONTHLY_FINANCIALS.filter((m) => matchesPeriodFilter(m.period, periodFilter)),
     [periodFilter],
@@ -142,13 +148,14 @@ export const ReportsPage: React.FC = () => {
     for (const je of posted) {
       for (const ln of je.lines) {
         if (ln.account_code === ledgerAccount) {
-          running = Number((running + ln.debit - ln.credit).toFixed(2));
+          const [debit, credit] = [demoNumber(ln.debit), demoNumber(ln.credit)];
+          running = Number((running + debit - credit).toFixed(2));
           moves.push({
             date: je.entry_date,
             entry: je.entry_number,
             desc: ln.memo ? `${je.description} — ${ln.memo}` : je.description,
-            debit: ln.debit,
-            credit: ln.credit,
+            debit,
+            credit,
             balance: running,
           });
         }
@@ -158,13 +165,14 @@ export const ReportsPage: React.FC = () => {
   }, [periodTrialBalance, journalEntries, ledgerAccount, periodFilter]);
 
   const aging = useMemo(() => {
-    const calc = (items: { due_date: string; balance_due: number }[]) => {
+    const calc = (items: { due_date: string; balance_due: Amount }[]) => {
       const b = { corriente: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90_plus: 0, total: 0 };
       for (const it of items) {
-        if (it.balance_due <= 0) continue;
+        const due = demoNumber(it.balance_due);
+        if (due <= 0) continue;
         const k = agingBucket(it.due_date);
-        b[k] += it.balance_due;
-        b.total += it.balance_due;
+        b[k] += due;
+        b.total += due;
       }
       return b;
     };
@@ -197,7 +205,7 @@ export const ReportsPage: React.FC = () => {
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
           <KnowledgeLinkButton label="Guía 08" docId="guia-08-informes-financieros" />
           <DomainCapabilitiesButton domainCode="08" />
-          <Button size="small" variant="outlined" startIcon={<Download size={15} />} onClick={exportCsv}>
+          <Button size="small" variant="outlined" startIcon={<Download size={15} />} onClick={exportCsv} disabled={live}>
             Exportar Balanza CSV
           </Button>
         </Stack>
@@ -206,7 +214,7 @@ export const ReportsPage: React.FC = () => {
       <PeriodFilterBar
         value={periodFilter}
         onChange={setPeriodFilter}
-        resultCount={filteredMonthly.length}
+        resultCount={live ? undefined : filteredMonthly.length}
         resultLabel="periodos mensuales incluidos"
       />
 
@@ -219,7 +227,9 @@ export const ReportsPage: React.FC = () => {
           <Tab label="Flujo y antigüedad CxC/CxP" />
         </Tabs>
 
-        {tab === 0 && (
+        {live && <CardContent><FiguresNotRead /></CardContent>}
+
+        {!live && tab === 0 && (
           <CardContent>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
               <Typography variant="body2" color="text.secondary">
@@ -273,7 +283,7 @@ export const ReportsPage: React.FC = () => {
           </CardContent>
         )}
 
-        {tab === 1 && (
+        {!live && tab === 1 && (
           <CardContent>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
               <Typography variant="subtitle1">Ecuación contable: Activo = Pasivo + Capital + Resultado</Typography>
@@ -329,7 +339,7 @@ export const ReportsPage: React.FC = () => {
           </CardContent>
         )}
 
-        {tab === 2 && (
+        {!live && tab === 2 && (
           <CardContent>
             <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} sx={{ mb: 2 }}>
               <Typography variant="body2" color="text.secondary">
@@ -406,7 +416,7 @@ export const ReportsPage: React.FC = () => {
           </CardContent>
         )}
 
-        {tab === 3 && (
+        {!live && tab === 3 && (
           <CardContent>
             <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1.5} sx={{ mb: 2 }}>
               <TextField
@@ -467,7 +477,7 @@ export const ReportsPage: React.FC = () => {
           </CardContent>
         )}
 
-        {tab === 4 && (
+        {!live && tab === 4 && (
           <CardContent>
             <Grid container spacing={2.5}>
               <Grid size={{ xs: 12 }}>

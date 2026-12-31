@@ -26,7 +26,7 @@ import type { CliCommandEntry } from '@/types/mnemosine';
 export const CliBuilderPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { activeEntity, notify } = useApp();
+  const { activeEntity, notify, reading } = useApp();
 
   const [commands, setCommands] = useState<CliCommandEntry[]>([]);
   const [query, setQuery] = useState(searchParams.get('cmd') || '');
@@ -87,10 +87,11 @@ export const CliBuilderPage: React.FC = () => {
     [commands, selectedPath, pageItems, filtered],
   );
 
+  // What was typed for another command, or for another entity or session, does not stay (MNE-001-1440).
   useEffect(() => {
     setArgValues({});
     setOptValues({});
-  }, [selected?.path]);
+  }, [selected?.path, reading]);
 
   const builtCommand = useMemo(() => {
     if (!selected) return '';

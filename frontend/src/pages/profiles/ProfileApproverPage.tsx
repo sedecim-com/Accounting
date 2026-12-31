@@ -26,8 +26,10 @@ import {
   Typography,
 } from '@mui/material';
 import { Check, KeyRound, Lock, Play, ShieldAlert, ShieldCheck, X } from 'lucide-react';
-import { useApp } from '@/context/AppContext';
+import { NOT_READ, useApp } from '@/context/AppContext';
 import { RiskBadge, SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
+import { draftsUnread } from '@/utils/list-reads';
+import { useRowsGone } from '@/utils/rows-gone';
 
 export const ProfileApproverPage: React.FC = () => {
   const navigate = useNavigate();
@@ -45,6 +47,8 @@ export const ProfileApproverPage: React.FC = () => {
     integrations,
     testIntegration,
     apiConfig,
+    counted,
+    listReads,
   } = useApp();
 
   const [tab, setTab] = useState(0);
@@ -54,7 +58,18 @@ export const ProfileApproverPage: React.FC = () => {
   const pendingRules = ruleProposals.filter((r) => r.status === 'pending_approval');
   const pendingOcr = ocrDocuments.filter((d) => d.status === 'pending_approval');
   const pendingAi = aiDrafts.filter((d) => d.status === 'pending_review');
-  const totalPending = pendingRules.length + pendingOcr.length + pendingAi.length;
+  const totalPending = counted(pendingRules.length + pendingOcr.length + pendingAi.length, 'proposals', 'ocr', 'drafts');
+  const pendingAiCount = counted(pendingAi.length, 'drafts');
+
+  /** The document or the draft that is being rejected is no longer there, or is another: nobody rejects it with the words of before. */
+  const endReject = (kind: 'rule' | 'ocr' | 'ai') => (was: { id: string }) => {
+    if (rejectTarget?.kind !== kind || rejectTarget.id !== was.id) return;
+    setRejectTarget(null);
+    setRejectReason('');
+  };
+  useRowsGone(ruleProposals, endReject('rule'));
+  useRowsGone(ocrDocuments, endReject('ocr'));
+  useRowsGone(aiDrafts, endReject('ai'));
 
   const confirmReject = async () => {
     if (!rejectTarget || !rejectReason.trim()) return;
@@ -89,24 +104,24 @@ export const ProfileApproverPage: React.FC = () => {
 
       <Grid container spacing={2}>
         <Grid size={{ xs: 6, md: 3 }}>
-          <StatWidgetCard title="Total por autorizar" value={totalPending} subtitle="Cola unificada de 4 ojos" color={totalPending > 0 ? 'error' : 'success'} icon={<ShieldCheck size={20} />} />
+          <StatWidgetCard title="Total por autorizar" value={totalPending} subtitle="Cola unificada de 4 ojos" color={totalPending === NOT_READ ? 'info' : totalPending > 0 ? 'error' : 'success'} icon={<ShieldCheck size={20} />} />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <StatWidgetCard title="Reglas Perfil 2" value={pendingRules.length} subtitle="Autoclasificación bulk" color="secondary" icon={<ShieldAlert size={20} />} onClick={() => setTab(0)} />
+          <StatWidgetCard title="Reglas Perfil 2" value={counted(pendingRules.length, 'proposals')} subtitle="Autoclasificación bulk" color="secondary" icon={<ShieldAlert size={20} />} onClick={() => setTab(0)} />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <StatWidgetCard title="Documentos Perfil 3" value={pendingOcr.length} subtitle="PDFs y extractos OCR" color="warning" icon={<ShieldAlert size={20} />} onClick={() => setTab(1)} />
+          <StatWidgetCard title="Documentos Perfil 3" value={counted(pendingOcr.length, 'ocr')} subtitle="PDFs y extractos OCR" color="warning" icon={<ShieldAlert size={20} />} onClick={() => setTab(1)} />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <StatWidgetCard title="Credenciales activas" value={integrations.filter((i) => i.mode !== 'disabled').length} subtitle={`Modo: ${apiConfig.mode === 'live' ? 'API en Vivo' : 'Sandbox'}`} color="primary" icon={<KeyRound size={20} />} onClick={() => setTab(3)} />
+          <StatWidgetCard title="Credenciales activas" value={counted(integrations.filter((i) => i.mode !== 'disabled').length, 'integrations')} subtitle={`Modo: ${apiConfig.mode === 'live' ? 'API en Vivo' : 'Sandbox'}`} color="primary" icon={<KeyRound size={20} />} onClick={() => setTab(3)} />
         </Grid>
       </Grid>
 
       <Card>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Decisiones Perfil 2 · Reglas (${pendingRules.length})`} />
-          <Tab label={`Entregas Perfil 3 · PDF/OCR (${pendingOcr.length})`} />
-          <Tab label={`Borradores IA (${pendingAi.length}) y Cierre`} />
+          <Tab label={`Decisiones Perfil 2 · Reglas (${counted(pendingRules.length, 'proposals')})`} />
+          <Tab label={`Entregas Perfil 3 · PDF/OCR (${counted(pendingOcr.length, 'ocr')})`} />
+          <Tab label={`Borradores IA (${pendingAiCount}) y Cierre`} />
           <Tab label="Bóveda de credenciales (Exclusivo)" />
         </Tabs>
 
@@ -259,8 +274,11 @@ export const ProfileApproverPage: React.FC = () => {
         {tab === 2 && (
           <CardContent>
             <Stack spacing={2.5}>
-              <Typography variant="subtitle1">Borradores IA pendientes de firma ({pendingAi.length})</Typography>
-              {pendingAi.length === 0 ? (
+              <Typography variant="subtitle1">Borradores IA pendientes de firma ({pendingAiCount})</Typography>
+              {pendingAiCount === NOT_READ && (
+                <Alert severity="info" variant="outlined">{draftsUnread(listReads.drafts)}</Alert>
+              )}
+              {pendingAiCount === 0 ? (
                 <Alert severity="success" variant="outlined">Sin borradores IA pendientes de aprobación.</Alert>
               ) : (
                 pendingAi.map((d) => (
@@ -291,7 +309,7 @@ export const ProfileApproverPage: React.FC = () => {
               <Card variant="outlined">
                 <CardHeader
                   title={`Control de cierre de periodo · ${closeStatus.period_name}`}
-                  subheader={`Estado: ${closeStatus.period_status} · Bloqueos activos: ${closeStatus.blockers.length}`}
+                  subheader={`Estado: ${counted(0, 'close') === NOT_READ ? NOT_READ : closeStatus.period_status} · Bloqueos activos: ${counted(closeStatus.blockers.length, 'close')}`}
                 />
                 <CardContent sx={{ pt: 0 }}>
                   <Stack spacing={1.25}>

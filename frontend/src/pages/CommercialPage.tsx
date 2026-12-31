@@ -30,12 +30,19 @@ import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLa
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
-import { fromCustomerInvoice, fromVendorBill, type CfdiVisualModel } from '@/utils/cfdi-pdf';
+import { NOT_STATED } from '@/utils/cfdi-pdf';
+import { useDocumentView } from '@/utils/document-view';
+import { isRfc } from '@/services/live-rows';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
+import { isPositive, partOf, sumOf, typed } from '@/utils/money';
+import { useRowsGone } from '@/utils/rows-gone';
+
+/** The tax id of a party, called an RFC only when it is one. */
+const taxIdText = (party: { tax_id: string; tax_id_type?: string | null }): string =>
+  party.tax_id ? `${isRfc(party) ? 'RFC' : party.tax_id_type?.toUpperCase() || 'Identificación sin tipo'}: ${party.tax_id}` : '';
 
 export const CommercialPage: React.FC = () => {
   const {
-    apiConfig,
     activeEntity,
     invoices,
     bills,
@@ -51,11 +58,12 @@ export const CommercialPage: React.FC = () => {
     addBill,
     approveBill,
     recordBillPayment,
+    counted,
   } = useApp();
 
   const [tab, setTab] = useState(0);
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
-  const [viewerModel, setViewerModel] = useState<CfdiVisualModel | null>(null);
+  const documentView = useDocumentView();
   const [modal, setModal] = useState<'invoice' | 'bill' | 'customer' | 'vendor' | null>(null);
   const [partyName, setPartyName] = useState('');
   const [partyRfc, setPartyRfc] = useState('');
@@ -63,6 +71,15 @@ export const CommercialPage: React.FC = () => {
   const [diotOp, setDiotOp] = useState('03 - Prestación de Servicios');
   const [selectedParty, setSelectedParty] = useState('');
   const [subtotalStr, setSubtotalStr] = useState('25000');
+
+  /** The customer or the vendor that was chosen: without it, the document would be made for the first of the list. */
+  const endWith = (kind: 'invoice' | 'bill') => (was: { id: string }) => {
+    if (selectedParty !== was.id) return;
+    setSelectedParty('');
+    if (modal === kind) setModal(null);
+  };
+  useRowsGone(customers, endWith('invoice'));
+  useRowsGone(vendors, endWith('bill'));
 
   const filteredInvoices = useMemo(
     () => invoices.filter((i) => matchesPeriodFilter(i.issue_date, periodFilter)),
@@ -74,15 +91,15 @@ export const CommercialPage: React.FC = () => {
   );
 
   const handleSaveModal = async () => {
-    const sub = Number(subtotalStr) || 0;
-    const tax = Number((sub * 0.16).toFixed(2));
-    const total = Number((sub + tax).toFixed(2));
+    const sub = typed(subtotalStr);
+    const tax = partOf(sub, 0.16);
+    const total = sumOf([sub, tax]);
     const today = new Date().toISOString().slice(0, 10);
 
     if (modal === 'customer' && partyName.trim()) {
       await addCustomer({
         company_name: partyName.trim(),
-        tax_id: partyRfc.trim() || 'XAXX010101000',
+        tax_id: partyRfc.trim(),
         currency_code: activeEntity.currency,
         payment_terms: 'NET_30',
         balance_due: 0,
@@ -91,7 +108,7 @@ export const CommercialPage: React.FC = () => {
     } else if (modal === 'vendor' && partyName.trim()) {
       await addVendor({
         company_name: partyName.trim(),
-        tax_id: partyRfc.trim() || 'XAXX010101000',
+        tax_id: partyRfc.trim(),
         currency_code: activeEntity.currency,
         payment_terms: 'NET_30',
         tipo_tercero: diotTipo,
@@ -99,7 +116,7 @@ export const CommercialPage: React.FC = () => {
         balance_due: 0,
         is_active: true,
       });
-    } else if (modal === 'invoice' && sub > 0) {
+    } else if (modal === 'invoice' && isPositive(sub)) {
       const c = customers.find((x) => x.id === selectedParty) ?? customers[0];
       await addInvoice({
         customer_name: c?.company_name || 'Cliente General',
@@ -114,7 +131,7 @@ export const CommercialPage: React.FC = () => {
         status: 'draft',
         cfdi_status: 'none',
       });
-    } else if (modal === 'bill' && sub > 0) {
+    } else if (modal === 'bill' && isPositive(sub)) {
       const v = vendors.find((x) => x.id === selectedParty) ?? vendors[0];
       await addBill({
         vendor_name: v?.company_name || 'Proveedor General',
@@ -153,15 +170,15 @@ export const CommercialPage: React.FC = () => {
       <PeriodFilterBar
         value={periodFilter}
         onChange={setPeriodFilter}
-        resultCount={filteredInvoices.length + filteredBills.length}
+        resultCount={counted(filteredInvoices.length + filteredBills.length, 'invoices', 'bills')}
         resultLabel="comprobantes CxC/CxP"
       />
 
       <Card>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Facturas clientes (${filteredInvoices.length})`} />
-          <Tab label={`Facturas proveedores (${filteredBills.length})`} />
-          <Tab label={`Directorio (${customers.length + vendors.length})`} />
+          <Tab label={`Facturas clientes (${counted(filteredInvoices.length, 'invoices')})`} />
+          <Tab label={`Facturas proveedores (${counted(filteredBills.length, 'bills')})`} />
+          <Tab label={`Directorio (${counted(customers.length + vendors.length, 'customers', 'vendors')})`} />
         </Tabs>
 
         {tab === 0 && (
@@ -204,7 +221,7 @@ export const CommercialPage: React.FC = () => {
                             {inv.status}
                           </SoftLabel>
                           <SoftLabel color={inv.cfdi_status === 'stamped' ? 'success' : 'default'}>
-                            CFDI: {inv.cfdi_status}
+                            CFDI: {inv.cfdi_status || NOT_STATED.toLowerCase()}
                           </SoftLabel>
                         </Stack>
                       </TableCell>
@@ -214,7 +231,7 @@ export const CommercialPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
+                            onClick={() => documentView.view('invoices', inv.id)}
                           >
                             CFDI/PDF
                           </Button>
@@ -228,7 +245,7 @@ export const CommercialPage: React.FC = () => {
                               Timbrar
                             </Button>
                           )}
-                          {inv.balance_due > 0 && inv.status !== 'cancelled' && (
+                          {isPositive(inv.balance_due) && inv.status !== 'cancelled' && (
                             <Button size="small" variant="contained" startIcon={<CreditCard size={13} />} onClick={() => recordInvoicePayment(inv.id, inv.balance_due)}>
                               Cobrar
                             </Button>
@@ -293,7 +310,7 @@ export const CommercialPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromVendorBill(b, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
+                            onClick={() => documentView.view('bills', b.id)}
                           >
                             CFDI/PDF
                           </Button>
@@ -302,7 +319,7 @@ export const CommercialPage: React.FC = () => {
                               {b.status === 'draft' ? 'Aprobar' : 'Contabilizar'}
                             </Button>
                           )}
-                          {b.balance_due > 0 && b.status !== 'draft' && (
+                          {isPositive(b.balance_due) && b.status !== 'draft' && (
                             <Button size="small" variant="contained" startIcon={<CreditCard size={13} />} onClick={() => recordBillPayment(b.id, b.balance_due)}>
                               Pagar
                             </Button>
@@ -322,7 +339,7 @@ export const CommercialPage: React.FC = () => {
             <Grid container spacing={2.5}>
               <Grid size={{ xs: 12, md: 6 }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.25 }}>
-                  <Typography variant="subtitle1">Clientes ({customers.length})</Typography>
+                  <Typography variant="subtitle1">Clientes ({counted(customers.length, 'customers')})</Typography>
                   <Button size="small" variant="outlined" startIcon={<Plus size={14} />} onClick={() => setModal('customer')}>
                     Nuevo cliente
                   </Button>
@@ -330,7 +347,7 @@ export const CommercialPage: React.FC = () => {
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>Razón social / RFC</TableCell>
+                      <TableCell>Razón social / Identificación fiscal</TableCell>
                       <TableCell>Plazo</TableCell>
                       <TableCell align="right">Saldo CxC</TableCell>
                     </TableRow>
@@ -340,7 +357,7 @@ export const CommercialPage: React.FC = () => {
                       <TableRow key={c.id} hover>
                         <TableCell>
                           <Typography variant="body2">{c.company_name}</Typography>
-                          <Typography variant="caption" color="text.secondary" className="mono-num">{c.tax_id}</Typography>
+                          <Typography variant="caption" color="text.secondary" className="mono-num">{taxIdText(c)}</Typography>
                         </TableCell>
                         <TableCell><Chip label={c.payment_terms} size="small" variant="outlined" /></TableCell>
                         <TableCell align="right" className="mono-num">{formatMoney(c.balance_due, c.currency_code)}</TableCell>
@@ -351,7 +368,7 @@ export const CommercialPage: React.FC = () => {
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.25 }}>
-                  <Typography variant="subtitle1">Proveedores DIOT ({vendors.length})</Typography>
+                  <Typography variant="subtitle1">Proveedores DIOT ({counted(vendors.length, 'vendors')})</Typography>
                   <Button size="small" variant="outlined" startIcon={<Plus size={14} />} onClick={() => setModal('vendor')}>
                     Nuevo proveedor
                   </Button>
@@ -359,7 +376,7 @@ export const CommercialPage: React.FC = () => {
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>Proveedor / RFC</TableCell>
+                      <TableCell>Proveedor / Identificación fiscal</TableCell>
                       <TableCell>DIOT</TableCell>
                       <TableCell align="right">Saldo CxP</TableCell>
                     </TableRow>
@@ -369,7 +386,7 @@ export const CommercialPage: React.FC = () => {
                       <TableRow key={v.id} hover>
                         <TableCell>
                           <Typography variant="body2">{v.company_name}</Typography>
-                          <Typography variant="caption" color="text.secondary" className="mono-num">{v.tax_id}</Typography>
+                          <Typography variant="caption" color="text.secondary" className="mono-num">{taxIdText(v)}</Typography>
                         </TableCell>
                         <TableCell>
                           <Typography variant="caption" display="block">Tercero: {v.tipo_tercero}</Typography>
@@ -428,7 +445,7 @@ export const CommercialPage: React.FC = () => {
                   type="number"
                   value={subtotalStr}
                   onChange={(e) => setSubtotalStr(e.target.value)}
-                  helperText={`IVA 16% automático: ${formatMoney((Number(subtotalStr) || 0) * 0.16, activeEntity.currency)}`}
+                  helperText={`IVA 16% automático: ${formatMoney(partOf(typed(subtotalStr), 0.16), activeEntity.currency)}`}
                   fullWidth
                 />
               </>
@@ -441,7 +458,7 @@ export const CommercialPage: React.FC = () => {
         </DialogActions>
       </Dialog>
 
-      <CfdiViewerDialog model={viewerModel} onClose={() => setViewerModel(null)} />
+      <CfdiViewerDialog model={documentView.model} onClose={documentView.close} />
     </Stack>
   );
 };

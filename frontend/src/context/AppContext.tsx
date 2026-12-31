@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Snackbar from '@mui/material/Snackbar';
 import {
@@ -41,8 +41,15 @@ import {
   executeMnemosineRequest,
   generateIdempotencyKey,
   loadApiConfigFromStorage,
+  logoutGatewaySession,
+  personOf,
+  SESSION_IS_CLOSING,
+  sessionHostOf,
+  sessionIsClosing,
   serializeApiConfigForStorage,
+  READ_ONLY_CONSOLE,
   type ApiConfig,
+  type ApiExecutionResult,
 } from '@/services/mnemosine-api';
 import {
   buildAutoMatchBankAccountPath,
@@ -63,6 +70,25 @@ import {
   buildVoidJournalEntryPayload,
   isUuid,
 } from '@/services/mnemosine-contracts';
+import { type ListName, type ListReads, NOTHING_READ, listsOfRoute, nameOf, readOf, wasRead } from '@/utils/list-reads';
+import { awaitsApproval, periodStatusFromApi } from '@/utils/states';
+import { type Amount, centsText, demoNumber, isAmount, isPositive, minus, sumOf, toCents } from '@/utils/money';
+import {
+  type ApiRow,
+  billFromApi,
+  closeStatusFromApi,
+  draftFromApi,
+  employeeFromApi,
+  entityFromApi,
+  entryFromApi,
+  invoiceFromApi,
+  partyFromApi,
+  payPeriodFromApi,
+  preRegistrationFromApi,
+  questionFromApi,
+  ruleFromApi,
+  webhookFromApi,
+} from '@/services/live-rows';
 import type {
   AccountItem,
   AdminIntegrationItem,
@@ -93,16 +119,56 @@ import type {
   XmlProcessingRule,
 } from '@/types/mnemosine';
 
+/** What stands for a number nobody read: a zero would say that there is nothing. */
+export const NOT_READ = '—';
+
+/** The most rows these routes give, newest first, without saying how many there are. */
+const DRAFTS_LIMIT = 100;
+const PAY_PERIODS_LIMIT = 100;
+
 interface ToastState {
+  /** Each notice counts its own time on screen. */
+  number: number;
   open: boolean;
   message: string;
   severity: 'success' | 'info' | 'warning' | 'error';
 }
 
+/**
+ * A request, by its two lives (MNE-001-1440). That of its session: what the answer says of the access holds for as long
+ * as no other session has begun, whatever is on screen by then. And that of its rows: they are shown only in the
+ * reading they were asked for.
+ */
+export interface Asked {
+  config: ApiConfig;
+  /** How many sessions had ended here. */
+  session: number;
+  reading: number;
+}
+
 interface AppContextValue {
   apiConfig: ApiConfig;
   updateApiConfig: (patch: Partial<ApiConfig>) => void;
+  /** Changes when what is on screen stops being of the entity, the server, the person or the mode it was read for. */
+  reading: number;
+  /**
+   * How many syncs have begun. After one the console holds only what that sync reads, so an answer that was asked
+   * apart before it, shown or on its way, is no longer shown (MNE-001-1440).
+   */
+  syncs: number;
+  signOut: () => Promise<ApiExecutionResult>;
+  /** A request that begins now. Each one that may be answered about the access keeps its own, and gives it to `accessAfter`. */
+  asking: () => Asked;
+  /**
+   * What an answer says of the access: a session that ended, or a refused route that goes with a list that was read
+   * (`permissions` are those the route needs), takes what was read with it off the screen, also when the entity
+   * changed since it was asked. Gives the reading that answer may be shown in, or none if it came late.
+   */
+  accessAfter: (asked: Asked, path: string, status: number, permissions?: readonly string[]) => number | null;
   liveSyncing: boolean;
+  listReads: ListReads;
+  /** The number, if it can be said: with real data, only when each of its lists was read whole (MNE-001-1440). */
+  counted: (n: number, ...lists: ListName[]) => number | typeof NOT_READ;
   syncFromLiveApi: () => Promise<void>;
   entities: PortfolioEntity[];
   activeEntity: PortfolioEntity;
@@ -134,17 +200,18 @@ interface AppContextValue {
   addInvoice: (inv: Omit<CustomerInvoice, 'id' | 'invoice_number'>) => Promise<void>;
   stampInvoiceCfdi: (id: string) => Promise<void>;
   postInvoice: (id: string) => Promise<void>;
-  recordInvoicePayment: (id: string, amount: number) => Promise<void>;
+  recordInvoicePayment: (id: string, amount: Amount) => Promise<void>;
   voidInvoice: (id: string) => Promise<void>;
   bills: VendorBill[];
   addBill: (bill: Omit<VendorBill, 'id' | 'bill_number'>) => Promise<void>;
   approveBill: (id: string) => Promise<void>;
-  recordBillPayment: (id: string, amount: number) => Promise<void>;
+  recordBillPayment: (id: string, amount: Amount) => Promise<void>;
   cfdiPreRegs: CfdiPreRegistration[];
   uploadCfdiXml: (xmlText: string) => Promise<void>;
   resolveCfdiPreReg: (id: string, decision: 'approved' | 'rejected') => Promise<void>;
   processCfdiPreReg: (id: string) => Promise<void>;
-  bulkApproveCfdiPreRegs: () => Promise<void>;
+  /** Of those documents, the ones that await approval: the ones the button counts. */
+  bulkApproveCfdiPreRegs: (documents: readonly CfdiPreRegistration[]) => Promise<void>;
   xmlRules: XmlProcessingRule[];
   addXmlRule: (rule: Omit<XmlProcessingRule, 'id'>) => Promise<void>;
   deleteXmlRule: (id: string) => Promise<void>;
@@ -210,11 +277,10 @@ export const useApp = () => {
 };
 
 const EMPTY_LIVE_ENTITY: PortfolioEntity = {
+  // With no entity read, its jurisdiction, its framework and its currency are not known either: blank, as the API leaves them.
+  ...entityFromApi({}),
   entity_id: '',
   name: 'Sin entidad sincronizada (API en Vivo)',
-  jurisdiction: 'MX',
-  gaap: 'NIF',
-  currency: 'MXN',
   is_active: true,
   current_period: null,
   ended_open_periods: 0,
@@ -225,13 +291,29 @@ const EMPTY_LIVE_ENTITY: PortfolioEntity = {
 const EMPTY_LIVE_CLOSE_STATUS: PeriodCloseStatus = {
   period_id: '',
   period_name: 'Sin periodo fiscal sincronizado',
-  period_status: 'open',
+  period_status: '',
   can_close: false,
   is_year_end: false,
   blockers: [],
   warnings: [],
   checks: [],
 };
+
+/** What stands for the name of a period that neither the portfolio nor the list of periods gives. */
+const PERIOD_NOT_NAMED = '(nombre no leído)';
+
+/** The server and the person a request goes to. A renewed token of the same person is the same connection. */
+const connectionOf = (config: ApiConfig): string =>
+  JSON.stringify([config.baseUrl, personOf(config.token), config.useGatewayCookie]);
+
+/** The session a request carries: the cookie of its host, on any port, or the token of a person at a server. */
+const sessionOf = (config: ApiConfig): string => (config.useGatewayCookie ? `cookie ${sessionHostOf(config.baseUrl)}` : connectionOf(config));
+
+/** The lists that are of the firm: they are asked without an entity, and stay when another one is chosen. */
+const OF_THE_FIRM: readonly ListName[] = ['entities', 'webhooks', 'integrations'];
+
+/** Written and erased when a session is closed: the browser tells its other tabs, which share the cookie. */
+const SIGNED_OUT_KEY = 'console_signed_out_v1';
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [apiConfig, setApiConfig] = useState<ApiConfig>(() => {
@@ -249,14 +331,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return loadApiConfigFromStorage(typeof window !== 'undefined' ? window.localStorage : undefined, defaults);
   });
 
+  /**
+   * Counts the changes of whose real data is on screen: the entity, the server, the person, the mode or the
+   * end of the session. An answer asked under another count is of something no longer there (MNE-001-1440).
+   */
+  const readingRef = useRef(0);
+  const [reading, setReading] = useState(0);
+  const [toast, setToast] = useState<ToastState>({ number: 0, open: false, message: '', severity: 'info' });
+  /** Of those changes, the ones after which the rows a sync asked for are of something else. The others only take a list off the screen. */
+  const targetRef = useRef(0);
+  const newReading = useCallback((ofSomethingElse = true): void => {
+    if (ofSomethingElse) targetRef.current++;
+    setReading(++readingRef.current);
+    // The last notice may name a document, an entity or a file of what is no longer on screen.
+    setToast((t) => ({ ...t, open: false, message: '' }));
+  }, []);
+  /** Counts the sessions that ended here: signing in again gives the same configuration, and it is another session. */
+  const sessionsRef = useRef(0);
+  /** The configuration in force now, which a request reads instead of the one of the last render. */
+  const configRef = useRef(apiConfig);
+  const asking = useCallback((): Asked => ({ config: configRef.current, session: sessionsRef.current, reading: readingRef.current }), []);
+  const lastSync = useRef(0);
+  /** What the running sync, or the last one, was answered of each list. A later refusal of the list takes it back. */
+  const answersRef = useRef(new Map<ListName, ApiExecutionResult>());
+  const [syncs, setSyncs] = useState(0);
   const isInitialLive = apiConfig.mode === 'live';
   const [liveSyncing, setLiveSyncing] = useState(false);
+  const [listReads, setListReads] = useState<ListReads>({});
+  /** The reads of what is on screen now, which a sync compares with its own. */
+  const readsRef = useRef<ListReads>({});
+  const putReads = useCallback((reads: ListReads) => {
+    readsRef.current = reads;
+    setListReads(reads);
+  }, []);
+  const counted = useCallback(
+    (n: number, ...lists: ListName[]) => (apiConfig.mode !== 'live' || lists.every((list) => listReads[list] === 'whole') ? n : NOT_READ),
+    [apiConfig.mode, listReads],
+  );
   const [entities, setEntities] = useState<PortfolioEntity[]>(() => (isInitialLive ? [] : DEMO_ENTITIES));
   const [accounts, setAccounts] = useState<AccountItem[]>(() => (isInitialLive ? [] : DEMO_ACCOUNTS));
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>(() => (isInitialLive ? [] : DEMO_JOURNAL_ENTRIES));
   const [extraPostedEntries, setExtraPostedEntries] = useState<JournalEntry[]>([]);
-  const [liveTrialBalance, setLiveTrialBalance] = useState<TrialBalanceRow[]>([]);
-  const [closeStatus, setCloseStatus] = useState<PeriodCloseStatus>(() =>
+  /** The diagnosis of the close as it was read, without what the portfolio says of its period: see `closeStatus`. */
+  const [diagnosis, setDiagnosis] = useState<PeriodCloseStatus>(() =>
     isInitialLive ? EMPTY_LIVE_CLOSE_STATUS : DEMO_CLOSE_STATUS,
   );
   const [bankLines, setBankLines] = useState<BankStatementLine[]>(() => (isInitialLive ? [] : DEMO_BANK_LINES));
@@ -293,19 +410,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [auditLog, setAuditLog] = useState<AuditDecisionLog[]>(() => (isInitialLive ? [] : DEMO_AUDIT_LOG));
   const [validations, setValidations] = useState<Record<string, FichaValidationRecord>>(() => loadValidationOverrides());
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [toast, setToast] = useState<ToastState>({ open: false, message: '', severity: 'info' });
 
   const notify = useCallback((message: string, severity: ToastState['severity'] = 'success') => {
-    setToast({ open: true, message, severity });
+    setToast((t) => ({ open: true, message, severity, number: t.number + 1 }));
   }, []);
 
-  const resetToLiveEmptyState = useCallback(() => {
-    setEntities([]);
+  /**
+   * What never leaves this browser (assets, depreciation, OCR, rules, bank lines, a blocker marked as
+   * solved) is a simulation: beside real data it would read as done, so it only runs in the demo (MNE-001-1440).
+   *
+   * The mode is the one in force now, not the one of the page that began it: a file that finishes loading
+   * after the change ends nowhere, and neither does one begun in a demo that was left and entered again.
+   */
+  const onlyInDemo = useCallback((): boolean => {
+    if (configRef.current.mode === 'live') {
+      notify(READ_ONLY_CONSOLE, 'error');
+      return false;
+    }
+    if (reading !== readingRef.current) {
+      notify('Cambiaste de modo antes de que terminara: no se hizo nada.', 'info');
+      return false;
+    }
+    return true;
+  }, [notify, reading]);
+
+  /** What was read for one entity: with another one on screen, or none, it is not shown (MNE-001-1440). */
+  const clearEntityRows = useCallback(() => {
+    const { entities, webhooks, integrations } = readsRef.current;
+    putReads({ entities, webhooks, integrations });
     setAccounts([]);
     setJournalEntries([]);
     setExtraPostedEntries([]);
-    setLiveTrialBalance([]);
-    setCloseStatus(EMPTY_LIVE_CLOSE_STATUS);
+    setDiagnosis(EMPTY_LIVE_CLOSE_STATUS);
     setBankLines([]);
     setCustomers([]);
     setVendors([]);
@@ -322,21 +458,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAiDrafts([]);
     setAiQuestions([]);
     setAiPrecedents([]);
-    setIntegrations([]);
-    setWebhooks([]);
     setAnchors([]);
     setOcrDocuments([]);
     setRuleProposals([]);
     setAuditLog([]);
-  }, []);
+  }, [putReads]);
+
+  const resetToLiveEmptyState = useCallback(() => {
+    setEntities([]);
+    setIntegrations([]);
+    setWebhooks([]);
+    clearEntityRows();
+    putReads({});
+  }, [clearEntityRows, putReads]);
 
   const restoreDemoState = useCallback(() => {
+    putReads({});
     setEntities(DEMO_ENTITIES);
     setAccounts(DEMO_ACCOUNTS);
     setJournalEntries(DEMO_JOURNAL_ENTRIES);
     setExtraPostedEntries([]);
-    setLiveTrialBalance([]);
-    setCloseStatus(DEMO_CLOSE_STATUS);
+    setDiagnosis(DEMO_CLOSE_STATUS);
     setBankLines(DEMO_BANK_LINES);
     setCustomers(DEMO_CUSTOMERS);
     setVendors(DEMO_VENDORS);
@@ -359,46 +501,196 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setOcrDocuments(DEMO_OCR_DOCUMENTS);
     setRuleProposals(DEMO_RULE_PROPOSALS);
     setAuditLog(DEMO_AUDIT_LOG);
+  }, [putReads]);
+
+  const keepConfig = useCallback((next: ApiConfig) => {
+    configRef.current = next;
+    setApiConfig(next);
+    try {
+      // SECURITY: Never persist bearer token to localStorage.
+      localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify(serializeApiConfigForStorage(next)));
+    } catch {
+      // ignore storage quota errors
+    }
   }, []);
 
   const updateApiConfig = useCallback(
     (patch: Partial<ApiConfig>) => {
-      setApiConfig((prev) => {
-        const next: ApiConfig = { ...prev, ...patch };
-        if (patch.mode === 'live' && prev.mode !== 'live') {
-          if (!isUuid(next.entityId)) {
-            next.entityId = '';
-          }
-          resetToLiveEmptyState();
-        } else if (patch.mode === 'demo' && prev.mode !== 'demo') {
-          if (!DEMO_ENTITIES.some((e) => e.entity_id === next.entityId)) {
-            next.entityId = DEMO_ENTITIES[0].entity_id;
-          }
-          restoreDemoState();
+      const prev = configRef.current;
+      const next: ApiConfig = { ...prev, ...patch };
+      if (patch.mode === 'live' && prev.mode !== 'live') {
+        if (!isUuid(next.entityId)) {
+          next.entityId = '';
         }
-        try {
-          // SECURITY: Never persist bearer token to localStorage.
-          localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify(serializeApiConfigForStorage(next)));
-        } catch {
-          // ignore storage quota errors
+        resetToLiveEmptyState();
+      } else if (patch.mode === 'demo' && prev.mode !== 'demo') {
+        if (!DEMO_ENTITIES.some((e) => e.entity_id === next.entityId)) {
+          next.entityId = DEMO_ENTITIES[0].entity_id;
         }
-        return next;
-      });
+        restoreDemoState();
+      } else if (next.mode === 'live' && connectionOf(prev) !== connectionOf(next)) {
+        // Another server or another person: nothing on screen is theirs, the entities included.
+        resetToLiveEmptyState();
+        // Nor is the entity they had chosen. With no session before, it is the one this browser remembered.
+        if (patch.entityId === undefined && (prev.useGatewayCookie || prev.token.trim())) next.entityId = '';
+      } else if (next.mode === 'live' && prev.entityId !== next.entityId) {
+        clearEntityRows();
+      }
+      const live = prev.mode === 'live' || next.mode === 'live';
+      if (live && (prev.mode !== next.mode || prev.entityId !== next.entityId || connectionOf(prev) !== connectionOf(next))) newReading();
+      keepConfig(next);
     },
-    [resetToLiveEmptyState, restoreDemoState],
+    [clearEntityRows, keepConfig, newReading, resetToLiveEmptyState, restoreDemoState],
+  );
+
+  /**
+   * A session ends, whoever says it: the person here or in another tab, the browser, or the API with a 401. Neither
+   * what was read nor the entity that was chosen waits for the next one, on screen or in this browser.
+   */
+  const leave = useCallback((reads: ListReads = {}) => {
+    sessionsRef.current++;
+    if (configRef.current.mode !== 'live') return;
+    resetToLiveEmptyState();
+    putReads(reads);
+    newReading();
+    keepConfig({ ...configRef.current, entityId: '' });
+  }, [keepConfig, newReading, putReads, resetToLiveEmptyState]);
+
+  /**
+   * Closes the session of the gateway. Nothing read with it stays on screen, the entities included, nor
+   * enters later: what was on its way belongs to another reading, and until the server answers nothing is
+   * asked with it (`sessionIsClosing`). So the answer of the server clears nothing: by then the screen may
+   * show another server. That holds too when the server cannot be told, since whoever asked is leaving.
+   */
+  const signOut = useCallback((): Promise<ApiExecutionResult> => {
+    const { baseUrl } = configRef.current;
+    const tellOtherTabs = () => {
+      try {
+        localStorage.setItem(SIGNED_OUT_KEY, JSON.stringify([sessionHostOf(baseUrl), Date.now()]));
+        localStorage.removeItem(SIGNED_OUT_KEY);
+      } catch {
+        // ignore storage quota errors
+      }
+    };
+    const closed = logoutGatewaySession(baseUrl).finally(tellOtherTabs);
+    tellOtherTabs();
+    leave();
+    return closed;
+  }, [leave]);
+
+  /** The other two ways a session of the gateway ends for this page without a request of its own. */
+  useEffect(() => {
+    const withCookie = () => configRef.current.useGatewayCookie;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== SIGNED_OUT_KEY || !event.newValue || !withCookie()) return;
+      if ((JSON.parse(event.newValue) as unknown[])[0] !== sessionHostOf(configRef.current.baseUrl)) return;
+      leave();
+      if (configRef.current.mode === 'live') notify('La sesión se cerró en otra pestaña.', 'info');
+    };
+    // «Back» after signing in again brings this page as it was, and somebody else may hold the cookie now.
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && withCookie()) leave();
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [leave, notify]);
+
+  /**
+   * The API answered 401 to what was asked with that session: it is no longer valid, so nothing read with it
+   * stays, whatever the other requests answered. Unless it was renewed since for the same person.
+   */
+  const sessionEnded = useCallback(
+    (asked: Asked) => {
+      if (configRef.current.token !== asked.config.token) {
+        if (asked.reading === readingRef.current) notify('La sesión se renovó mientras se consultaba. Sincroniza otra vez.', 'info');
+        return;
+      }
+      leave(NOTHING_READ);
+      notify('La sesión terminó o ya no es válida, y lo que se había leído con ella se retiró. Inicia sesión y sincroniza otra vez.', 'error');
+    },
+    [leave, notify],
+  );
+
+  /**
+   * The API refused a route. What goes is what was read under it: of the entity it was asked for, everything, since a
+   * row may name another list. With another entity on screen, only the lists of the firm, which stay from one entity to
+   * the next: the rows of this one were read apart, and the refusal says nothing of them.
+   */
+  const listsRefused = useCallback(
+    (asked: Asked, path: string, permissions?: readonly string[]) => {
+      const sameEntity = asked.config.entityId === configRef.current.entityId;
+      const refused = listsOfRoute(path, permissions).filter((list) => sameEntity || OF_THE_FIRM.includes(list));
+      for (const list of refused) {
+        const answer = answersRef.current.get(list);
+        if (answer) answer.ok = false;
+      }
+      const lost = refused.filter((list) => wasRead(readsRef.current[list]));
+      if (lost.length === 0) return;
+      const names = lost.map(nameOf).join(', ');
+      if (sameEntity) resetToLiveEmptyState();
+      else {
+        putReads({ ...readsRef.current, ...Object.fromEntries(lost.map((list) => [list, 'failed'])) });
+        if (lost.includes('entities')) setEntities([]);
+        if (lost.includes('webhooks')) setWebhooks([]);
+        if (lost.includes('integrations')) setIntegrations([]);
+      }
+      newReading(false);
+      notify(
+        sameEntity
+          ? `La API ya no te permite leer: ${names}. Se retiró lo leído; sincroniza para ver lo que sí puedes consultar.`
+          : `La API ya no te permite leer: ${names}. Se retiró de la pantalla.`,
+        'warning',
+      );
+    },
+    [newReading, notify, putReads, resetToLiveEmptyState],
+  );
+
+  const accessAfter = useCallback(
+    (asked: Asked, path: string, status: number, permissions?: readonly string[]): number | null => {
+      const now = configRef.current;
+      const shown = asked.reading === readingRef.current;
+      const sameSession = asked.session === sessionsRef.current && sessionOf(asked.config) === sessionOf(now);
+      if (sameSession && asked.config.mode === 'live' && now.mode === 'live' && path.startsWith('/v1/')) {
+        if (status === 401) sessionEnded(asked);
+        else if (status === 403) listsRefused(asked, path, permissions);
+      }
+      return shown ? readingRef.current : null;
+    },
+    [listsRefused, sessionEnded],
   );
 
   const setActiveEntityId = useCallback(
     (id: string) => {
+      const { mode, entityId } = configRef.current;
       updateApiConfig({ entityId: id });
+      if (mode === 'live' && entityId !== id) notify('Cambiaste de entidad. Sincroniza para ver sus datos.', 'info');
     },
-    [updateApiConfig],
+    [notify, updateApiConfig],
   );
 
+  // With real data an id that is not in the list is no entity known here: its rows never get the name and RFC of the first one.
   const activeEntity = useMemo(
-    () => entities.find((e) => e.entity_id === apiConfig.entityId) ?? entities[0] ?? EMPTY_LIVE_ENTITY,
-    [entities, apiConfig.entityId],
+    () =>
+      entities.find((e) => e.entity_id === apiConfig.entityId) ??
+      (apiConfig.mode === 'live' ? undefined : entities[0]) ??
+      EMPTY_LIVE_ENTITY,
+    [entities, apiConfig.entityId, apiConfig.mode],
   );
+
+  /**
+   * The state of the close, with what the portfolio says of its period. That is read from the portfolio each time and
+   * kept nowhere else, so it goes with it when the API refuses it, before or after the diagnosis (MNE-001-1440).
+   */
+  const closeStatus = useMemo<PeriodCloseStatus>(() => {
+    const period = apiConfig.mode === 'live' ? activeEntity.current_period : null;
+    return period?.id && period.id === diagnosis.period_id
+      ? { ...diagnosis, period_name: period.name || diagnosis.period_name, period_status: period.status || diagnosis.period_status }
+      : diagnosis;
+  }, [activeEntity, apiConfig.mode, diagnosis]);
 
   const bankAccounts = useMemo(
     () =>
@@ -417,7 +709,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Dynamically reflect newly posted entries / approved AI drafts into the Trial Balance (demo only)
   const trialBalance = useMemo<TrialBalanceRow[]>(() => {
     if (apiConfig.mode === 'live') {
-      return liveTrialBalance;
+      return [];
     }
     const map = new Map<string, TrialBalanceRow>();
     for (const row of DEMO_TRIAL_BALANCE) {
@@ -427,8 +719,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       for (const line of je.lines) {
         const existing = map.get(line.account_code);
         if (existing) {
-          existing.debit_total += line.debit;
-          existing.credit_total += line.credit;
+          existing.debit_total += demoNumber(line.debit);
+          existing.credit_total += demoNumber(line.credit);
           existing.ending_balance = existing.beginning_balance + existing.debit_total - existing.credit_total;
         } else {
           const acc = accounts.find((a) => a.code === line.account_code);
@@ -437,42 +729,79 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             account_name: line.account_name,
             account_type: acc?.account_type ?? 'expense',
             beginning_balance: 0,
-            debit_total: line.debit,
-            credit_total: line.credit,
-            ending_balance: line.debit - line.credit,
+            debit_total: demoNumber(line.debit),
+            credit_total: demoNumber(line.credit),
+            ending_balance: demoNumber(minus(line.debit, line.credit)),
           });
         }
       }
     }
     return Array.from(map.values()).sort((a, b) => a.account_code.localeCompare(b.account_code));
-  }, [apiConfig.mode, liveTrialBalance, extraPostedEntries, accounts]);
+  }, [apiConfig.mode, extraPostedEntries, accounts]);
 
+  /**
+   * Reads everything again. After it the screen holds only what this sync read: a list that was refused, or that
+   * could not be read because the network or the server failed, is empty and named as not read. A failure is no
+   * withdrawal of access, but the console is not told whose session the cookie is, so it cannot vouch for rows
+   * of an earlier reading. When a list that was on screen is lost, or the entity is no longer one of this
+   * person's, the pages start over: no viewer, form or answer keeps a copy of it (MNE-001-1440).
+   *
+   * Its rows enter only while they are those of the last sync, for the entity and the session on screen. What its
+   * answers say of the access is heard also after that (`accessAfter`).
+   */
   const syncFromLiveApi = useCallback(async () => {
-    if (apiConfig.mode !== 'live') {
+    const asked = asking();
+    if (asked.config.mode !== 'live') {
       notify('Estás en Modo Demo Sandbox. Activa "API en Vivo" en Conexión y Ajustes para sincronizar con tu servidor.', 'info');
       return;
     }
+    if (sessionIsClosing(asked.config)) {
+      notify(SESSION_IS_CLOSING, 'info');
+      return;
+    }
+    const sync = ++lastSync.current;
+    setSyncs(sync);
+    answersRef.current = new Map();
     setLiveSyncing(true);
     try {
-      let effectiveConfig = apiConfig;
-      let synced = 0;
+      let target = targetRef.current;
+      let refused = false;
+      const outdated = () => refused || sync !== lastSync.current || target !== targetRef.current;
+      const rowsOf = (res: ApiExecutionResult): ApiRow[] => {
+        const data = (res.data as { data?: unknown } | null)?.data;
+        return res.ok && Array.isArray(data) ? (data as ApiRow[]) : [];
+      };
 
-      const portRes = await executeMnemosineRequest(apiConfig, 'GET', '/v1/portfolio', undefined, undefined, {
-        includeEntityHeader: false,
-      });
-      let liveEntities: PortfolioEntity[] = [];
-      if (portRes.ok && Array.isArray((portRes.data as { data?: unknown })?.data)) {
-        liveEntities = (portRes.data as { data: PortfolioEntity[] }).data;
-        setEntities(liveEntities);
-        synced++;
-        if (
-          liveEntities.length > 0 &&
-          (!effectiveConfig.entityId || !liveEntities.some((e) => e.entity_id === effectiveConfig.entityId))
-        ) {
-          effectiveConfig = { ...effectiveConfig, entityId: liveEntities[0].entity_id };
-          updateApiConfig({ entityId: liveEntities[0].entity_id });
-        }
+      /** One read. What its answer says of the access is applied at once, without waiting for the others, and also when it comes late. */
+      const ask = async (as: Asked, path: string, query?: Record<string, string>, ofTheEntity = true) => {
+        const res = await executeMnemosineRequest(as.config, 'GET', path, undefined, query, { includeEntityHeader: ofTheEntity });
+        accessAfter(as, path, res.status);
+        // With no session there is nothing to go on with, also when a renewed one keeps what was read.
+        if (res.status === 401) refused = true;
+        if (!outdated()) for (const list of listsOfRoute(path)) answersRef.current.set(list, res);
+        return res;
+      };
+
+      const portRes = await ask(asked, '/v1/portfolio', undefined, false);
+      if (outdated()) return;
+      const entitiesRead = readOf(portRes, 'whole');
+      const liveEntities = rowsOf(portRes).map(entityFromApi);
+      const stillTheirs = liveEntities.some((e) => e.entity_id === asked.config.entityId);
+      if (Object.values(readsRef.current).some(wasRead) && (wasRead(entitiesRead) ? !stillTheirs : wasRead(readsRef.current.entities))) {
+        resetToLiveEmptyState();
+        newReading(false);
       }
+      // Its read is recorded as it is shown, before the rest: a refusal takes back only what is recorded, and with
+      // another entity on screen this sync says no more.
+      putReads({ ...readsRef.current, entities: entitiesRead });
+      setEntities(liveEntities);
+      if (liveEntities.length > 0 && !stillTheirs) {
+        updateApiConfig({ entityId: liveEntities[0].entity_id });
+        target = targetRef.current;
+      }
+      // The one in force: with the entity just chosen, and the token if it was renewed meanwhile.
+      const effective = asking();
+      const effectiveConfig = effective.config;
 
       const [
         accRes,
@@ -490,133 +819,108 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         qRes,
         whRes,
         intRes,
-        tbRes,
       ] = await Promise.all([
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/accounts', undefined, { per_page: '100' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/journal-entries', undefined, { per_page: '50' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/fiscal-periods'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/customers', undefined, { per_page: '100' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/vendors', undefined, { per_page: '100' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/invoices', undefined, { per_page: '100' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/bills', undefined, { per_page: '100' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/xml/pre-registrations'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/xml/processing-rules'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/payroll/employees'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/payroll/pay-periods'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/ai/drafts'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/ai/questions'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/webhooks', undefined, undefined, {
-          includeEntityHeader: false,
-        }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/admin/integrations', undefined, undefined, {
-          includeEntityHeader: false,
-        }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/reports/trial-balance'),
+        ask(effective, '/v1/accounts', { per_page: '100' }),
+        ask(effective, '/v1/journal-entries', { per_page: '50' }),
+        ask(effective, '/v1/fiscal-periods'),
+        ask(effective, '/v1/customers', { per_page: '100' }),
+        ask(effective, '/v1/vendors', { per_page: '100' }),
+        ask(effective, '/v1/invoices', { per_page: '100' }),
+        ask(effective, '/v1/bills', { per_page: '100' }),
+        ask(effective, '/v1/xml/pre-registrations'),
+        ask(effective, '/v1/xml/processing-rules'),
+        ask(effective, '/v1/payroll/employees'),
+        ask(effective, '/v1/payroll/pay-periods'),
+        ask(effective, '/v1/ai/drafts'),
+        ask(effective, '/v1/ai/questions'),
+        ask(effective, '/v1/webhooks', undefined, false),
+        ask(effective, '/v1/admin/integrations', undefined, false),
       ]);
-
-      if (accRes.ok && Array.isArray((accRes.data as { data?: unknown })?.data)) {
-        setAccounts((accRes.data as { data: AccountItem[] }).data);
-        synced++;
-      }
-      if (jeRes.ok && Array.isArray((jeRes.data as { data?: unknown })?.data)) {
-        setJournalEntries((jeRes.data as { data: JournalEntry[] }).data);
-        synced++;
-      }
-      if (custRes.ok && Array.isArray((custRes.data as { data?: unknown })?.data)) {
-        setCustomers((custRes.data as { data: CustomerParty[] }).data);
-        synced++;
-      }
-      if (vendRes.ok && Array.isArray((vendRes.data as { data?: unknown })?.data)) {
-        setVendors((vendRes.data as { data: VendorParty[] }).data);
-        synced++;
-      }
-      if (invRes.ok && Array.isArray((invRes.data as { data?: unknown })?.data)) {
-        setInvoices((invRes.data as { data: CustomerInvoice[] }).data);
-        synced++;
-      }
-      if (billRes.ok && Array.isArray((billRes.data as { data?: unknown })?.data)) {
-        setBills((billRes.data as { data: VendorBill[] }).data);
-        synced++;
-      }
-      if (preRes.ok && Array.isArray((preRes.data as { data?: unknown })?.data)) {
-        setCfdiPreRegs((preRes.data as { data: CfdiPreRegistration[] }).data);
-        synced++;
-      }
-      if (rulesRes.ok && Array.isArray((rulesRes.data as { data?: unknown })?.data)) {
-        setXmlRules((rulesRes.data as { data: XmlProcessingRule[] }).data);
-        synced++;
-      }
-      if (empRes.ok && Array.isArray((empRes.data as { data?: unknown })?.data)) {
-        setEmployees((empRes.data as { data: EmployeeRecord[] }).data);
-        synced++;
-      }
-      if (payPeriodsRes.ok && Array.isArray((payPeriodsRes.data as { data?: unknown })?.data)) {
-        setPayPeriods((payPeriodsRes.data as { data: PayPeriodItem[] }).data);
-        synced++;
-      }
-      if (draftsRes.ok && Array.isArray((draftsRes.data as { data?: unknown })?.data)) {
-        setAiDrafts((draftsRes.data as { data: AiDraftItem[] }).data);
-        synced++;
-      }
-      if (qRes.ok && Array.isArray((qRes.data as { data?: unknown })?.data)) {
-        setAiQuestions((qRes.data as { data: AiQuestionItem[] }).data);
-        synced++;
-      }
-      if (whRes.ok && Array.isArray((whRes.data as { data?: unknown })?.data)) {
-        setWebhooks((whRes.data as { data: WebhookSubscription[] }).data);
-        synced++;
-      }
-      if (intRes.ok && Array.isArray((intRes.data as { data?: unknown })?.data)) {
-        setIntegrations((intRes.data as { data: AdminIntegrationItem[] }).data);
-        synced++;
-      }
-      if (tbRes.ok && Array.isArray((tbRes.data as { data?: unknown })?.data)) {
-        setLiveTrialBalance((tbRes.data as { data: TrialBalanceRow[] }).data);
-        synced++;
-      }
+      if (outdated()) return;
+      /** What was read goes on screen, less what was refused since. */
+      const show = () => {
+        const reads: ListReads = {
+          entities: readOf(portRes, 'whole'),
+          accounts: readOf(accRes, 'paged'),
+          entries: readOf(jeRes, 'paged'),
+          customers: readOf(custRes, 'paged'),
+          vendors: readOf(vendRes, 'paged'),
+          invoices: readOf(invRes, 'paged'),
+          bills: readOf(billRes, 'paged'),
+          preRegs: readOf(preRes, 'paged'),
+          rules: readOf(rulesRes, 'whole'),
+          employees: readOf(empRes, 'whole'),
+          payPeriods: readOf(payPeriodsRes, PAY_PERIODS_LIMIT),
+          drafts: readOf(draftsRes, DRAFTS_LIMIT),
+          questions: readOf(qRes, 'whole'),
+          webhooks: readOf(whRes, 'whole'),
+          integrations: readOf(intRes, 'whole'),
+        };
+        if ((Object.keys(reads) as ListName[]).some((list) => wasRead(readsRef.current[list]) && !wasRead(reads[list]))) newReading(false);
+        putReads(reads);
+        setEntities(rowsOf(portRes).map(entityFromApi));
+        const [liveAccounts, liveCustomers, liveVendors] = [accRes, custRes, vendRes].map(rowsOf);
+        setAccounts(liveAccounts as unknown as AccountItem[]);
+        setJournalEntries(rowsOf(jeRes).map(entryFromApi));
+        setCustomers(liveCustomers.map((row) => partyFromApi<CustomerParty>(row)));
+        setVendors(liveVendors.map((row) => partyFromApi<VendorParty>(row)));
+        setInvoices(rowsOf(invRes).map((row) => invoiceFromApi(row, liveCustomers)));
+        setBills(rowsOf(billRes).map((row) => billFromApi(row, liveVendors)));
+        setCfdiPreRegs(rowsOf(preRes).map((row) => preRegistrationFromApi(row, liveAccounts as unknown as AccountItem[])));
+        setXmlRules(rowsOf(rulesRes).map((row) => ruleFromApi(row, liveAccounts as unknown as AccountItem[])));
+        setEmployees(rowsOf(empRes).map(employeeFromApi));
+        setPayPeriods(rowsOf(payPeriodsRes).map(payPeriodFromApi));
+        setAiDrafts(rowsOf(draftsRes).map(draftFromApi));
+        setAiQuestions(rowsOf(qRes).map(questionFromApi));
+        setWebhooks(rowsOf(whRes).map(webhookFromApi));
+        setIntegrations(rowsOf(intRes) as unknown as AdminIntegrationItem[]);
+      };
+      show();
+      // Until its own answer comes, the state of the close is not known.
+      setDiagnosis(EMPTY_LIVE_CLOSE_STATUS);
 
       // Sync real fiscal period close status instead of keeping demo period_id
-      const livePeriods =
-        periodsRes.ok && Array.isArray((periodsRes.data as { data?: unknown })?.data)
-          ? (periodsRes.data as { data: Array<{ id: string; name?: string; status?: string }> }).data
-          : [];
-      const activeLiveEnt = liveEntities.find((e) => e.entity_id === effectiveConfig.entityId) ?? liveEntities[0];
-      const targetPeriodId =
-        activeLiveEnt?.current_period?.id ??
-        livePeriods.find((p) => p.status === 'open')?.id ??
-        livePeriods[0]?.id;
+      const known = rowsOf(portRes).map(entityFromApi);
+      const currentPeriod = (known.find((e) => e.entity_id === effectiveConfig.entityId) ?? known[0])?.current_period;
+      const livePeriods = rowsOf(periodsRes);
+      const targetPeriodId = currentPeriod?.id ?? ((livePeriods.find((p) => p.status === 'open') ?? livePeriods[0])?.id as string | undefined);
       if (isUuid(targetPeriodId)) {
-        const closeRes = await executeMnemosineRequest(
-          effectiveConfig,
-          'GET',
-          `/v1/fiscal-periods/${targetPeriodId}/close-status`,
-        );
+        const shownIn = readingRef.current;
+        const closeRes = await ask(effective, `/v1/fiscal-periods/${targetPeriodId}/close-status`);
+        if (outdated()) return;
+        // A list refused meanwhile took the others off the screen with it.
+        if (shownIn !== readingRef.current) show();
+        // What the portfolio says of the period is not copied here (`closeStatus`): only what the list of periods says.
         if (closeRes.ok && (closeRes.data as { data?: PeriodCloseStatus })?.data) {
-          setCloseStatus((closeRes.data as { data: PeriodCloseStatus }).data);
-          synced++;
+          const listed = rowsOf(periodsRes).find((p) => p.id === targetPeriodId);
+          setDiagnosis(
+            closeStatusFromApi((closeRes.data as { data: ApiRow }).data, {
+              id: targetPeriodId,
+              name: String(listed?.period_name || PERIOD_NOT_NAMED),
+              status: periodStatusFromApi(listed?.status) || NOT_READ,
+            }),
+          );
+          putReads({ ...readsRef.current, close: 'whole' });
         } else {
-          setCloseStatus({
-            ...EMPTY_LIVE_CLOSE_STATUS,
-            period_id: targetPeriodId,
-            period_name: activeLiveEnt?.current_period?.name ?? livePeriods[0]?.name ?? targetPeriodId,
-          });
+          // What the list of periods says is recorded with the diagnosis, and there is none.
+          setDiagnosis({ ...EMPTY_LIVE_CLOSE_STATUS, period_id: targetPeriodId });
+          putReads({ ...readsRef.current, close: 'failed' });
         }
-      } else {
-        setCloseStatus(EMPTY_LIVE_CLOSE_STATUS);
       }
 
+      const synced = Object.values(readsRef.current).filter(wasRead).length;
       if (synced > 0) {
         notify(`Sincronizado con Mnemosine API (${synced} módulos actualizados).`, 'success');
       } else {
         notify(
-          `No se pudo sincronizar con ${apiConfig.baseUrl || 'mismo origen'}: ${portRes.error || accRes.error || 'verifica sesión del Gateway / credenciales'}`,
+          `No se pudo sincronizar con ${asked.config.baseUrl || 'mismo origen'}: ${portRes.error || accRes.error || 'verifica sesión del Gateway / credenciales'}`,
           'error',
         );
       }
     } finally {
-      setLiveSyncing(false);
+      if (sync === lastSync.current) setLiveSyncing(false);
     }
-  }, [apiConfig, notify, updateApiConfig]);
+  }, [accessAfter, asking, newReading, notify, putReads, resetToLiveEmptyState, updateApiConfig]);
 
   const addAccount = useCallback(
     async (acc: Omit<AccountItem, 'id'>) => {
@@ -655,8 +959,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const found = accounts.find((a) => a.code === l.account_code);
               return {
                 account_id: found?.id ?? l.account_code,
-                debit_amount: l.debit > 0 ? l.debit.toFixed(2) : null,
-                credit_amount: l.credit > 0 ? l.credit.toFixed(2) : null,
+                debit_amount: isPositive(l.debit) ? centsText(l.debit) : null,
+                credit_amount: isPositive(l.credit) ? centsText(l.credit) : null,
                 description: l.memo,
               };
             }),
@@ -741,7 +1045,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resolveBlockerDemo = useCallback(
     (code: string) => {
-      setCloseStatus((prev) => {
+      if (!onlyInDemo()) return;
+      setDiagnosis((prev) => {
         const target = prev.blockers.find((b) => b.code === code);
         if (!target) return prev;
         const remaining = prev.blockers.filter((b) => b.code !== code);
@@ -762,7 +1067,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       notify('Bloqueo marcado como resuelto para evaluar el diagnóstico de cierre.', 'info');
     },
-    [notify],
+    [notify, onlyInDemo],
   );
 
   const runPeriodClose = useCallback(
@@ -787,7 +1092,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
       const nextStatus = mode === 'soft' ? 'soft_closed' : 'hard_closed';
-      setCloseStatus((prev) => ({ ...prev, period_status: nextStatus }));
+      setDiagnosis((prev) => ({ ...prev, period_status: nextStatus }));
       setEntities((prev) =>
         prev.map((e) =>
           e.entity_id === activeEntity.entity_id && e.current_period
@@ -807,21 +1112,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const matchBankLine = useCallback(
     (id: string, entryRef: string) => {
+      if (!onlyInDemo()) return;
       setBankLines((prev) =>
         prev.map((l) => (l.id === id ? { ...l, match_status: 'matched', matched_entry: entryRef, confidence: 1 } : l)),
       );
       notify(`Movimiento bancario cotejado con ${entryRef} (MNE-FUN-073).`);
     },
-    [notify],
+    [notify, onlyInDemo],
   );
 
   const importBankLines = useCallback(
     (lines: Omit<BankStatementLine, 'id'>[]) => {
+      if (!onlyInDemo()) return;
       const created = lines.map((l, idx) => ({ ...l, id: `bnk-imp-${Date.now()}-${idx}` }));
       setBankLines((prev) => [...created, ...prev]);
       notify(`${created.length} movimiento(s) importados al staging bancario sin tocar el mayor (MNE-FUN-066).`, 'info');
     },
-    [notify],
+    [notify, onlyInDemo],
   );
 
   const postInvoice = useCallback(
@@ -900,33 +1207,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return;
         }
       }
+      // What the receipt does not say of itself is not looked for elsewhere in the file: it would be of somebody else.
       const parsed = parseRealCfdiXml(xmlText);
-      const uuidMatch = xmlText.match(/UUID="([^"]+)"/i);
-      const rfcMatch = xmlText.match(/Emisor[^>]*Rfc="([^"]+)"/i);
-      const nombreMatch = xmlText.match(/Emisor[^>]*Nombre="([^"]+)"/i);
-      const totalMatch = xmlText.match(/Total="([0-9.]+)"/i);
-      const metodoMatch = xmlText.match(/MetodoPago="(PUE|PPD)"/i);
-      const tipoMatch = xmlText.match(/TipoDeComprobante="(I|E|P|N)"/i);
-
+      if (!Object.entries(parsed).some(([datum, value]) => datum !== 'xml_raw' && value !== undefined)) {
+        notify('No se pudo leer el archivo como un CFDI: no se incorporó nada. Revisa que sea el XML completo.', 'error');
+        return;
+      }
       const newPre: CfdiPreRegistration = {
         ...parsed,
         id: `pre-${Date.now()}`,
-        uuid: parsed.uuid || uuidMatch?.[1] || generateIdempotencyKey().toUpperCase(),
-        tipo_comprobante: parsed.tipo_comprobante || (tipoMatch?.[1] as 'I' | 'E' | 'P' | 'N') || 'I',
-        emisor_rfc: parsed.emisor_rfc || rfcMatch?.[1] || 'XAXX010101000',
-        emisor_nombre: parsed.emisor_nombre || nombreMatch?.[1] || 'Emisor extraído de XML CFDI 4.0',
-        fecha: parsed.fecha || new Date().toISOString().slice(0, 10),
-        total: parsed.total ?? (totalMatch ? parseFloat(totalMatch[1]) : 11600),
-        moneda: parsed.moneda || 'MXN',
-        metodo_pago: parsed.metodo_pago || (metodoMatch?.[1] as 'PUE' | 'PPD') || 'PUE',
+        // What the receipt does not say stays blank: its UUID, its day, its currency or its method.
+        uuid: parsed.uuid || '',
+        version_cfdi: parsed.version_cfdi || '',
+        tipo_comprobante: parsed.tipo_comprobante || '',
+        emisor_rfc: parsed.emisor_rfc || '',
+        emisor_nombre: parsed.emisor_nombre || '',
+        fecha: parsed.fecha || '',
+        total: parsed.total ?? NaN,
+        moneda: parsed.moneda || '',
+        metodo_pago: parsed.metodo_pago || '',
         xml_raw: xmlText,
         suggested_account: '6015-01 · Servicios Tecnológicos y Nube',
         classification_reason: 'XML parseado como dato no confiable (nunca instrucción); clasificado en bandeja para revisión humana (MNE-FUN-142).',
         confidence: 0.91,
-        status: 'pending',
+        status: 'ready',
+        requires_approval: true,
+        approval_status: 'pending',
       };
       setCfdiPreRegs((prev) => [newPre, ...prev]);
-      notify(`CFDI ${newPre.uuid.slice(0, 13)}… incorporado a pre-registros para revisión (MNE-FUN-142).`);
+      notify(`CFDI ${newPre.uuid ? `${newPre.uuid.slice(0, 13)}…` : 'sin UUID'} incorporado a pre-registros para revisión (MNE-FUN-142).`);
     },
     [apiConfig, notify],
   );
@@ -949,7 +1258,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return;
         }
       }
-      setCfdiPreRegs((prev) => prev.map((p) => (p.id === id ? { ...p, status: decision } : p)));
+      setCfdiPreRegs((prev) =>
+        prev.map((p) => (p.id !== id ? p : { ...p, approval_status: decision, status: decision === 'rejected' ? 'rejected' : p.status })),
+      );
       notify(
         decision === 'approved'
           ? 'Pre-registro CFDI aprobado y listo para procesarse en contabilidad.'
@@ -1014,7 +1325,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const target = aiDrafts.find((d) => d.id === id);
       setAiDrafts((prev) => prev.map((d) => (d.id === id ? { ...d, status: decision } : d)));
       if (decision === 'approved' && target) {
-        const total = target.lines.reduce((acc, l) => acc + l.debit, 0);
+        const total = sumOf(target.lines.map((l) => l.debit));
         const created: JournalEntry = {
           id: `je-ai-${Date.now()}`,
           entry_number: `POL-AI-${String(journalEntries.length + 1).padStart(3, '0')}`,
@@ -1109,7 +1420,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const archiveAccount = useCallback(
     async (id: string) => {
       const target = accounts.find((a) => a.id === id);
-      if (target && Math.abs(target.balance ?? 0) > 0.01) {
+      if (target && toCents(target.balance ?? 0) !== 0n) {
         notify('No se puede archivar una cuenta con saldo distinto de cero (MNE-FUN-005).', 'warning');
         return;
       }
@@ -1249,7 +1560,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const recordInvoicePayment = useCallback(
-    async (id: string, amount: number) => {
+    async (id: string, amount: Amount) => {
       if (apiConfig.mode === 'live') {
         const res = await executeMnemosineRequest(
           apiConfig,
@@ -1267,8 +1578,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setInvoices((prev) =>
         prev.map((i) => {
           if (i.id !== id) return i;
-          const nextBal = Math.max(0, Number((i.balance_due - amount).toFixed(2)));
-          return { ...i, balance_due: nextBal, status: nextBal === 0 ? 'paid' : 'partial' };
+          const left = minus(i.balance_due, amount);
+          return isPositive(left) ? { ...i, balance_due: left, status: 'partial' } : { ...i, balance_due: 0, status: 'paid' };
         }),
       );
       notify('Cobro registrado y saldo CxC actualizado; listo para REP si es PPD (POST /v1/invoices/:id/payments).');
@@ -1317,7 +1628,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const recordBillPayment = useCallback(
-    async (id: string, amount: number) => {
+    async (id: string, amount: Amount) => {
       if (apiConfig.mode === 'live') {
         const targetBill = bills.find((b) => b.id === id);
         const matchedVendor = targetBill
@@ -1350,8 +1661,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setBills((prev) =>
         prev.map((b) => {
           if (b.id !== id) return b;
-          const nextBal = Math.max(0, Number((b.balance_due - amount).toFixed(2)));
-          return { ...b, balance_due: nextBal, status: nextBal === 0 ? 'paid' : b.status };
+          const left = minus(b.balance_due, amount);
+          return isPositive(left) ? { ...b, balance_due: left } : { ...b, balance_due: 0, status: 'paid' };
         }),
       );
       notify('Pago a proveedor aplicado y saldo CxP actualizado (POST /v1/bills/payments).');
@@ -1372,34 +1683,74 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return;
         }
       }
-      const base = Number((item.total / 1.16).toFixed(2));
-      const iva = Number((item.total - base).toFixed(2));
+      if (!isAmount(item.total)) {
+        notify('El documento no informa su total: no se generó ninguna póliza.', 'warning');
+        return;
+      }
+      // Each line goes to the cent, as the journal shows it, and what the rounding leaves stays in the expense: a line
+      // rounded apart from the others left the debits a cent over the credit.
+      const total = centsText(item.total);
+      const iva = centsText(item.iva_desglosado ?? 0);
+      const base = minus(total, iva);
+      if ([iva, base].some((amount) => toCents(amount)! < 0n)) {
+        notify('El IVA del documento no cabe en su total: no se generó ninguna póliza.', 'warning');
+        return;
+      }
+      // The entry of a purchase is of an invoice with its day, its currency and an amount, and IVA goes to one account or
+      // another by its method. None of them is supposed when the document does not say it.
+      const missing = [
+        !item.fecha && 'su fecha',
+        !item.moneda && 'su moneda',
+        !item.tipo_comprobante && 'su tipo',
+        isPositive(iva) && !item.metodo_pago && 'si se paga en una exhibición o en parcialidades (PUE o PPD)',
+      ].filter(Boolean);
+      if (missing.length > 0) {
+        notify(`El documento no informa ${missing.join(', ')}: no se generó ninguna póliza.`, 'warning');
+        return;
+      }
+      if (item.xml_raw && item.tipo_comprobante !== 'I') {
+        notify('La demostración sólo tiene póliza para un CFDI de ingreso: no se generó ninguna póliza.', 'warning');
+        return;
+      }
+      // Only IVA has an account here. What the document transfers of another tax, does not tell apart, withholds or
+      // charges for a state goes to none: which one is a matter of criterion, so it is not simulated (MNE-001-1440).
+      const states = (amount: Amount | undefined) => amount !== undefined && toCents(amount) !== 0n;
+      const unplaced = [
+        toCents(item.iva ?? 0) !== toCents(item.iva_desglosado ?? 0) && 'traslados que no son IVA o que no se identifican',
+        states(item.retenciones) && 'impuestos retenidos',
+        (states(item.locales_trasladados) || states(item.locales_retenidos)) && 'impuestos locales',
+      ].filter(Boolean);
+      if (unplaced.length > 0) {
+        notify(`El documento trae ${unplaced.join(', ')}: la demostración no tiene cuenta para eso y no se generó ninguna póliza.`, 'warning');
+        return;
+      }
+      // Without a stated tax, the entry has none: the whole total goes to the expense.
       const ivaAcc = item.metodo_pago === 'PUE' ? { code: '1180-01', name: 'IVA Acreditable Pagado' } : { code: '1190-01', name: 'IVA Pendiente de Acreditar (PPD)' };
       const je: JournalEntry = {
         id: `je-cfdi-${Date.now()}`,
         entry_number: `POL-CFDI-${String(journalEntries.length + 1).padStart(3, '0')}`,
         entry_date: item.fecha,
-        description: `CFDI ${item.uuid.slice(0, 8)} · ${item.emisor_nombre} (${item.metodo_pago})`,
+        description: `CFDI ${item.uuid.slice(0, 8) || 'sin UUID'} · ${item.emisor_nombre || item.emisor_rfc || 'emisor no informado'} (${item.metodo_pago || 'método no informado'})`,
         status: 'posted',
         source: 'cfdi',
-        total_debit: item.total,
-        total_credit: item.total,
+        total_debit: total,
+        total_credit: total,
         currency_code: item.moneda,
         lines: [
           { account_code: '6015-01', account_name: 'Servicios Tecnológicos y Nube', debit: base, credit: 0 },
-          { account_code: ivaAcc.code, account_name: ivaAcc.name, debit: iva, credit: 0 },
-          { account_code: '2010-01', account_name: 'Proveedores Nacionales (Control CxP)', debit: 0, credit: item.total },
+          ...(isPositive(iva) ? [{ account_code: ivaAcc.code, account_name: ivaAcc.name, debit: iva, credit: 0 }] : []),
+          { account_code: '2010-01', account_name: 'Proveedores Nacionales (Control CxP)', debit: 0, credit: total },
         ],
       };
       setJournalEntries((prev) => [je, ...prev]);
       setExtraPostedEntries((prev) => [...prev, je]);
-      notify(`CFDI procesado en libro mayor como ${je.entry_number} (${item.metodo_pago} -> ${ivaAcc.code}).`);
+      notify(`CFDI procesado en libro mayor como ${je.entry_number} (${isPositive(iva) ? `${item.metodo_pago} -> ${ivaAcc.code}` : 'sin partida de IVA: el documento no lo traslada o no lo informa'}).`);
     },
     [apiConfig, cfdiPreRegs, journalEntries.length, notify],
   );
 
-  const bulkApproveCfdiPreRegs = useCallback(async () => {
-    const pendingIds = cfdiPreRegs.filter((p) => p.status === 'pending').map((p) => p.id);
+  const bulkApproveCfdiPreRegs = useCallback(async (documents: readonly CfdiPreRegistration[]) => {
+    const pendingIds = documents.filter(awaitsApproval).map((p) => p.id);
     if (pendingIds.length === 0) {
       notify('No hay pre-registros pendientes por aprobar.', 'info');
       return;
@@ -1414,9 +1765,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
     }
-    setCfdiPreRegs((prev) => prev.map((p) => (p.status === 'pending' ? { ...p, status: 'approved' } : p)));
+    setCfdiPreRegs((prev) => prev.map((p) => (pendingIds.includes(p.id) ? { ...p, approval_status: 'approved' } : p)));
     notify(`${pendingIds.length} pre-registro(s) CFDI aprobados en lote (POST /v1/xml/pre-registrations/bulk).`);
-  }, [apiConfig, cfdiPreRegs, notify]);
+  }, [apiConfig, notify]);
 
   const addXmlRule = useCallback(
     async (rule: Omit<XmlProcessingRule, 'id'>) => {
@@ -1504,7 +1855,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
       const staff = employees.filter((e) => e.country_code === jurisdiction && e.status === 'active');
-      const gross = Math.round(staff.reduce((s, e) => s + e.annual_salary / 24, 0)) || 95000;
+      const gross = Math.round(staff.reduce((s, e) => s + demoNumber(e.annual_salary) / 24, 0)) || 95000;
       const deductions = Math.round(gross * 0.21);
       const employer = Math.round(gross * 0.16);
       setPayrollRuns((prev) => [
@@ -1595,13 +1946,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addFixedAsset = useCallback(
     (asset: Omit<FixedAssetItem, 'id'>) => {
+      if (!onlyInDemo()) return;
       setFixedAssets((prev) => [{ ...asset, id: `fa-${Date.now()}` }, ...prev]);
       notify(`Activo ${asset.asset_code} agregado en seguimiento (en producción usar CLI: mnemosine asset create).`);
     },
-    [notify],
+    [notify, onlyInDemo],
   );
 
   const runMonthlyDepreciation = useCallback(async () => {
+    if (!onlyInDemo()) return;
     const activeAssets = fixedAssets.filter((a) => a.status === 'active');
     const totalNif = Number(activeAssets.reduce((s, a) => s + a.monthly_dep_nif, 0).toFixed(2));
     if (totalNif <= 0) return;
@@ -1634,7 +1987,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setJournalEntries((prev) => [je, ...prev]);
     setExtraPostedEntries((prev) => [...prev, je]);
     notify(`Depreciación mensual aplicada y contabilizada como ${je.entry_number} (CLI: depreciation run / post).`);
-  }, [activeEntity.currency, fixedAssets, journalEntries.length, notify]);
+  }, [activeEntity.currency, fixedAssets, journalEntries.length, notify, onlyInDemo]);
 
   const dismissAiQuestion = useCallback(
     async (id: string) => {
@@ -1837,6 +2190,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const uploadOcrDocument = useCallback(
     (doc: Omit<OcrDocumentItem, 'id' | 'uploaded_at' | 'uploaded_by'>) => {
+      if (!onlyInDemo()) return;
       const now = new Date().toISOString().replace('T', ' ').slice(0, 16);
       const created: OcrDocumentItem = {
         ...doc,
@@ -1848,11 +2202,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       appendAudit('Perfil 3 · Ingesta PDF / OCR', 'Procesó documento con OCR', created.filename, 'submitted', `Regla aplicada: ${created.matched_rule_name}`);
       notify(`OCR completado para ${created.filename} (${Math.round(created.ocr_confidence * 100)}% confianza). Revisa y turna al Perfil 4.`);
     },
-    [appendAudit, notify],
+    [appendAudit, notify, onlyInDemo],
   );
 
   const submitOcrForApproval = useCallback(
     (id: string) => {
+      if (!onlyInDemo()) return;
       const target = ocrDocuments.find((d) => d.id === id);
       setOcrDocuments((prev) => prev.map((d) => (d.id === id ? { ...d, status: 'pending_approval' } : d)));
       if (target) {
@@ -1860,11 +2215,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       notify('Documento OCR enviado a la bandeja de autorización del Perfil 4.', 'info');
     },
-    [appendAudit, notify, ocrDocuments],
+    [appendAudit, notify, ocrDocuments, onlyInDemo],
   );
 
   const reviewOcrDocument = useCallback(
     (id: string, decision: 'approved' | 'rejected', notes?: string) => {
+      if (!onlyInDemo()) return;
       const target = ocrDocuments.find((d) => d.id === id);
       if (!target) return;
       setOcrDocuments((prev) => prev.map((d) => (d.id === id ? { ...d, status: decision, reviewer_notes: notes } : d)));
@@ -1910,11 +2266,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify(`Documento OCR ${target.filename} rechazado y devuelto al Perfil 3.`, 'warning');
       }
     },
-    [appendAudit, journalEntries.length, notify, ocrDocuments],
+    [appendAudit, journalEntries.length, notify, ocrDocuments, onlyInDemo],
   );
 
   const proposeAutoRule = useCallback(
     (prop: Omit<RuleChangeProposal, 'id' | 'created_at' | 'proposed_by' | 'status'>) => {
+      if (!onlyInDemo()) return;
       const now = new Date().toISOString().replace('T', ' ').slice(0, 16);
       const created: RuleChangeProposal = {
         ...prop,
@@ -1927,11 +2284,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       appendAudit('Perfil 2 · Autoclasificación', 'Propuso regla de autoclasificación bulk', created.rule_name, 'submitted', `Patrón: ${created.match_pattern}`);
       notify(`Regla "${created.rule_name}" enviada al Perfil 4 para autorización.`);
     },
-    [appendAudit, notify],
+    [appendAudit, notify, onlyInDemo],
   );
 
   const reviewRuleProposal = useCallback(
     (id: string, decision: 'approved' | 'rejected', notes?: string) => {
+      if (!onlyInDemo()) return;
       const target = ruleProposals.find((r) => r.id === id);
       if (!target) return;
       setRuleProposals((prev) => prev.map((r) => (r.id === id ? { ...r, status: decision, reviewer_notes: notes } : r)));
@@ -1954,7 +2312,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify(`Regla "${target.rule_name}" rechazada y devuelta al Perfil 2.`, 'warning');
       }
     },
-    [appendAudit, notify, ruleProposals],
+    [appendAudit, notify, onlyInDemo, ruleProposals],
   );
 
   const setFichaValidation = useCallback(
@@ -1969,7 +2327,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const value: AppContextValue = {
     apiConfig,
     updateApiConfig,
+    reading,
+    syncs,
+    signOut,
+    asking,
+    accessAfter,
     liveSyncing,
+    listReads,
+    counted,
     syncFromLiveApi,
     entities,
     activeEntity,
@@ -2067,9 +2432,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider value={value}>
       {children}
       <Snackbar
+        key={toast.number}
         open={toast.open}
         autoHideDuration={4400}
-        onClose={() => setToast((t) => ({ ...t, open: false }))}
+        // The click that raises a notice is also a click away from the one before: it must not take the new one down.
+        onClose={(_, reason) => { if (reason !== 'clickaway') setToast((t) => ({ ...t, open: false })); }}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       >
         <Alert

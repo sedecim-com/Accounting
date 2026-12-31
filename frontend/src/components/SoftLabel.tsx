@@ -7,6 +7,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import { BookOpen } from 'lucide-react';
+import { type Amount, figureOf } from '@/utils/money';
 
 export type LabelColor = 'default' | 'primary' | 'secondary' | 'info' | 'success' | 'warning' | 'error';
 
@@ -224,11 +225,7 @@ export const KnowledgeLinkButton: React.FC<{
   );
 };
 
-export function formatMoney(value: number, currency = 'MXN'): string {
-  return new Intl.NumberFormat('es-MX', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
+/** An amount nobody stated is a dash, and one whose currency nobody stated carries none. */
+export function formatMoney(value: Amount, currency = 'MXN', everyDecimal = false): string {
+  return figureOf(value, 'es-MX', currency, everyDecimal) ?? '—';
 }

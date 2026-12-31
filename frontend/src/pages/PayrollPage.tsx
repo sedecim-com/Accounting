@@ -29,6 +29,8 @@ import { ArrowRight, Banknote, FileDown, Plus, ShieldAlert, UserMinus, Users } f
 import { useApp } from '@/context/AppContext';
 import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLabel';
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
+import { typed } from '@/utils/money';
+import { useRowsGone } from '@/utils/rows-gone';
 
 export const PayrollPage: React.FC = () => {
   const {
@@ -42,11 +44,12 @@ export const PayrollPage: React.FC = () => {
     addEmployee,
     terminateEmployee,
     generatePayrollFiling,
+    counted,
   } = useApp();
 
   const [tab, setTab] = useState(0);
   const [runOpen, setRunOpen] = useState(false);
-  const [periodLabel, setPeriodLabel] = useState('2026-12 · Quincena 2');
+  const [periodLabel, setPeriodLabel] = useState(apiConfig.mode === 'live' ? '' : '2026-12 · Quincena 2');
   const [selectedPayPeriodId, setSelectedPayPeriodId] = useState('');
   const [runJurisdiction, setRunJurisdiction] = useState<'MX' | 'US'>('MX');
 
@@ -56,6 +59,17 @@ export const PayrollPage: React.FC = () => {
   const [empTaxId, setEmpTaxId] = useState('');
   const [empNss, setEmpNss] = useState('');
   const [empSalary, setEmpSalary] = useState('420000');
+
+  /** The period on the form is one of those that were read, also when nobody chose another than the first. */
+  const openRun = () => {
+    setSelectedPayPeriodId((chosen) => chosen || payPeriods[0]?.id || '');
+    setRunOpen(true);
+  };
+  useRowsGone(payPeriods, (was) => {
+    if (selectedPayPeriodId !== was.id) return;
+    setSelectedPayPeriodId('');
+    setRunOpen(false);
+  });
 
   const handleCreateRun = async () => {
     if (!periodLabel.trim()) return;
@@ -69,11 +83,11 @@ export const PayrollPage: React.FC = () => {
       employee_number: `EMP-${String(employees.length + 101)}`,
       full_name: empName.trim(),
       country_code: empCountry,
-      tax_id: empTaxId.trim() || (empCountry === 'MX' ? 'XAXX010101000' : '000-00-0000'),
-      nss_or_state: empNss.trim() || (empCountry === 'MX' ? '12345678901' : 'TX'),
+      tax_id: empTaxId.trim(),
+      nss_or_state: empNss.trim(),
       hire_date: new Date().toISOString().slice(0, 10),
       salary_type: 'salary',
-      annual_salary: Number(empSalary) || 360000,
+      annual_salary: typed(empSalary),
       currency: empCountry === 'MX' ? 'MXN' : 'USD',
       status: 'active',
     });
@@ -95,7 +109,7 @@ export const PayrollPage: React.FC = () => {
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
           <KnowledgeLinkButton label="Guía 06" docId="guia-06-nomina" />
           <DomainCapabilitiesButton domainCode="06" />
-          <Button size="small" variant="contained" startIcon={<Plus size={15} />} onClick={() => setRunOpen(true)}>
+          <Button size="small" variant="contained" startIcon={<Plus size={15} />} onClick={openRun}>
             Nueva corrida
           </Button>
         </Stack>
@@ -109,8 +123,8 @@ export const PayrollPage: React.FC = () => {
 
       <Card>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={`Corridas de nómina (${payrollRuns.length})`} />
-          <Tab label={`Colaboradores (${employees.length})`} />
+          <Tab label={`Corridas de nómina (${counted(payrollRuns.length, 'payrollRuns')})`} />
+          <Tab label={`Colaboradores (${counted(employees.length, 'employees')})`} />
         </Tabs>
 
         {tab === 0 && (

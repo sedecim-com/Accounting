@@ -113,7 +113,7 @@ describe('SoD route guard, live-mode state isolation, and CFDI simulation waterm
 
     const liveModel = fromCfdiPreReg(samplePre, 'Entidad Live', 'GIN180422KQ9', { mode: 'live' });
     expect(liveModel.isSimulated).toBe(true);
-    expect(liveModel.selloCfdi).toContain('SIN TIMBRE FISCAL');
+    expect(liveModel.selloCfdi).toBe('No informado');
     expect(liveModel.xmlRaw).toBe('');
   });
 });

@@ -29,22 +29,25 @@ import {
   YAxis,
 } from 'recharts';
 import { Bot, Building2, CalendarClock, Compass, ShieldAlert, Webhook } from 'lucide-react';
-import { useApp } from '@/context/AppContext';
+import { NOT_READ, useApp } from '@/context/AppContext';
 import { DEMO_MONTHLY_FINANCIALS } from '@/data/demo-data';
 import { kbIndex } from '@/services/kb-service';
 import { KnowledgeLinkButton, SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
+import { FiguresNotRead } from '@/components/FiguresNotRead';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
 
 const periodBadge = (status?: string) => {
   if (status === 'hard_closed' || status === 'locked') return <SoftLabel color="success">Cerrado</SoftLabel>;
+  if (!status) return <SoftLabel>{NOT_READ}</SoftLabel>;
   if (status === 'soft_closed') return <SoftLabel color="warning">Cierre preliminar</SoftLabel>;
-  return <SoftLabel color="info">Abierto</SoftLabel>;
+  if (status === 'open') return <SoftLabel color="info">Abierto</SoftLabel>;
+  return <SoftLabel>{status}</SoftLabel>;
 };
 
 export const PortfolioPage: React.FC = () => {
   const navigate = useNavigate();
-  const { entities, activeEntity, setActiveEntityId, aiDrafts, aiQuestions, closeStatus } = useApp();
+  const { apiConfig, entities, activeEntity, setActiveEntityId, aiDrafts, aiQuestions, closeStatus, counted } = useApp();
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
   const chartRows = useMemo(
     () => DEMO_MONTHLY_FINANCIALS.filter((m) => matchesPeriodFilter(m.period, periodFilter)),
@@ -148,8 +151,8 @@ export const PortfolioPage: React.FC = () => {
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <StatWidgetCard
             title="Entidades activas"
-            value={entities.filter((e) => e.is_active).length}
-            subtitle="MX (NIF) y US (US-GAAP)"
+            value={counted(entities.filter((e) => e.is_active).length, 'entities')}
+            subtitle={apiConfig.mode === 'live' ? undefined : 'MX (NIF) y US (US-GAAP)'}
             color="primary"
             icon={<Building2 size={22} />}
           />
@@ -157,8 +160,8 @@ export const PortfolioPage: React.FC = () => {
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <StatWidgetCard
             title="Bandeja IA (4 ojos)"
-            value={totalDrafts + totalQuestions}
-            subtitle={`${totalDrafts} borradores · ${totalQuestions} aclaraciones`}
+            value={counted(totalDrafts + totalQuestions, 'entities')}
+            subtitle={`${counted(totalDrafts, 'entities')} borradores · ${counted(totalQuestions, 'entities')} aclaraciones`}
             color="warning"
             icon={<Bot size={22} />}
             onClick={() => navigate('/asistencia-ia')}
@@ -167,9 +170,9 @@ export const PortfolioPage: React.FC = () => {
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <StatWidgetCard
             title="Periodos vencidos abiertos"
-            value={openEnded}
-            subtitle={`Bloqueos activos en cierre: ${closeStatus.blockers.length}`}
-            color={openEnded > 0 ? 'error' : 'success'}
+            value={counted(openEnded, 'entities')}
+            subtitle={`Bloqueos activos en cierre: ${counted(closeStatus.blockers.length, 'close')}`}
+            color={openEnded > 0 ? 'error' : counted(0, 'entities') === 0 ? 'success' : 'info'}
             icon={<CalendarClock size={22} />}
             onClick={() => navigate('/contabilidad')}
           />
@@ -199,7 +202,7 @@ export const PortfolioPage: React.FC = () => {
       <PeriodFilterBar
         value={periodFilter}
         onChange={setPeriodFilter}
-        resultCount={chartRows.length}
+        resultCount={apiConfig.mode === 'live' ? undefined : chartRows.length}
         resultLabel="meses visibles"
       />
 
@@ -246,7 +249,7 @@ export const PortfolioPage: React.FC = () => {
                           </Stack>
                         </TableCell>
                         <TableCell align="right" className="mono-num">
-                          {selected ? activePendingAi : ent.pending_drafts + ent.pending_questions}
+                          {selected && apiConfig.mode !== 'live' ? activePendingAi : ent.pending_drafts + ent.pending_questions}
                         </TableCell>
                         <TableCell align="right">
                           <Button
@@ -272,11 +275,11 @@ export const PortfolioPage: React.FC = () => {
         <Grid size={{ xs: 12, lg: 5 }}>
           <Card sx={{ height: '100%' }}>
             <CardHeader
-              title="Evolución mensual (Demo)"
+              title={apiConfig.mode === 'live' ? 'Evolución mensual' : 'Evolución mensual (Demo)'}
               subheader={`${activeEntity.name} · Ingresos vs gastos en ${activeEntity.currency}`}
             />
             <CardContent sx={{ height: 270, pt: 1 }}>
-              <ResponsiveContainer width="100%" height="100%">
+              {apiConfig.mode === 'live' ? <FiguresNotRead /> : <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartRows.length > 0 ? chartRows : DEMO_MONTHLY_FINANCIALS}>
                   <defs>
                     <linearGradient id="mneRevGrad" x1="0" y1="0" x2="0" y2="1">
@@ -295,7 +298,7 @@ export const PortfolioPage: React.FC = () => {
                   <Area isAnimationActive={false} type="monotone" dataKey="ingresos" name="Ingresos" stroke="#00A76F" strokeWidth={2.5} fill="url(#mneRevGrad)" />
                   <Area isAnimationActive={false} type="monotone" dataKey="gastos" name="Gastos" stroke="#FFAB00" strokeWidth={2.5} fill="url(#mneExpGrad)" />
                 </AreaChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer>}
             </CardContent>
           </Card>
         </Grid>

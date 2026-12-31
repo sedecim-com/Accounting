@@ -7,6 +7,7 @@ import type {
   VendorParty,
   XmlProcessingRule,
 } from '@/types/mnemosine';
+import { type Amount, centsText, demoNumber, isPositive } from '@/utils/money';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -209,9 +210,9 @@ export function buildCreateInvoicePayload(
         {
           description: `Servicios facturados a ${inv.customer_name}`,
           quantity: 1,
-          unit_price: inv.subtotal.toFixed(2),
+          unit_price: centsText(inv.subtotal),
           revenue_account_id: revenueAccountId.trim(),
-          tax_rate: inv.subtotal > 0 ? Number((inv.tax / inv.subtotal).toFixed(4)) : 0,
+          tax_rate: isPositive(inv.subtotal) ? Number((demoNumber(inv.tax) / demoNumber(inv.subtotal)).toFixed(4)) : 0,
         },
       ],
     },
@@ -222,14 +223,14 @@ export function buildCreateInvoicePayload(
  * CONTRACT: POST /v1/invoices/:id/payments (src/api/rest/routes/invoices.ts: strict recordPaymentSchema)
  */
 export function buildRecordInvoicePaymentPayload(
-  amount: number,
+  amount: Amount,
   paymentDate: string,
   paymentMethod = 'bank_transfer',
 ): { payment_date: string; payment_method: string; payment_amount: string } {
   return {
     payment_date: paymentDate,
     payment_method: paymentMethod,
-    payment_amount: amount.toFixed(2),
+    payment_amount: centsText(amount),
   };
 }
 
@@ -261,8 +262,8 @@ export function buildCreateBillPayload(
           account_id: expenseAccountId.trim(),
           description: `Factura proveedor ${bill.vendor_name}`,
           quantity: 1,
-          unit_price: bill.subtotal.toFixed(2),
-          tax_amount: bill.tax.toFixed(2),
+          unit_price: centsText(bill.subtotal),
+          tax_amount: centsText(bill.tax),
         },
       ],
     },
@@ -276,7 +277,7 @@ export function buildRecordBillPaymentPayload(
   entityId: string | undefined | null,
   vendorId: string | undefined | null,
   billId: string | undefined | null,
-  amount: number,
+  amount: Amount,
   paymentDate: string,
   paymentMethod = 'bank_transfer',
 ): ContractBuildResult<Record<string, unknown>> {
@@ -291,13 +292,13 @@ export function buildRecordBillPaymentPayload(
     value: {
       entity_id: entityId.trim(),
       vendor_id: vendorId.trim(),
-      payment_amount: amount.toFixed(2),
+      payment_amount: centsText(amount),
       payment_method: paymentMethod,
       payment_date: paymentDate,
       applications: [
         {
           bill_id: billId.trim(),
-          amount_applied: amount.toFixed(2),
+          amount_applied: centsText(amount),
         },
       ],
     },
@@ -357,9 +358,9 @@ export function buildCreateEmployeePayload(
       hire_date: emp.hire_date,
       salary_type: emp.salary_type,
       annual_salary: emp.annual_salary,
-      ...(emp.country_code === 'MX'
-        ? { rfc: emp.tax_id, nss: emp.nss_or_state }
-        : { ssn: emp.tax_id, work_state: emp.nss_or_state }),
+      // What the person left blank goes out absent, never filled in: the API says what it needs.
+      ...(emp.tax_id ? { [emp.country_code === 'MX' ? 'rfc' : 'ssn']: emp.tax_id } : {}),
+      ...(emp.nss_or_state ? { [emp.country_code === 'MX' ? 'nss' : 'work_state']: emp.nss_or_state } : {}),
     },
   };
 }

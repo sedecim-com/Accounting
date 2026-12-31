@@ -1,3 +1,5 @@
+import type { Amount } from '@/utils/money';
+
 export type RiskLevel = 'lectura' | 'escritura' | 'irreversible' | 'externo';
 
 export type ValidationStatus = 'pendiente-de-validacion' | 'confirmado' | 'requiere-cambio';
@@ -205,14 +207,14 @@ export interface AccountItem {
   allow_manual_entries: boolean;
   is_active: boolean;
   sat_code?: string;
-  balance?: number;
+  balance?: Amount;
 }
 
 export interface JournalEntryLine {
   account_code: string;
   account_name: string;
-  debit: number;
-  credit: number;
+  debit: Amount;
+  credit: Amount;
   memo?: string;
 }
 
@@ -223,8 +225,8 @@ export interface JournalEntry {
   description: string;
   status: 'draft' | 'pending_approval' | 'posted' | 'reversed';
   source: 'manual' | 'cfdi' | 'bank' | 'payroll' | 'ai_draft' | 'closing';
-  total_debit: number;
-  total_credit: number;
+  total_debit: Amount;
+  total_credit: Amount;
   currency_code: string;
   lines: JournalEntryLine[];
 }
@@ -242,7 +244,7 @@ export interface CloseCheckItem {
 export interface PeriodCloseStatus {
   period_id: string;
   period_name: string;
-  period_status: 'open' | 'soft_closed' | 'hard_closed' | 'locked';
+  period_status: PortfolioPeriod['status'];
   can_close: boolean;
   is_year_end: boolean;
   blockers: CloseCheckItem[];
@@ -266,10 +268,12 @@ export interface CustomerParty {
   id: string;
   company_name: string;
   tax_id: string;
+  /** What kind of identifier `tax_id` is. A list may leave it unsaid. */
+  tax_id_type?: string | null;
   email?: string;
   currency_code: string;
   payment_terms: string;
-  balance_due: number;
+  balance_due: Amount;
   is_active: boolean;
 }
 
@@ -277,12 +281,14 @@ export interface VendorParty {
   id: string;
   company_name: string;
   tax_id: string;
+  /** What kind of identifier `tax_id` is. A list may leave it unsaid. */
+  tax_id_type?: string | null;
   email?: string;
   currency_code: string;
   payment_terms: string;
   tipo_tercero: string;
   tipo_operacion: string;
-  balance_due: number;
+  balance_due: Amount;
   is_active: boolean;
 }
 
@@ -293,13 +299,14 @@ export interface CustomerInvoice {
   customer_rfc?: string;
   issue_date: string;
   due_date: string;
-  subtotal: number;
-  tax: number;
-  total: number;
-  balance_due: number;
+  subtotal: Amount;
+  tax: Amount;
+  total: Amount;
+  balance_due: Amount;
   currency: string;
   status: 'draft' | 'posted' | 'partial' | 'paid' | 'cancelled';
-  cfdi_status: 'none' | 'stamped' | 'cancelled';
+  /** Blank when the list does not say it. */
+  cfdi_status: '' | 'none' | 'pending' | 'stamped' | 'failed' | 'cancelled';
   cfdi_uuid?: string;
 }
 
@@ -310,10 +317,10 @@ export interface VendorBill {
   vendor_rfc?: string;
   issue_date: string;
   due_date: string;
-  subtotal: number;
-  tax: number;
-  total: number;
-  balance_due: number;
+  subtotal: Amount;
+  tax: Amount;
+  total: Amount;
+  balance_due: Amount;
   currency: string;
   status: 'draft' | 'approved' | 'posted' | 'paid';
   cfdi_uuid?: string;
@@ -321,21 +328,23 @@ export interface VendorBill {
 
 export interface CfdiConcepto {
   clave_prod_serv: string;
-  cantidad: number;
+  cantidad: Amount;
   clave_unidad: string;
   unidad?: string;
   descripcion: string;
-  valor_unitario: number;
-  importe: number;
+  valor_unitario: Amount;
+  importe: Amount;
   iva_tasa?: number;
 }
 
 export interface CfdiPreRegistration {
   id: string;
   uuid: string;
+  version_cfdi?: string;
   serie?: string;
   folio?: string;
-  tipo_comprobante: 'I' | 'E' | 'P' | 'N';
+  /** Blank: the installation does not state it. So is a blank method, or an amount that is NaN. */
+  tipo_comprobante: 'I' | 'E' | 'P' | 'N' | '';
   emisor_rfc: string;
   emisor_nombre: string;
   emisor_regimen?: string;
@@ -344,23 +353,40 @@ export interface CfdiPreRegistration {
   receptor_uso_cfdi?: string;
   lugar_expedicion?: string;
   fecha: string;
-  subtotal?: number;
-  iva?: number;
-  total: number;
+  subtotal?: Amount;
+  descuento?: Amount;
+  /** The total of the transferred taxes, as the document states it: IVA, and any other. NaN when it lists some and not their amount. */
+  iva?: Amount;
+  /** Of that total, what the document identifies as IVA. Only this may be credited as such. */
+  iva_desglosado?: Amount;
+  /** Its transfers are exempt, so there is no amount to state. */
+  iva_exento?: boolean;
+  /** NaN when it lists some and not their amount. */
+  retenciones?: Amount;
+  /** State and local taxes, of their own complement (`implocal`). */
+  locales_trasladados?: Amount;
+  locales_retenidos?: Amount;
+  total: Amount;
   moneda: string;
   forma_pago?: string;
-  metodo_pago: 'PUE' | 'PPD';
+  metodo_pago: 'PUE' | 'PPD' | '';
   conceptos?: CfdiConcepto[];
   xml_raw?: string;
   sello_cfdi?: string;
   sello_sat?: string;
   no_certificado_emisor?: string;
   no_certificado_sat?: string;
+  /** The provider that certified it, as its stamp names it. */
+  rfc_prov_certif?: string;
   fecha_timbrado?: string;
   suggested_account: string;
   classification_reason: string;
   confidence: number;
-  status: 'pending' | 'approved' | 'rejected';
+  /** How far the installation is with the document: `ready`, `completed`… It says nothing of its approval. */
+  status: string;
+  requires_approval: boolean;
+  /** `not_required`, `pending`, `approved` or `rejected`; blank when it is not stated. */
+  approval_status: string;
 }
 
 export interface PayPeriodItem {
@@ -394,7 +420,7 @@ export interface EmployeeRecord {
   nss_or_state: string;
   hire_date: string;
   salary_type: 'salary' | 'hourly';
-  annual_salary: number;
+  annual_salary: Amount;
   currency: 'MXN' | 'USD';
   status: 'active' | 'terminated';
 }

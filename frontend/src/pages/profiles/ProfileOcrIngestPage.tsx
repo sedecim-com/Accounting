@@ -23,6 +23,7 @@ import { FileSearch, FileUp, Lock, ScanText, Send } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
 import type { OcrDocumentItem } from '@/types/mnemosine';
+import { activeOf } from '@/utils/states';
 
 const KIND_LABELS: Record<OcrDocumentItem['doc_kind'], string> = {
   estado_cuenta_pdf: 'Estado de cuenta PDF',
@@ -32,14 +33,14 @@ const KIND_LABELS: Record<OcrDocumentItem['doc_kind'], string> = {
 };
 
 export const ProfileOcrIngestPage: React.FC = () => {
-  const { activeEntity, ocrDocuments, uploadOcrDocument, submitOcrForApproval, xmlRules } = useApp();
+  const { activeEntity, ocrDocuments, uploadOcrDocument, submitOcrForApproval, xmlRules, counted } = useApp();
   const [docKind, setDocKind] = useState<OcrDocumentItem['doc_kind']>('estado_cuenta_pdf');
   const [manualVendor, setManualVendor] = useState('');
   const [manualAmount, setManualAmount] = useState('14800');
 
   const matchRule = (filename: string, vendor: string) => {
     const hay = `${filename} ${vendor}`.toLowerCase();
-    const hit = xmlRules.find((r) => {
+    const hit = activeOf(xmlRules).find((r) => {
       const k = (r.match_rfc || r.match_keyword || r.name).toLowerCase();
       return k.split(/[|\s]+/).some((tok) => tok.length >= 3 && hay.includes(tok));
     });
@@ -52,7 +53,7 @@ export const ProfileOcrIngestPage: React.FC = () => {
       };
     }
     return {
-      ruleName: xmlRules[0]?.name || 'Clasificación base Perfil 2',
+      ruleName: 'Clasificación base Perfil 2',
       code: '6015-01',
       name: 'Servicios Tecnológicos y Nube',
     };
@@ -106,19 +107,19 @@ export const ProfileOcrIngestPage: React.FC = () => {
 
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <StatWidgetCard title="Listos tras OCR" value={readyCount} subtitle="Pendientes de revisar y enviar a Perfil 4" color="info" icon={<ScanText size={20} />} />
+          <StatWidgetCard title="Listos tras OCR" value={counted(readyCount, 'ocr')} subtitle="Pendientes de revisar y enviar a Perfil 4" color="info" icon={<ScanText size={20} />} />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <StatWidgetCard title="En revisión Perfil 4" value={pendingApproval} subtitle="Esperando autorización 4 ojos" color="warning" icon={<Send size={20} />} />
+          <StatWidgetCard title="En revisión Perfil 4" value={counted(pendingApproval, 'ocr')} subtitle="Esperando autorización 4 ojos" color="warning" icon={<Send size={20} />} />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <StatWidgetCard title="Autorizados" value={approvedCount} subtitle="Integrados a bancos o libro mayor" color="success" icon={<FileSearch size={20} />} />
+          <StatWidgetCard title="Autorizados" value={counted(approvedCount, 'ocr')} subtitle="Integrados a bancos o libro mayor" color="success" icon={<FileSearch size={20} />} />
         </Grid>
       </Grid>
 
       <Alert severity="info" variant="outlined">
         <strong>Seguridad de documentos OCR:</strong> Todo PDF o imagen se procesa como <strong>dato no confiable</strong>{' '}
-        (equivalente al flujo <code>mnemosine ingest</code> en staging). Las reglas vigentes del Perfil 2 ({xmlRules.length} reglas
+        (equivalente al flujo <code>mnemosine ingest</code> en staging). Las reglas vigentes del Perfil 2 ({counted(activeOf(xmlRules).length, 'rules')} reglas
         activas) sugieren la cuenta y el <strong>Perfil 4</strong> autoriza el registro definitivo.
       </Alert>
 
@@ -207,7 +208,7 @@ export const ProfileOcrIngestPage: React.FC = () => {
 
       <Card>
         <CardHeader
-          title={`Documentos procesados por OCR (${ocrDocuments.length})`}
+          title={`Documentos procesados por OCR (${counted(ocrDocuments.length, 'ocr')})`}
           subheader="Verifica la extracción, la regla del Perfil 2 aplicada y envía a autorización del Perfil 4"
         />
         <TableContainer>

@@ -28,12 +28,14 @@ const Mark: React.FC<{ ok: boolean; accent?: boolean }> = ({ ok, accent }) =>
 
 export const ProfilesHubPage: React.FC = () => {
   const navigate = useNavigate();
-  const { activeProfileId, setActiveProfileId, ruleProposals, ocrDocuments, aiDrafts } = useApp();
+  const { activeProfileId, setActiveProfileId, ruleProposals, ocrDocuments, aiDrafts, counted } = useApp();
 
-  const pendingForApprover =
+  const pendingForApprover = counted(
     ruleProposals.filter((r) => r.status === 'pending_approval').length +
-    ocrDocuments.filter((d) => d.status === 'pending_approval').length +
-    aiDrafts.filter((a) => a.status === 'pending_review').length;
+      ocrDocuments.filter((d) => d.status === 'pending_approval').length +
+      aiDrafts.filter((a) => a.status === 'pending_review').length,
+    'proposals', 'ocr', 'drafts',
+  );
 
   const activate = (id: UserProfileId, route: string) => {
     setActiveProfileId(id);
@@ -76,7 +78,7 @@ export const ProfilesHubPage: React.FC = () => {
                         <Chip icon={<KeyRound size={12} />} label="Credenciales" size="small" color="error" variant="outlined" />
                       )}
                       {p.readOnly && <Chip label="Solo lectura" size="small" variant="outlined" />}
-                      {p.id === 'autorizador' && pendingForApprover > 0 && (
+                      {p.id === 'autorizador' && pendingForApprover !== 0 && (
                         <Chip label={`${pendingForApprover} pend.`} size="small" color="error" />
                       )}
                     </Stack>
