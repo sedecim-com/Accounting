@@ -419,6 +419,19 @@ provides:
     # each result adds group_id and reason; `unmatched` counts the lines of the call. Both
     # write the group, the seal of the book line and the audit row they used to leave out.
     # Rollback: revert the commit; nothing is migrated and stored matches do not change.
+    # CONTRACT (MNE-001-288, #1383, breaking for a caller whose id is not a UUID): one request
+    # id. On /v1 `meta.request_id` and audit_log.request_id are now the value of the
+    # X-Request-Id response header and of the log lines; they carried a second uuid, made by
+    # the audit middleware. The `http_request` line of an answer that waited for another on the
+    # same connection has its own id; it had the one of the other. The inbound x-request-id is kept, as sent, when it is one UUID (the
+    # audit row stores it in lower case); any other text, or a header sent twice, used to be
+    # echoed and logged and is now replaced by a new uuid, which the answer names. The answer to
+    # a retry with the same Idempotency-Key says in meta.request_id the id of the retry; it said
+    # the one of the first request, recorded with its body. The rest of that body is as recorded,
+    # and what is stored does not change. A body the JSON parser refuses is answered as before:
+    # no X-Request-Id header, and in meta.request_id the caller's header as sent, or nothing. No
+    # request is refused and no field is added, removed or renamed. Rollback: revert the commit;
+    # nothing is migrated.
     # CONTRACT (MNE-001-1299, breaking by refusal, #1530): the box `trial-balance` of
     # GET /v1/fiscal-periods/:id/close-status, and of `closing preview`, `closing check`,
     # `closing explain` and `close`, fails on any difference between the debits and credits of

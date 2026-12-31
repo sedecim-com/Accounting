@@ -38,6 +38,8 @@ const LEAKY_ERRORS = [
   'database "acme_prod_ledger" does not exist',
 ];
 
+const PROBE_ID = '31531531-0315-4315-8315-315315315315';
+
 let server: Server;
 let baseUrl: string;
 
@@ -73,7 +75,7 @@ describe('GET /ready', () => {
       mockQuery.mockRejectedValue(new Error(leak));
       const logged = vi.spyOn(logger, 'error').mockImplementation(() => logger);
 
-      const res = await fetch(`${baseUrl}/ready`, { headers: { 'x-request-id': 'probe-315' } });
+      const res = await fetch(`${baseUrl}/ready`, { headers: { 'x-request-id': PROBE_ID } });
 
       expect(res.status).toBe(503);
       const raw = await res.text();
@@ -88,7 +90,7 @@ describe('GET /ready', () => {
       // The detail is not lost: it is logged with the correlation id.
       expect(logged).toHaveBeenCalledWith(
         'ready_db_error',
-        expect.objectContaining({ request_id: 'probe-315', error: leak })
+        expect.objectContaining({ request_id: PROBE_ID, error: leak })
       );
     });
   }
