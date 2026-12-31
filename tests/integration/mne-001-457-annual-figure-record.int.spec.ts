@@ -267,7 +267,7 @@ describe('annual figure record --kind pending_tax_losses — MNE-001-420', () =>
     expect(isrOf(may).lines.find((l) => l.key === 'pending_losses_applied')?.source.ref).toBe('losses');
     expect(isrOf(may).inputs.losses).toEqual({
       value: '0.0000', sourceFiscalYear: 2025, sourceFiledOn: '2026-03-20', sourceDocument: SOURCE,
-      updatedThrough: '2025-12', updatedTo: '2025-12', factor: '1.0000', applied: '0.0000',
+      updatedThrough: '2025-12', updatedTo: '2025-12', factor: '1.0000', factorApplied: '1.0000', applied: '0.0000',
     });
   }, 120_000);
 

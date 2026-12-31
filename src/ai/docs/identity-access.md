@@ -67,7 +67,8 @@ entity is resolved, its tenant becomes the context automatically.
   `income_tax_returns_without_coefficient` (the annual-return figures of the
   provisional ISR, and the returns that gave no profit coefficient),
   `income_tax_annual_workpaper_items` (the items of the annual ISR workpaper,
-  each with its source; MNE-001-850), `sat_download_packages` (the SAT packages exactly as
+  each with its source; MNE-001-850), `income_tax_pending_losses` (the pending
+  tax losses of a return by year of origin; MNE-001-921), `sat_download_packages` (the SAT packages exactly as
   delivered, the only copy once they expire) and the record of filed returns
   — `filed_tax_returns`, `filed_tax_return_credits` and `tax_balance_uses`,
   where an amended return is a new row linked to the one it replaces —,

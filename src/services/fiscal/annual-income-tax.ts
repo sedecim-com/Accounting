@@ -1,20 +1,21 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
+import { inReadOnlySnapshot } from '../../database/read-only-snapshot.js';
 import type { EntityScope } from '../../database/scope.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
 import { currentIncomeTax } from '../accruals/income-tax-provision.js';
 import { ptuBase } from '../accruals/ptu.js';
+import { annualExemptPay } from '../payroll/mx/annual-exempt-pay.js';
 import { LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
 import { queryTrialBalanceRows } from '../reporting/report-service.js';
 import { annualIncomeThresholdAt, readDeductionControlExclusion } from './deduction-control.js';
-import { factorEntrePeriodos } from './inpc/inpc-service.js';
-import { applyUpdateFactor, lossesUpdateTarget } from './provisional-income-tax.js';
+import { inFull, LOSS_LIFE_YEARS, pendingLossesFor, takeOldestFirst } from './pending-tax-losses.js';
+import { lossesUpdateTarget } from './provisional-income-tax.js';
 import {
   CORPORATE_INCOME_TAX_RATE_KEY,
   corporateIncomeTaxRateAt,
-  incomeTaxInputForPayment,
 } from './provisional-income-tax-inputs.js';
 
 // ============================================================
@@ -40,10 +41,12 @@ import {
 // of migration 433, until this paper reads their engines. Two already exist
 // (`asset book diff`, MNE-001-885, and the updated deduction of investments of
 // `asset tax-schedule export`, MNE-001-917), and reading them is part 2; the
-// inflation adjustment is MNE-001-920 and the exempt pay MNE-001-944. The pending
-// losses are the capture `annual figure record` already keeps for the
-// provisional paper (migration 166), from the previous year's return, until
-// MNE-001-921 keeps them by year of origin. A kind with no capture counts as
+// inflation adjustment is MNE-001-920. The non-deductible exempt pay has its
+// engine (annual-exempt-pay.ts, MNE-001-944): while a person's capture stands it
+// rules and the paper names the difference; with none, the calculated one enters.
+// The pending losses are the capture `annual figure record` keeps of the
+// previous year's return, by year of origin when it was captured so
+// (pending-tax-losses.ts, MNE-001-921). A kind with no capture counts as
 // zero and the paper names it: capture 0 to say it is zero.
 //
 // WHAT IT DOES NOT COMPUTE, AND SAYS. From 2027, art. 78-A limits the
@@ -78,6 +81,9 @@ export const KINDS = {
 } as const satisfies Record<string, { effect: ItemEffect; article: string }>;
 export type WorkpaperItemKind = keyof typeof KINDS;
 export const WORKPAPER_ITEM_KINDS = Object.keys(KINDS) as WorkpaperItemKind[];
+
+/** The source of the exempt pay when nobody captured it: the command that shows where it comes from. */
+export const EXEMPT_PAY_SOURCE = 'mnemosine annual exempt-pay calculate';
 
 /** c_RegimenFiscal 601, the general regime of legal entities, whose art. 9 this is. */
 const GENERAL_REGIME = '601';
@@ -129,7 +135,8 @@ export interface WorkpaperItem {
   article: string;
   amount: string;
   source: string;
-  recorded_at: string;
+  /** Null for a figure this paper calculated: nobody captured it. */
+  recorded_at: string | null;
 }
 
 export interface WorkpaperFinding {
@@ -144,9 +151,22 @@ export interface AnnualIncomeTaxWorkpaper {
   book: { income: string; expenses: string; result: string };
   items: WorkpaperItem[];
   not_captured: WorkpaperItemKind[];
+  /** What the paychecks of the year give for `non_deductible_exempt_pay`. Null with no pay of the year, and without Mexican books. */
+  exempt_pay: { non_deductible: string; factor: string; quotient: string | null; previous_quotient: string | null } | null;
   losses: {
     source_fiscal_year: number; source_document: string; captured: string;
-    updated_through: string; updated_to: string; factor: string; updated: string;
+    /** Null when the losses by year do not share one. */
+    updated_through: string | null; updated_to: string;
+    /** The INPC quotient as it comes out, and what multiplied the loss: never below 1 (CFF art. 17-A). */
+    factor: string | null; factor_applied: string | null;
+    updated: string;
+    /** MNE-001-921 · only when the return was captured by year of origin: each loss alive, the oldest first. */
+    by_origin?: Array<{
+      loss_year: number; last_year: boolean; source_document: string; captured: string;
+      updated_through: string; factor: string; factor_applied: string; updated: string;
+      /** What the profit takes of it, and what is left. Null while the tax result is withheld. */
+      applied: string | null; left: string | null;
+    }>;
   } | null;
   accumulable_income: string;
   authorized_deductions: string;
@@ -164,8 +184,6 @@ export interface AnnualIncomeTaxWorkpaper {
 
 const refuse = (key: TranslationKey, params?: Record<string, string | number>): ValidationError =>
   new ValidationError({ key, params });
-
-const pad = (n: number): string => String(n).padStart(2, '0');
 
 /**
  * Records one item of the year's paper. Never overwrites: an earlier capture
@@ -198,12 +216,12 @@ export async function recordWorkpaperItem(
  * entity, the year's trial balance through report-service, the items in
  * force, the pending losses of the previous year's return and their INPC
  * factor, the rate, and from 2027 the art. 78-A threshold (with the panel's
- * exclusion only above it). None per row. Writes nothing.
+ * exclusion only above it). None per row, and all in one snapshot. Writes nothing.
  */
 export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: number): Promise<AnnualIncomeTaxWorkpaper> {
   const { tenantId, entityId } = scope;
   const yearEnd = `${year}-12-31`;
-  return withTransaction(async (client: pg.PoolClient) => {
+  return inReadOnlySnapshot(tenantId, async (client: pg.PoolClient) => {
     const { rows: [entity] } = await client.query<{ tax_regime: string | null }>(
       'SELECT tax_regime FROM legal_entities WHERE id = $1 AND tenant_id = $2', [entityId, tenantId]);
     if (!entity) throw new NotFoundError('Legal entity', entityId);
@@ -237,6 +255,31 @@ export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: nu
       const row = captured.find((c) => c.kind === kind);
       return row ? [{ ...row, effect: KINDS[kind].effect, article: KINDS[kind].article }] : [];
     });
+    // LISR art. 28 fr. XXX: a person's capture rules over the figure of the paychecks.
+    // Null for an entity without Mexican books: its sheet does not exist.
+    const pay = await annualExemptPay(client, scope, year);
+    const exemptPay = pay?.has_pay ? pay : null;
+    if (exemptPay) {
+      const { non_deductible: amount, factor } = exemptPay;
+      const own = items.find((i) => i.kind === 'non_deductible_exempt_pay');
+      if (!own) {
+        items.push({
+          kind: 'non_deductible_exempt_pay', ...KINDS.non_deductible_exempt_pay, amount: new Decimal(amount).toFixed(4),
+          source: EXEMPT_PAY_SOURCE, recorded_at: null,
+        });
+        items.sort((a, b) => WORKPAPER_ITEM_KINDS.indexOf(a.kind) - WORKPAPER_ITEM_KINDS.indexOf(b.kind));
+        note('ISR-ANNUAL-EXEMPT-PAY-CALCULATED', 'annual.income_tax.workpaper.finding.exempt_pay_calculated', { year, amount, factor });
+      } else if (!new Decimal(own.amount).equals(amount)) {
+        // The tax takes the capture whole, so it is compared and told whole: half a cent can move the tax by one.
+        const [typed, calculated] = inFull(own.amount, amount);
+        note('ISR-ANNUAL-EXEMPT-PAY-DIFFERS', 'annual.income_tax.workpaper.finding.exempt_pay_differs',
+          { year, captured: typed, amount: calculated, factor });
+      }
+      if (exemptPay.findings.length > 0) {
+        note('ISR-ANNUAL-EXEMPT-PAY-REVIEW', 'annual.income_tax.workpaper.finding.exempt_pay_review',
+          { year, count: exemptPay.findings.length, codes: exemptPay.findings.map((f) => f.code).join(', ') });
+      }
+    }
     const notCaptured = WORKPAPER_ITEM_KINDS.filter((k) => !items.some((i) => i.kind === k));
     if (notCaptured.length > 0) {
       note('ISR-ANNUAL-ITEMS-NOT-CAPTURED', 'annual.income_tax.workpaper.finding.items_not_captured', { kinds: notCaptured.join(', '), year });
@@ -246,30 +289,38 @@ export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: nu
     // return, updated through June of this year (LISR art. 57).
     let losses: AnnualIncomeTaxWorkpaper['losses'] = null;
     let lossesBlocked = false;
-    const input = await incomeTaxInputForPayment(scope, 'pending_tax_losses', { fiscalYear: year, month: 12 }, {}, client);
-    if (!input) {
+    const target = lossesUpdateTarget(year, 12);
+    const reading = await pendingLossesFor(scope, year, target, 'annual', client);
+    if (reading.kind === 'none') {
       note('ISR-ANNUAL-LOSSES-NOT-CAPTURED', 'annual.income_tax.workpaper.finding.losses_not_captured', { year: year - 1 });
-    } else if (input.sourceFiscalYear < year - 1) {
+    } else if (reading.kind === 'stale') {
       lossesBlocked = true;
       note('ISR-ANNUAL-LOSSES-STALE', 'annual.income_tax.workpaper.finding.losses_stale',
-        { source: input.sourceFiscalYear, year: year - 1 }, true);
-    } else {
-      const through = input.updatedThrough as string;
-      const target = lossesUpdateTarget(year, 12);
-      const updatedTo = `${target.anio}-${pad(target.mes)}`;
-      try {
-        const [y, m] = through.split('-').map(Number);
-        const factor = updatedTo <= through ? '1.0000' : (await factorEntrePeriodos({ anio: y, mes: m }, target)).factor;
-        losses = {
-          source_fiscal_year: input.sourceFiscalYear, source_document: input.sourceDocument, captured: input.value,
-          updated_through: through, updated_to: updatedTo, factor,
-          updated: applyUpdateFactor(input.value, factor).toFixed(2),
-        };
-      } catch (e) {
-        lossesBlocked = true;
-        note('ISR-ANNUAL-LOSSES-NOT-UPDATED', 'annual.income_tax.workpaper.finding.losses_not_updated',
-          { through, target: updatedTo, reason: (e as Error).message }, true);
+        { source: reading.sourceFiscalYear, year: year - 1 }, true);
+    } else if (reading.kind === 'not_updated') {
+      lossesBlocked = true;
+      const { updatedThrough: through, updatedTo, reason, lossYear } = reading;
+      if (lossYear === null) {
+        note('ISR-ANNUAL-LOSSES-NOT-UPDATED', 'annual.income_tax.workpaper.finding.losses_not_updated', { through, target: updatedTo, reason }, true);
+      } else {
+        note('ISR-ANNUAL-LOSSES-NOT-UPDATED', 'income_tax.losses.finding.not_updated',
+          { loss_year: String(lossYear), through, target: updatedTo, reason }, true);
       }
+    } else {
+      const l = reading.losses;
+      const byOrigin = l.byOrigin?.map((o) => ({
+        loss_year: o.lossYear, last_year: o.lossYear + LOSS_LIFE_YEARS === year, source_document: o.sourceDocument, captured: o.value,
+        updated_through: o.updatedThrough, factor: o.factor, factor_applied: o.factorApplied, updated: o.updated, applied: null, left: null,
+      }));
+      losses = {
+        source_fiscal_year: l.sourceFiscalYear, source_document: l.sourceDocument, captured: l.value,
+        updated_through: l.updatedThrough, updated_to: l.updatedTo, factor: l.factor, factor_applied: l.factorApplied, updated: l.updated,
+        ...(byOrigin ? { by_origin: byOrigin } : {}),
+      };
+    }
+    if (reading.kind === 'losses' || reading.kind === 'not_updated') {
+      // ISR-ANNUAL-LOSSES-LAST-YEAR, -LAPSED and -DIFFER: warnings, also beside the block of a missing INPC.
+      for (const f of reading.findings) findings.push({ code: `ISR-ANNUAL-LOSSES-${f.code}`, blocking: false, text: f.text });
     }
 
     let rate;
@@ -297,11 +348,16 @@ export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: nu
     const money = (d: Decimal): string => d.toFixed(2);
     const profitKnown = !controlBlocked;
     const resultKnown = profitKnown && !lossesBlocked;
+    if (resultKnown && losses?.by_origin) losses.by_origin = takeOldestFirst(losses.by_origin, figures.lossesApplied);
     return {
       year,
       book: { income: money(bookIncome), expenses: money(bookExpenses), result: money(bookIncome.minus(bookExpenses)) },
       items,
       not_captured: notCaptured,
+      exempt_pay: exemptPay && {
+        non_deductible: exemptPay.non_deductible, factor: exemptPay.factor,
+        quotient: exemptPay.quotient, previous_quotient: exemptPay.previous_quotient,
+      },
       losses,
       accumulable_income: money(figures.accumulableIncome),
       authorized_deductions: money(figures.authorizedDeductions),

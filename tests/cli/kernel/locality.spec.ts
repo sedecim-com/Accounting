@@ -200,6 +200,8 @@ describe('the locality baseline', () => {
     });
     expect(Object.fromEntries(declared.map((c) => [c.path, c.locality]))).toEqual({
       ask: local(),
+      // MNE-001-944: a new leaf declares its locality. It reads the database only.
+      'annual exempt-pay calculate': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-850 · they read and write the database only.
       'annual income-tax record': local({ remote: 'server', file_outputs: ['output'] }),
       'annual income-tax show': local({ remote: 'server', file_outputs: ['output'] }),

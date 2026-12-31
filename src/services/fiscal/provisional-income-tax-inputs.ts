@@ -50,6 +50,11 @@ import { legalParameterAt, type LegalParameterInForce } from '../jurisdiction/le
 // LISR reform of DOF 13-11-2026 (#1486), in a table of their own (migration
 // 379): the 2027 test reads them from the last return actually FILED by the
 // payment's due date, art. 78-D from the previous year's return.
+//
+// THE PENDING LOSSES BY YEAR OF ORIGIN (MNE-001-921) have a table of their own
+// too (migration 440). pending-tax-losses.ts records and reads them, and is the
+// one reader of the losses of both papers: this module's single figure rules
+// only when the return has no loss captured by year.
 // ============================================================
 
 /** The totals of an annual return the deduction control reads (migration 379). */
@@ -260,7 +265,7 @@ export async function annualReturnTotalOf(
  * return filed, which the decree of DOF 13-11-2026 (second article, fr. I)
  * tests. Unlike art. 14 fr. I, a return only due does not count. Every
  * capture names its return and when it was filed, so any of them, of any of
- * the three tables, witnesses that the return was filed; the newest fiscal
+ * the four tables, witnesses that the return was filed; the newest fiscal
  * year wins.
  */
 export async function lastFiledAnnualReturnYear(
@@ -275,6 +280,8 @@ export async function lastFiledAnnualReturnYear(
                SELECT source_fiscal_year, source_filed_on FROM income_tax_annual_return_totals WHERE entity_id = le.id
                UNION ALL
                SELECT source_fiscal_year, source_filed_on FROM income_tax_returns_without_coefficient WHERE entity_id = le.id
+               UNION ALL
+               SELECT source_fiscal_year, source_filed_on FROM income_tax_pending_losses WHERE entity_id = le.id
              ) f
              WHERE f.source_fiscal_year < $3 AND f.source_filed_on <= $4::date) AS year
        FROM legal_entities le
@@ -499,3 +506,6 @@ function assertCapture(c: IncomeTaxInputCapture): void {
       'updatedThrough');
   }
 }
+
+/** For pending-tax-losses.ts, whose captures are figures of the same returns. */
+export { assertCapture as assertIncomeTaxCapture, run as runOn };

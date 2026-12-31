@@ -185,6 +185,7 @@ import { registerObligationCommand } from './obligation-command.js';
 import { registerPortfolioCommand } from './portfolio-command.js';
 import { registerW2PrepareCommand } from './w2-prepare-command.js';
 import { registerW2ReconcileCommand } from './w2-reconcile-command.js';
+import { registerAnnualExemptPayCommand } from './annual-exempt-pay-command.js';
 import { registerAnnualFigureCommand } from './annual-figure-command.js';
 import { registerLegalParameterCommand } from './legal-parameter-command.js';
 import { registerInpcCommand } from './inpc-command.js';
@@ -3691,6 +3692,9 @@ registerIncomeTaxProvisionCommand(program, { palette: c, shutdown, reportError }
 // MNE-001-850 (#1422): the annual ISR workpaper, from the accounting result to
 // the fiscal result, with the items the accountant captures with their source.
 registerAnnualIncomeTaxWorkpaperCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-944 (#1422): the exempt pay of the year, its quotient of benefits, the
+// factor and the part that is not deductible, read from the paychecks.
+registerAnnualExemptPayCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-884 (#1464): the inventory counted at year end, proposed as a draft
 // that takes the inventory account to it against cost of sales.
 registerAnnualInventoryCommand(program, { palette: c, shutdown, reportError });

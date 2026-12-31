@@ -344,11 +344,13 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   'imss sua': { export: 'exportar' },
   // MNE-001-457: `annual figure record`, nested the same way.
   // MNE-001-300: `annual income-tax close`, beside it; MNE-001-884: `annual inventory close`.
-  annual: { figure: 'cifra', 'income-tax': 'isr', inventory: 'inventario' },
+  annual: { figure: 'cifra', 'income-tax': 'isr', inventory: 'inventario', 'exempt-pay': 'exento' },
   'annual figure': { record: 'registrar' },
   // MNE-001-850: the annual ISR workpaper (`show`) and its captured items (`record`), beside the close.
   'annual income-tax': { close: 'cerrar', record: 'registrar', show: 'ver' },
   'annual inventory': { close: 'cerrar' },
+  // MNE-001-944: the exempt pay of the year and its non-deductible part.
+  'annual exempt-pay': { calculate: 'calcular' },
   // MNE-001-298: `ptu close`, the PTU of the year proposed at close; MNE-001-849: `ptu accrue`, its monthly twelfth;
   // MNE-001-943: `ptu run`, which pays it, and `ptu void`.
   ptu: { close: 'cerrar', accrue: 'devengar', run: 'ejecutar', void: 'anular' },

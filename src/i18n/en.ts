@@ -13346,7 +13346,7 @@ WHAT IS RECORDED
     'No Form 941 is prepared for {quarters} of {year}: prepare it with `mnemosine filing prepare --form 941 --quarter {year}-QN`.',
   // ==== end of MNE-001-982 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
-  'help.annual.description': 'The year of the entity: the figures read off its filed annual return, and its income tax and its counted inventory proposed at close',
+  'help.annual.description': 'The year of the entity: the figures read off its filed annual return, its exempt pay, and its income tax and its counted inventory proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',
   'help.annual.figure.record.description': 'Record a figure of a filed annual return, with that return as its source and who captured it',
   'help.annual.figure.record.option.kind': 'which figure it is: {kinds}',
@@ -13355,6 +13355,7 @@ WHAT IS RECORDED
   'help.annual.figure.record.option.filed_on': 'day the return, or its amendment, was filed (YYYY-MM-DD)',
   'help.annual.figure.record.option.source': 'how you identify that return: its operation number',
   'help.annual.figure.record.option.updated_through': 'pending tax losses only: the INPC month they are already updated through (YYYY-MM, LISR art. 57)',
+  'help.annual.figure.record.option.loss_year': 'with pending_tax_losses, the fiscal year the loss occurred in (YYYY): captures that loss alone, one per year of origin (LISR art. 57)',
   'help.annual.figure.record.footer':
     'This records what a filed return states. It files nothing, and the latest capture of a return is the one in force.\n' +
     'A return that gave no coefficient (a tax loss) is captured with --kind no_profit_coefficient and no --value, never as a coefficient of zero: only then does the paper use an older coefficient, within five years (LISR art. 14 fr. I).\n' +
@@ -13365,6 +13366,8 @@ WHAT IS RECORDED
     '    mnemosine annual figure record --kind profit_coefficient --value 0.0900 --year 2025 --filed-on 2026-05-02 --source "operation 000222" --json\n' +
     '  The pending tax losses of that return, updated through December 2025; zero is captured too:\n' +
     '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operation 000111"\n' +
+    '  The pending loss of 2023 alone, so that each loss lapses at its own ten years; one capture per year of origin, 0 when it is used up:\n' +
+    '    mnemosine annual figure record --kind pending_tax_losses --loss-year 2023 --value 50000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operation 000111"\n' +
     '  The accumulable income and the authorized deductions of the 2026 return, which the 2027 payments of a company above 50 million pesos need (LISR art. 78-D, decree of DOF 13-11-2026):\n' +
     '    mnemosine annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"\n' +
     '    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"\n' +
@@ -13384,6 +13387,10 @@ WHAT IS RECORDED
   'annual.figure.updated_through_not_allowed': '--updated-through does not go with --kind {kind}: only the pending tax losses carry an update month. Nothing was written.',
   'annual.figure.updated_through_invalid': '--updated-through "{value}" is not a month: use YYYY-MM (for example 2025-12). Nothing was written.',
   'annual.figure.updated_through_after_target': '--updated-through {value} is after {target}: the losses of the {year} return are applied by the next year\'s payments, which update them to that June at most (LISR art. 57). Nothing was written.',
+  'annual.figure.loss_year_not_allowed': '--loss-year does not go with --kind {kind}: only the pending tax losses have a year of origin. Nothing was written.',
+  'annual.figure.loss_year_invalid': '--loss-year "{value}" is not valid: use the four digits of the fiscal year the loss occurred in, from {min} to {max}. Nothing was written.',
+  'annual.figure.loss_year_after_return': '--loss-year {value} is after {year}: a return only states the losses of its own year and of earlier ones. Nothing was written.',
+  'annual.figure.updated_through_before_loss': '--updated-through {value} is before {loss_year}, the year of the loss: a loss is not updated before it occurs. Nothing was written.',
   'annual.figure.dry_run': 'Dry run: the capture is valid; nothing was written.',
   'annual.figure.next': 'Next: `mnemosine filing workpaper generate --period <YYYY-MM> --form isr`.',
   // #1486 · the deduction control of the LISR reform of DOF 13-11-2026 in the provisional ISR
@@ -13624,8 +13631,8 @@ WHAT IS RECORDED
   'help.annual.income_tax.show.description': 'Show the annual ISR workpaper: from the accounting result to the resultado fiscal, the tax and the PTU base',
   'help.annual.income_tax.show.option.year': 'fiscal year of the workpaper (YYYY)',
   'help.annual.income_tax.show.footer':
-    'The accounting result is the year\'s revenue less its expenses as the ledger holds them, closing entries left out. The captured items take it to the accumulable income and the authorized deductions; less the PTU paid it is the utilidad fiscal, and less the pending losses updated to June the resultado fiscal, at the rate in force on 31 December (LISR art. 9).\n' +
-    'The PTU base takes off neither the PTU paid nor the losses, and takes off the non-deductible exempt pay (LISR art. 9, last two paragraphs). An item not captured counts as zero, and the paper says so.\n' +
+    'The accounting result is the year\'s revenue less its expenses as the ledger holds them, closing entries left out. The captured items take it to the accumulable income and the authorized deductions; less the PTU paid it is the utilidad fiscal, and less the pending losses updated to June (the oldest first, when they were captured by year of origin) the resultado fiscal, at the rate in force on 31 December (LISR art. 9).\n' +
+    'The PTU base takes off neither the PTU paid nor the losses, and takes off the non-deductible exempt pay (LISR art. 9, last two paragraphs). An item not captured counts as zero, and the paper says so; only the non-deductible exempt pay is calculated from the paychecks of the year while no one captures it.\n' +
     'It writes nothing.\n' +
     '\nExamples:\n' +
     '  The workpaper of 2026:\n' +
@@ -13641,6 +13648,54 @@ WHAT IS RECORDED
   'annual.income_tax.workpaper.finding.deduction_control_excluded': 'The firm answers {exclusion} to isr_deduction_control_exclusion: the limits of LISR art. 78-A do not apply (art. 78-E).',
   'error.VALIDATION_ERROR.income_tax_workpaper.regime': 'The entity is in tax regime {regime}: the workpaper of LISR art. 9 is the general regime\'s (601).',
   // ==== end of MNE-001-850 ====
+  // ==== MNE-001-944 (#1422) · the exempt pay of the year and its non-deductible part, `annual exempt-pay calculate` ====
+  'help.annual.exempt_pay.description':
+    'The pay of the year that is exempt income for the workers, and its non-deductible part (LISR art. 28 fr. XXX)',
+  'help.annual.exempt_pay.calculate.description':
+    'Compute the exempt pay of the year by earning type, the quotient of benefits, the factor and the non-deductible amount; writes nothing',
+  'help.annual.exempt_pay.calculate.option.year':
+    'calendar year of the pay (YYYY): what was paid from 1 January to 31 December',
+  'help.annual.exempt_pay.calculate.footer':
+    'The figures are those of the entity\'s own approved and paid pay runs paid in the year, also for a worker who is in another company today. The quotient is the benefits, taxed and exempt, over pay plus benefits, cut at four decimals (RMF rule 3.3.1.29). The factor is 0.53 when it is lower than the one of the year before, 0.47 when it is equal or higher, and 0.53 when one of the two cannot be known.\n\nPay is wages, overtime and commissions (keys 001, 019 and 028); every other key is a benefit. Exempt PTU counts in the quotient and not in the amount, because PTU is not a deduction (LISR art. 28 fr. XXVI). Travel expenses (050) and pay assimilated to wages (046) are left out of both.\n\nIt posts and files nothing. `annual income-tax show` takes the amount while no one captured another.\n\nExamples:\n  The sheet of 2026:\n    mnemosine annual exempt-pay calculate --year 2026\n  The same, as JSON:\n    mnemosine annual exempt-pay calculate --year 2026 --json',
+  'annual.exempt_pay.year_invalid':
+    '--year "{value}" is not valid: write a year YYYY between {min} and {max}. Nothing was read.',
+  'annual.exempt_pay.summary':
+    'Exempt pay of {year} under the factor: {counted}; at {factor}, {amount} is not deductible (LISR art. 28 fr. XXX).',
+  'annual.exempt_pay.factor.kept':
+    'The benefits did not go down: {quotient} of what was paid in {year}, {before} in {previous}.',
+  'annual.exempt_pay.factor.reduced':
+    'The benefits went down: {quotient} of what was paid in {year}, {before} in {previous}.',
+  'annual.exempt_pay.factor.unknown':
+    'The benefits of {year} and {previous} cannot be compared, so the factor is 0.53.',
+  'annual.exempt_pay.outside_payroll':
+    'What the company pays for its workers outside the payroll (insurance, medical expenses, savings or pension plans) is not in this sheet, and the rule counts it. Review the factor with it.',
+  'annual.exempt_pay.finding.no_pay':
+    '{year}: this system has no approved wages or benefits, so that year has no quotient.',
+  'annual.exempt_pay.finding.opening_figures':
+    '{year}: {workers, plural, one {# worker has} other {# workers have}} opening figures from the previous payroll. They do not say which part was a benefit, so the quotient of that year cannot be known. Their exempt pay counts whole under the factor: take out of it any exempt PTU.',
+  'annual.exempt_pay.finding.opening_incomplete':
+    '{year}: {workers, plural, one {the opening figures of # worker do} other {the opening figures of # workers do}} not say how much was exempt: that part is not counted. Record isr_total_income and isr_taxable_income with `employee opening-ytd add`.',
+  'annual.exempt_pay.finding.paid_elsewhere':
+    '{year}: {workers, plural, one {# worker was} other {# workers were}} here on 1 January with no pay from then, so the year is not whole and its quotient cannot be known. Record what was paid before the system with `employee opening-ytd add`.',
+  'annual.exempt_pay.finding.moved':
+    '{year}: {workers, plural, one {# worker paid by this entity is} other {# workers paid by this entity are}} assigned to another company today. That pay stays here, in the company whose pay runs paid it. If a run paid someone else\'s worker by mistake, correct it there.',
+  'annual.exempt_pay.finding.other_country':
+    '{year}: {workers, plural, one {# worker has} other {# workers have}} paychecks that are of Mexico and of another country at once: calculated under the law of the other in a Mexican pay calendar, or under both. Which law rules that pay is not known, so it is not counted and the quotient of that year cannot be known. Review their exempt pay and capture the amount with `annual income-tax record`.',
+  'annual.exempt_pay.finding.no_key':
+    '{year}: with no SAT key, so neither pay nor benefit: {types}. The quotient of that year cannot be known. Their exempt part counts under the factor.',
+  'annual.exempt_pay.finding.december_not_paid':
+    '{year}: the last pay counted is of {through}. The year is not whole, and its quotient will change.',
+  'annual.exempt_pay.finding.travel_expenses':
+    'Exempt travel expenses for {exempt} are not counted: their deduction has its own rule (LISR art. 28 fr. V).',
+  'error.VALIDATION_ERROR.annual_exempt_pay.not_mexican':
+    'The non-deductible part of exempt pay is Mexican law (LISR art. 28 fr. XXX), and this entity does not keep Mexican books.',
+  'annual.income_tax.workpaper.finding.exempt_pay_calculated':
+    'The non-deductible exempt pay is the one calculated from the paychecks of {year}: {amount} at {factor}, because no one captured it. See `mnemosine annual exempt-pay calculate --year {year}`.',
+  'annual.income_tax.workpaper.finding.exempt_pay_differs':
+    'The non-deductible exempt pay captured is {captured}, and the paychecks of {year} give {amount} at {factor}. The captured one stands. See `mnemosine annual exempt-pay calculate --year {year}`.',
+  'annual.income_tax.workpaper.finding.exempt_pay_review':
+    'The calculation of the exempt pay of {year} has {count, plural, one {# point} other {# points}} to review: {codes}.',
+  // ==== end of MNE-001-944 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
   // ==== MNE-001-884 · annual inventory close (issue #1464) ====
   'policy.inventory_period_end_method.question':
@@ -13777,6 +13832,17 @@ WHAT IS RECORDED
   'income_tax_input.filed_on_not_a_day': '"{value}" is not a real day (YYYY-MM-DD): it cannot be the filing date of the return.',
   'income_tax_input.value_too_large': '"{value}" does not fit: a figure has at most fifteen digits before the point.',
   'income_tax_input.coefficient_zero': 'A profit coefficient of zero is not captured: a year with no profit gives none (LISR art. 14 fr. I). Record that its return gave none, and the payments use the last coefficient within five years.',
+  // MNE-001-921 (#1388) · the pending losses by year of origin, in both ISR papers.
+  'income_tax_input.loss_year_invalid': '"{value}" is not the year of a loss the return of {year} can state: use a year from 2000 to {year}.',
+  'income_tax_input.updated_before_loss': 'The month {value} is before {loss_year}, the year of the loss: a loss is not updated before it occurs.',
+  'income_tax.losses.finding.last_year':
+    '{year} is the last year for the loss of {losses} (as captured): LISR art. 57 gives a loss ten years, and what {year} does not take of it lapses{limited, select, yes {, except what the limit of art. 78-C did not let it take} other {}}.',
+  'income_tax.losses.finding.lapsed':
+    'Left out, past the ten years of LISR art. 57: the loss of {losses} (as captured). {year} cannot take it{limited, select, yes {, except a part the limit of art. 78-C did not let an earlier year take, which goes on for twenty years and this paper does not compute} other {}}.',
+  'income_tax.losses.finding.differ':
+    'The return of {year} has its pending losses captured two ways and they do not agree: {by_year} by year of origin and {single} as one figure, each as captured. The ones by year are used.',
+  'income_tax.losses.finding.not_updated':
+    'The pending loss of {loss_year} is updated to {through} and must reach {target} (LISR art. 57): {reason} No figure of the tax is given.',
   'filed_return.use_obligation_without_balance': 'A {obligation} return leaves no balance in favour, so there is none to ask back or offset. Nothing was written.',
   'filed_return.use_iva_not_offset': 'An IVA balance is not offset: it is credited in the returns of later months or asked back whole (LIVA art. 6). To credit it, state it in the later return with `filing record --credit`. Nothing was written.',
   'filed_return.use_provisional_not_refunded': 'The refund of an ISR balance is asked after the annual return is filed, not from a provisional payment (CFF art. 22). Nothing was written.',

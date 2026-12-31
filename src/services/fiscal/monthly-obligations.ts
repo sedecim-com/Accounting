@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
+import { inReadOnlySnapshot } from '../../database/read-only-snapshot.js';
 import { entityScope, type EntityScope } from '../../database/scope.js';
 import { calendarDateIn } from '../../utils/calendar-date.js';
 import { AppError, NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
@@ -19,7 +20,7 @@ import {
   type MonthlyReturnObligation,
 } from './filed-returns.js';
 import { filingDueDate, rmfOf, type FilingDueDate } from './filing-due-dates.js';
-import { generateFilingWorkpaper, inReadOnlySnapshot, type FilingForm, type FormSection } from './filing-workpaper.js';
+import { generateFilingWorkpaper, type FilingForm, type FormSection } from './filing-workpaper.js';
 import { roundToWhole } from './iva-workpaper.js';
 import { withheldInRange } from './provisional-income-tax.js';
 import type { WithheldVatRemittance } from './withheld-vat-credit.js';

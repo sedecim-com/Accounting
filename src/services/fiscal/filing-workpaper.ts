@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import type { BorderRegion } from '../jurisdiction/border-region.js';
 import Decimal from 'decimal.js';
-import { getClient } from '../../database/connection.js';
+import { inReadOnlySnapshot } from '../../database/read-only-snapshot.js';
 import { queryEntriesMovingAccounts, queryEntriesNetOnAccounts, type EntryNetRow } from '../reporting/report-service.js';
 import { rangoDelMes, type Hallazgo } from '../sat/diot/index.js';
 import {
@@ -12,6 +12,7 @@ import {
   type IvaWorkpaper,
 } from './iva-workpaper.js';
 import type { WithheldVatRemittance } from './withheld-vat-credit.js';
+import { appliedUpdateFactor, factorFloorNote } from './pending-tax-losses.js';
 import { IVA_TOOL_BASIS, IVA_TOOL_FIRST_YEAR, toolCaptureOf, type ToolCapture } from './iva-tool-form.js';
 import {
   buildProvisionalIncomeTaxWorkpaper,
@@ -438,6 +439,13 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
   };
 }
 
+/** The factor that updated a sale, and in parentheses the INPC quotient when it was below 1 and so not the one applied. */
+function factorShown(quotient: string | null): string {
+  if (quotient === null) return '?';
+  const floor = factorFloorNote(quotient);
+  return `${appliedUpdateFactor(quotient)}${floor && `(${floor})`}`;
+}
+
 async function isrSection(
   client: pg.PoolClient,
   o: FilingWorkpaperOptions,
@@ -497,7 +505,15 @@ async function isrSection(
     ...(loss ? { losses: {
       value: loss.value, sourceFiscalYear: loss.sourceFiscalYear, sourceFiledOn: loss.sourceFiledOn,
       sourceDocument: loss.sourceDocument, updatedThrough: loss.updatedThrough, updatedTo: loss.updatedTo,
-      factor: loss.factor, applied: wp.figures.pendingLosses,
+      // CONTRACT: MNE-001-921 · `factor` is the INPC quotient as it comes out, `factorApplied` what multiplied the loss.
+      factor: loss.factor, factorApplied: loss.factorApplied, applied: wp.figures.pendingLosses,
+      // Only when captured by year of origin: each loss alive with the factor applied to it, the oldest first.
+      ...(loss.byOrigin ? { byOrigin: loss.byOrigin
+        .map((l) => {
+          const floor = factorFloorNote(l.factor);
+          return `${l.lossYear}:${l.value}x${l.factorApplied}(${l.updatedThrough}..${l.updatedTo}${floor && `; ${floor}`})=${l.updated}`;
+        })
+        .join(' ') || null } : {}),
     } } : {}),
     ...(wp.rate ? { rate: { value: wp.rate.value, effectiveFrom: wp.rate.effectiveFrom, sourceUrl: wp.rate.sourceUrl } } : {}),
     customer_advances: {
@@ -526,7 +542,7 @@ async function isrSection(
       value: wp.assetSaleFiscalGain,
       schedules: wp.assetSaleSchedules
         .map((x) => `${x.assetNumber}:${x.originalInvestment}-${x.deducted}=${x.pending}` +
-          `${x.factor === null && !x.blocked ? '' : `x${x.factor ?? '?'}=${x.updated ?? '?'}`};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
+          `${x.factor === null && !x.blocked ? '' : `x${factorShown(x.factor)}=${x.updated ?? '?'}`};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
         .join(' '),
       rule: 'LISR arts. 18 fr. IV and 31: price less the pending deduction updated by INPC, not updated when the investment is partially deductible; gains only, a loss waits for the annual return',
     } } : {}),
@@ -571,26 +587,4 @@ export async function generateFilingWorkpaper(opts: FilingWorkpaperOptions): Pro
     return { period: { year, month, from: range.desde, through: range.hasta }, filed: false, sections };
   };
   return opts.client ? run(opts.client) : inReadOnlySnapshot(tenantId, run);
-}
-
-/**
- * One snapshot for the builders and the trace, and no write possible: the
- * level travels in the BEGIN, so this cannot go through `withTransaction`
- * (it opens with a bare BEGIN and sets the tenant first). The tenant is set
- * the same way connection.ts does: set_config, local to the transaction.
- */
-export async function inReadOnlySnapshot<T>(tenantId: string, run: (client: pg.PoolClient) => Promise<T>): Promise<T> {
-  const client = await getClient();
-  try {
-    await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    await client.query('SELECT set_config($1, $2, true)', ['app.current_tenant', tenantId]);
-    const result = await run(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
 }

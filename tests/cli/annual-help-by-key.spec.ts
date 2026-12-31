@@ -23,6 +23,7 @@ describe('mnemosine annual, help by key', () => {
     expectSpanishHelp('annual figure record', 'help.annual.figure.record.description');
     expectSpanishHelp('annual figure record', 'help.annual.figure.record.option.source');
     expectSpanishHelp('annual figure record', 'help.annual.figure.record.option.updated_through');
+    expectSpanishHelp('annual figure record', 'help.annual.figure.record.option.loss_year');
   });
 
   it('the leaf is a write the agent cannot call', () => {

@@ -10,6 +10,7 @@ import { runMonthlyDepreciation } from '../../src/services/assets/depreciation.j
 import { approveDraft } from '../../src/ai/draft-service.js';
 import type { AgentContext } from '../../src/ai/context.js';
 import { assetSaleTaxSchedules, type AssetSaleTaxSchedule } from '../../src/services/fiscal/asset-sale-tax-schedule.js';
+import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
 import type { AssetSaleInRange } from '../../src/services/fiscal/provisional-isr-asset-sales.js';
 import { investmentDeductionSchedule, type InvestmentDeduction } from '../../src/services/fiscal/investment-deduction-schedule.js';
 
@@ -129,6 +130,14 @@ describe('an asset used one month only in the year (LISR art. 31)', () => {
   it('a factor below 1 is taken as 1, in both schedules', () => {
     expect(year.BELOW).toMatchObject({ factor: '0.9962', factor_applied: '1.0000', updated_deduction: '1500.00', blocked: null });
     expect(sales.BELOW).toMatchObject({ factor: '0.9962', pending: '55500.00', updated: '55500.00', result: '-15500.00', blocked: null });
+  });
+
+  it('the filing workpaper prints the factor applied to each sale, and the quotient beside it only when it was below 1', async () => {
+    const paper = await generateFilingWorkpaper({
+      tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 2, forms: ['isr'], ptuPaidInYear: '0' });
+    const schedules = paper.sections[0].inputs.asset_sale_fiscal_gain.schedules;
+    expect(schedules).toContain(`${numbers.BELOW}:60000.00-4500.00=55500.00x1.0000(INPC 0.9962 < 1, CFF 17-A)=55500.00;40000.00-55500.00=-15500.00`);
+    expect(schedules).toContain(`${numbers.JAN}:60000.00-6000.00=54000.00x1.0400=56160.00;40000.00-56160.00=-16160.00`);
   });
 
   it('put in use on 20 November, its only complete month is December, and the update ends in November', () => {
