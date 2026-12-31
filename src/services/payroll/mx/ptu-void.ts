@@ -9,7 +9,7 @@ import { registrarAuditoria } from '../../audit/audit-log.js';
 import { FREE_TO_STAMP } from '../../integrations/mexico/pac/stamp-once.js';
 import { alcanceDeCorrida } from '../common/alcance-nomina.js';
 import {
-  PAYROLL_DRAFT_PRODUCER, PAY_RUN_PAYMENT_SOURCE, payRunPaymentReference, payRunReference,
+  PAYROLL_DRAFT_PRODUCER, PAY_RUN_PAYMENT_SOURCE, payRunPaymentReference, payRunReference, referenceKey, referenceKeySql,
 } from '../common/pay-run-entry-link.js';
 import { lockPtuYear, ptuRunFacts } from './ptu-run.js';
 
@@ -94,10 +94,10 @@ async function voidOn(
   }
   const { rows: drafts } = await client.query<{ id: string }>(
     `SELECT id FROM ai_drafts
-      WHERE tenant_id = $1 AND entity_id = $2 AND payload->>'reference' = ANY($3::text[])
+      WHERE tenant_id = $1 AND entity_id = $2 AND ${referenceKeySql("payload->>'reference'")} = ANY($3::text[])
         AND ai_model = $4 AND status = 'pending_review'
       ORDER BY created_at, id`,
-    [tenantId, entityId, [payRunReference(payRunId), payRunPaymentReference(payRunId)], PAYROLL_DRAFT_PRODUCER]
+    [tenantId, entityId, [payRunReference(payRunId), payRunPaymentReference(payRunId)].map(referenceKey), PAYROLL_DRAFT_PRODUCER]
   );
   if (drafts.length > 0) {
     throw new ConflictError({

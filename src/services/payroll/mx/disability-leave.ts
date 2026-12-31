@@ -281,6 +281,11 @@ export const CERTIFIED_LEAVE_DETAIL = 'imss_certified_leave';
 export interface CertifiedLeaveDetail {
   /** The days the lines of THIS paycheck state, not those another run of the period stated. */
   own_dates: string[];
+  /**
+   * Every day the period's quotas left out, whichever run stated it: the quota
+   * sheet counts each once (MNE-001-1434). Absent in a paycheck stored before it.
+   */
+  dates?: string[];
   /** Per calendar month: the days quoted in every branch, and what each side owes, unrounded. */
   months: { month: string; days: number; employee: string; employer: string }[];
 }

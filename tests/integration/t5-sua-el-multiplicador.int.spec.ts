@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { whileUncommitted } from './helpers/interleave.js';
 import { generateSuaFile } from '../../src/services/payroll/mx/sua-generator.js';
 import {
   acumularPasivoPatronal,
@@ -379,6 +380,25 @@ describe('the straddling week is split by the contribution days of each month', 
     }
   }, 180_000);
 
+  it('a whole-period row deposited while the backfill runs is left alone too, and no share is booked beside it', async () => {
+    await seedLegacyWholeRows('pending');
+    try {
+      const { waited, outcome } = await whileUncommitted(
+        (client) => client.query(
+          `UPDATE employer_tax_liabilities SET status = 'deposited' WHERE tenant_id = $1 AND pay_run_id = $2 AND tax_type <> 'isn'`,
+          [f.tenantId, straddlerRun]
+        ),
+        () => resplitStraddlingLiabilities(f.tenantId, { apply: true })
+      );
+      expect(waited).toBe(true);
+      expect(outcome).toMatchObject({ status: 'fulfilled', value: [{ payRunId: straddlerRun, outcome: 'skipped_settled' }] });
+      expect((await straddlerRows()).map((x) => x[3])).toEqual(['500.00', '250.00']);
+    } finally {
+      await seedLegacyWholeRows('pending');
+      await resplitStraddlingLiabilities(f.tenantId, { apply: true });
+    }
+  }, 180_000);
+
   it("a share that lands in a month whose quota sheet was already generated is said out loud", async () => {
     const settledFinding = async () =>
       (await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun })).hallazgos.find(
@@ -418,18 +438,39 @@ describe('the straddling week is split by the contribution days of each month', 
     ]);
     await bothMonthsTieOut();
 
-    // Switching back to per-run while those month rows are pending counts the
-    // months twice; the blocking finding names each month row it collides with.
+    // Switching back to per-run while those month rows are pending books the
+    // week nowhere else: both months hold it already (MNE-001-1434).
     // `resolvePolicy` only takes pending decisions; the panel redefines in place.
     await query(
       `UPDATE policy_decisions SET resolved_value = 'por_corrida'
         WHERE tenant_id = $1 AND key = 'provision_cuotas_patronales'`,
       [f.tenantId]
     );
-    const back = await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
-    const both = back.hallazgos.find((h) => h.codigo === 'pasivo_mensual_y_por_corrida_a_la_vez');
+    const codes = async () => (await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun })).hallazgos.map((h) => h.codigo);
+    expect(await codes()).not.toContain('pasivo_mensual_y_por_corrida_a_la_vez');
+    expect(await straddlerRows()).toEqual([]);
+    await bothMonthsTieOut();
+
+    // The week booked by run beside them, as an earlier version left it: the
+    // repair splits nothing on top of it and names each month row it collides with.
+    await seedLegacyWholeRows('pending');
+    const [back] = await resplitStraddlingLiabilities(f.tenantId, { apply: true });
+    expect([back.payRunId, back.outcome]).toEqual([straddlerRun, 'skipped_counted_twice']);
+    expect((await straddlerRows()).map((r) => r[3])).toEqual(['500.00', '250.00']);
+    const both = back.findings.find((h) => h.codigo === 'pasivo_mensual_y_por_corrida_a_la_vez');
     expect(both?.severidad).toBe('bloqueante');
     expect(findingText(both!, 'es')).toContain('imss_employer 1285.71 del mes que inicia el 2026-02-01');
     expect(findingText(both!, 'es')).toContain('imss_employer 1214.29 del mes que inicia el 2026-03-01');
+
+    // Answered by month, the same repair leaves the week once, in the rows of the months.
+    await query(
+      `UPDATE policy_decisions SET resolved_value = 'mensual_al_cierre'
+        WHERE tenant_id = $1 AND key = 'provision_cuotas_patronales'`,
+      [f.tenantId]
+    );
+    expect((await resplitStraddlingLiabilities(f.tenantId, { apply: true })).map((r) => r.outcome)).toEqual(['resplit']);
+    expect(await straddlerRows()).toEqual([]);
+    await bothMonthsTieOut();
+    expect(await resplitStraddlingLiabilities(f.tenantId, { apply: true })).toEqual([]);
   }, 180_000);
 });

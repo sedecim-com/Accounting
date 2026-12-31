@@ -3,6 +3,8 @@ import { query } from '../../../database/connection.js';
 import { SuaMismatchError, ValidationError, textIn, type ErrorMessageKey } from '../../../utils/errors.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CERTIFIED_LEAVE_DETAIL, imssShareInMonth, type CertifiedLeaveDetail } from './disability-leave.js';
+import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from './employment-subsidy.js';
+import { daysChargedInMonth, quotaMonthsColumn, quotaRangeColumns, storedQuotaInMonth, type QuotaMonth } from './quota-days.js';
 
 // ============================================================
 // THE MONTH'S QUOTA RECONCILIATION SHEET (MNE-001-929, #92)
@@ -184,8 +186,16 @@ export async function generateSuaFile(
     infonavit_withheld: string | null;
     infonavit_employer: string | null;
     certified_leave: CertifiedLeaveDetail | null;
+    /** Its pay period: two schedules with the same dates are the same contribution days. */
+    paid_from: string | null;
+    paid_to: string | null;
+    /** CONTRACT: the days its quotas were charged for: null when it charged none (MNE-001-1434). */
     period_start: string | null;
     period_end: string | null;
+    /** What it charged in each month, when another paycheck of its period charged other days. */
+    quota_months: QuotaMonth[] | null;
+    /** It charged beside other paychecks of the period, or pays PTU alone. */
+    leans: boolean;
   }>(
     // EL MES Y EL ESTADO ACOTAN LOS RECIBOS, NO LOS ADORNAN (#92).
     //
@@ -217,13 +227,15 @@ export async function generateSuaFile(
        e.sbc,
        m.imss_employee::text, m.imss_employer::text,
        m.infonavit_withheld::text, m.infonavit_employer::text, m.certified_leave,
-       m.period_start, m.period_end
+       m.paid_from, m.paid_to, m.period_start, m.period_end, m.quota_months, m.leans
      FROM employees e
      LEFT JOIN (
        SELECT p.employee_id,
               p.imss_employee, p.imss_employer,
               p.infonavit_withheld, p.infonavit_employer, p.calculation_details -> $5::text AS certified_leave,
-              pp.period_start::text AS period_start, pp.period_end::text AS period_end
+              pp.period_start::text AS paid_from, pp.period_end::text AS paid_to,
+              ${quotaRangeColumns('p', 'pp.period_start', 'pp.period_end')}, ${quotaMonthsColumn('p')},
+              p.calculation_details ? $6::text AS leans
          FROM paychecks p
          JOIN pay_runs pr ON pr.id = p.pay_run_id
          JOIN pay_periods pp ON pp.id = pr.pay_period_id
@@ -231,7 +243,7 @@ export async function generateSuaFile(
           AND pp.period_start <= $4 AND pp.period_end >= $3
      ) m ON m.employee_id = e.id
      WHERE e.tenant_id = $1 AND e.entity_id = $2 AND e.country_code = 'MX'`,
-    [tenantId, entityId, periodStart, periodEnd, CERTIFIED_LEAVE_DETAIL]
+    [tenantId, entityId, periodStart, periodEnd, CERTIFIED_LEAVE_DETAIL, CONTRIBUTIONS_ELSEWHERE_DETAIL]
   );
 
   const records: string[] = [];
@@ -242,7 +254,12 @@ export async function generateSuaFile(
   // A day of a leave the IMSS certified is quoted only in retirement (LSS art.
   // 31 fr. IV) and is not counted, whichever payslip of the period states it (MNE-001-1258):
   // it goes in a column of its own, as the SUA prints its quoted and its leave days.
-  const countedPeriods = new Map<string, number>();
+  // Of two payslips that state different days (a termination was recorded, or its
+  // date corrected, between them) hold the most days of one that charged them:
+  // the days beside the amounts of the line are the ones the amounts paid.
+  // And one that charged beside another adds only its own days, so before the other
+  // is approved the month shows no day without its amounts (MNE-001-1434).
+  const countedPeriods = new Map<string, { employee: SuaEmployee; payslips: Parameters<typeof daysChargedInMonth>[0][number][] }>();
   const sheetMonth = periodStart.slice(0, 7);
   for (const r of result.rows) {
     let e = byEmployee.get(r.employee_id);
@@ -273,22 +290,24 @@ export async function generateSuaFile(
     };
     // Added through Decimal: float sums of cents drift, and the cross-check
     // below compares these totals with `equals`.
-    const add = (acc: number, amount: string | null) => share(amount).amount.plus(acc).toNumber();
-    const period = `${r.employee_id}|${r.period_start}|${r.period_end}`;
-    const daysInMonth = share(r.imss_employer).days;
-    const quoted = r.certified_leave?.months.find((m) => m.month === sheetMonth)?.days ?? daysInMonth;
-    const counted = countedPeriods.get(period);
-    if (counted === undefined || quoted < counted) {
-      countedPeriods.set(period, quoted);
-      e.days_worked += quoted - (counted ?? 0);
-      e.leave_days += (counted ?? daysInMonth) - quoted;
-    }
+    const add = (acc: number, column: 'infonavit_employer' | 'infonavit_credit', amount: string | null) =>
+      (storedQuotaInMonth(r.quota_months, column, sheetMonth) ?? share(amount).amount).plus(acc).toNumber();
+    const period = `${r.employee_id}|${r.paid_from}|${r.paid_to}`;
+    const counted = countedPeriods.get(period) ?? { employee: e, payslips: [] };
+    countedPeriods.set(period, counted);
+    counted.payslips.push({ ...r, imss_employer: r.imss_employer ?? 0, infonavit_employer: r.infonavit_employer ?? 0 });
     const addImss = (acc: number, side: 'employee' | 'employer', amount: string | null) =>
-      (imssShareInMonth(r.certified_leave, side, amount, sheetMonth) ?? share(amount).amount).plus(acc).toNumber();
+      (storedQuotaInMonth(r.quota_months, `imss_${side}`, sheetMonth)
+        ?? imssShareInMonth(r.certified_leave, side, amount, sheetMonth) ?? share(amount).amount).plus(acc).toNumber();
     e.imss_employer_amount = addImss(e.imss_employer_amount, 'employer', r.imss_employer);
     e.imss_employee_amount = addImss(e.imss_employee_amount, 'employee', r.imss_employee);
-    e.infonavit_employer_amount = add(e.infonavit_employer_amount, r.infonavit_employer);
-    e.infonavit_employee_amount = add(e.infonavit_employee_amount, r.infonavit_withheld);
+    e.infonavit_employer_amount = add(e.infonavit_employer_amount, 'infonavit_employer', r.infonavit_employer);
+    e.infonavit_employee_amount = add(e.infonavit_employee_amount, 'infonavit_credit', r.infonavit_withheld);
+  }
+  for (const { employee, payslips } of countedPeriods.values()) {
+    const { days, leave } = daysChargedInMonth(payslips, sheetMonth);
+    employee.days_worked += days - leave;
+    employee.leave_days += leave;
   }
   const employees = [...byEmployee.values()];
 

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { whileUncommitted } from './helpers/interleave.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { approvePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { acumularPasivoPatronal } from '../../src/services/payroll/common/employer-liability-service.js';
@@ -199,6 +200,42 @@ describe('a later run moves the date of an earlier pending row, and never a depo
     expect((await rows(tuesday))[0]).toMatchObject({ amount: '50000.00', due_date: '2026-03-11', deposit_frequency: 'next_day' });
     expect((await rows(monday))[0]).toMatchObject({ due_date: '2026-03-13', deposit_frequency: 'semi_weekly', status: 'deposited' });
   });
+});
+
+describe('two sessions at once (MNE-001-1434)', () => {
+  it('two runs approved at once: the second counts the FUTA of the first, and 550.00 are due 31 July', async () => {
+    const s = await scene('MNE-001-979 · two approvals');
+    const march = await calculatedRun(s, '2026-03-31', [['futa', 'US-FEDERAL', 'ER', '300.00']]);
+    const april = await calculatedRun(s, '2026-04-30', [['futa', 'US-FEDERAL', 'ER', '250.00']]);
+    const { waited, outcome } = await whileUncommitted(
+      async (client) => {
+        await client.query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1`, [march]);
+        await acumularPasivoPatronal({ tenantId: s.f.tenantId, payRunId: march }, client);
+      },
+      () => approvePayRun(april, s.f.userId, entityScope(s.f.tenantId, s.f.entityId))
+    );
+    expect([waited, outcome.status]).toEqual([true, 'fulfilled']);
+    expect((await rows(march))[0]).toMatchObject({ amount: '300.00', due_date: '2026-07-31' });
+    expect((await rows(april))[0]).toMatchObject({ amount: '250.00', due_date: '2026-07-31' });
+  }, 120_000);
+
+  it('a row deposited while another run is approved keeps its date, and no finding says it moved', async () => {
+    const s = await scene('MNE-001-979 · deposit meanwhile');
+    const scope = entityScope(s.f.tenantId, s.f.entityId);
+    const march = await calculatedRun(s, '2026-03-31', [['futa', 'US-FEDERAL', 'ER', '300.00']]);
+    await approvePayRun(march, s.f.userId, scope);
+    const april = await calculatedRun(s, '2026-04-30', [['futa', 'US-FEDERAL', 'ER', '250.00']]);
+    const { waited, outcome } = await whileUncommitted(
+      (client) => client.query(
+        `UPDATE employer_tax_liabilities SET status = 'deposited', deposited_at = '2026-04-20T15:00:00Z' WHERE pay_run_id = $1`, [march]
+      ),
+      () => approvePayRun(april, s.f.userId, scope)
+    );
+    expect(waited).toBe(true);
+    expect((await rows(march))[0]).toMatchObject({ due_date: '2027-01-31', status: 'deposited' });
+    if (outcome.status !== 'fulfilled') throw outcome.reason;
+    expect(outcome.value.hallazgos.map((h) => h.codigo)).not.toContain('us_deposit_date_moved');
+  }, 120_000);
 });
 
 describe('an entity that answers monthly', () => {

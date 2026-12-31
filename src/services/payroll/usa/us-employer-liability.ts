@@ -133,11 +133,13 @@ export async function accrueUsLiabilities(input: UsAccrualInput): Promise<UsAccr
       const d = dates.get(row.pay_date);
       if (!d || row.status !== 'pending' || row.pay_date < from) continue;
       if (d.dueDate === row.due_date && d.frequency === row.deposit_frequency) continue;
-      await client.query(
+      const { rowCount } = await client.query(
         `UPDATE employer_tax_liabilities SET due_date = $2::date, deposit_frequency = $3
           WHERE id = $1 AND status = 'pending'`,
         [row.id, d.dueDate, d.frequency]
       );
+      // Deposited since it was read: it keeps its date, and is not named.
+      if (rowCount === 0) continue;
       moved.push(`${taxType} ${row.pay_date}: ${row.due_date ?? '—'} → ${d.dueDate}`);
     }
   };

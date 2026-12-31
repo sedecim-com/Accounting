@@ -3,7 +3,7 @@ import { daysBetween, toCalendarDate } from '../../../utils/calendar-date.js';
 import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
-import { NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
 import { SUBORDINATE_CONTRACTS, WAGES_REGIME } from './employee-service.js';
 import { taxRegistry } from '../tax-engine/tax-registry.js';
 // This module is what reads the registry, so it owns filling it: every entry
@@ -37,6 +37,10 @@ import { FRACTION_ONE_DETAIL, fractionOneDetail } from '../mx/minimum-wage-benef
 import { checkOtherIncomeIsTaxed } from '../mx/other-income-key.js';
 import { checkOvertimeWeeks } from '../mx/overtime-week.js';
 import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
+import {
+  QUOTA_DAYS_DETAIL, countedPaychecks, lastDayWasCharged, monthsHold, otherQuotasOfPeriod, othersCounted, quotaDaysNotices, quotaDaysOf, quotaMonthsLeft, quotaMonthsNotices,
+  type OtherQuotas, type QuotaDaysNotice,
+} from '../mx/quota-days.js';
 import {
   LIVE_MAINTENANCE_ORDERS_COLUMN, MAINTENANCE_ORDERS_DETAIL, withholdMaintenance, type MaintenanceOrder, type MaintenanceWithholding,
 } from '../mx/maintenance-orders.js';
@@ -189,6 +193,8 @@ export interface PaycheckInput {
 /** What the paychecks of one run share, filled by the first paycheck that reads it. */
 export interface RunReadings {
   riskPremiums?: EmployerRiskPremiums;
+  /** What the period's other runs charged, by worker, once a paycheck needs its months (MNE-001-1434). */
+  otherQuotas?: Map<string, OtherQuotas[]>;
   /** How the entity's IMSS quotas reach the cent (MNE-001-945). */
   imssQuotaRounding?: ImssQuotaRounding;
   /** The Social Security wage base on the run's pay date (MNE-001-275). */
@@ -232,8 +238,8 @@ export interface CalculatedPaycheck {
   /** The period's payment date, 'YYYY-MM-DD', as the paycheck read it: the run checks its dated parameters on it. */
   pay_date: string;
   country_code: string;
-  /** What the reader has to look at of the leaves of this paycheck (MNE-001-1258). */
-  leave_notices: DisabilityLeaveNotice[];
+  /** What the reader has to look at of its leaves (MNE-001-1258) and of the days its quotas count (MNE-001-1434). */
+  notices: Array<DisabilityLeaveNotice | QuotaDaysNotice>;
 }
 
 /**
@@ -653,7 +659,7 @@ export async function calculatePaycheck(
   });
   // Whether the certified days of a type 04 licence leave the quotas is the entity's answer (MNE-001-1273).
   const licenceQuotas = await readChildCancerLicenceQuotas({ tenantId: input.tenant_id, entityId: period.entity_id }, leaves, tx);
-  const notices = leaveNotices(emp.employee_number, leaves, licenceQuotas);
+  const notices: CalculatedPaycheck['notices'] = leaveNotices(emp.employee_number, leaves, licenceQuotas);
 
   // --- Gross + deductions ---
   const grossEarnings = sum(input.earnings.map((e) => e.amount));
@@ -772,6 +778,19 @@ export async function calculatePaycheck(
     work_city: emp.work_city || undefined,
   };
 
+  // The IMSS and INFONAVIT read the days of the period inside the employment, never
+  // the whole period (MNE-001-1434): without one there is no base, so nothing is due.
+  const employment = {
+    hired: toCalendarDate(emp.hire_date),
+    terminated: emp.termination_date && toCalendarDate(emp.termination_date),
+  };
+  const periodDays = { start: toCalendarDate(period.period_start), end: toCalendarDate(period.period_end) };
+  const quotaDays = quotaDaysOf(periodDays, employment);
+  const quotaInput: typeof baseTaxInput =
+    quotaDays.start && quotaDays.end
+      ? { ...baseTaxInput, period_start: quotaDays.start, period_end: quotaDays.end, days_in_period: quotaDays.days }
+      : { ...baseTaxInput, sbc_daily: undefined };
+
   // Employment subsidy handed over in cash (Mexico). Zero while the ISR
   // absorbs the subsidy, and zero for every paycheck paid from 1 May 2024:
   // the law of the payment date decides (#600).
@@ -783,7 +802,7 @@ export async function calculatePaycheck(
   let subsidyExcessRule: EmploymentSubsidyExcessRule | null = null;
   // What the period's other paychecks already charged of IMSS and INFONAVIT
   // (MNE-001-658): the audit trail says why a quota here is smaller or zero.
-  let contributionsElsewhere: Record<string, string | number> | null = null;
+  let contributionsElsewhere: Record<string, string | number | Record<string, string>> | null = null;
   // The period's days on a leave the IMSS certified, and what each month owes with them out (MNE-001-1258).
   let certifiedLeave: CertifiedLeaveDetail | null = null;
   // Which treatment of the panel the ISR followed, when the paycheck shares
@@ -1329,7 +1348,7 @@ export async function calculatePaycheck(
     const imssEeCalc = taxRegistry.getRequired('MX', 'imss_employee');
     // The IMSS engines derive their base from `sbc_daily`, not `taxable_wages`.
     const imssEeOfPeriod = await imssEeCalc.calculate({
-      ...baseTaxInput, taxable_wages: 0, imss_quota_rounding: imssQuotaRounding, imss_quota_free_dates: leaveDates,
+      ...quotaInput, taxable_wages: 0, imss_quota_rounding: imssQuotaRounding, imss_quota_free_dates: leaveDates,
     });
     const imssEe = leftInPeriod(
       imssEeOfPeriod,
@@ -1373,7 +1392,7 @@ export async function calculatePaycheck(
       to: toCalendarDate(period.period_end),
     });
     const imssErOfPeriod = await imssErCalc.calculate({
-      ...baseTaxInput,
+      ...quotaInput,
       taxable_wages: 0,
       imss_quota_rounding: imssQuotaRounding,
       imss_old_age_band_edge: oldAgeBandEdge,
@@ -1400,6 +1419,7 @@ export async function calculatePaycheck(
       const workerMonths = imssEeOfPeriod.quota_months ?? [];
       certifiedLeave = {
         own_dates: ownLeaveDates,
+        dates: leaveDates,
         months: (imssErOfPeriod.quota_months ?? []).map((m, i) => {
           const worker = workerMonths[i]?.amount ?? '0';
           // A worker's quota the employer absorbed is on the employer's side, as in `paychecks.imss_employer`.
@@ -1427,8 +1447,9 @@ export async function calculatePaycheck(
 
     // INFONAVIT employer (always): art. 29 of its law keeps the days of a leave, so its base is every day's.
     const infErCalc = taxRegistry.getRequired('MX', 'infonavit_employer');
+    const infErOfPeriod = await infErCalc.calculate({ ...quotaInput, taxable_wages: periodContributionBase });
     const infEr = leftInPeriod(
-      await infErCalc.calculate({ ...baseTaxInput, taxable_wages: periodContributionBase }),
+      infErOfPeriod,
       otherRuns.infonavitEmployer,
       otherRuns.contributionBase
     );
@@ -1437,22 +1458,25 @@ export async function calculatePaycheck(
     apuntar(infEr, 'ER', { tax_type: 'infonavit' });
 
     // INFONAVIT credit discount (only if employee has active credit)
+    let creditOfPeriod: Decimal.Value = 0;
     if (emp.infonavit_credit_type && emp.infonavit_credit_value) {
       const infCrCalc = taxRegistry.getRequired('MX', 'infonavit_credit');
       // Who earns the minimum wage of their zone is discounted at most 20 % of it
       // (RIPAED art. 47, MNE-001-925): the same test, and the same one read of
       // the zone, as the ISR and IMSS rules above. Null for everyone else.
       const minimumWageOfCredit = mx ? await minimumWageEarnedOn(mx) : null;
+      const infCrOfPeriod = await infCrCalc.calculate({
+        ...quotaInput,
+        taxable_wages: periodContributionBase,
+        // @ts-expect-error — extended input for infonavit
+        credit_type: emp.infonavit_credit_type,
+        credit_value: parseFloat(emp.infonavit_credit_value),
+        employee_id: emp.id,
+        minimum_wage_daily: minimumWageOfCredit?.daily,
+      });
+      creditOfPeriod = infCrOfPeriod.tax_amount;
       const infCr = leftInPeriod(
-        await infCrCalc.calculate({
-          ...baseTaxInput,
-          taxable_wages: periodContributionBase,
-          // @ts-expect-error — extended input for infonavit
-          credit_type: emp.infonavit_credit_type,
-          credit_value: parseFloat(emp.infonavit_credit_value),
-          employee_id: emp.id,
-          minimum_wage_daily: minimumWageOfCredit?.daily,
-        }),
+        infCrOfPeriod,
         otherRuns.infonavitCredit,
         otherRuns.contributionBase
       );
@@ -1475,13 +1499,78 @@ export async function calculatePaycheck(
     }
 
     const { imssEmployee, imssEmployer, infonavitEmployer, infonavitCredit } = otherRuns;
-    if (onlyPtu || imssEmployee.plus(imssEmployer).plus(infonavitEmployer).plus(infonavitCredit).greaterThan(0)) {
+    // Who has no SBC contributes nothing, and there is nothing to say of their days.
+    if (!onlyPtu && emp.sbc) {
+      if (employment.terminated && employment.terminated < periodDays.start) {
+        quotaDays.last_day_charged = await lastDayWasCharged({
+          tenantId: input.tenant_id, entityId: period.entity_id, employeeId: input.employee_id,
+        });
+      }
+      notices.push(...quotaDaysNotices({
+        employee: emp.employee_number, period: periodDays, employment, quota: quotaDays, leaveDates,
+        amounts: {
+          employee: { charged: imssEmployee, due: imssEeOfPeriod.tax_amount },
+          employer: { charged: imssEmployer, due: imssErOfPeriod.tax_amount },
+          infonavit: { charged: infonavitEmployer, due: infErOfPeriod.tax_amount },
+          credit: { charged: infonavitCredit, due: creditOfPeriod },
+        },
+      }));
+    }
+
+    const chargedElsewhere = imssEmployee.plus(imssEmployer).plus(infonavitEmployer).plus(infonavitCredit).greaterThan(0);
+    // What is left of a period other paychecks charged over other days belongs to
+    // the months of the days they left out, not to all of its days (MNE-001-1434).
+    // With nothing left, a period across two months may still have been charged in
+    // the wrong one: only the months tell.
+    const own = {
+      imss_employee: quotaWithheld, imss_employer: employerQuota, imss_absorbed: quotaAbsorbed,
+      infonavit_employer: infEr.tax_amount, infonavit_credit: breakdown.infonavit_credit ?? 0,
+    };
+    const twoMonths = periodDays.start.slice(0, 7) !== periodDays.end.slice(0, 7);
+    if (
+      !onlyPtu && chargedElsewhere && quotaDays.start && quotaDays.end &&
+      (twoMonths || Object.values(own).some((v) => new Decimal(v).greaterThan(0)))
+    ) {
+      const absorbed = minimumWageEarned ? imssEeOfPeriod.tax_amount : 0;
+      const due = {
+        imss_employee: new Decimal(imssEeOfPeriod.tax_amount).minus(absorbed), imss_absorbed: absorbed,
+        imss_employer: new Decimal(imssErOfPeriod.tax_amount).plus(absorbed),
+        infonavit_employer: infErOfPeriod.tax_amount, infonavit_credit: creditOfPeriod,
+        period_start: quotaDays.start, period_end: quotaDays.end, certified_leave: certifiedLeave, quota_months: null,
+      };
+      run.otherQuotas ??= await otherQuotasOfPeriod({
+        tenantId: input.tenant_id, entityId: period.entity_id, payRunId: scope.run.id, payPeriodId: scope.run.pay_period_id,
+      });
+      // By the id as the database writes it: a caller may type a UUID in capitals.
+      const ofPeriod = run.otherQuotas.get(emp.id) ?? [];
+      // A move that can still be undone holds up no month this paycheck charges.
+      const others = othersCounted(ofPeriod, own);
+      const months = quotaMonthsLeft(due, others, own);
+      // The run holds its period's lock, so nobody recalculates between the two reads; a month never loses an amount in silence.
+      if (months && !monthsHold(months, own)) {
+        throw new ConflictError({ key: 'payrun.calculate.changed_meanwhile', params: { id: input.pay_run_id } });
+      }
+      if (months) {
+        quotaDays.months = months;
+        quotaDays.counted = countedPaychecks(ofPeriod, others, months);
+      }
+      notices.push(...quotaMonthsNotices(emp.employee_number, due, others, own, months));
+    }
+
+    if (onlyPtu || chargedElsewhere) {
       contributionsElsewhere = {
         paychecks: otherRuns.paychecks,
         imss_employee: imssEmployee.toFixed(2),
         imss_employer: imssEmployer.toFixed(2),
         infonavit_employer: infonavitEmployer.toFixed(2),
         infonavit_credit: infonavitCredit.toFixed(2),
+        // What the period owes now, which tells what those charged in excess (MNE-001-1434).
+        owed: {
+          employee: new Decimal(imssEeOfPeriod.tax_amount).toFixed(2),
+          employer: new Decimal(imssErOfPeriod.tax_amount).toFixed(2),
+          infonavit: new Decimal(infErOfPeriod.tax_amount).toFixed(2),
+          credit: new Decimal(creditOfPeriod).toFixed(2),
+        },
       };
     }
   }
@@ -1597,6 +1686,7 @@ export async function calculatePaycheck(
     // employer liability reads it to tell this zero from a missing SBC.
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(certifiedLeave ? { [CERTIFIED_LEAVE_DETAIL]: certifiedLeave } : {}),
+    ...(emp.country_code === 'MX' && (quotaDays.days < daysInPeriod || quotaDays.months) ? { [QUOTA_DAYS_DETAIL]: quotaDays } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
     ...(minimumWageIsrNotMeasuredRecord ? { [MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL]: minimumWageIsrNotMeasuredRecord } : {}),
@@ -1607,7 +1697,7 @@ export async function calculatePaycheck(
     ...(subsidyRecoveryRecord ? { [EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL]: subsidyRecoveryRecord } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
     ...(maintenanceOrders ? { [MAINTENANCE_ORDERS_DETAIL]: maintenanceOrders } : {}),
-    ...(run.ptu?.has(input.employee_id) ? { [PTU_DETAIL]: run.ptu.get(input.employee_id) } : {}),
+    ...(run.ptu?.has(emp.id) ? { [PTU_DETAIL]: run.ptu.get(emp.id) } : {}),
     // What came off the Mexican ISR base, the local tax with its rate (#1509).
     ...(emp.country_code === 'MX' && preTaxDeductions > 0
       ? {
@@ -1742,6 +1832,6 @@ export async function calculatePaycheck(
     breakdown,
     pay_date: toCalendarDate(period.pay_date),
     country_code: emp.country_code,
-    leave_notices: notices,
+    notices,
   };
 }

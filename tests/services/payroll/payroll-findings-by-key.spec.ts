@@ -130,16 +130,26 @@ const LIABILITY: readonly Case[] = [
     'La corrida tiene 3 recibo(s) mexicanos y el IMSS patronal suma cero. Revisa el SBC de esos ' +
       'trabajadores: sin él no hay cuota que acumular y el costo laboral de la corrida queda corto.'],
   ['payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual', { count: 2 },
-    '2 renglón(es) de cuotas patronales que esta corrida había apuntado por su cuenta se retiraron: ' +
+    '2 renglón(es) de cuotas patronales apuntados por corrida, de ésta o de otras de sus meses, se retiraron: ' +
       '`provision_cuotas_patronales` dice ahora «mensual_al_cierre» y el renglón del mes ya los incluye. ' +
       'Dejarlos habría duplicado el IMSS patronal del mes.'],
   ['payroll.finding.share_in_already_settled_month',
-    { days: 4, start: '2026-02-25', end: '2026-02-28', monthStart: '2026-02-01', closedRows: 2, settled: 'both' },
-    'La corrida cruza el cambio de mes: 4 día(s) cotizados, del 2026-02-25 al 2026-02-28, caen en el mes ' +
-      'que inicia el 2026-02-01, que ya tiene 2 renglón(es) de IMSS/INFONAVIT patronal ya depositados y su ' +
+    { adding: 2, moving: 0, monthStart: '2026-02-01', closedRows: 2, settled: 'both' },
+    'La corrida cobra a 2 trabajador(es) cuotas del mes que inicia el 2026-02-01, que ya tiene 2 renglón(es) de IMSS/INFONAVIT patronal ya depositados y su ' +
       'cédula de cotejo de cuotas ya generada. Esa parte de las cuotas llega después de cerrado el mes: la ' +
       'cédula ya generada la cuenta de menos y, si el renglón del mes ya se depositó, no se reescribe. ' +
       'Presenta la complementaria de ese mes.'],
+  ['payroll.finding.share_in_already_settled_month.moved_out',
+    { adding: 0, moving: 1, monthStart: '2026-10-01', closedRows: 0, settled: 'sua' },
+    'La corrida pasa a otro mes cuotas cobradas a 1 trabajador(es) en el mes que inicia el 2026-10-01, que ya tiene ' +
+      'su cédula de cotejo de cuotas ya generada: ahí todavía se cuentan. Vuelve a generar la cédula y, si el mes ' +
+      'ya se presentó, corrígelo ante el IMSS y el INFONAVIT.'],
+  ['payroll.finding.share_in_already_settled_month.both',
+    { adding: 2, moving: 1, monthStart: '2026-10-01', closedRows: 0, settled: 'sua' },
+    'La corrida cambia en los dos sentidos el mes que inicia el 2026-10-01: cobra a 2 trabajador(es) cuotas de ese ' +
+      'mes y pasa a otro mes cuotas cobradas en él a 1 trabajador(es). El mes ya tiene su cédula de cotejo de cuotas ' +
+      'ya generada, y ahí no está ninguno de los dos cambios. Vuelve a generar la cédula y, si el mes ya se ' +
+      'presentó, corrígelo ante el IMSS y el INFONAVIT.'],
   ['payroll.finding.pasivo_reubicado_de_mes', { count: 1 },
     '1 renglón(es) de pasivo de esta corrida cambiaron de mes en este cierre y el apunte anterior se ' +
       'retiró: cada mes lleva ahora sólo su parte, y dejar los dos habría duplicado el impuesto. Revisa las ' +
@@ -157,13 +167,44 @@ describe('the employer liability findings print today\'s Spanish', () => {
   });
 
   it('the settled month names only what it has', () => {
-    const p = { days: 4, start: '2026-02-25', end: '2026-02-28', monthStart: '2026-02-01', closedRows: 0 };
+    const p = { adding: 1, moving: 0, monthStart: '2026-02-01', closedRows: 0 };
     const key = 'payroll.finding.share_in_already_settled_month';
     expect(t(key, { ...p, settled: 'sua' }, 'es')).toContain('que ya tiene su cédula de cotejo de cuotas ya generada. Esa');
     expect(t(key, { ...p, closedRows: 1, settled: 'rows' }, 'es')).toContain(
       'que ya tiene 1 renglón(es) de IMSS/INFONAVIT patronal ya depositados. Esa'
     );
     expect(t(key, { ...p, settled: 'sua' }, 'en')).toContain('which already has its quota reconciliation sheet already generated.');
+  });
+
+  it('MNE-001-1434 · the rows left as they were name their run, or their month', () => {
+    const row = (of: 'run' | 'month', amount: string, run = ''): ErrorMessageKey => ({
+      key: `payroll.finding.quota_rows_left_as_they_were.${of}`,
+      params: { taxType: 'imss_employer', amount, start: '2026-10-12', end: '2026-10-18', run },
+    });
+    const finding = (rows: ErrorMessageKey[]): HallazgoNomina => ({
+      codigo: 'quota_rows_left_as_they_were', severidad: 'aviso',
+      mensaje: { key: 'payroll.finding.quota_rows_left_as_they_were', params: { count: rows.length } }, lists: { rows },
+    });
+    expect(findingText(finding([row('run', '688.40', 'run-1')]), 'es')).toMatch(
+      /^1 renglón de cuotas patronales se dejó como estaba: imss_employer 688\.40, del 2026-10-12 al 2026-10-18, de la corrida run-1\. Su importe no es lo que cobran/
+    );
+    expect(findingText(finding([row('run', '688.40', 'run-1'), row('month', '700.00')]), 'en')).toMatch(
+      /^2 employer contribution rows were left as they were: imss_employer 688\.40, .* of run run-1; imss_employer 700\.00, .* of the month\. Their amounts are not/
+    );
+  });
+
+  it('MNE-001-1434 · a month that does not add up says both amounts, in each language', () => {
+    const h: HallazgoNomina = {
+      codigo: 'quota_month_does_not_add_up', severidad: 'aviso',
+      mensaje: { key: 'payroll.finding.quota_month_does_not_add_up', params: { count: 1 } },
+      lists: { rows: [{ key: 'payroll.finding.quota_month_does_not_add_up.row', params: { taxType: 'imss_employer', month: '2026-10', booked: '700.00', charged: '590.06' } }] },
+    };
+    expect(findingText(h, 'es')).toMatch(
+      /^Los renglones de cuotas patronales de un mes no suman lo que cobraron los recibos aprobados: imss_employer de 2026-10: 700\.00 en sus renglones, 590\.06 cobrados\. /
+    );
+    expect(findingText(h, 'en')).toMatch(
+      /^The employer contribution rows of a month do not add up to what the approved paychecks charged: imss_employer of 2026-10: 700\.00 in its rows, 590\.06 charged\. /
+    );
   });
 
   it('the rows of a month booked both ways are rendered in the same language as their sentence', () => {
@@ -180,7 +221,7 @@ describe('the employer liability findings print today\'s Spanish', () => {
     expect(findingText(h, 'es')).toBe(
       'Hay 2 renglón(es) de cuotas patronales provisionados AL CIERRE DEL MES en los meses que toca esta ' +
         'corrida (imss_employer 1285.71 del mes que inicia el 2026-02-01; infonavit_employer 642.86 del mes ' +
-        'que inicia el 2026-02-01), y esta corrida los está apuntando además POR CORRIDA porque ' +
+        'que inicia el 2026-02-01) que llevan además cuotas apuntadas POR CORRIDA, porque ' +
         '`provision_cuotas_patronales` cambió a «por_corrida». Lo provisionado queda contado dos veces. El ' +
         'renglón mensual agrega varias corridas y este cierre no lo puede retirar sin llevarse el pasivo de ' +
         'las demás: resuélvelo a mano antes de declarar.'

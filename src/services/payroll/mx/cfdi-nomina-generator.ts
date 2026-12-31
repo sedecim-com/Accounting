@@ -16,6 +16,7 @@ import { OTHER_INCOME_KEY } from './other-income-key.js';
 import { DISABILITY_TYPE_KEYS, LEAVE_DEDUCTION_KEY, LEAVE_PERCEPTION_KEY } from './disability-leave.js';
 import { storedIsrParts, type StoredIsrEarning } from './isr-exemption.js';
 import { closingContributionBase } from './contribution-base.js';
+import { QUOTA_DAYS_DETAIL } from './quota-days.js';
 import { EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL } from './employment-subsidy-month.js';
 import { cfdiTimestampAt, placeOfIssueZone } from '../../sat/cfdi40/place-of-issue-clock.js';
 import { runIsReleased, type PayRunStatus } from '../common/pay-run-release.js';
@@ -179,6 +180,8 @@ async function stampHoldingThePaycheck(
     period_end: Date;
     pay_date: Date;
     tax_year: number;
+    /** CONTRACT: the last contribution day, when it is not the period's: the termination date, for a later settlement (MNE-001-1434). */
+    last_quota_day: string | null;
     emp_first: string;
     emp_middle: string | null;
     emp_last: string;
@@ -214,6 +217,8 @@ async function stampHoldingThePaycheck(
             COALESCE(p.calculation_details #>> '{${EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL},in_cash}', '0') AS subsidy_cash_taken_back,
             p.imss_employee, p.infonavit_withheld,
             pp.period_start, pp.period_end, pp.pay_date, pp.tax_year,
+            CASE WHEN p.calculation_details ? '${QUOTA_DAYS_DETAIL}'
+                 THEN COALESCE(p.calculation_details #>> '{${QUOTA_DAYS_DETAIL},end}', p.calculation_details #>> '{${QUOTA_DAYS_DETAIL},left}') END AS last_quota_day,
             e.first_name AS emp_first, e.middle_name AS emp_middle, e.last_name AS emp_last,
             e.second_last_name AS emp_second_last, e.work_state AS emp_work_state,
             e.rfc AS emp_rfc, e.curp AS emp_curp, e.nss AS emp_nss, e.sbc AS emp_sbc,
@@ -294,12 +299,16 @@ async function stampHoldingThePaycheck(
   // SalarioBaseCotApor IS THE BASE THE QUOTAS PAY ON (MNE-001-1217, #1340):
   // the SBC capped at 25 UMA (LSS art. 28), by the function the IMSS and
   // INFONAVIT engines use, with the UMA of the period's last contribution day.
+  // That day is the one the paycheck stored when it was calculated: a termination
+  // date corrected between the approval and the stamp changes no quota of it.
   // The integrated wage stays the column: the filling guide makes it the wage
   // of LFT art. 84, the one severance pay is computed on (payroll.md).
   // A UMA that cannot be read stops the stamp before anything is sent.
   // CONTRACT: the attribute of the payroll complement the SAT receives.
+  const lastQuotaDay = r.last_quota_day ?? periodEnd;
+  const firstQuotaDay = lastQuotaDay < periodStart ? lastQuotaDay : periodStart;
   const contributionBase =
-    parties.integratedWage === null ? null : await closingContributionBase((r.emp_sbc ?? '').trim(), periodStart, periodEnd);
+    parties.integratedWage === null ? null : await closingContributionBase((r.emp_sbc ?? '').trim(), firstQuotaDay, lastQuotaDay);
 
   // Load earnings and deductions, within the paycheck's tenant and entity
   // (MNE-001-640, invariant 4): the scope goes inside each statement, not only

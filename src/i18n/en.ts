@@ -1941,13 +1941,29 @@ export const EN = {
     '{count} Mexican payslip(s) of this run belong to workers of ANOTHER legal entity and are not part of the liability of {entityId}, which is the entity of the run\'s schedule. Their IMSS, INFONAVIT and ISN are not accrued anywhere.',
   'payroll.finding.imss_patronal_en_cero':
     'The run has {count} Mexican payslip(s) and the employer IMSS adds up to zero. Check the SBC of those workers: without it there is no contribution to accrue and the labour cost of the run falls short.',
+  'payroll.finding.quotas_no_paycheck_charges':
+    '{count, plural, one {# paycheck} other {# paychecks}} charged less IMSS and INFONAVIT because another run had charged {count, plural, one {it} other {them}}, and the paychecks left no longer charge all that is owed, because that run was calculated again or a termination date was corrected: {rows}. Those quotas are still owed. Pay the worker again in a run of those days, or calculate again the run that is not approved. What another month was charged in excess does not pay them: when nothing can be calculated again, file the month that lacks them and claim the excess of the other.',
+  'payroll.finding.quotas_no_paycheck_charges.period': '{employee}, paycheck of {start} to {end}: the paychecks left of that period do not charge all its quotas{months}',
+  'payroll.finding.quotas_no_paycheck_charges.last_day': '{employee}, paycheck of {start} to {end}: the quotas up to {terminated}, the last day of the employment, are not charged in full{months}',
+  'payroll.finding.quotas_no_paycheck_charges.month': '; {month} lacks {employee} of the worker\'s IMSS, {employer} of the employer\'s, {infonavit} of INFONAVIT and {credit} of its credit',
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
-    '{count} employer contribution row(s) this run had booked on its own were removed: `provision_cuotas_patronales` now says «mensual_al_cierre» and the month\'s row already includes them. Leaving them would have doubled the employer IMSS of the month.',
+    '{count} employer contribution row(s) booked by run, by this one or by others of its months, were removed: `provision_cuotas_patronales` now says «mensual_al_cierre» and the month\'s row already includes them. Leaving them would have doubled the employer IMSS of the month.',
+  'payroll.finding.quota_rows_left_as_they_were':
+    '{count, plural, one {# employer contribution row was} other {# employer contribution rows were}} left as {count, plural, one {it was} other {they were}}: {rows}. {count, plural, one {Its amount is} other {Their amounts are}} not what the paychecks of {count, plural, one {its} other {their}} runs charge for those days, so nothing was added to {count, plural, one {it} other {them}} or taken off. It happens when a worker is moved to another entity after a run was approved, when an earlier version split the runs otherwise, or when the amount was changed by hand. Compare it with the paychecks before you pay the month.',
+  'payroll.finding.quota_rows_left_as_they_were.run': '{taxType} {amount}, {start} to {end}, of run {run}',
+  'payroll.finding.quota_rows_left_as_they_were.month': '{taxType} {amount}, {start} to {end}, of the month',
+  'payroll.finding.quota_month_does_not_add_up':
+    'The employer contribution rows of {count, plural, one {a month} other {some months}} do not add up to what the approved paychecks charged: {rows}. Nothing says to which run the difference belongs, or it is of a run that has to be accrued again, so no row was changed for it. Do not take the month for complete: run `npm run backfill:straddling-liabilities`, first without `--apply`, and compare what is left with the paychecks before you pay or file it.',
+  'payroll.finding.quota_month_does_not_add_up.row': '{taxType} of {month}: {booked} in its rows, {charged} charged',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
-    'There are {count} employer contribution row(s) provisioned AT MONTH END in the months this run touches ({rows}), and this run is also booking them PER RUN because `provision_cuotas_patronales` changed to «por_corrida». The provision is counted twice. The monthly row adds up several runs and this close cannot remove it without taking the liability of the others with it: resolve it by hand before filing.',
+    'There are {count} employer contribution row(s) provisioned AT MONTH END in the months this run touches ({rows}) that also hold quotas booked PER RUN, because `provision_cuotas_patronales` changed to «por_corrida». The provision is counted twice. The monthly row adds up several runs and this close cannot remove it without taking the liability of the others with it: resolve it by hand before filing.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} of the month starting {monthStart}',
   'payroll.finding.share_in_already_settled_month':
-    'The run crosses the month end: {days} contribution day(s), from {start} to {end}, fall in the month starting {monthStart}, which already has {settled, select, rows {{closedRows} employer IMSS/INFONAVIT row(s) already deposited} sua {its quota reconciliation sheet already generated} other {{closedRows} employer IMSS/INFONAVIT row(s) already deposited and its quota reconciliation sheet already generated}}. That share of the contributions arrives after the month was closed: the sheet already generated counts it short and, if the month\'s row was already deposited, it is not rewritten. File the complementary return for that month.',
+    'The run charges {adding} worker(s) quotas of the month starting {monthStart}, which already has {settled, select, rows {{closedRows} employer IMSS/INFONAVIT row(s) already deposited} sua {its quota reconciliation sheet already generated} other {{closedRows} employer IMSS/INFONAVIT row(s) already deposited and its quota reconciliation sheet already generated}}. That share of the contributions arrives after the month was closed: the sheet already generated counts it short and, if the month\'s row was already deposited, it is not rewritten. File the complementary return for that month.',
+  'payroll.finding.share_in_already_settled_month.moved_out':
+    'The run moves to another month quotas charged to {moving} worker(s) in the month starting {monthStart}, which already has {settled, select, rows {{closedRows} employer IMSS/INFONAVIT row(s) already deposited} sua {its quota reconciliation sheet already generated} other {{closedRows} employer IMSS/INFONAVIT row(s) already deposited and its quota reconciliation sheet already generated}}: they are still counted there. Generate the sheet again, and correct the month with the IMSS and the INFONAVIT if it was already filed.',
+  'payroll.finding.share_in_already_settled_month.both':
+    'The run changes the month starting {monthStart} in both directions: it charges {adding} worker(s) quotas of that month, and moves to another month quotas charged in it to {moving} worker(s). The month already has {settled, select, rows {{closedRows} employer IMSS/INFONAVIT row(s) already deposited} sua {its quota reconciliation sheet already generated} other {{closedRows} employer IMSS/INFONAVIT row(s) already deposited and its quota reconciliation sheet already generated}}, and neither change is there. Generate the sheet again, and correct the month with the IMSS and the INFONAVIT if it was already filed.',
   'payroll.finding.pasivo_reubicado_de_mes':
     '{count} liability row(s) of this run changed month in this close and the previous entry was removed: each month now carries only its share, and leaving both would have doubled the tax. Check the due dates of the month that was emptied and of the one that was filled.',
   'payroll.finding.pasivo_ya_depositado_no_se_toca':
@@ -16440,6 +16456,30 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Employee {employee}: another run of the period had already charged the IMSS quotas of {days, plural, one {# day} other {# days}} ' +
     'of leave ({from} to {to}). It charged {charged_employee} to the worker and {charged_employer} to the employer, and ' +
     'the period owes {due_employee} and {due_employer}. Calculate that run again if it is not approved; if it is, the difference is still to be returned.',
+  'payrun.calculate.employment_ended':
+    'Employee {employee}: left on {terminated}, so the IMSS and INFONAVIT count {days, plural, =0 {no day} one {# day} other {# days}} ' +
+    'of the period.{last_day, select, unpaid { The other paychecks do not charge all the quotas up to that date: the last days are still owed.} other {}} ' +
+    'That holds if the termination notice reached the IMSS within five business days; filed late, the ' +
+    'employer owes its quotas until the notice (LSS art. 37; INFONAVIT law, art. 29 fr. II). Check it with the SUA.',
+  'payrun.calculate.hired_after_period':
+    'Employee {employee}: the hire date is {hired}, after the period, so no IMSS or INFONAVIT was charged. Check that date: with another, calculate the run again.',
+  'payrun.calculate.leave_past_termination':
+    'Employee {employee}: left on {terminated} with a leave the IMSS certified to {to}. The quotas were counted to the termination date. A termination notice ' +
+    'has no effect while the leave lasts (LSS art. 21; the RACERF, art. 60, says it of whoever is still employed): check with the IMSS whether the days after it are owed.',
+  'payrun.calculate.quota_days_overcharged':
+    'Employee {employee}: another run of the period had already charged more than the period owes, which has {days, plural, =0 {no day} one {# day} other {# days}} of the employment. ' +
+    'IMSS of the worker: {charged_employee}, owed {due_employee}. IMSS of the employer: {charged_employer}, owed {due_employer}. ' +
+    'INFONAVIT: {charged_infonavit}, owed {due_infonavit}. Its credit: {charged_credit}, owed {due_credit}. ' +
+    'Calculate that run again if it is not approved; if it is, the difference is still to be returned.',
+  'payrun.calculate.quota_month_moved':
+    'Employee {employee}: an approved run of the period had charged in {from} quotas that are of {to}. This paycheck moves them: {amount_employee} of the worker\'s IMSS, ' +
+    '{amount_employer} of the employer\'s, {amount_infonavit} of INFONAVIT and {amount_credit} of its credit. Nobody is charged again, and the approved run stays as it is: ' +
+    'the liability and the quota sheet of {from} go down, and those of {to} go up.',
+  'payrun.calculate.quota_month_not_charged':
+    'Employee {employee}: no paycheck charges what {month} lacks: {amount_employee} of the worker\'s IMSS, {amount_employer} of the employer\'s, ' +
+    '{amount_infonavit} of INFONAVIT and {amount_credit} of its credit. It was charged in {charged_in}, and {because, select, ' +
+    'settled {the liability of that month is no longer pending: file {month} and claim what {charged_in} was charged in excess} ' +
+    'other {the run that charged it is not approved: calculate that run again, or approve it and calculate this one again}}.',
   'payroll.parameter.minimum_wage_general': 'General minimum wage',
   'payroll.parameter.minimum_wage_border': 'Minimum wage of the northern border free zone',
   'payroll.parameter.uma_daily': 'Daily UMA',
@@ -16450,6 +16490,13 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payrun.approve.aborted': 'Nothing changed: the run was not approved.',
   'payrun.approve.done': 'Run {id} approved · {status}',
   'payrun.approve.repeated': 'Run {id} was already approved under this key: the recorded result is shown · {status}',
+  'payrun.approve.month_settled_meanwhile':
+    'Run {id} moves quotas out of {months}, whose liability stopped being pending after the run was calculated. Nothing was approved: calculate the run again.',
+  'payrun.approve.quota_rows_not_as_planned':
+    'The IMSS and INFONAVIT rows of the months of run {id} would not add up to what was in them and what it charges, so nothing was written. Try again; if it repeats, something else writes those rows.',
+  'payrun.approve.months_charged_meanwhile':
+    'Run {id} was calculated without counting run {runs}, of the same pay period and approved since. Between the two, IMSS and INFONAVIT quotas of {employees} ' +
+    'would be charged twice in one month, or be missing from it. Nothing was approved: calculate the run again.',
   'payrun.approve.dry_run': 'Dry run: run {id} was approved and rolled back; it is still {status}.',
   'payrun.mark_paid.not_approved': 'Run {id} is {status}: only an approved run is marked paid. Nothing was written.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --

@@ -6,6 +6,7 @@ import { calculatePaycheck, checkContributionBases, checkOvertimeLines, checkUsT
 import {
   acumularPasivoPatronal,
   hallazgosQueBloquean,
+  lockLiabilitiesOfRun,
   type ResultadoAcumulacion,
 } from './employer-liability-service.js';
 import { dispatchEvent } from '../../webhooks/webhook-service.js';
@@ -13,8 +14,9 @@ import { payRunStateTransitions } from '../../../api/rest/middleware/metrics.js'
 import type { Scope } from '../../../database/scope.js';
 import { alcanceDeCorrida, periodoEnEntidad } from './alcance-nomina.js';
 import { checkPtuAtApproval, ptuRunInputs, refuseTypedPtu, type PtuRunRequest } from '../mx/ptu-run.js';
+import { refuseMonthsChargedMeanwhile, refuseMoveOutOfSettledMonth } from '../mx/quota-days.js';
 import { staleAnnualParameters, type StaleAnnualParameter } from '../mx/annual-parameters.js';
-import type { DisabilityLeaveNotice } from '../mx/disability-leave.js';
+import type { CalculatedPaycheck } from './paycheck-service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
 
 // ============================================================
@@ -143,7 +145,7 @@ export async function calculatePayRun(
   const totals = await withTransaction((client) => calculateRunOn(client, payRunId, input, scope, ptu));
   // After the commit: a webhook never announces a calculation that rolled back.
   await dispatchEvent(input.tenant_id, 'payroll.run.calculated', {
-    pay_run_id: payRunId,
+    pay_run_id: totals.id,
     total_gross: totals.gross,
     total_net: totals.net,
     employee_count: totals.employees,
@@ -152,8 +154,11 @@ export async function calculatePayRun(
   return { warnings: totals.warnings };
 }
 
-/** One warning: a notice of a leave carries `reason`, a yearly parameter does not. */
-export type PayRunWarning = StaleAnnualParameter | DisabilityLeaveNotice;
+/** One notice of a paycheck: about a leave, or about the days its quotas count. */
+export type PaycheckNotice = CalculatedPaycheck['notices'][number];
+
+/** One warning: a notice of a paycheck carries `reason`, a yearly parameter does not. */
+export type PayRunWarning = StaleAnnualParameter | PaycheckNotice;
 
 /** What a calculation answers besides what it wrote. */
 export interface PayRunCalculation {
@@ -167,7 +172,7 @@ async function calculateRunOn(
   request: PayRunInput,
   scope: Scope,
   ptu?: PtuRunRequest
-): Promise<{ gross: string; net: string; employees: number; warnings: PayRunWarning[] }> {
+): Promise<{ id: string; gross: string; net: string; employees: number; warnings: PayRunWarning[] }> {
   // LA PRIMERA ESCRITURA ES LA PUERTA, y no tenía cerradura: `WHERE id = $1`
   // a secas. Medido contra Postgres, `POST /pay-runs/<corrida de B>/calculate`
   // con una sesión de A contestaba 200 y dejaba la corrida de B con
@@ -185,9 +190,10 @@ async function calculateRunOn(
   // The row stays locked until the commit, so an approval or another
   // calculation of this run waits for this one instead of interleaving.
   const alcance = alcanceDeCorrida(scope, 'pay_runs.pay_period_id', 2);
-  const puerta = await client.query(
+  const puerta = await client.query<{ id: string; pay_period_id: string }>(
     `UPDATE pay_runs SET status = 'calculating' WHERE id = $1 AND ${alcance.sql}
-        AND status IN ('draft', 'calculating', 'calculated')`,
+        AND status IN ('draft', 'calculating', 'calculated')
+     RETURNING id, pay_period_id`,
     [payRunId, ...alcance.valores]
   );
   if (puerta.rowCount === 0) {
@@ -200,6 +206,14 @@ async function calculateRunOn(
       `Cannot calculate pay run in status ${current.rows[0].status}: only draft or calculated runs are calculated`
     );
   }
+
+  // ONE CALCULATION OF A PERIOD AT A TIME (MNE-001-1434). A paycheck charges
+  // the ISR, IMSS and INFONAVIT the period's other runs did not, and reads them
+  // more than once: two runs calculated together would not see each other, or
+  // would see each other halfway, and charge a day twice or in no month. The
+  // lock is taken after the run's own row and goes with the transaction. It is
+  // not the period's row: creating a run there does not wait.
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`pay_run_calculation:${puerta.rows[0]?.pay_period_id}`]);
 
   // A PTU run takes its amounts from the sheet of the year; any other run may
   // not type the PTU of a year that has one (MNE-001-943).
@@ -214,7 +228,7 @@ async function calculateRunOn(
   let totalErTax = new Decimal(0);
   let totalNet = new Decimal(0);
   let mexicanPayDate: string | undefined;
-  const notices: DisabilityLeaveNotice[] = [];
+  const notices: PaycheckNotice[] = [];
 
   // Overtime is checked for EVERY employee before the first paycheck is
   // calculated (MNE-001-110): a refused line costs no paycheck's work.
@@ -310,7 +324,7 @@ async function calculateRunOn(
     totalErTax = totalErTax.plus(result.employer_taxes);
     totalNet = totalNet.plus(result.net_pay);
     if (result.country_code === 'MX') mexicanPayDate ??= result.pay_date;
-    notices.push(...result.leave_notices);
+    notices.push(...result.notices);
   }
 
   // Once per run, on the pay date every paycheck of the run shares: never per paycheck.
@@ -351,7 +365,7 @@ async function calculateRunOn(
   if (closing.rowCount !== 1) {
     throw new ConflictError({ key: 'payrun.calculate.changed_meanwhile', params: { id: payRunId } });
   }
-  return { gross: totalGross.toFixed(2), net: totalNet.toFixed(2), employees: input.employee_inputs.length, warnings };
+  return { id: puerta.rows[0]?.id ?? payRunId, gross: totalGross.toFixed(2), net: totalNet.toFixed(2), employees: input.employee_inputs.length, warnings };
 }
 
 export interface PayRunSummary {
@@ -405,11 +419,14 @@ export async function getPayRun(payRunId: string, scope: Scope): Promise<PayRunS
  * una parálisis; lo que no se permite es que se vuelva un cero silencioso.
  */
 export async function approvePayRun(
-  payRunId: string,
+  requestedId: string,
   approvedBy: string,
   scope: Scope,
   options: { dryRun?: boolean } = {}
 ): Promise<ResultadoAcumulacion> {
+  // The run is the one the database found, by the id it writes: PostgreSQL also reads one in capitals or without hyphens
+  // (MNE-001-1434).
+  let payRunId = requestedId;
   let tenantId = '';
   let pasivo: ResultadoAcumulacion | undefined;
   const alcance = alcanceDeCorrida(scope, 'pay_runs.pay_period_id', 2);
@@ -428,22 +445,30 @@ export async function approvePayRun(
       // porque el `FOR UPDATE` de esta misma línea tiene la fila tomada hasta
       // el final de la transacción. Fuera de una transacción con bloqueo, el
       // predicado tiene que ir en el UPDATE —ver `markPayRunPaid`.
-      const res = await client.query<{ status: string; tenant_id: string }>(
-        `SELECT status, tenant_id FROM pay_runs WHERE id = $1 AND ${alcance.sql} FOR UPDATE`,
-        [payRunId, ...alcance.valores]
+      const res = await client.query<{ id: string; status: string; tenant_id: string }>(
+        `SELECT id, status, tenant_id FROM pay_runs WHERE id = $1 AND ${alcance.sql} FOR UPDATE`,
+        [requestedId, ...alcance.valores]
       );
-      if (res.rows.length === 0) throw new NotFoundError('Pay run', payRunId);
+      if (res.rows.length === 0) throw new NotFoundError('Pay run', requestedId);
+      payRunId = res.rows[0].id;
       if (res.rows[0].status !== 'calculated') {
         throw new ConflictError(`Cannot approve pay run in status ${res.rows[0].status}`);
       }
       tenantId = res.rows[0].tenant_id;
       // A PTU run is sealed only while it still ties to its sheet (MNE-001-943).
       await checkPtuAtApproval(client, tenantId, payRunId);
+      // One approval of the entity at a time from here on: the checks below and the
+      // accrual read what other approvals wrote (MNE-001-1434).
+      await lockLiabilitiesOfRun(client, { tenantId, payRunId });
+      // Nor one whose months a run approved since charged or moved, nor one that moves
+      // quotas out of a month settled since it was calculated.
+      await refuseMonthsChargedMeanwhile(client, { tenantId, payRunId });
+      await refuseMoveOutOfSettledMonth(client, { tenantId, payRunId });
       await client.query(
         `UPDATE pay_runs SET status = 'approved', approved_by = $1, approved_at = NOW() WHERE id = $2`,
         [approvedBy, payRunId]
       );
-      pasivo = await acumularPasivoPatronal({ tenantId, payRunId }, client);
+      pasivo = await acumularPasivoPatronal({ tenantId, payRunId, approving: true }, client);
       // The rehearsal (MNE-001-068) is the real approval, rolled back: the
       // liability rows and the blocking findings it shows are the ones the
       // approval would write, not a second calculation of them.
@@ -474,13 +499,13 @@ export async function markPayRunPaid(payRunId: string, scope: Scope): Promise<vo
   // previa, porque esto no corre en transacción con bloqueo: mirar primero y
   // escribir después deja la ventana entre las dos sentencias.
   const alcance = alcanceDeCorrida(scope, 'pay_runs.pay_period_id', 2);
-  const res = await query<{ tenant_id: string }>(
+  const res = await query<{ id: string; tenant_id: string }>(
     `UPDATE pay_runs SET status = 'paid', paid_at = NOW()
-     WHERE id = $1 AND ${alcance.sql} AND status = 'approved' RETURNING tenant_id`,
+     WHERE id = $1 AND ${alcance.sql} AND status = 'approved' RETURNING id, tenant_id`,
     [payRunId, ...alcance.valores]
   );
   if (res.rows[0]) {
-    await dispatchEvent(res.rows[0].tenant_id, 'payroll.run.paid', { pay_run_id: payRunId });
+    await dispatchEvent(res.rows[0].tenant_id, 'payroll.run.paid', { pay_run_id: res.rows[0].id });
     payRunStateTransitions.inc({ from: 'approved', to: 'paid', country: 'unknown' });
     return;
   }

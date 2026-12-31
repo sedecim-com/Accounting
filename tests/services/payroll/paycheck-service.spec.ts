@@ -739,6 +739,7 @@ describe('the days of a period contribute to IMSS and INFONAVIT once (MNE-001-65
     expect([r.net_pay, r.employee_taxes, r.employer_taxes]).toEqual([3000, 0, 0]);
     expect(details()).toHaveProperty('contributions_charged_by_other_paychecks_of_period', {
       paychecks: 1, imss_employee: '75.50', imss_employer: '300.00', infonavit_employer: '150.00', infonavit_credit: '60.00',
+      owed: { employee: '75.50', employer: '300.00', infonavit: '150.00', credit: '60.00' },
     });
   });
 

@@ -729,6 +729,107 @@ external:
     # (tdCFDI:t_Fecha): the calendar days pay_periods and employees store, whatever the
     # zone of the process (src/services/payroll/mx/cfdi-nomina-generator.ts, MNE-001-735,
     # #601). The hour of Fecha is still the literal 10:00:00, not the local time of issue.
+    # CONTRACT (MNE-001-1434): for a worker hired or terminated inside the period, or paid after
+    # leaving, the SalarioBaseCotApor of the payroll CFDI is the contribution base of the last
+    # day of the employment as it was recorded when the paycheck was calculated (for who had left before
+    # the period, calculation_details.quota_days.left), and the quota sheet counts the days its amounts paid; both read the
+    # whole period before. The paychecks of POST /v1/payroll/pay-runs/:id/calculate withhold and
+    # accrue IMSS and INFONAVIT for the days of the employment only, and its `warnings` may
+    # carry the reasons employment_ended, hired_after_period, leave_past_termination,
+    # quota_days_overcharged, quota_month_moved and quota_month_not_charged. A paycheck already calculated keeps its amounts and its days.
+    # A paycheck whose period had others charging quotas also stores what the period owed, by side,
+    # in calculation_details.contributions_charged_by_other_paychecks_of_period.owed.
+    # When another paycheck of the period charged quotas over other days, the later one stores
+    # what it charged by month, with the days those amounts are of, in
+    # calculation_details.quota_days.months; the liability by month and the quota sheet read it
+    # instead of splitting it over all its days. With only the later one approved the sheet
+    # shows the days it charged, where it showed every day of the period.
+    # Those months are signed: when an approved run charged in one month what another owes, the
+    # paycheck calculated later stores what it moves, below zero in the month it takes it from,
+    # and the months still add up to its amounts. A liability row by run may then be negative;
+    # the month's sum is what is owed. Nothing is taken from a run not approved nor from a month
+    # with an IMSS or INFONAVIT liability no longer pending: quota_month_not_charged says it, and
+    # approving a run that moves quotas out of a month settled since it was calculated is refused
+    # with payrun.approve.month_settled_meanwhile (409). A run calculated without counting the
+    # move of another run of its period, or whose move did not count what another one charged, is
+    # refused with payrun.approve.months_charged_meanwhile (409) once that other one is approved;
+    # calculation_details.quota_days.counted, beside `months` when quotas are moved, holds the ids
+    # of the paychecks they count. Approvals of one entity wait for each other, and hold the
+    # liability rows of the month they take quotas from. calculation_details.imss_certified_leave
+    # gains `dates`, every certified day of the period; the sheet counts each once.
+    # The sheet counts a certified day only among the days charged and not moved, and `dates` of a month
+    # quotas are taken from are the days taken off. The file of `pay-run calculate` takes `employee_id`
+    # in capitals too, as the worker the database has; listed in two spellings, it is refused (exit 2).
+    # Two calculations of runs of one pay period wait for each other; a calculation whose months
+    # do not add up to its amounts is refused with payrun.calculate.changed_meanwhile (409).
+    # The findings of `pay-run approve` may carry the new code quotas_no_paycheck_charges: a
+    # paycheck charged less because another one had charged, and those left do not charge what
+    # is owed in some month, on some side; it names the month and the amounts (POST /v1/payroll/pay-runs/:id/approve answers no finding). imss_patronal_en_cero is said of
+    # such a paycheck too, where it was silent; share_in_already_settled_month is no longer
+    # said of a run that charged nothing in the month, and is said of the month a run takes quotas from.
+    # Its message has three texts (what is added, `.moved_out`, `.both`) with the parameters adding, moving,
+    # monthStart, closedRows and settled: `days`, `start` and `end` are gone, since the days of the period in
+    # the month are not those charged in it.
+    # A move whose approval would be refused with either 409 is not read as charged: last_day of
+    # employment_ended is unpaid, and quota_month_not_charged is said, until its run is calculated again.
+    # The IMSS and INFONAVIT rows of a month add up to its approved paychecks whichever answer of
+    # provision_cuotas_patronales each run was approved with. Provisioning by month removes the pending
+    # rows by run of every run in the months it touches, where it removed those of the run alone
+    # (pasivo_por_corrida_absorbido_por_el_mensual counts them all); a run whose row is no longer pending
+    # stays out of the row of the month; what is approved after the row of the month was deposited is
+    # written in a row of its run, where it was in no row. pasivo_mensual_y_por_corrida_a_la_vez, which
+    # makes `pay-run approve` exit 4, is said only when the row of the month does hold quotas booked by run too.
+    # What such a change removes is replaced by the same money, by run, month and tax, in the same
+    # transaction, and nothing deposited is stated again: a run already in the row of the month, paid or
+    # not, gets no row of its own when the panel goes back to por_corrida (`npm run
+    # backfill:straddling-liabilities -- --apply` booked it again). A pending row whose amount is not what the
+    # approved paychecks charged stays as it is and is named by the new finding quota_rows_left_as_they_were
+    # (a warning, exit 0); the quotas of a worker who is of another entity now stay in the month of the one
+    # that charged them. A table that does not hold what was planned refuses the approval with
+    # payrun.approve.quota_rows_not_as_planned (409). The repair prints two more outcomes, with exit 1:
+    # skipped_counted_twice and skipped_unproven. Whether a move is refused is asked of its whole run: the
+    # conflict of one worker leaves the moves of all of them uncounted until the run is calculated again.
+    # Which runs the row of a month holds is read from its amount, in the order the runs were approved. The
+    # repair also books, in a row of its own, each run approved after the row of its month was deposited that is
+    # in none, one or several, and also when its period is inside the month. A row whose amount no set of runs
+    # explains, pending or not, is neither changed nor replaced. Every approval and every run of the repair adds
+    # up the months: one whose rows are not what its approved paychecks charged is named by the new finding
+    # quota_month_does_not_add_up (a warning, exit 0; in the repair, skipped_unproven and exit 1), so a repair
+    # that finds nothing means that every month adds up. The repair that leaves one so says it itself, with
+    # exit 1 from the first --apply, also beside a run it did put right, and prints one more outcome,
+    # month_out_of_tie, of an entity and a month, for one that no run explains (its approved runs charged
+    # nothing, or it has none). The months a run joins are read together, with those beside them, for each tax:
+    # where a row can be read in two ways that differ on what would be written, nothing is written and it is
+    # named (quota_rows_left_as_they_were), so a week an earlier version stated whole in its last month, and
+    # deposited there, is not owed again in the one before. pasivo_mensual_y_por_corrida_a_la_vez is said only of
+    # an overlap the amounts prove. Without --apply it walks the runs one after another in one transaction that is
+    # undone, so it prints the rows and amounts --apply writes when nobody else writes meanwhile. The id of the run may be written in capitals or without hyphens, at the
+    # terminal and at POST /v1/payroll/pay-runs/:id/approve and /post-to-gl: the answers, the events and the
+    # reference of the entry carry the database's, and a run with a draft waiting is refused (409) so written too,
+    # also when an earlier version left that draft with the id as it was typed: approved in review, it is linked to
+    # its run. A key of `pay-run approve` recorded with the id as it was typed still answers that same command.
+    # Rollback: revert the commit; nothing is migrated. ITS LIMIT: the earlier code does not read
+    # calculation_details.quota_days, and takes every paycheck for one of its whole period. Of two approved
+    # differentials of October alone (week of 28 September to 4 October, 270.00 and 75.00 each) it states
+    # 231.42 and 64.28 in September, and refuses the sheet of October. And inside one month it states other
+    # DAYS with the same amounts, and refuses nothing: hired on 10 April, the fortnight of the 1st to the 15th
+    # charged 6 days and its sheet shows 15. Before a revert, list both kinds, tenant by tenant:
+    #   SELECT ps.entity_id, pr.id AS run, pr.status, p.id AS paycheck, pp.period_start::text, pp.period_end::text,
+    #          (p.calculation_details #>> '{quota_days,days}')::int AS days_charged, pp.period_end - pp.period_start + 1 AS days_of_period,
+    #          p.calculation_details #> '{quota_days,months}' IS NOT NULL AS by_month
+    #     FROM paychecks p JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
+    #     JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+    #     JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
+    #    WHERE p.tenant_id = '<tenant uuid>' AND p.calculation_details ? 'quota_days'
+    #    ORDER BY pp.period_start, pr.id, p.id;
+    # None: the revert restores the earlier figures. Some in calculated runs alone: calculate those runs again
+    # after it. Some approved or paid: do not generate, file or deposit those months with the earlier code. Their
+    # paychecks are not rewritten: put this version back, run `npm run backfill:straddling-liabilities --
+    # --tenant <uuid>`, read what it would change, and run it with --apply. It puts the pending rows the
+    # earlier code split back in their months, and leaves and names the deposited ones. It is verified when a
+    # second run finds nothing, the quota sheet of each month generates, which it does only when it ties to the
+    # liability, AND its days are days_charged, or those of each month in quota_days.months when by_month: a
+    # sheet that generates proves its amounts and not its days.
     # CONTRACT: the payroll CFDI's Folio is NOM-<employee number>-<pay date> when that fits
     # cfdv40.xsd (1-40 characters, no |), and otherwise NOM-<first 16 characters of the number,
     # | written ->.<8 hex digits of its SHA-256>-<pay date>, 40 characters at most (#1340,

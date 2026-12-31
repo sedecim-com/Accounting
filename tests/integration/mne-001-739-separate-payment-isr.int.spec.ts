@@ -212,7 +212,9 @@ describe('the ISR of a payment made apart follows the panel key separate_payment
       // first, so the aguinaldo one, which read them before, no longer does.
       // MNE-001-1315 adds four per run to the paycheck that shares its month with
       // another one: the income cap of the subsidy, one read of legal_parameters.
-      expect({ ordinary, apart }).toEqual({ ordinary: 97, apart: 110 });
+      // MNE-001-1434 adds one per run, whatever its paychecks: the lock that has two
+      // runs of a period calculate one after the other.
+      expect({ ordinary, apart }).toEqual({ ordinary: 98, apart: 111 });
     });
   });
 

@@ -4,7 +4,7 @@ import { AccountingError } from '../../../utils/errors.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { query } from '../../../database/connection.js';
 import { queryAccumulatedBalances } from '../../reporting/report-service.js';
-import { PAYROLL_DRAFT_PRODUCER, payRunReference } from './pay-run-entry-link.js';
+import { PAYROLL_DRAFT_PRODUCER, payRunReference, referenceKeySql } from './pay-run-entry-link.js';
 
 // ============================================================
 // A BENEFIT PAID IN A PAY RUN CONSUMES ITS PROVISION (#111, MNE-001-878)
@@ -376,7 +376,7 @@ export async function paidOverProvisionsIn(
   const pending = await query<{ run_id: string }>(
     `SELECT DISTINCT pr.id AS run_id
        FROM ai_drafts d
-       JOIN pay_runs pr ON pr.tenant_id = $7 AND d.payload->>'reference' = $6 || pr.id::text
+       JOIN pay_runs pr ON pr.tenant_id = $7 AND ${referenceKeySql("d.payload->>'reference'")} = ${referenceKeySql('$6 || pr.id::text')}
        JOIN paychecks p ON p.pay_run_id = pr.id AND p.tenant_id = pr.tenant_id
        JOIN paycheck_earnings pe ON pe.paycheck_id = p.id AND pe.earning_type = ANY($5)
       WHERE d.tenant_id = $7 AND d.entity_id = $1 AND d.ai_model = $2 AND d.status = 'pending_review'

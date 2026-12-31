@@ -13,8 +13,15 @@ import { logOperatorError } from '../src/utils/safe-error-log.js';
 // A pay run approved before the split booked a period that crosses a month
 // whole in the month of its `period_end`. This re-accrues those runs with the
 // same code an approval runs, so each month gets its share by contribution
-// days. By default it writes NOTHING: it prints what --apply would change.
-// Running it again after --apply finds nothing.
+// days. By default it writes NOTHING: it prints what --apply would change, each
+// run after the ones before it, in a transaction that is undone at the end.
+// Running it again after --apply finds nothing. A run already in the row of its
+// month, paid or not, is not booked again, and one approved after that row was
+// deposited, that no row holds, is booked once, also when its period is inside
+// the month. What it cannot explain is named and left as it is, and every month
+// that stays out of tie, with a run that explains it or none, makes it exit 1,
+// from the first --apply: when it says there is nothing to do, the rows of each
+// month add up to what its approved paychecks charged.
 //
 //   npm run backfill:straddling-liabilities -- --tenant <uuid>
 //   npm run backfill:straddling-liabilities -- --tenant <uuid> --apply
@@ -36,11 +43,12 @@ async function main(): Promise<void> {
 
   const results = await resplitStraddlingLiabilities(tenantId, { apply });
   if (results.length === 0) {
-    console.log('No straddling pay run has a liability to re-split. Nothing to do.');
+    console.log('The IMSS and INFONAVIT rows of each month add up to what its approved runs charged. Nothing to do.');
     return;
   }
   for (const r of results) {
-    console.log(`\nPay run ${r.payRunId} · ${r.periodStart}..${r.periodEnd} · ${r.outcome}`);
+    const of = r.payRunId === null ? `Entity ${r.entityId}` : `Pay run ${r.payRunId}`;
+    console.log(`\n${of} · ${r.periodStart}..${r.periodEnd} · ${r.outcome}`);
     if (r.outcome === 'skipped_settled') {
       console.log(
         '  A whole-period IMSS/INFONAVIT row of this run is no longer pending: it is evidence of a ' +
@@ -49,6 +57,14 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       continue;
     }
+    if (r.outcome === 'skipped_counted_twice') {
+      console.log(
+        '  The row of the month holds quotas that are booked by run too, and nothing was written. Answer ' +
+          '`provision_cuotas_patronales` with mensual_al_cierre and run this again: each run stays once, in the row of the month.'
+      );
+      process.exitCode = 1;
+    }
+    if (r.outcome === 'skipped_unproven' || r.outcome === 'month_out_of_tie') process.exitCode = 1;
     for (const row of r.removed) console.log(`  - ${row}`);
     for (const row of r.added) console.log(`  + ${row}`);
     for (const f of r.findings) console.log(`  ⚠ ${f.codigo}: ${findingText(f, getLanguage())}`);

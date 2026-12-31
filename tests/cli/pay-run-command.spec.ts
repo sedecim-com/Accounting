@@ -87,6 +87,15 @@ describe('parseEmployeeInputs', () => {
     expect(err.exitCode).toBe(ExitCode.USAGE);
     expect(JSON.stringify(err)).toContain(EMP_A);
   });
+
+  // MNE-001-1434: the id is read as the database writes it, so two spellings are one employee.
+  it('reads the employee id in lower case, and refuses one listed in two spellings', () => {
+    const id = 'abcdefab-0000-4000-8000-00000000000a';
+    expect(parseEmployeeInputs(JSON.stringify([line(id.toUpperCase())]), 'q.json')[0].employee_id).toBe(id);
+    const err = refused(() => parseEmployeeInputs(JSON.stringify([line(id), line(id.toUpperCase())]), 'q.json'));
+    expect(err.exitCode).toBe(ExitCode.USAGE);
+    expect(JSON.stringify(err)).toContain(id);
+  });
 });
 
 describe('the printed rows', () => {

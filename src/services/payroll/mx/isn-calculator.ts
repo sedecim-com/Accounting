@@ -3,7 +3,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import type { MessageParams } from '../../../i18n/index.js';
-import { ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
+import { ValidationError, type ErrorMessageKey, type KeyedText } from '../../../utils/errors.js';
 import { LEAVE_DEDUCTION_KEY, LEAVE_PERCEPTION_KEY } from './disability-leave.js';
 import { PTU_EARNING } from './isr-exemption.js';
 import { isnDueDate, isnStateRulesAt, type IsnStateRule, type IsnStateRules } from './isn-state-rules.js';
@@ -64,8 +64,8 @@ export interface HallazgoNomina {
   severidad: SeveridadNomina;
   /** Naming ALWAYS the state and the period at fault: a key the surface renders (MNE-001-815), or prose. */
   mensaje: string | ErrorMessageKey;
-  /** Parameters of `mensaje` that are lists of keys, rendered in the same language and joined with '; '. */
-  lists?: Readonly<Record<string, readonly ErrorMessageKey[]>>;
+  /** Parameters of `mensaje` that are lists of keys, rendered in the same language and joined with '; '; each may have lists of its own. */
+  lists?: Readonly<Record<string, readonly KeyedText[]>>;
   /** Clave de la entidad federativa, cuando el hallazgo es de una. */
   estado?: string | null;
   /** El periodo que le falta, como «2026-03-01 a 2026-03-31». */

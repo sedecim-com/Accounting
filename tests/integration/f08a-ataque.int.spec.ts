@@ -800,10 +800,10 @@ describe('G · correr el cierre dos veces', () => {
     expect(total.toFixed(2)).toBe(unaVez.toFixed(2));
   });
 
-  it('el camino inverso (mensual → por corrida) no se calla el solape', async () => {
+  it('el camino inverso (mensual → por corrida) no apunta otra vez lo que el mes ya lleva, y un solape de antes no se calla', async () => {
     // Al revés que la prueba anterior: el renglón MENSUAL agrega varias
     // corridas, así que este cierre no lo puede retirar sin llevarse el
-    // pasivo de las demás. Lo que no puede hacer es escribir encima y callar.
+    // pasivo de las demás. Lo que no puede hacer es escribir otra vez encima.
     const { fx, corrida } = await montar('F08a · ataque · provisión al revés');
     await resolvePolicy(
       { tenantId: fx.tenantId, entityId: fx.entityId },
@@ -818,15 +818,23 @@ describe('G · correr el cierre dos veces', () => {
         WHERE tenant_id = $1 AND key = 'provision_cuotas_patronales'`,
       [fx.tenantId]
     );
-    const r = await acumularPasivoPatronal({ tenantId: fx.tenantId, payRunId: corrida });
+    const imssRows = async () => (await pasivos(fx.tenantId)).filter((p) => p.tax_type === 'imss_employer');
+    const [month] = await imssRows();
+    const again = await acumularPasivoPatronal({ tenantId: fx.tenantId, payRunId: corrida });
+    expect(await imssRows()).toEqual([month]);
+    expect(again.hallazgos.map((x) => x.codigo)).not.toContain('pasivo_mensual_y_por_corrida_a_la_vez');
 
-    const imss = (await pasivos(fx.tenantId)).filter((p) => p.tax_type === 'imss_employer');
-    const total = imss.reduce((a, x) => a.plus(x.amount), new Decimal(0));
-    const unaVez = new Decimal(imss[0].amount);
-    // El solape existe —el mes queda con el renglón mensual Y el de la
-    // corrida—, y esta prueba lo fija tal cual: lo que no se tolera es que
-    // ocurra en silencio.
-    expect(total.toFixed(2)).toBe(unaVez.times(2).toFixed(2));
+    // As a version before MNE-001-1434 left it: the row of the month AND the
+    // one of the run. What is not tolerated is that it goes unsaid.
+    await query(
+      `INSERT INTO employer_tax_liabilities (tenant_id, entity_id, pay_run_id, tax_type, jurisdiction, period_start, period_end, amount, due_date, status)
+       SELECT tenant_id, entity_id, $2, tax_type, jurisdiction, '2026-06-16', '2026-06-30', amount, due_date, 'pending'
+         FROM employer_tax_liabilities WHERE tenant_id = $1 AND pay_run_id IS NULL AND tax_type = 'imss_employer'`,
+      [fx.tenantId, corrida]
+    );
+    const r = await acumularPasivoPatronal({ tenantId: fx.tenantId, payRunId: corrida });
+    const total = (await imssRows()).reduce((a, x) => a.plus(x.amount), new Decimal(0));
+    expect(total.toFixed(2)).toBe(new Decimal(month.amount).times(2).toFixed(2));
     const h = r.hallazgos.find((x) => x.codigo === 'pasivo_mensual_y_por_corrida_a_la_vez');
     expect(h, 'el mes se cuenta dos veces y nadie lo dice').toBeTruthy();
     expect(h!.severidad).toBe('bloqueante');

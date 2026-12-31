@@ -157,7 +157,7 @@ const runWithoutItsCashAccount = (): Promise<unknown> => cashSubsidyWithoutAccou
 function cashSubsidyWithoutAccount(mapped = REQUIRED_BUCKETS): Promise<unknown> {
   const rows = (sql: string): unknown[] => {
     if (/FROM pay_runs pr/.test(sql)) {
-      return [{ status: 'approved', journal_entry_id: null, entity_id: 'n-1', pay_date: '2026-01-15', totals_gross: '0.00' }];
+      return [{ id: 'r-1', status: 'approved', journal_entry_id: null, entity_id: 'n-1', pay_date: '2026-01-15', totals_gross: '0.00' }];
     }
     if (/calculation_details \?/.test(sql)) return []; // not a PTU run (MNE-001-943)
     if (/FROM paychecks/.test(sql)) return [{ isr: '-100.00' }];
