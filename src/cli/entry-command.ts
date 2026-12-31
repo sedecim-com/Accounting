@@ -35,14 +35,15 @@ import {
 } from '../services/accounting/entry-import-service.js';
 import { queryLedgerRows, countLedgerRows } from '../services/reporting/report-service.js';
 import { resolvePeriod } from '../services/accounting/fiscal-calendar-service.js';
-import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
+import { conLlave, hashDeCarga, mirarLlave } from '../services/idempotency/idempotency-store.js';
 import {
   importedEntrySegregation,
   postJournalEntry,
   reverseJournalEntry,
   voidJournalEntry,
 } from '../services/accounting/posting.js';
-import { documentEntryRefusal } from '../services/accounting/document-entry-door.js';
+import { documentEntryRefusal, refuseStampedVatReclass } from '../services/accounting/document-entry-door.js';
+import { requireUnreconciledLines } from '../services/accounting/reconciled-entry-door.js';
 import type { Palette } from './palette.js';
 import {
   argumentByKey,
@@ -74,7 +75,8 @@ import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirma
 import { printEntryExplanation } from './explain-view.js';
 import { registerEntrySupportCommands } from './entry-support-command.js';
 import { isKeyValueLine, lineKeysHelp, parseKeyValueLine, SIDE_ALIASES, type LineGrammar } from './kernel/line-spec.js';
-import { AppError, textIn } from '../utils/errors.js';
+import type { KeyedList } from './kernel/exit.js';
+import { AppError, textIn, type KeyedText } from '../utils/errors.js';
 import { registerEntryTraceRecord } from './entry-trace-command.js';
 import { getLanguage, t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 
@@ -164,6 +166,8 @@ const BLOCKED_CODES = new Set([
   'CARRY_SOURCE_NOT_SEALED', 'CARRY_TARGET_SEALED',
   // MNE-001-952: a document's entry is corrected by its document's command.
   'DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
+  // MNE-001-1047: the match of its bank line is undone first, or said to stand.
+  'ENTRY_LINE_RECONCILED',
 ]);
 
 /**
@@ -194,6 +198,20 @@ async function refuseImporterUndo(
   await importedEntrySegregation(null, ctx.tenantId, target, userId);
 }
 
+/** What the key of `entry reverse` and that of `entry void` keep of the act. */
+type ReversedEntry = { entry_number: string; reversal_of: string };
+type VoidedEntry = { entry_number: string; status: string };
+
+/** The lists of a domain message whose items are all plain keys, as the holes of a `CliError`; any other stays as its English text. */
+function keyedLists(text: KeyedText): Record<string, KeyedList> {
+  const out: Record<string, KeyedList> = {};
+  for (const [name, { join, items }] of Object.entries(text.lists ?? {})) {
+    const keyed = items.filter((i): i is KeyedText => typeof i !== 'string' && i.lists === undefined);
+    if (keyed.length === items.length) out[name] = { join, items: keyed.map(({ key, params }) => ({ key, params })) };
+  }
+  return out;
+}
+
 export function translateDomainError(err: unknown): unknown {
   const code = (err as { code?: unknown } | null)?.code;
   const message = err instanceof Error ? err.message : String(err);
@@ -207,9 +225,10 @@ export function translateDomainError(err: unknown): unknown {
   // `CliError.localized()` render it in the active language, exactly as it does
   // for the kernel's own errors. An error written as prose still travels as the
   // prose it was written with.
+  // Its lists travel as lists (MNE-001-1047), so their items are read in that language too.
   const shown =
     err instanceof AppError && err.messageKey !== undefined
-      ? { key: err.messageKey.key, params: err.messageKey.params }
+      ? { key: err.messageKey.key, params: { ...err.messageKey.params, ...keyedLists(err.messageKey) } }
       : message;
   if (BLOCKED_CODES.has(code)) return blockedByState(shown, { code });
   if (code === 'ENTRY_NOT_FOUND') return notFound(shown, { code });
@@ -456,6 +475,25 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
    * to ask, so the command refuses instead of assuming consent — the opposite
    * default is how an unattended script posts a month it never meant to.
    */
+  /**
+   * What the key of an undo already recorded, looked at BEFORE the state of the
+   * entry: the first run changed it, so the state would answer «already
+   * reversed» to the retry the key exists for. Who may undo it is asked first.
+   * CONTRACT (MNE-001-1047): the same command again answers what it answered,
+   * exit 0, and the same key with other options, or another reason, is a conflict, exit 6.
+   */
+  const recordedUndo = async <T extends Record<string, unknown>>(
+    ctx: { tenantId: string; entityId: string },
+    target: JournalEntry,
+    opts: CommonOpts,
+    key: Parameters<typeof mirarLlave>[1]
+  ): Promise<T | undefined> => {
+    if (!key.clave) return undefined;
+    await resolveReviewer(ctx.tenantId, opts.user);
+    await refuseImporterUndo(ctx, target, opts.user);
+    return mirarLlave<T>(ctx, key);
+  };
+
   /**
    * The kernel gives every irreversible command an --idempotency-key, and
    * since migration 039 it is real: on success the key is stored with a hash
@@ -1090,6 +1128,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
   argumentByKey(reverse, '<number>', 'help.entry.reverse.argument.number');
   withContext(reverse);
   optionByKey(reverse, '--date <date>', 'help.entry.reverse.option.date');
+  optionByKey(reverse, '--keep-match', 'help.entry.reverse.option.keep_match');
   // declareRisk adds --reason for an undo verb, and gateMutation requires it.
   declareRisk(reverse, {
     risk: 'irreversible',
@@ -1097,7 +1136,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
     writes: 'a new posted journal_entry + account_balances',
   });
   reverse.addHelpText('after', EJEMPLOS.reverse);
-  reverse.action((number: string, opts: CommonOpts & { date?: string; idempotencyKey?: string }) =>
+  reverse.action((number: string, opts: CommonOpts & { date?: string; keepMatch?: boolean; idempotencyKey?: string }) =>
     run(async () => {
       const ctx = await entityOf(opts);
       announceTarget(opts, ctx);
@@ -1105,6 +1144,21 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       const { dryRun, reason } = gateMutation(reverse, opts as Record<string, unknown>);
       // MNE-001-952: before the rehearsal and the question, as the service would refuse it.
       refuseDocumentEntry(target);
+
+      const key = {
+        scope: 'entry reverse',
+        clave: opts.idempotencyKey,
+        // The mirror's date is part of the act: the same key with another
+        // date is a different reversal, and must surface as a conflict.
+        // So are a match left in place and the reason, which the audit row keeps as the first run gave it.
+        payloadHash: hashDeCarga(target.id, 'reverse', opts.date, opts.keepMatch ? 'keep-match' : '', 'reason', reason),
+        // A key recorded before the reason counted, and before a match could stay.
+        earlierHash: opts.keepMatch ? undefined : hashDeCarga(target.id, 'reverse', opts.date),
+      };
+      const sayRepeated = (r: ReversedEntry): void =>
+        repeatNotice(opts, t('ledger.entry.reverse.recorded', { number: r.entry_number, original: r.reversal_of }));
+      const recorded = dryRun ? undefined : await recordedUndo<ReversedEntry>(ctx, target, opts, key);
+      if (recorded) return sayRepeated(recorded);
 
       if (target.status !== JournalEntryStatus.POSTED) {
         throw blockedByState({
@@ -1116,6 +1170,9 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         throw blockedByState({ key: 'ledger.entry.reverse.already_reversed', params: { number: target.entry_number } });
       }
       await refuseImporterUndo(ctx, target, opts.user);
+      // MNE-001-1047: likewise, over the pool; the service asks both again under its locks.
+      await refuseStampedVatReclass(null, ctx, target);
+      await requireUnreconciledLines(null, ctx, [target], 'reverse', opts.keepMatch);
 
       const detail = await getJournalEntryDetail(ctx.entityId, target.entry_number);
       if (dryRun) {
@@ -1149,30 +1206,19 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const acto = await conLlave(
         { tenantId: ctx.tenantId, entityId: ctx.entityId },
-        {
-          scope: 'entry reverse',
-          clave: opts.idempotencyKey,
-          // The mirror's date is part of the act: the same key with another
-          // date is a different reversal, and must surface as a conflict.
-          payloadHash: hashDeCarga(target.id, 'reverse', opts.date),
-        },
-        async () => {
+        key,
+        async (): Promise<ReversedEntry> => {
           const mirror = await reverseJournalEntry(target.id, reviewer.userId, {
             reason,
             // Local midnight: see createDraftEntry — a UTC midnight Date lands in
             // the DATE column as the previous day west of Greenwich.
             reversalDate: opts.date ? new Date(`${opts.date}T00:00:00`) : undefined,
+            keepMatch: opts.keepMatch,
           });
           return { entry_number: mirror.entry_number, reversal_of: target.entry_number };
         }
       );
-      if (acto.repetido) {
-        repeatNotice(opts, t('ledger.entry.reverse.recorded', {
-          number: acto.resultado.entry_number,
-          original: acto.resultado.reversal_of,
-        }));
-        return;
-      }
+      if (acto.repetido) return sayRepeated(acto.resultado);
 
       process.stdout.write(
         `${deps.palette.green('✔')} ${t('ledger.entry.reverse.recorded', {
@@ -1205,6 +1251,22 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       // Read before anything is asked: an unreadable or impossible day is refused here, not after the question.
       const mirrorDate = opts.date === undefined ? undefined : toCalendarDate(opts.date);
 
+      const key = {
+        scope: 'entry void',
+        clave: opts.idempotencyKey,
+        // As in `entry reverse`, the mirror's date and the reason are part of the act.
+        payloadHash: hashDeCarga(target.id, 'void', mirrorDate, 'reason', reason),
+        // A key recorded before the reason counted; without --date, before that option existed too.
+        earlierHash: mirrorDate ? hashDeCarga(target.id, 'void', mirrorDate) : hashDeCarga(target.id, 'void'),
+      };
+      const sayRepeated = (r: VoidedEntry): void =>
+        repeatNotice(opts, t('ledger.entry.void.recorded', {
+          number: r.entry_number,
+          state: t('ledger.entry.void.state', { status: r.status }),
+        }));
+      const recorded = dryRun ? undefined : await recordedUndo<VoidedEntry>(ctx, target, opts, key);
+      if (recorded) return sayRepeated(recorded);
+
       if (target.status === JournalEntryStatus.VOID) {
         throw blockedByState({ key: 'ledger.entry.void.already_void', params: { number: target.entry_number } });
       }
@@ -1213,6 +1275,8 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         throw blockedByState({ key: 'ledger.entry.void.already_reversed', params: { number: target.entry_number } });
       }
       await refuseImporterUndo(ctx, target, opts.user);
+      await refuseStampedVatReclass(null, ctx, target);
+      await requireUnreconciledLines(null, ctx, [target], 'void');
 
       const effect = posted
         ? t('ledger.entry.void.effect_posted', { number: target.entry_number })
@@ -1237,26 +1301,14 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const acto = await conLlave(
         { tenantId: ctx.tenantId, entityId: ctx.entityId },
-        {
-          scope: 'entry void',
-          clave: opts.idempotencyKey,
-          // As in `entry reverse`, the mirror's date is part of the act. Without
-          // --date the hash is the one recorded before the option existed.
-          payloadHash: mirrorDate ? hashDeCarga(target.id, 'void', mirrorDate) : hashDeCarga(target.id, 'void'),
-        },
-        async () => {
+        key,
+        async (): Promise<VoidedEntry> => {
           // The day as text: a `Date` would be read in the process's zone (#211).
           const result = await voidJournalEntry(target.id, reviewer.userId, reason as string, { mirrorDate });
           return { entry_number: result.entry_number, status: result.status };
         }
       );
-      if (acto.repetido) {
-        repeatNotice(opts, t('ledger.entry.void.recorded', {
-          number: acto.resultado.entry_number,
-          state: t('ledger.entry.void.state', { status: acto.resultado.status }),
-        }));
-        return;
-      }
+      if (acto.repetido) return sayRepeated(acto.resultado);
 
       const p = deps.palette;
       process.stdout.write(

@@ -174,7 +174,7 @@ mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --pro
 mnemosine asset sale apply AF-2026-00007 --cfdi-uuid <uuid> --reason "Se emitió la factura de la venta" --dry-run
 ```
 
- La póliza de una baja aprobada no se reversa ni se anula sola: `entry reverse` y `entry void` la rechazan nombrando el activo. Si la baja estuvo mal, se deshace con `asset restore`: reversa la póliza en un mes abierto y devuelve el activo al estado que tenía, con su costo y su depreciación acumulada, en un solo paso; si fue una venta, también deshace su importe y su utilidad o pérdida. Nombra los meses que quedaron sin depreciación desde la baja, para que los corras con `depreciation post`; si uno de ellos ya está cerrado, se niega y lo nombra.
+ La póliza de una baja aprobada no se reversa ni se anula sola: `entry reverse` y `entry void` la rechazan nombrando el activo. Si la baja estuvo mal, se deshace con `asset restore`: reversa la póliza en un mes abierto y devuelve el activo al estado que tenía, con su costo y su depreciación acumulada, en un solo paso; si fue una venta, también deshace su importe y su utilidad o pérdida. Nombra los meses que quedaron sin depreciación desde la baja, para que los corras con `depreciation post`; si uno de ellos ya está cerrado, se niega y lo nombra. Si el depósito de la venta ya está conciliado con el banco también se niega: deshaz antes ese cotejo o, si el dinero se devuelve en otro movimiento, usa `--keep-match`.
 
 ```bash
 mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación" --dry-run

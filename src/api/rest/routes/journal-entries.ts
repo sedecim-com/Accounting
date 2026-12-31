@@ -93,6 +93,8 @@ const voidJeSchema = z.object({
 
 const reverseJeSchema = z.object({
   reversal_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/).optional(),
+  // CONTRACT (MNE-001-1047): the match of its bank line stands, though the entry is undone.
+  keep_match: z.boolean().optional(),
 });
 
 // GET /v1/journal-entries
@@ -322,7 +324,7 @@ router.post(
   requireEntityAccess,
   validateBody(reverseJeSchema),
   asyncHandler(async (req: Request, res: Response) => {
-    const { reversal_date } = req.body;
+    const { reversal_date, keep_match } = req.body;
     await assertEntryAccess(req, req.params.id);
 
     // reverseJournalEntry enforces the guards this route used to lack:
@@ -332,6 +334,8 @@ router.post(
     // and an imported entry to its importer while segregation is enforced (MNE-001-1186).
     const reversalEntry = await reverseJournalEntry(req.params.id, req.user!.user_id, {
       reversalDate: reversal_date,
+      // MNE-001-1047: without it, an entry with a reconciled bank line is 422 ENTRY_LINE_RECONCILED, as /void always is.
+      keepMatch: keep_match,
     });
 
     res.status(201).json({

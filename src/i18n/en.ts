@@ -258,6 +258,33 @@ export const EN = {
   // MNE-001-952: a document's entry is corrected by its document. {source} is the entry's source_type.
   'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR':
     'Entry {entry} belongs to a document ({source}): reversing or voiding it alone would move the ledger back while the document stays as it was, still counted by the DIOT and the IVA paper. Correct it through the document with mnemosine {command}, which reverses this entry with it. Nothing was written.',
+  // MNE-001-1047: an entry with a reconciled bank line; `seals` and `undo` are lists of the `accounting.reconciled_entry` items.
+  'error.ENTRY_LINE_RECONCILED':
+    'This entry is reconciled with the bank: {seals}. {matched, plural, =0 {Its mirror alone would leave that seal on an entry that no longer stands.} other {Its mirror alone would leave that movement matched to an entry that no longer stands.}} {undo} {keep, select, refused {} on_the_ledger {To reverse it all the same, repeat with --keep-match (keep_match over REST): the seal stays.} other {{matched, plural, =0 {To reverse it all the same, repeat with --keep-match (keep_match over REST): the seal stays and the mirror waits as a loose book item.} other {If the movement did happen and the bank gave the money back in another one, repeat with --keep-match (keep_match over REST): the match stays and the mirror waits for that other movement.}}}} If only the other account is wrong, move it with a reclassification entry. Nothing was written.',
+  'error.ENTRY_LINE_RECONCILED.void':
+    'This entry is reconciled with the bank: {seals}. {matched, plural, =0 {Voiding it would leave that seal on an entry that no longer stands.} other {Voiding it would leave that movement matched to an entry that no longer stands.}} {undo} {keep, select, refused {} on_the_ledger {To undo it all the same, the entry is not void but reversed, and the seal stays: mnemosine entry reverse {entry} --keep-match --reason "<why>".} other {{matched, plural, =0 {To undo it all the same, the entry is not void but reversed, the seal stays and the mirror waits as a loose book item:} other {If the movement did happen and the bank gave the money back in another one, the entry is not void but reversed:}} mnemosine entry reverse {entry} --keep-match --reason "<why>".}} If only the other account is wrong, move it with a reclassification entry. Nothing was written.',
+  'error.ENTRY_LINE_RECONCILED.batch':
+    'Entries of this batch are reconciled with the bank: {seals}. {matched, plural, =0 {Its mirrors alone would leave those seals on entries that no longer stand.} other {Its mirrors alone would leave those movements matched to entries that no longer stand.}} {undo} {keep, select, refused {} on_the_ledger {To undo them all the same, reverse the entries one by one, those with mnemosine entry reverse <number> --keep-match --reason "<why>": the batch is then no longer reversed as one.} other {{matched, plural, =0 {To undo them all the same,} other {If the movement did happen and the bank gave the money back in another one,}} reverse the entries one by one, those with mnemosine entry reverse <number> --keep-match --reason "<why>": the batch is then no longer reversed as one.}} Nothing was written.',
+  'error.ENTRY_LINE_RECONCILED.restore':
+    'The money of this disposal is reconciled with the bank: {seals}. {matched, plural, =0 {Undoing it would leave that seal on an entry that no longer stands.} other {Undoing it would leave that movement matched to an entry that no longer stands.}} {undo} {keep, select, refused {} on_the_ledger {To undo it all the same, repeat with --keep-match: the seal stays.} other {{matched, plural, =0 {To undo it all the same, repeat with --keep-match: the seal stays and the mirror waits as a loose book item.} other {If the movement did happen and the bank gave the money back in another one, repeat with --keep-match: the match stays and the mirror waits for that other movement.}}}} Nothing was written, and the asset is still disposed of.',
+  'accounting.reconciled_entry.movement':
+    '{entry}, in {account}, {part, select, none {} other {{part} {currency} of }}{count, plural, one {the movement} other {the movements}} {movements}{books, select, none {} other { (in the books, {books} {currency})}}{others, plural, =0 {} one {, in one group with another book item} other {, in one group with # other book items}} ({session, select, none {match {match}} other {reconciliation {session}, {status}}})',
+  'accounting.reconciled_entry.seal':
+    '{entry}, in {account}, sealed with no live match of its own{session, select, none {} other { (reconciliation {session}, {status})}}',
+  'accounting.reconciled_entry.undo_match':
+    'If the entry is wrong, undo {own, select, none {the match of the group that seals it} other {its match}} first: mnemosine bank match unapply {match} --reason <code>.{others, plural, =0 {} other { That undoes its whole group, the other book items of it included.}}',
+  'accounting.reconciled_entry.undo_signed':
+    'If the entry is wrong, its reconciliation is signed: reopen it with mnemosine bank reconciliation reopen {session} --reason "<why>"{status, select, posted {, which also reverses the entries it posted} other {}}, and then undo {own, select, none {the match of the group that seals it} other {the match}} with mnemosine bank match unapply {match} --reason <code>.{others, plural, =0 {} other { That undoes its whole group, the other book items of it included.}}',
+  'accounting.reconciled_entry.undo_session_entry':
+    'The reconciliation {session} posted {entry}: mnemosine bank reconciliation reopen {session} --reason "<why>" reverses it{own, select, none {} other { together with its match}}, and with it every other entry that reconciliation posted.',
+  'accounting.reconciled_entry.seal_of_no_group':
+    '{entry}, on ledger account {ledger}, sealed as reconciled with no match, and nothing says for which bank account',
+  'accounting.reconciled_entry.undo_on_the_ledger':
+    'The line of {entry} has no match to undo, and its mirror would be one more line of ledger account {ledger}, which {read, select, by_none {no bank account reads today, so no reconciliation would show it} other {{reader} reads today, whichever account it was sealed for}}.',
+  'accounting.reconciled_entry.keep_after_move':
+    'That match cannot be kept as it is: {account} no longer reads ledger account {ledger}, where the mirror of {entry} would stay. {read, select, by_none {If the movement did happen and the bank gave the money back in another one, point the account back first with mnemosine bank account set "{account}" --gl-account {ledger} --force --reason "<why>", and then reverse the entry with --keep-match.} other {{reader} reads it today, so the return could not be matched on {account}: undo the match, reverse the entry, and record the movement and its return on the ledger account that {account} reads now.}}',
+  'accounting.reconciled_entry.undo_nothing':
+    'The line of {entry} has no match to undo.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'Entry {entry} is a depreciation entry and its asset is not in this entity: the reversal was not posted',
   'error.ALREADY_VOID': 'Journal entry is already voided',
@@ -3420,6 +3447,8 @@ export const EN = {
     'Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step',
   'help.asset.restore.option.date':
     'the day the reversal is dated (YYYY-MM-DD): not before the disposal, not after today; today when omitted',
+  'help.asset.restore.option.keep_match':
+    'the bank movement matched to this sale did happen, and another one gives the money back: undo the disposal and leave that match',
   'help.asset.restore.footer':
     'The entry of an approved disposal is not reversed alone (entry reverse refuses it): here the asset goes back to the state it had before the disposal, and the entry is reversed, together. The months of its life since the disposal that have no depreciation are named; the monthly run takes them again. A closed month among them, or the reversal\'s own, is refused, named.\n' +
     '\nExamples:\n' +
@@ -16111,6 +16140,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.entry.reverse.description': 'Create the linked posted mirror of an entry (NIF B-1: correct by reversal)',
   'help.entry.reverse.argument.number': 'the POSTED entry to reverse',
   'help.entry.reverse.option.date': 'date of the mirror entry (YYYY-MM-DD); defaults to today',
+  'help.entry.reverse.option.keep_match':
+    'the bank movement matched to this entry did happen, and another one gives the money back: reverse it and leave that match',
   'help.entry.void.description': 'Annul an entry: a draft is marked void, a posted one gets its linked mirror',
   'help.entry.void.argument.number': 'entry number or id',
   'help.entry.void.option.date':

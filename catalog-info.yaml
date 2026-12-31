@@ -215,6 +215,34 @@ provides:
     # `error.SOD_QUIEN_CREA_NO_POSTEA.imported_entry` {entry, batch}, to whoever imported the
     # batch the entry came from (source_type import_batch), and write nothing; another user
     # undoes it. With the key off (its default) or on `alertar` both answer as before.
+    # CONTRACT (MNE-001-1047, breaking by refusal): POST /v1/journal-entries/:id/reverse and
+    # /:id/void answer 422 ENTRY_LINE_RECONCILED, keys `error.ENTRY_LINE_RECONCILED` and
+    # `error.ENTRY_LINE_RECONCILED.void` {entry, matched, seals, undo}, for a posted entry with a
+    # reconciled bank line, and write nothing; before, both posted the mirror and left the
+    # match in place in silence. `keep_match: true` (new, optional) in the body of /reverse
+    # gives that back: the reversal posts, the match stays, and the audit row names it
+    # (`matches_kept`: the entry's own amount as the ledger keeps it, up to four decimals,
+    # its matches and what they take of the bank movements, `matched_amount`; and apart, its
+    # group's matches and bank movements, each movement once however many matches split it).
+    # An entry its reconciliation sealed with no match of its own keeps none: `matches` is empty.
+    # When its bank account reads another ledger account today (`bank account set --force`),
+    # `keep_match` answers the same 422: the mirror stays on the old ledger account, where that
+    # bank account would never find it. A sealed line whose bank account nothing says (no match
+    # group) is refused too, told by its ledger account and never as of the bank account that
+    # reads it today; kept, `bank_account` is null and `ledger_account` has the code.
+    # /void has no such field. An entry with no reconciled line answers as before.
+    # Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-1047, breaking by refusal): both also answer 422
+    # DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR, `command` `invoice void`, for the entry that moved an
+    # invoice's VAT to pending when its CFDI was stamped PPD (source_type iva_reclass whose
+    # source_id is an invoice's entry); before, both reversed it and that VAT was declared in
+    # no month. The reclass of a purchase is reversed and voided as before. Rollback: revert.
+    # CONTRACT (MNE-001-1047): `mnemosine entry reverse` and `entry void` repeated with the
+    # same `--idempotency-key` answer the recorded act, exit 0, and with that key and another
+    # option (`--keep-match`, `--date`) or another `--reason`, which the audit row keeps, the
+    # conflict, exit 6; before, both exited 5 because the entry was already reversed. A key
+    # recorded before this change carries no reason and answers whatever the reason. Without a
+    # key they exit 5 as before. Rollback: revert.
     # CONTRACT (MNE-001-953): POST /v1/bills and POST /v1/bills/:id/approve answer 409
     # RESOURCE_ALREADY_EXISTS, key `bill.duplicate_vendor_invoice.refused`, when a live bill
     # (not void or cancelled) of the same vendor carries the same vendor_invoice_number,

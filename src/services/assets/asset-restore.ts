@@ -5,6 +5,7 @@ import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import type { JournalEntry } from '../../types/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { attestEntryAsync, reverseWithinTransaction } from '../accounting/posting.js';
+import { requireUnreconciledLines } from '../accounting/reconciled-entry-door.js';
 import { todayFor } from '../policy/today.js';
 import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
@@ -42,6 +43,10 @@ import { ASSET_DISPOSAL_PRODUCER, ASSET_DISPOSAL_RESULT, ASSET_SALE_VAT_SOURCE, 
 // entry of its own (`asset sale apply`); it is reversed with the disposal's,
 // on the same day, and the CFDI is open again the same way.
 //
+// MNE-001-1047 · A SALE WHOSE DEPOSIT IS RECONCILED is not undone until its match
+// is, or the person says it stands (`keepMatch`): the deposit did come in, and
+// the mirror waits for the movement that gives it back.
+//
 // Locks in the order every reversal takes: the entry first, the asset after.
 // ============================================================
 
@@ -66,6 +71,8 @@ export interface AssetRestoration {
 interface Options {
   /** The day of the reversal; today in the entity's time zone when omitted. */
   date?: string;
+  /** The bank did move the money, and another movement gives it back: the match of the sale stays (MNE-001-1047). */
+  keepMatch?: boolean;
   /** The caller's transaction: `--dry-run` runs the real path and rolls it back. */
   client?: pg.PoolClient;
   /** The instant «today» is read from; exists for tests. */
@@ -166,6 +173,9 @@ export async function restoreDisposedAsset(
       refuse('restore_period_closed', { periods: closed.map((m) => `${m.period_name} (${m.status})`).join(', ') });
     }
 
+    const kept = await requireUnreconciledLines(client, { tenantId, entityId }, [entry, ...vatEntries], 'restore', opts.keepMatch);
+    const keptOf = (e: JournalEntry) => ({ keptMatches: kept.filter((k) => k.entry === e.entry_number) });
+
     const updated = await client.query(
       `UPDATE fixed_assets
           SET status = $3, disposal_date = NULL, disposal_amount = NULL, disposal_method = NULL,
@@ -180,7 +190,9 @@ export async function restoreDisposedAsset(
       entry,
       userId,
       `Reversal of ${entry.entry_number}: the disposal of ${fa.asset_number} is undone: ${reason.trim()}`,
-      day
+      day,
+      undefined,
+      keptOf(entry)
     );
     const vatMirrors = [];
     for (const vatEntry of vatEntries) {
@@ -189,7 +201,9 @@ export async function restoreDisposedAsset(
         vatEntry,
         userId,
         `Reversal of ${vatEntry.entry_number}: the sale of ${fa.asset_number} is undone: ${reason.trim()}`,
-        day
+        day,
+        undefined,
+        keptOf(vatEntry)
       ));
     }
     const reopened = await client.query<{ cfdi_uuid: string }>(
