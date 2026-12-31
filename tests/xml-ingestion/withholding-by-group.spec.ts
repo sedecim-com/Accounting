@@ -83,8 +83,8 @@ describe('MNE-001-1397 · what is billed beside the rent excuses nothing of it',
     ['one line of 106.00', [{ key: MAINTENANCE, amount: '106.00' }]], ['105 lines', [...times(104, { key: MAINTENANCE, amount: '1.00' }), { key: MAINTENANCE, amount: '2.00' }]],
     ['106 lines of 1.00', times(106, { key: MAINTENANCE, amount: '1.00' })], ['1,060 lines of 0.10', times(1060, { key: MAINTENANCE, amount: '0.10' })],
   ];
-  it.each(BESIDE)('beside maintenance in %s, nothing withheld: held for the whole tax, and the right one posts', async (_how, beside) => {
-    for (const form of FORMS) for (const [key, isr] of [[GOODS, 0], [PREMISES, 1]] as const) {
+  it.each(BESIDE.flatMap(([how, beside]) => FORMS.map((form) => [how, form, beside] as const)))('beside maintenance in %s, %s, nothing withheld: held for the whole tax, and the right one posts', async (_how, form, beside) => {
+    for (const [key, isr] of [[GOODS, 0], [PREMISES, 1]] as const) {
       for (const ls of orders([{ key, amount: '10.00' }], beside)) {
         const none = await run(ls, form);
         expect(isHeld(none), key).toBe(true);
@@ -198,10 +198,12 @@ describe('MNE-001-1397 · the verdict is of the amounts, not of how many lines c
     vat: vat(D(amount), border ? '0.053333' : '0.106667').toString(), ...(key === PREMISES ? { isr: isr(D(amount), '0.1').toString() } : {}),
   }));
 
-  it.each(FORMS)('%s: 240 rents, each in one line and in several, beside something else in none, one and many', async (form) => {
-    const random = seeded(form === 'PPD' ? 1397 : 20261231);
+  // 240 rents for each form of payment, ten in each case: the CI measures the coverage of the whole sweep.
+  const TENS = FORMS.flatMap((form) => Array.from({ length: 24 }, (_, ten): [typeof form, number] => [form, ten]));
+  it.each(TENS)('%s, ten rents of the draw %i, each in one line and in several, beside something else in none, one and many', async (form, ten) => {
+    const random = seeded((form === 'PPD' ? 1397 : 20261231) + ten);
     const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)];
-    for (let i = 0; i < 240; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       const cents = 10000 + Math.floor(random() * 9000000);
       const key = pick([GOODS, PREMISES]);
       const [good, right] = pick(RIGHT);
@@ -210,7 +212,7 @@ describe('MNE-001-1397 · the verdict is of the amounts, not of how many lines c
       const [border, less] = [random() < 0.3, random() < 0.3];
       for (const n of [1, 2 + Math.floor(random() * 18)]) for (const beside of [[], [{ key: MAINTENANCE, amount: '60.00' }], times(60, { key: MAINTENANCE, amount: '1.00' })]) {
         const parts = split(random, cents, n);
-        const at = `case ${i}: ${key} ${cents} cents in ${n} beside ${beside.length}${border ? ' at 8 %' : ''}`;
+        const at = `case ${ten}.${i}: ${key} ${cents} cents in ${n} beside ${beside.length}${border ? ' at 8 %' : ''}`;
         const ok = await run(pick(orders(write(parts, key, right, right, border, less), beside)), form, { regime: key === GOODS ? '612' : pick(['612', '605']) });
         expect(ok.verdict, `${at}, ${good}: ${ok.reason}`).toBe('ready');
         // Wrong in the VAT, in the ISR, or in both.
