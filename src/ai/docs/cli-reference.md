@@ -10797,8 +10797,9 @@ Examples:
   # with its hours and the first day of that week. The labour limit is of each
   # week (9 hours in 2026 and 2027); without "overtime_week" the hours pass only
   # while they all fit in one week. The hours beyond it are paid triple, in a
-  # line of type "overtime_triple", which is taxed whole. The exempt part keeps
-  # its own cap, 5 UMA for each week of the period (key overtime_exempt_weeks).
+  # line of type "overtime_triple", which is taxed whole and may say its week
+  # too. The exempt part keeps its own cap, 5 UMA for each week of the period
+  # (key overtime_exempt_weeks).
   # {"earning_type": "overtime", "amount": 1350, "hours": 9, "days": 3,
   #  "overtime_week": "2026-07-06"}
   # A disability leave the employer pays is one more line of

@@ -2238,10 +2238,12 @@ export const EN = {
   // ---- end of MNE-001-931 ----
   // An ordinary receipt whose other lines prove more days than it would state (MNE-001-1457).
   'error.VALIDATION_ERROR.payroll.paid_days_contradicted':
-    'Employee {employee}: the receipt would state {stated} days paid, and the overtime, Sunday premium or rest day ' +
-    'worked it pays prove {proven} or more, the days of its paid leaves counted. Correct `days` on the wage line. If ' +
-    'the overtime was worked before the pay period, say its week in `overtime_week`; a premium of an earlier period ' +
-    'goes in a run of its own. No paycheck was written.',
+    'Employee {employee}: the receipt would state {stated} days paid, and its lines prove {proven} or more: the days of ' +
+    'its wages, its overtime, the Sundays of its premiums (each line is another Sunday), its rest days worked and its paid ' +
+    'leaves. Nobody works on a day of leave or out of the employment. Correct `days` on the wage line; if there are ' +
+    'several wage lines, send the wages in one, with the days it pays. If the overtime, double or triple, was worked ' +
+    'before the pay period, say its week in `overtime_week`; a premium or a rest day of an earlier period goes in a run ' +
+    'of its own. No paycheck was written.',
   // ---- MNE-001-1318 · the labour limit of overtime, week by week ----
   'error.VALIDATION_ERROR.payroll.overtime_hours_missing':
     'An overtime line has no valid hours: LISR art. 93 fr. I exempts only the overtime within the labour limit (LFT art. 66), and a line without its hours cannot be checked against it. Send `hours` on every `overtime` line, or, for workers above the minimum wage, answer overtime_isr_exemption=taxed_in_full. No paycheck was written.',
@@ -2254,7 +2256,7 @@ export const EN = {
   'error.VALIDATION_ERROR.payroll.overtime_week_invalid':
     'An overtime line says `overtime_week` = {value}: it is the first day of the week in which its hours were worked, as YYYY-MM-DD, not after {end}, the end of the pay period. No paycheck was written.',
   'error.VALIDATION_ERROR.payroll.overtime_week_wrong_line':
-    'The line of type {type} says `overtime_week`, which goes only on an `overtime` line, the hours paid double. No paycheck was written.',
+    'The line of type {type} says `overtime_week`, which goes only on an overtime line: `overtime`, the hours paid double, or `overtime_triple`, the ones paid triple. No paycheck was written.',
   // ---- MNE-001-1258 · a disability leave stated on its line (issue #1340) ----
   // `kind` is `perception` or `deduction`, `key` 014 or 006, `sent` whether the datum came at all; field names,
   // keys and catalogue names are literals. `refused` is a list of the payroll.leave.* items below.
@@ -16567,10 +16569,10 @@ With --all-entities a skipped or busy entity is not a failure.`,
     '{stamped_at}. A second stamp would be a second CFDI before the SAT for the same payment. Nothing was sent ' +
     'to the PAC and nothing was written.',
   'payrun.cfdi.paid_days_contradicted':
-    'Paycheck {id} of employee {employee} was not stamped: it would state {stated} days paid, and the overtime, Sunday ' +
-    'premium or rest day worked it pays prove {proven} or more, the days of its paid leaves counted. Its run is approved ' +
-    'and is not calculated again. This system cannot issue this receipt: issue it outside, with the days that were ' +
-    'paid. Nothing was sent to the PAC and nothing was written.',
+    'Paycheck {id} of employee {employee} was not stamped: it would state {stated} days paid, and its lines prove ' +
+    '{proven} or more: the days of its wages, its overtime, the Sundays of its premiums, its rest days worked and its ' +
+    'paid leaves. Its run is approved and is not calculated again. This system cannot issue this receipt: issue it ' +
+    'outside, with the days that were paid. Nothing was sent to the PAC and nothing was written.',
   // A paycheck calculated before its employment's dates were recorded with it (MNE-001-1457).
   'payrun.cfdi.employment_end_unproven':
     'Paycheck {id} of employee {employee} was not stamped: nothing stored says which days it pays. An earlier version ' +

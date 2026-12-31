@@ -371,17 +371,20 @@ async function stampHoldingThePaycheck(
           discountedLeaves: discountedLeavesOf(deductions.rows),
         };
         const daysWith = (employment: EmploymentDates): number => ordinaryPaidDays({ ...receipt, ...employment });
-        const statedWith = (employment: EmploymentDates): number => {
+        // The employments the calculation may have read: one, or several that give the same days.
+        const statedWith = (...employments: EmploymentDates[]): number => {
           // CONTRACT: the lines prove more days than the receipt would state: 409 before the PAC. The calculation
-          // refuses them since MNE-001-1457; an approved run of an earlier version still has them.
-          const short = shortOfTheDaysWorked({ ...receipt, ...employment });
-          if (short) {
+          // refuses them since MNE-001-1457; an approved run of an earlier version still has them. With several
+          // employments, only when each of them contradicts the figure is it certain that it is false.
+          const found = employments.map((employment) => shortOfTheDaysWorked({ ...receipt, ...employment }));
+          const [short] = found;
+          if (short && found.every((f) => f !== null)) {
             throw new ConflictError({
               key: 'payrun.cfdi.paid_days_contradicted',
               params: { id: paycheckId, employee: r.emp_number, ...short },
             });
           }
-          return daysWith(employment);
+          return daysWith(employments[0]);
         };
         if (r.calculated_employment) return statedWith(r.calculated_employment);
         // A paycheck of an earlier version did not record its dates: the employee's of today.
@@ -394,7 +397,8 @@ async function stampHoldingThePaycheck(
         // it is older than a calculation that ran before that writer committed, and read the end it was replacing.
         if (terminated !== null) {
           const ends = [null, ...Array.from({ length: daysBetween(periodStart, periodEnd) + 2 }, (_, i) => addCalendarDays(periodStart, i - 1))];
-          const possible = ends.map((end) => daysWith({ hired: hireDate, terminated: end }));
+          const employments = ends.map((end) => ({ hired: hireDate, terminated: end }));
+          const possible = employments.map(daysWith);
           const [fewest, most] = [Math.min(...possible), Math.max(...possible)];
           if (fewest !== most) {
             throw new ConflictError({
@@ -402,6 +406,7 @@ async function stampHoldingThePaycheck(
               params: { id: paycheckId, employee: r.emp_number, left: terminated, days, fewest, most },
             });
           }
+          return statedWith({ hired: hireDate, terminated }, ...employments);
         }
         return statedWith({ hired: hireDate, terminated });
       }

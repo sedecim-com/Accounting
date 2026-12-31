@@ -161,20 +161,27 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     ['paid after leaving on 30 November', 'none', { left: '2026-11-30' }, false],
     ['paid after leaving on 30 November, in the reverse order', 'none', { left: '2026-11-30' }, true],
   ])('the decision table, in the XML: %s', async (_case, cover, employment, reversed) => {
-    const inputs = [];
+    const inputs = new Map<string, { employee_id: string; earnings: never; deductions: never }>();
     for (const r of DECISION_TABLE) {
-      inputs.push({
+      inputs.set(r.receipt, {
         employee_id: await hire(employment),
         earnings: (reversed ? [...r.earnings].reverse() : r.earnings) as never,
         deductions: (r.discounted ? [discount(DISCOUNTED.from, DISCOUNTED.days)] : []) as never,
       });
     }
-    const paychecks = await calculatedRun(inputs, 'regular', ['2026-12-01', '2026-12-15']);
+    const PERIOD: [string, string] = ['2026-12-01', '2026-12-15'];
+    const taken = DECISION_TABLE.filter((r) => r.days[cover] !== null).map((r) => inputs.get(r.receipt)!);
+    const paychecks = await calculatedRun(taken, 'regular', PERIOD);
     const stated: Record<string, string | undefined> = {};
-    for (const [i, r] of DECISION_TABLE.entries()) {
-      stated[r.receipt] = attribute(await xmlOf(paychecks.get(inputs[i].employee_id)!), 'NumDiasPagados');
+    for (const r of DECISION_TABLE) {
+      const input = inputs.get(r.receipt)!;
+      stated[r.receipt] = r.days[cover] === null
+        ? await calculatedRun([input], 'regular', PERIOD).then(() => 'taken', (e: unknown) => (e as ValidationError).messageKey?.key)
+        : attribute(await xmlOf(paychecks.get(input.employee_id)!), 'NumDiasPagados');
     }
-    expect(stated).toEqual(Object.fromEntries(DECISION_TABLE.map((r) => [r.receipt, String(r.days[cover])])));
+    expect(stated).toEqual(Object.fromEntries(DECISION_TABLE.map((r) => [
+      r.receipt, r.days[cover] === null ? 'error.VALIDATION_ERROR.payroll.paid_days_contradicted' : String(r.days[cover]),
+    ])));
   });
 
   it('left on the 5th and hired again on the 10th: a record and a receipt of each employment, 5 and 6 days', async () => {
@@ -408,32 +415,45 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
   const REFUSED_AT_THE_STAMP = 'payrun.cfdi.paid_days_contradicted';
   const week = (first: string): Line => ({ earning_type: 'overtime', amount: 825, hours: 6, days: 3, overtime_week: first });
   const [WEEK_1, WEEK_2, WEEK_BEFORE] = [week('2026-12-01'), week('2026-12-08'), week('2026-11-24')];
-  const PROVEN: [string, number, Line[], number | null][] = [
-    ['wages of 2, one week', 2, [WEEK_1], 3],
-    ['wages of 3, two weeks', 3, [WEEK_1, WEEK_2], 6],
-    ['wages of 1, two Sundays', 1, [{ earning_type: 'sunday_premium', amount: 275, days: 2 }], 2],
-    ['wages of 6, two weeks', 6, [WEEK_1, WEEK_2], null],
-    ['wages of 12, one week', 12, [WEEK_1], null],
-    ['wages of 3, a week of the period and one before it', 3, [WEEK_1, WEEK_BEFORE], null],
+  const sundays = (...days: number[]): Line[] => days.map((n) => ({ earning_type: 'sunday_premium', amount: n * 137.5, days: n }));
+  const hourly = (days: number): Line => ({ earning_type: 'hourly', amount: days * 550, days });
+  const FROM_THE_11TH = paidLeave('2026-12-11', 5);
+  /** The days of the salary line and the other lines; the days stated, and those proven when they are more. */
+  const PROVEN: [string, number, Line[], number, number | null][] = [
+    ['wages of 2, one week', 2, [WEEK_1], 2, 3],
+    ['wages of 3, two weeks', 3, [WEEK_1, WEEK_2], 3, 6],
+    ['wages of 1, two Sundays', 1, sundays(2), 1, 2],
+    ['wages of 1, a line for each of two Sundays', 1, sundays(1, 1), 1, 2],
+    ['wages of 3, one week, two Sundays', 3, [WEEK_1, ...sundays(2)], 3, 4],
+    ['wages of 3, one week, a line for each of two Sundays', 3, [WEEK_1, ...sundays(1, 1)], 3, 4],
+    ['wages of 1, hours of 2, one week, a paid leave of 5', 1, [hourly(2), WEEK_1, FROM_THE_11TH], 5, 8],
+    ['wages of 3, hours of 5, one week', 3, [hourly(5), WEEK_1], 1, 5],
+    ['wages of 3, one week, a paid leave of 5', 3, [WEEK_1, FROM_THE_11TH], 8, null],
+    ['wages of 3, one week, one Sunday', 3, [WEEK_1, ...sundays(1)], 3, null],
+    ['wages of 4, one week, two Sundays', 4, [WEEK_1, ...sundays(2)], 4, null],
+    ['wages of 4, one week, a line for each of two Sundays', 4, [WEEK_1, ...sundays(1, 1)], 4, null],
+    ['wages of 6, two weeks', 6, [WEEK_1, WEEK_2], 6, null],
+    ['wages of 12, one week', 12, [WEEK_1], 12, null],
+    ['wages of 3, a week of the period and one before it', 3, [WEEK_1, WEEK_BEFORE], 3, null],
   ];
 
-  it.each(PROVEN)('%s: calculated and stamped, or refused before anything is written', async (_case, days, others, proven) => {
+  it.each(PROVEN)('%s: calculated and stamped, or refused before anything is written', async (_case, days, others, says, proven) => {
     for (const reversed of [false, true]) {
       const lines = [wages(days, days * 550), ...others];
       const employee = await hire();
       const answer = await calculated({ employee, earnings: reversed ? [...lines].reverse() : lines })
         .then(async (id) => attribute(await stamped(id), 'NumDiasPagados'), (e: unknown) => e as ValidationError);
       if (proven === null) {
-        expect(answer).toBe(String(days));
+        expect(answer).toBe(String(says));
         continue;
       }
-      expect(answer).toMatchObject({ messageKey: { key: CONTRADICTED, params: { stated: days, proven } } });
+      expect(answer).toMatchObject({ messageKey: { key: CONTRADICTED, params: { stated: says, proven } } });
       expect((await query('SELECT 1 FROM paychecks WHERE employee_id = $1 AND tenant_id = $2', [employee, f.tenantId])).rows).toEqual([]);
     }
   });
 
   // Approved by a version that took the lines: stored with the days of the whole period, and then those.
-  it.each(PROVEN)('%s: approved by an earlier version, stamped or refused before the PAC, with its dates kept or not', async (_case, days, others, proven) => {
+  it.each(PROVEN)('%s: approved by an earlier version, stamped or refused before the PAC, with its dates kept or not', async (_case, days, others, says, proven) => {
     for (const [reversed, kept] of [[false, true], [true, true], [false, false]]) {
       const lines = [wages(15, days * 550), ...others];
       const id = await calculated({ earnings: reversed ? [...lines].reverse() : lines });
@@ -443,12 +463,89 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
       );
       expect(rowCount).toBe(1);
       if (!kept) await ofAnEarlierVersion(id);
-      expect(await statedOrRefused(id)).toBe(proven === null ? String(days) : REFUSED_AT_THE_STAMP);
+      expect(await statedOrRefused(id)).toBe(proven === null ? String(says) : REFUSED_AT_THE_STAMP);
       if (proven === null) continue;
       const refusal = await stamped(id).then(() => null, (e: unknown) => e as ConflictError);
-      expect(refusal).toMatchObject({ statusCode: 409, messageKey: { params: { id, stated: days, proven } } });
+      expect(refusal).toMatchObject({ statusCode: 409, messageKey: { params: { id, stated: says, proven } } });
       expect(refusal!.localized('es')).toContain('emítelo por fuera, con los días que se pagaron');
     }
+  });
+
+  // Wages of one day are 1 whatever the end is. The overtime of the 8th fits with no end, and with one of the 5th it does not:
+  // which of them the calculation read is not known, so nothing says that the figure is false.
+  it('an earlier version, and an end recorded after it: refused only when no end the calculation could have read agrees with the lines', async () => {
+    const stated: (string | undefined)[] = [];
+    for (const days of [1, 3]) {
+      const employee = await hire();
+      const id = await ofAnEarlierVersion(await calculated({ employee, earnings: [wages(3, 550), { ...WEEK_2, days }] }));
+      await query(
+        `UPDATE paycheck_earnings SET days = 1 WHERE paycheck_id = $1 AND earning_type = 'salary'
+            AND EXISTS (SELECT 1 FROM paychecks p WHERE p.id = $1 AND p.tenant_id = $2)`, [id, f.tenantId]
+      );
+      await terminateEmployee(employee, '2026-12-05', 'resignation', scope());
+      stated.push(await statedOrRefused(id));
+    }
+    expect(stated).toEqual(['1', REFUSED_AT_THE_STAMP]);
+  });
+
+  // The hours paid triple of a week before the period: the refusal says to state the week, and with it the receipt goes through.
+  it('triple hours paid late: refused with no week, and with it calculated over REST, stored and stamped, with nothing reclassified', async () => {
+    const employee = await hire();
+    // Nine double hours of that week, the most of LFT art. 66: the triple ones are the ones over it, and are not counted again.
+    const double: Line = { earning_type: 'overtime', amount: 1237.5, hours: 9, days: 3, overtime_week: '2026-11-24' };
+    const triple: Line = { earning_type: 'overtime_triple', amount: 1237.5, hours: 6, days: 3 };
+    const input = { tenant_id: f.tenantId, pay_period_id: await newPeriod('2026-12-01', '2026-12-15'), created_by: f.userId, run_type: 'regular' as const, employee_inputs: [] };
+    const runId = await createPayRun(input, scope());
+    const server = await levantar([['/payroll', payrollRouter]], sesionDe(f));
+    try {
+      const calculate = (line: Line) => pedir(server, 'POST', `/payroll/pay-runs/${runId}/calculate`, {
+        employee_inputs: [{ employee_id: employee, earnings: [wages(2, 1100), double, line] }],
+      });
+      const refused = await calculate(triple);
+      expect(refused.status).toBe(422);
+      expect(JSON.stringify(refused.body)).toContain('el recibo diría 2 días pagados, y sus líneas prueban 3 o más');
+      expect((await query('SELECT 1 FROM paychecks WHERE employee_id = $1 AND tenant_id = $2', [employee, f.tenantId])).rows).toEqual([]);
+      expect((await calculate({ ...triple, overtime_week: '2026-11-24' })).status).toBe(200);
+    } finally {
+      await server.cerrar();
+    }
+    await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1 AND tenant_id = $2`, [runId, f.tenantId]);
+    const { rows } = await query<{ id: string; type: string; week: string; exempt: string; taxed: string }>(
+      `SELECT p.id, e.earning_type AS type, e.overtime_week::text AS week,
+              e.isr_exempt_amount::numeric(14,2)::text AS exempt, e.isr_taxable_amount::numeric(14,2)::text AS taxed
+         FROM paychecks p JOIN paycheck_earnings e ON e.paycheck_id = p.id
+        WHERE p.pay_run_id = $1 AND p.tenant_id = $2 AND e.earning_type <> 'salary' ORDER BY e.earning_type COLLATE "C"`, [runId, f.tenantId]
+    );
+    expect(rows.map(({ id: _id, ...row }) => row)).toEqual([
+      { type: 'overtime', week: '2026-11-24', exempt: '618.75', taxed: '618.75' },
+      { type: 'overtime_triple', week: '2026-11-24', exempt: '0.00', taxed: '1237.50' },
+    ]);
+    const xml = await stamped(rows[0].id);
+    expect(attribute(xml, 'NumDiasPagados')).toBe('2');
+    const nodes = [...xml.matchAll(/<nomina12:HorasExtra [^>]*>/g)].map(([node]) => ['Dias', 'TipoHoras', 'HorasExtra', 'ImportePagado'].map((a) => attribute(node, a)));
+    expect(nodes.sort()).toEqual([['3', '01', '9', '1237.50'], ['3', '02', '6', '1237.50']]);
+  });
+
+  it('triple hours of a week, paid in another run, do not count against the double ones of that week', async () => {
+    const employee = await hire();
+    const period = await newPeriod('2026-12-01', '2026-12-15');
+    const run = async (run_type: 'regular' | 'off_cycle', earnings: Line[]) => {
+      const input = { tenant_id: f.tenantId, pay_period_id: period, created_by: f.userId, run_type, employee_inputs: [{ employee_id: employee, earnings }] };
+      const id = await createPayRun(input, scope());
+      return calculatePayRun(id, input, scope());
+    };
+    const line = (earning_type: string, hours: number): Line => ({ earning_type, amount: hours * 137.5, hours, days: 3, overtime_week: '2026-12-01' });
+    await run('regular', [wages(6, 3300), line('overtime_triple', 6)]);
+    // LFT art. 66: nine double hours in 2026, whatever was paid triple over them; a tenth is refused as before.
+    await expect(run('off_cycle', [line('overtime', 10)])).rejects.toMatchObject({ messageKey: { key: 'error.VALIDATION_ERROR.payroll.overtime_week_over_limit' } });
+    await run('off_cycle', [line('overtime', 9)]);
+  });
+
+  it('the refusal says the way out for triple hours of an earlier week, in both languages', async () => {
+    const refusal = await calculated({ earnings: [wages(2, 1100), { earning_type: 'overtime_triple', amount: 1237.5, hours: 6, days: 3 }] })
+      .then(() => null, (e: unknown) => e as ValidationError);
+    expect(refusal!.localized('en')).toContain('If the overtime, double or triple, was worked before the pay period, say its week in `overtime_week`');
+    expect(refusal!.localized('es')).toContain('Si las horas extra, dobles o triples, se trabajaron antes del periodo, di su semana en `overtime_week`');
   });
 
   it('the dates kept are of ordinary receipts only, and no answer carries them', async () => {

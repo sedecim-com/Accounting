@@ -145,7 +145,10 @@ export interface EarningLine extends DisabilityLeaveData {
    * (MNE-001-931); on a wage line, the days it pays, which NumDiasPagados reads (MNE-001-1457).
    */
   days?: number;
-  /** 'YYYY-MM-DD', the first day of the week in which an overtime line's hours were worked: the LFT limit is the week's (MNE-001-1318). */
+  /**
+   * 'YYYY-MM-DD', the first day of the week in which an overtime line's hours, double or triple, were worked: the LFT
+   * limit is the week's (MNE-001-1318), and the days paid of the receipt read it (MNE-001-1457).
+   */
   overtime_week?: string;
   rate?: number;
   amount: number;
@@ -487,7 +490,7 @@ export function checkEarningDays(earnings: readonly EarningLine[], daysInPeriod:
 
 /**
  * Refuses the lines of an ordinary Mexican paycheck whose receipt would state
- * fewer days paid than its own overtime and premiums prove (MNE-001-1457).
+ * fewer days paid than they prove together (MNE-001-1457).
  * Here, while the lines can still be corrected: once the run is approved the
  * stamp can only refuse it.
  */

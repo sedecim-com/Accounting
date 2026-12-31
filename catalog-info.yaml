@@ -783,14 +783,17 @@ external:
     # POST /v1/payroll/paychecks/:id/cfdi-nomina answers 409 payrun.cfdi.employment_end_unproven
     # before the PAC. A leave line (014 or 006) that rounds to 0.00 is refused: 422 payroll.leave.amount
     # by the calculation, payroll.cfdi.line.leave_under_a_cent by the stamp. Lines that prove more days
-    # worked than the receipt would state are refused too: overtime (its weeks inside the period add up),
-    # and beside wages a Sunday premium or a rest day worked, with the days of the paid leaves on top:
+    # than the receipt would state are refused too: the fewest different days on which its wages, its overtime
+    # (on days of its week), its Sunday premiums (each another Sunday), its rest days worked and its paid
+    # leaves (on their dates, with no work) can all be true. The figure held is the one that would be stated:
     # 422 payroll.paid_days_contradicted by the calculation, 409 payrun.cfdi.paid_days_contradicted by the
     # stamp of a run approved before. It was the calendar days of
     # the period less those leaves, so a worker hired inside it got the whole period. A receipt
     # of a whole period whose line states no days, and an extraordinary one, do not change; no
     # amount, date or other attribute does. A stamped receipt keeps its number. `days` of a
-    # line is the one of MNE-001-931. What is stored: calculation_details.employment_dates (hired,
+    # line is the one of MNE-001-931. `overtime_week` is now accepted on an `overtime_triple` line too, where it
+    # answered 422 payroll.overtime_week_wrong_line; those hours still do not count against the weekly limit
+    # of MNE-001-1318, and no amount depends on it. What is stored: calculation_details.employment_dates (hired,
     # terminated) in paychecks of a regular Mexican run, internal to the stamp. GET
     # /v1/payroll/paychecks/:id and /v1/payroll/pay-runs/:id answer the row without it, so their
     # answers gain no field; `backup export`, a copy of the tables, carries it.

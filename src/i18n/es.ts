@@ -1981,10 +1981,12 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-931 ----
   // An ordinary receipt whose other lines prove more days than it would state (MNE-001-1457).
   'error.VALIDATION_ERROR.payroll.paid_days_contradicted':
-    'Empleado {employee}: el recibo diría {stated} días pagados, y las horas extra, la prima dominical o el día de ' +
-    'descanso trabajado que paga prueban {proven} o más, contando los días de sus incapacidades pagadas. Corrige `days` ' +
-    'en la línea del sueldo. Si las horas extra se trabajaron antes del periodo, di su semana en `overtime_week`; una ' +
-    'prima de un periodo anterior va en su propia corrida. No se escribió ningún recibo.',
+    'Empleado {employee}: el recibo diría {stated} días pagados, y sus líneas prueban {proven} o más: los días del ' +
+    'sueldo, los de las horas extra, los domingos de sus primas (cada línea es otro domingo), los días de descanso ' +
+    'trabajados y los de sus incapacidades pagadas. Nadie trabaja en un día de incapacidad ni fuera de la relación laboral. ' +
+    'Corrige `days` en la línea del sueldo; si hay varias líneas de sueldo, manda el sueldo en una sola, con los días que ' +
+    'paga. Si las horas extra, dobles o triples, se trabajaron antes del periodo, di su semana en `overtime_week`; una ' +
+    'prima o un día de descanso de un periodo anterior va en su propia corrida. No se escribió ningún recibo.',
   // ---- MNE-001-1318 · the labour limit of overtime, week by week; see en.ts ----
   'error.VALIDATION_ERROR.payroll.overtime_hours_missing':
     'Una línea de horas extra no trae horas válidas: el art. 93 fr. I de la LISR sólo exenta las horas extra dentro del límite laboral (LFT art. 66), y una línea sin sus horas no se puede comparar con él. Manda `hours` en cada línea `overtime` o, para trabajadores que ganan más del salario mínimo, responde overtime_isr_exemption=taxed_in_full. No se escribió ningún recibo.',
@@ -1997,7 +1999,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.payroll.overtime_week_invalid':
     'Una línea de horas extra dice `overtime_week` = {value}: es el primer día de la semana en que se trabajaron sus horas, como AAAA-MM-DD, no posterior al {end}, el fin del periodo de pago. No se escribió ningún recibo.',
   'error.VALIDATION_ERROR.payroll.overtime_week_wrong_line':
-    'La línea de tipo {type} dice `overtime_week`, que sólo va en una línea `overtime`, las horas pagadas al doble. No se escribió ningún recibo.',
+    'La línea de tipo {type} dice `overtime_week`, que sólo va en una línea de horas extra: `overtime`, las pagadas al doble, u `overtime_triple`, las pagadas al triple. No se escribió ningún recibo.',
   // ---- MNE-001-1258 · a disability leave stated on its line; see en.ts ----
   'error.VALIDATION_ERROR.payroll.disability_leave_refused':
     'Empleado {employee}: la incapacidad de la corrida no se puede registrar. Se niega: {refused}. No se escribió ningún recibo.',
@@ -15239,10 +15241,10 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '{stamped_at}. Un segundo timbre sería un segundo CFDI ante el SAT por el mismo pago. No se envió nada al ' +
     'PAC ni se escribió nada.',
   'payrun.cfdi.paid_days_contradicted':
-    'El recibo {id} del empleado {employee} no se timbró: diría {stated} días pagados, y las horas extra, la prima ' +
-    'dominical o el día de descanso trabajado que paga prueban {proven} o más, contando los días de sus incapacidades ' +
-    'pagadas. Su corrida está aprobada y no se vuelve a calcular. Este sistema no puede emitir este recibo: emítelo por ' +
-    'fuera, con los días que se pagaron. No se envió nada al PAC ni se escribió nada.',
+    'El recibo {id} del empleado {employee} no se timbró: diría {stated} días pagados, y sus líneas prueban {proven} o ' +
+    'más: los días del sueldo, los de las horas extra, los domingos de sus primas, los días de descanso trabajados y los ' +
+    'de sus incapacidades pagadas. Su corrida está aprobada y no se vuelve a calcular. Este sistema no puede emitir este ' +
+    'recibo: emítelo por fuera, con los días que se pagaron. No se envió nada al PAC ni se escribió nada.',
   // A paycheck calculated before its employment's dates were recorded with it (MNE-001-1457).
   'payrun.cfdi.employment_end_unproven':
     'El recibo {id} del empleado {employee} no se timbró: nada de lo guardado dice qué días paga. Lo calculó una versión ' +
