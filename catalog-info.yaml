@@ -236,9 +236,12 @@ provides:
     # CONTRACT (MNE-001-1251, #1529, compatible): `payment show --json` gains `refunds`, the
     # money a vendor gave back of that balance (entry_number, date, amount, reversed_on); []
     # on any other payment. Rollback: revert the commit.
-    # CONTRACT (MNE-001-1251, #1529, compatible): a receipt, a payment and the refund of a
-    # credit note take `bank_account_id` in any spelling of a uuid PostgreSQL reads; in
-    # capitals, in braces or without hyphens it was a 404. Rollback: revert the commit.
+    # CONTRACT (MNE-001-1251, #1529, compatible): POST /v1/invoices/:id/payments and POST
+    # /v1/bills/payments take `bank_account_id` as a uuid with its hyphens (8-4-4-4-12), in
+    # small letters or capitals; in capitals it was a 404. In braces or without hyphens they
+    # answer 422 VALIDATION_ERROR naming the field and write nothing, as before. The service
+    # under them, which also records the refund of a credit note, reads any spelling
+    # PostgreSQL reads. Rollback: revert the commit.
     # CONTRACT (MNE-001-1186, breaking by refusal, only while the entity's panel key
     # `segregacion_de_funciones` is on `exigir`): POST /v1/journal-entries/:id/reverse and
     # /:id/void answer 422 SOD_QUIEN_CREA_NO_POSTEA, key

@@ -201,6 +201,31 @@ describe('two active banks and none named: refused by key, naming both, with not
     expect((await refused(() => collect(inv.id, { bankAccountId: theirs.toUpperCase() }))).statusCode).toBe(404);
   }, 120_000);
 
+  it('over the API the id keeps its hyphens: in capitals it is that bank, in braces or without them a 422 naming the field, with nothing written', async () => {
+    const id = banks['Inversión'];
+    const [inv, b] = [await invoice(), await bill()];
+    await active('Operativa', 'Inversión');
+    const before = await written();
+    for (const bank_account_id of [`{${id}}`, id.replaceAll('-', ''), `{${id.toUpperCase()}}`]) {
+      for (const r of [await restReceipt(inv.id, { bank_account_id }), await restPayment(b.id, { bank_account_id })]) {
+        expect(r.status, bank_account_id).toBe(422);
+        expect(JSON.stringify(r.body)).toContain('VALIDATION_ERROR');
+        expect(JSON.stringify(r.body)).toContain('bank_account_id');
+      }
+    }
+    expect(await written()).toEqual(before);
+    // The same documents, unpaid by the refusals, are paid through it in capitals.
+    for (const [table, r, line] of [
+      ['customer_payments', await restReceipt(inv.id, { bank_account_id: id.toUpperCase() }), '1192 1160.00'],
+      ['vendor_payments', await restPayment(b.id, { bank_account_id: id.toUpperCase() }), '1192 -1160.00'],
+    ] as const) {
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      const { payment_id, bank_account_id } = (r.body as { data: { payment_id: string; bank_account_id: string } }).data;
+      expect(bank_account_id).toBe(id);
+      expect(await moved(table, payment_id)).toEqual({ bank: id, line });
+    }
+  }, 90_000);
+
   it('a receipt, a payment and a refund, at the service', async () => {
     const [inv, b, cn] = [await invoice(), await bill(), await note()];
     await active('Operativa', 'Inversión');
