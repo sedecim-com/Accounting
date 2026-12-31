@@ -5,7 +5,6 @@ import type { EntityScope } from '../../database/scope.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { isRealCalendarDate } from '../../utils/calendar-date.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
-import { roundToWhole } from './whole-units.js';
 
 // ============================================================
 // THE RECORD OF FILED RETURNS: ITS WRITER AND ITS READER (#308 · MNE-001-576)
@@ -277,41 +276,6 @@ export async function monthsFiledBefore(
     [entityId, obligation, before]
   );
   return new Map(rows.map((r) => [r.month, r.filed_on]));
-}
-
-/** One return of a month's chain and its result before the earlier balances it credited: positive payable, negative in favour. */
-export interface FiledResult {
-  acknowledgementNumber: string;
-  /** In whole units: each line of the return rounded once, as the paper rounds it (`roundToWhole`, CFF art. 20). */
-  result: string;
-  /** The earlier balances it credited add up to cents: rounded apart from what was paid, the result may read one unit off. */
-  withinOneUnit: boolean;
-}
-
-/**
- * The results of a month's chain, the original first and the one in force last (MNE-001-1307): what one amendment
- * changed is told from what it credited. Empty when the entity recorded nothing for the month.
- * NOTE: the earlier balances are one line of the return, however many acknowledgements they come from: their sum is
- * rounded, never each of them.
- */
-export async function filedResultsOf(
-  scope: EntityScope, obligation: FiledReturnObligation, period: string, client?: pg.PoolClient
-): Promise<FiledResult[]> {
-  assertPeriod(period);
-  const { rows } = await run(client)<{ acknowledgementNumber: string; payable: string; inFavor: string; credited: string }>(
-    `SELECT r.acknowledgement_number AS "acknowledgementNumber", r.amount_payable::text AS payable, r.balance_in_favor::text AS "inFavor",
-            COALESCE((SELECT SUM(c.amount) FROM filed_tax_return_credits c WHERE c.return_id = r.id), 0)::text AS credited
-       FROM filed_tax_returns r
-       JOIN legal_entities le ON le.id = r.entity_id AND le.tenant_id = $2
-      WHERE r.entity_id = $1 AND r.obligation = $3 AND r.period = $4::date
-      ORDER BY r.seq`,
-    [scope.entityId, scope.tenantId, obligation, `${period}-01`]
-  );
-  return rows.map((r) => ({
-    acknowledgementNumber: r.acknowledgementNumber,
-    result: roundToWhole(r.payable).minus(roundToWhole(r.inFavor)).plus(roundToWhole(r.credited)).toFixed(0),
-    withinOneUnit: !new Decimal(r.credited).isInteger(),
-  }));
 }
 
 /** What the whole chain of a month says that its return in force alone does not. */

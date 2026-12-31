@@ -673,10 +673,9 @@ provides:
     # `filing workpaper generate --json` always carries `inputs.withheld_vat`; its `capturedBy`
     # says where the remittance was read, credited or not, and is null when nobody recorded or
     # stated one (it said a person had). The paper of the month after does not credit what was
-    # credited early until an amended return of that month whose result is higher by that IVA
-    # alone is recorded, by more than the rounding of the returns can explain, and none after
-    # it may have put it back, or the key is answered;
-    # IVA-WP-WITHHELD-VAT-EARLY-RELEASED says which. `pending reopen` of an answer that is not
+    # credited early until a person answers the key; an amended return does not release it,
+    # because its record keeps the result and not the lines. IVA-WP-WITHHELD-VAT-EARLY-RELEASED
+    # says that it was released by that answer. `pending reopen` of an answer that is not
     # the option leaves it on the row until a new one, and `get_accounting_policies` marks such
     # a row `resolved_but_not_an_option`. What was posted or filed does not change. No
     # migration. Rollback: revert; the rows keep the answer the firm had given, and

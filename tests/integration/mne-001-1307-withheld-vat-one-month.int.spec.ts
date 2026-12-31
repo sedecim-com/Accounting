@@ -7,7 +7,7 @@ import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-servi
 import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
 import { resolveEntity } from '../../src/ai/context.js';
-import { filedResultsOf, recordFiledReturn, type FiledReturnFiling } from '../../src/services/fiscal/filed-returns.js';
+import { recordFiledReturn, type FiledReturnFiling } from '../../src/services/fiscal/filed-returns.js';
 import { draftIvaSettlement } from '../../src/services/fiscal/iva-settlement.js';
 import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
 import { conciliarCheque } from '../../src/services/banking/treasury-posting.js';
@@ -201,7 +201,7 @@ describe('an entity that had answered payment_month', () => {
     expect([await books(), (await storedAnswer())[0]]).toEqual([before, { status: 'resolved', resolved_value: 'payment_month', resolved_by: 'old@example.test' }]);
   }, 240_000);
 
-  it('A2 · August does not credit again what July\'s filed return already carried; with July amended by a person, it does', async () => {
+  it('A2 · August does not credit again what July\'s filed return already carried, nor with July amended by the same amount', async () => {
     await file({ obligation: 'iva_monthly', acknowledgementNumber: 'OP-SYN-IVA07' });
     await remitJuly();
     const august = await paper(8);
@@ -215,7 +215,9 @@ describe('an entity that had answered payment_month', () => {
     await file({
       obligation: 'iva_monthly', acknowledgementNumber: 'OP-SYN-IVA07-C1', replacesAcknowledgement: 'OP-SYN-IVA07', filedOn: '2026-12-02', amountPayable: '1067.00',
     });
-    expect((await paper(8)).credited16).toBe('1066.6700');
+    const amended = await paper(8);
+    expect([amended.credited16, amended.released], 'sales corrected by that amount give the same result').toEqual(['0.0000', []]);
+    for (const part of ['OP-SYN-IVA07-C1', 'keeps its result and not its lines']) expect(amended.notCredited[0]).toContain(part);
   }, 240_000);
 
   it('A3 · a bill half paid under the old answer parks, with its second half, that half\'s share and no more', async () => {
@@ -237,6 +239,7 @@ describe('an entity that had answered payment_month', () => {
     await reopenPolicy(scope(), KEY);
     await resolvePolicy(scope(), KEY, 'after_remittance', 'it@example.test');
     expect([(await paper(10)).early, (await diot(7)).early, (await checkWithheldVatCreditMonth(scope())).level]).toEqual([[], [], 'ok']);
+    expect((await paper(8)).credited16, 'and August credits what July withheld').toBe('1066.6700');
   }, 240_000);
 });
 
@@ -364,6 +367,11 @@ const julyReturn = (n: string, result: string, replaces?: string, credits?: File
   amountPayable: Number(result) > 0 ? result : '0.00', balanceInFavor: Number(result) < 0 ? result.slice(1) : '0.00',
 });
 const august = async (): Promise<string> => (await paper(8)).credited16;
+/** What a person does when every month is settled: the one act that releases a credit held. */
+async function answerAgain(): Promise<void> {
+  if ((await storedAnswer())[0].status !== 'pending') await reopenPolicy(scope(), KEY);
+  await resolvePolicy(scope(), KEY, 'after_remittance', 'it@example.test');
+}
 
 describe('what releases the credit of a month credited early', () => {
   it('D1 · reopening the key, or dismissing it, answers nothing: August holds the credit until the key is answered', async () => {
@@ -396,7 +404,7 @@ describe('what releases the credit of a month credited early', () => {
     expect([held.credited16, held.withheld.notCredited]).toEqual(['0.0000', [{ period: '2026-07', amount: '1066.6700' }]]);
   }, 240_000);
 
-  it('D3 · an amended return releases it only when its result says the IVA was taken out; one amended for another reason, or that puts it back, does not', async () => {
+  it('D3 · no amended return releases it, by whatever amount its result moves; the key answered does, once', async () => {
     await tenant('MNE-001-1307 amended');
     await answeredBefore();
     await feesCreditedWhole('2026-07');
@@ -410,16 +418,20 @@ describe('what releases the credit of a month credited early', () => {
     await julyReturn('C2', '5000.00', 'C1');
     expect(await august(), 'higher by far more than the IVA: it does not say why').toBe('0.0000');
     await julyReturn('C3', '6067.00', 'C2');
-    const corrected = await paper(8);
-    expect([corrected.credited16, corrected.released.length]).toEqual(['1066.6700', 1]);
-    expect(corrected.released[0]).toContain('C3');
+    const same = await paper(8);
+    expect([same.credited16, same.released], 'higher by that IVA: sales corrected by it say the same').toEqual(['0.0000', []]);
     await julyReturn('C4', '6300.00', 'C3');
-    expect(await august(), 'a later amendment for another reason does not put it back').toBe('1066.6700');
+    expect(await august()).toBe('0.0000');
     await julyReturn('C5', '5233.00', 'C4');
-    expect(await august(), 'put back').toBe('0.0000');
+    const last = await paper(8);
+    expect(last.credited16).toBe('0.0000');
+    for (const part of ['C5', 'not even one higher by exactly this amount']) expect(last.notCredited[0]).toContain(part);
+    await answerAgain();
+    const settled = await paper(8);
+    expect([settled.credited16, settled.released.length, (await paper(9)).credited16]).toEqual(['1066.6700', 1, '0.0000']);
   }, 240_000);
 
-  it('D4 · an earlier balance dropped or credited by the amended return is neither the IVA taken out nor hides it', async () => {
+  it('D4 · nor does one that drops or credits an earlier balance, whatever its payable', async () => {
     await tenant('MNE-001-1307 amended with a credit');
     await answeredBefore();
     await feesCreditedWhole('2026-07');
@@ -430,7 +442,9 @@ describe('what releases the credit of a month credited early', () => {
     await julyReturn('C1', '1167.00', 'N0');
     expect(await august(), 'the payable rose by May\'s balance, not by the IVA').toBe('0.0000');
     await julyReturn('C2', '1167.00', 'C1', may);
-    expect(await august(), 'the same payable, with May\'s balance and without the IVA').toBe('1066.6700');
+    expect(await august(), 'the same payable, with May\'s balance').toBe('0.0000');
+    await answerAgain();
+    expect(await august()).toBe('1066.6700');
   }, 240_000);
 
   it('D5 · posted before the ledger parked anything, only the answer tells it, and reopening keeps that answer; with no account to park in, a new payment is not one of them', async () => {
@@ -492,11 +506,12 @@ describe('a payment of today is not a credit taken early', () => {
     expect(Number(mixed.withheld.notCredited[0].amount)).toBeCloseTo(533.33, 1);
     expect(Number(mixed.credited16) + Number(mixed.withheld.notCredited[0].amount)).toBeCloseTo(2133.34, 4);
     expect(mixed.early[0]).toMatch(/2026-07 \(533\.3[34]\)/);
-    // The amended return takes out what was credited early, not what the month withheld.
     await julyReturn('N0', '100.00');
     await julyReturn('C1', '2233.00', 'N0');
     expect((await paper(8)).credited16).toBe(mixed.credited16);
     await julyReturn('C2', '2766.00', 'C1');
+    expect(await august()).toBe(mixed.credited16);
+    await answerAgain();
     expect(await august()).toBe('2133.3400');
   }, 240_000);
 });
@@ -554,9 +569,42 @@ describe('what the ledger parks of a bill adds up to its withholding', () => {
     expect(await parked()).toBeCloseTo(1066.67 - early, 2);
     await reverse(next, '2026-06-28');
     await fees('2026-06', billId, '4766.18');
-    // With one undone, a zero of June cannot be told from one of May: less than a cent for each.
-    expect(Math.abs((await parked()) - (1066.67 - early))).toBeLessThan(0.05);
+    expect(await parked(), 'the zeros of June are beside one of June that parked').toBeCloseTo(1066.67 - early, 2);
   }, 240_000);
+
+  it('F5 · payments of 0.06 under the old answer, two or twelve, and the rest today: undone and made again, once and twice, it parks the same and leaves 1130 and 1137 as they were; all of today, the same', async () => {
+    // By hand: 0.06 releases 0.01 of IVA and 1,066.67 / 1,600.00 of it is withheld; what the old ones left in 1130 stays there.
+    const CASES = [
+      { early: 2, today: 0, rest: '9533.21', parks: '1066.66' }, // 0.02 released: 0.0133, 0.01.
+      { early: 12, today: 0, rest: '9532.61', parks: '1066.59' }, // 0.12 released: 0.0800, 0.08.
+      { early: 0, today: 2, rest: '9533.21', parks: '1066.66' }, // The first of today parked the cent.
+      { early: 0, today: 12, rest: '9532.61', parks: '1066.59' },
+    ];
+    for (const c of CASES) {
+      const said = `${c.early} early and ${c.today} of today`;
+      await tenant(`MNE-001-1307 repeated ${said}`);
+      if (c.early > 0) await answeredBefore();
+      const billId = await billed('2026-07');
+      for (let i = 0; i < c.early; i++) await feesCreditedWhole('2026-07', billId, '0.06');
+      for (let i = 0; i < c.today; i++) await fees('2026-07', billId, '0.06');
+      const small = [await auxiliary('1130', '2026-08-31'), await auxiliary('1137', '2026-08-31')];
+      const own = async (paymentId: string): Promise<string> => (await query<{ v: string }>(
+        `SELECT withheld_vat_parked::numeric(19,2)::text AS v FROM payment_applications WHERE payment_id = $1`, [paymentId]
+      )).rows[0].v;
+      const seen: string[][] = [];
+      for (let time = 0; time < 3; time++) {
+        const rest = await fees('2026-08', billId, c.rest);
+        seen.push([await own(rest), await auxiliary('1130', '2026-08-31'), await auxiliary('1137', '2026-08-31')]);
+        if (time === 2) break;
+        await reverse(rest, '2026-08-28');
+        expect([await auxiliary('1130', '2026-08-31'), await auxiliary('1137', '2026-08-31')], `undone, ${said}`).toEqual(small);
+      }
+      expect(seen[0][0], said).toBe(c.parks);
+      expect(seen.slice(1), `made again, ${said}`).toEqual([seen[0], seen[0]]);
+      expect(Number(seen[0][1]) + Number(seen[0][2]), said).toBeCloseTo(1600, 4);
+      if (c.early === 0) expect(seen[0][2], said).toBe('1066.6700');
+    }
+  }, 480_000);
 });
 
 describe('cents credited early', () => {
@@ -670,7 +718,7 @@ describe('only the option of the key is an answer', () => {
 });
 
 describe('what a chain of returns says', () => {
-  it('K1 · taken out, amended for another reason and back to the original result: held; taken out again: released', async () => {
+  it('K1 · up by that IVA, by another amount, back to the original result and up again: it never says what the return carries, and August holds the credit until the key is answered', async () => {
     await tenant('MNE-001-1307 chain back');
     await answeredBefore();
     await feesCreditedWhole('2026-07');
@@ -680,10 +728,12 @@ describe('what a chain of returns says', () => {
       await julyReturn(`N${i}`, result, i > 0 ? `N${i - 1}` : undefined);
       released.push(await august());
     }
-    expect(released).toEqual(['0.0000', '1066.6700', '1066.6700', '0.0000', '1066.6700']);
+    expect(released).toEqual(['0.0000', '0.0000', '0.0000', '0.0000', '0.0000']);
+    await answerAgain();
+    expect(await august()).toBe('1066.6700');
   }, 240_000);
 
-  it('K2 · recorded with cents, a return counts in whole units: 3,000.51 to 4,066.20 is 1,065.00 and holds it; 3,000.51 to 4,066.60 is 1,066.00 and releases it', async () => {
+  it('K2 · recorded with cents, no result of a return releases it either: 3,000.51 to 4,066.20, to 4,066.60, and straight to 4,066.60', async () => {
     await tenant('MNE-001-1307 chain in cents');
     await answeredBefore();
     await feesCreditedWhole('2026-07');
@@ -692,9 +742,9 @@ describe('what a chain of returns says', () => {
     await julyReturn('C1', '4066.20', 'N0');
     const held = await paper(8);
     expect([held.credited16, held.notCredited.length]).toEqual(['0.0000', 1]);
-    for (const part of ['C1', 'do not say for certain', 'can be read two ways']) expect(held.notCredited[0]).toContain(part);
+    for (const part of ['C1', 'keeps its result and not its lines', 'after_remittance']) expect(held.notCredited[0]).toContain(part);
     await julyReturn('C2', '4066.60', 'C1');
-    expect(await august(), 'from 4,066.00 to 4,067.00: not by that IVA from the one it replaces').toBe('0.0000');
+    expect(await august(), '0.40 more').toBe('0.0000');
 
     await tenant('MNE-001-1307 chain in cents, taken out');
     await answeredBefore();
@@ -702,8 +752,41 @@ describe('what a chain of returns says', () => {
     await remitJuly();
     await julyReturn('N0', '3000.51');
     await julyReturn('C1', '4066.60', 'N0');
+    expect(await august()).toBe('0.0000');
+    await answerAgain();
     expect(await august()).toBe('1066.6700');
   }, 240_000);
+
+  it('K3 · two bills of July credited early, amended from 3,000 to 5,133: both withholdings taken out or sales corrected by as much, one put back or none, the record is the same, and August credits their 2,133.34 only once the key is answered', async () => {
+    // Line by line, by hand (CFF art. 20): what July charged and credited in each return. Creditable: 3,200.00 with both
+    // withholdings, 2,133.33 with one, 1,066.66 with none.
+    const line = (charged: number, creditable: number): number => charged - Math.round(creditable);
+    const CHAINS = [
+      { title: 'both taken out', results: [line(6200, 3200), line(6200, 1066.66)] },
+      { title: 'sales corrected, both still inside', results: [line(6200, 3200), line(8333, 3200)] },
+      { title: 'both taken out, sales corrected, one put back', results: [line(6200, 3200), line(6200, 1066.66), line(7267, 1066.66), line(7267, 2133.33)] },
+      { title: 'never taken out, sales corrected three times', results: [line(6200, 3200), line(8333, 3200), line(9400, 3200), line(8334, 3200)] },
+    ];
+    expect(CHAINS.map((c) => c.results)).toEqual([[3000, 5133], [3000, 5133], [3000, 5133, 6200, 5134], [3000, 5133, 6200, 5134]]);
+    for (const { title, results } of CHAINS) {
+      await tenant(`MNE-001-1307 two bills, ${title}`);
+      await answeredBefore();
+      await resolvePolicy(scope(), 'declaracion_redondeo_a_pesos', 'cada_renglon', 'it@example.test');
+      await feesCreditedWhole('2026-07');
+      await feesCreditedWhole('2026-07');
+      await plainBill('2026-08');
+      await remitted('2026-07', '2133.34');
+      for (const [i, result] of results.entries()) {
+        await julyReturn(`N${i}`, `${result}.00`, i > 0 ? `N${i - 1}` : undefined);
+        const held = await paper(8);
+        expect([held.credited16, held.released, held.withheld.notCredited], `${title}, ${i}`).toEqual(['160.0000', [], [{ period: '2026-07', amount: '2133.3400' }]]);
+      }
+      expect((await settle(8)).moves, title).toEqual({ 1130: '-160.00', 1131: '160.00' });
+      await answerAgain();
+      const settled = await paper(8);
+      expect([settled.credited16, settled.released.length, (await paper(9)).credited16], title).toEqual(['2293.3400', 1, '0.0000']);
+    }
+  }, 480_000);
 });
 
 describe('the notice says what was released, and of which bill', () => {
@@ -722,6 +805,8 @@ describe('the notice says what was released, and of which bill', () => {
     expect([held.credited16, held.withheld.notCredited[0]]).toEqual(['500.0000', { period: '2026-07', amount: '500.0000' }]);
     expect([held.notCredited[0].includes(earlyBill), held.notCredited[0].includes(newBill)]).toEqual([true, false]);
     await julyReturn('C1', '4067.00', 'N0');
+    expect(await august()).toBe('500.0000');
+    await answerAgain();
     const freed = await paper(8);
     expect([freed.credited16, freed.released.length, freed.releasedEs.length]).toEqual(['1000.0000', 1, 1]);
     expect(freed.released[0]).toMatch(/^500\.0000 of the IVA withheld to vendors in 2026-07/);
@@ -755,7 +840,9 @@ describe('each account is credited for the bills it holds', () => {
     expect(await balances('2026-08-31')).toEqual(['1066.6700', '566.6700']);
 
     await julyReturn('C1', '4067.00', 'N0');
-    await reverseJournalEntry(held.entryId, f.userId, { reason: 'Synthetic: July was amended', reversalDate: '2026-08-31' });
+    expect(await august()).toBe('500.0000');
+    await answerAgain();
+    await reverseJournalEntry(held.entryId, f.userId, { reason: 'Synthetic: July is settled', reversalDate: '2026-08-31' });
     expect(await balances('2026-08-31')).toEqual(['1066.6700', '1066.6700']);
     expect((await paper(8)).tieOut[0], 'the 500.00 of the early bill was in 1130 since July').toMatch(/500\.0000/);
     expect((await settle(8)).moves).toEqual({ 1130: '-500.00', 1137: '-500.00', 1131: '1000.00' });
@@ -772,6 +859,8 @@ describe('each account is credited for the bills it holds', () => {
     await remitJuly();
     await julyReturn('N0', '3000.00');
     await julyReturn('C1', '4067.00', 'N0');
+    expect(await august()).toBe('0.0000');
+    await answerAgain();
     expect((await settle(8)).moves).toEqual({ 1130: '-1066.67', 1131: '1066.67' });
     expect(await balances('2026-08-31')).toEqual(['0.0000', '0.0000']);
   }, 240_000);
@@ -829,7 +918,7 @@ describe('each account is credited for the bills it holds', () => {
     undoneIn(w, month).reduce((s, p) => s + vatOf(p).toVendor + vatOf(p).withheld, 0);
   const cents = (list: number[]): string[] => list.map((v) => v.toFixed(4).replace('-0.0000', '0.0000'));
 
-  it('L4 · bills of the old and the new answer and with no account, whole or in halves, in one or two months, undone or not, remitted in part, held and then released month by month: every entry and both balances are what each bill explains', async () => {
+  it('L4 · bills of the old and the new answer and with no account, whole or in halves, in one or two months, undone or not, remitted in part, held and then released: every entry and both balances are what each bill explains', async () => {
     let seed = 1307;
     const pick = <T,>(list: readonly T[]): T => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -903,13 +992,18 @@ describe('each account is credited for the bills it holds', () => {
         await file({
           obligation: 'iva_monthly', period: `2026-0${month}`, acknowledgementNumber: `C${month}`, replacesAcknowledgement: `N${month}`, amountPayable: (3000 + early).toFixed(2),
         });
-        w.released[month] = true;
-        const next = month + 1;
+      }
+      const held = [await paper(8), await paper(9)].map((p) => p.released);
+      expect(held, `an amended return releases nothing, ${said}`).toEqual([[], []]);
+      if (withheldIn(7, 'early') + withheldIn(8, 'early') === 0) continue;
+      await answerAgain();
+      w.released = { 7: true, 8: true };
+      for (const next of [8, 9]) {
         if (entries[next]) await reverseJournalEntry(entries[next], f.userId, { reason: 'Synthetic: amended', reversalDate: DAYS[next] });
         delete entries[next];
         await determined(next);
-        expect(await balances(DAYS[9]), `released ${month}, ${said}`).toEqual(cents(expectedBalances(w, 9)));
       }
+      expect(await balances(DAYS[9]), `released, ${said}`).toEqual(cents(expectedBalances(w, 9)));
     }
   }, 900_000);
 });
@@ -922,7 +1016,7 @@ describe('how a return splits an earlier balance says nothing of its result', ()
   };
   const credited = (parts: readonly string[]) => parts.map((amount, i) => ({ sourceAcknowledgement: `FAV-${SOURCES[i]}`, amount }));
 
-  it('M1 · 10.67 credited early, 3,000.00 paid with 201.00 of earlier balances, amended to 3,201.00 with none: nothing was taken out, whatever the acuses; amended to 3,212.00, it was. Of 1.07, one unit more says nothing: rounding alone explains it', async () => {
+  it('M1 · 10.67 credited early, 3,000.00 paid with 201.00 of earlier balances, amended to 3,201.00 with none: nothing was taken out, whatever the acuses; nor does it say so amended to 3,212.00, or of 1.07 by one unit more. The key answered releases each', async () => {
     const bills = [
       { subtotal: '100.00', vat: '16.00', isr: '10.00', held: '10.67', paid: '95.33', units: '11.00', without: '3212.00' },
       { subtotal: '10.03', vat: '1.60', isr: '1.00', held: '1.07', paid: '9.56', units: '1.00', without: '3202.00' },
@@ -941,12 +1035,14 @@ describe('how a return splits an earlier balance says nothing of its result', ()
         const same = await paper(8);
         expect([same.credited16, same.withheld.notCredited], said).toEqual(['0.0000', [{ period: '2026-07', amount: `${held}00` }]]);
         await julyReturn('C2', without, 'C1');
-        expect(await august(), said).toBe(held === '1.07' ? '0.0000' : '10.6700');
+        expect(await august(), said).toBe('0.0000');
+        await answerAgain();
+        expect(await august(), said).toBe(`${held}00`);
       }
     }
   }, 480_000);
 
-  it('M3 · July filed with the IVA of one of its two bills credited early and amended with the figures of its paper, under both roundings and with earlier balances in cents: the return is the paper, August credits it once and paper, entry and DIOT agree', async () => {
+  it('M3 · July filed with the IVA of one of its two bills credited early and amended with the figures of its paper, under both roundings and with earlier balances in cents: the return is the paper, and once the key is answered August credits it once and paper, entry and DIOT agree', async () => {
     const units = (amount: number): number => { const c = Math.round(amount * 100); return Math.floor(c / 100) + (c % 100 > 50 ? 1 : 0); };
     // [rounding, price of the sale at 16 %, earlier balances]
     const cases: Array<['cada_renglon' | 'solo_el_pago', string, string[]]> = [
@@ -988,6 +1084,8 @@ describe('how a return splits an earlier balance says nothing of its result', ()
       expect([july.settlement!.resultWhole, july.priorBalance.credited], `July's paper, ${said}`).toEqual([Number(paidNow).toFixed(0), (rounding === 'cada_renglon' ? Math.floor(before) : before).toFixed(2)]);
       await julyReturn('C1', paidNow, 'N0', taken);
       expect((await wp()).settlement!.resultWhole, `the return of July and its paper, ${said}`).toBe(july.settlement!.resultWhole);
+      expect(await august(), `amended with the paper's own figures, ${said}`).toBe('660.0000');
+      await answerAgain();
       expect(await credits([7, 8, 9, 10]), said).toEqual(['1066.6600', '1160.0000', '0.0000', '0.0000']);
 
       const [first, second] = [await settle(7), await settle(8)];
@@ -999,7 +1097,7 @@ describe('how a return splits an earlier balance says nothing of its result', ()
     }
   }, 480_000);
 
-  it('M4 · 100.50 at 16 % and 100.50 at 8 % credited early are two lines of the return, 100 each: amended by 199.00 it is held, and by the 200.00 of the two lines, released', async () => {
+  it('M4 · 100.50 at 16 % and 100.50 at 8 % credited early are two lines of the return, 100 each: amended by 199.00 or by the 200.00 of the two lines it is held, and the key answered releases each at its rate', async () => {
     await tenant('MNE-001-1307 two rates');
     await answeredBefore();
     const billId = (await seedBill(f, {
@@ -1020,29 +1118,11 @@ describe('how a return splits an earlier balance says nothing of its result', ()
     await julyReturn('C1', '3199.00', 'N0');
     expect(await rates()).toEqual(['0.0000', '0.0000']);
     await julyReturn('C2', '3399.00', 'C1');
+    expect(await rates()).toEqual(['0.0000', '0.0000']);
+    await answerAgain();
     expect(await rates()).toEqual(['100.5000', '100.5000']);
   }, 240_000);
 
-  it('M2 · the record gives one result for every split of a total that ends in .00, .49, .50 or .51: the line of the paper, rounded once', async () => {
-    await tenant('MNE-001-1307 splits of a balance');
-    await withSources();
-    // By hand (CFF art. 20): 201.00, 201.49 and 201.50 go to 201; 201.51 to 202. Beside 3,000.00 payable.
-    const cases: Array<[string, string[][]]> = [
-      ['3201', [['201.00'], ['100.50', '100.50'], ['0.50', '0.50', '200.00'], ['40.20', '40.20', '40.20', '40.20', '40.20']]],
-      ['3201', [['201.49'], ['100.75', '100.74'], ['0.51', '0.51', '200.47']]],
-      ['3201', [['201.50'], ['100.75', '100.75'], ['0.51', '0.51', '0.51', '199.97'], ['0.50', '201.00']]],
-      ['3202', [['201.51'], ['100.50', '101.01'], ['0.50', '0.50', '200.51']]],
-    ];
-    let month = 0;
-    for (const [result, splits] of cases) {
-      for (const parts of splits) {
-        const at = `${2025 + Math.floor((5 + month) / 12)}-${String(((5 + month) % 12) + 1).padStart(2, '0')}`;
-        month++;
-        await file({ obligation: 'iva_monthly', period: at, acknowledgementNumber: `R-${at}`, amountPayable: '3000.00', credits: credited(parts) });
-        expect((await filedResultsOf(entityScope(f.tenantId, f.entityId), 'iva_monthly', at)).map((r) => r.result), parts.join(' + ')).toEqual([result]);
-      }
-    }
-  }, 240_000);
 });
 
 describe('what the record also explains another way is asked, not taken as proven', () => {
@@ -1052,7 +1132,7 @@ describe('what the record also explains another way is asked, not taken as prove
   const filedAs = (method: Method, charged: number, creditable: number): string =>
     (method === 'cada_renglon' ? units(charged) - units(creditable) : units(charged - creditable)).toFixed(2);
 
-  it('N1 · two returns of July rounded by different methods, in both orders: a change that the rounding alone explains credits nothing in August until the key is answered, and one that it cannot explain does', async () => {
+  it('N1 · two returns of July rounded by different methods, in both orders, with the IVA inside and with the figures of July\'s own paper: August credits nothing until the key is answered', async () => {
     // [price of the sale, its IVA, the bill's subtotal, IVA, ISR, IVA withheld, paid to the vendor]
     const small = ['20014.38', 3202.30, '10.03', '1.60', '1.00', '1.07', '9.56'] as const;
     const large = ['40002.31', 6400.37, '10000.00', '1600.00', '1000.00', '1066.67', '9533.33'] as const;
@@ -1080,17 +1160,14 @@ describe('what the record also explains another way is asked, not taken as prove
         const same = await paper(8);
         expect([same.credited16, same.released, same.withheld.notCredited], said).toEqual(['0.0000', [], [{ period: '2026-07', amount: `${held}00` }]]);
         expect((await diot(8)).credited16, said).toBe('0.0000');
-        // Taken out for certain, with the figures of July's own paper.
+        // Amended with the figures of July's own paper: its result still does not say why it moved.
         const without = filedAs(second, charged, Number(vat) - Number(held));
         expect((await buildIvaWorkpaper({ ...scope(), year: 2026, month: 7 })).settlement!.resultWhole, said).toBe(Number(without).toFixed(0));
         await julyReturn('C2', without, 'C1');
         const amended = await paper(8);
-        if (held === '1.07') {
-          expect([amended.credited16, amended.released], `one unit or two can be the rounding, ${said}`).toEqual(['0.0000', []]);
-          for (const [i, text] of ['can be read two ways', 'rounding alone', 'C2', 'after_remittance'].entries()) expect(amended.notCredited[0], `${i} ${said}`).toContain(text);
-          await reopenPolicy(scope(), KEY);
-          await resolvePolicy(scope(), KEY, 'after_remittance', 'it@example.test');
-        }
+        expect([amended.credited16, amended.released], said).toEqual(['0.0000', []]);
+        for (const text of ['keeps its result and not its lines', 'C2', 'after_remittance']) expect(amended.notCredited[0], said).toContain(text);
+        await answerAgain();
         const free = await paper(8);
         expect([free.credited16, free.released.length], said).toEqual([`${held}00`, 1]);
         expect((await settle(8)).moves, said).toEqual({ 1130: `-${held}`, 1131: held });

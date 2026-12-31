@@ -3,8 +3,8 @@ import Decimal from 'decimal.js';
 // ============================================================
 // THE ONE ROUNDING OF A RETURN'S AMOUNTS (CFF art. 20)
 //
-// The working papers write a line with it and the record of filed returns
-// reads one back with it (MNE-001-1307). It is applied ONCE, to the total of a
+// The working papers write a line with it, and the IVA withheld to vendors is
+// compared with its return by it (MNE-001-909). It is applied ONCE, to the total of a
 // line, and never to the parts that make it up: 100.50 and 100.50 are 201 on
 // the return, not 100 and 100.
 // ============================================================

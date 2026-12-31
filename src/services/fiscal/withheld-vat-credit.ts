@@ -9,8 +9,8 @@ import {
   type Desglose, type Hallazgo, type HechoPagado, type PoliticaBaseExenta, type VendorUndoIvaMonth,
 } from '../sat/diot/index.js';
 import { entityScope } from '../../database/scope.js';
-import { filedResultsOf, withholdingsRemittedIn, type FiledResult, type WithholdingsRemitted } from './filed-returns.js';
-import { roundToWhole, toCents } from './whole-units.js';
+import { filedReturnInForce, withholdingsRemittedIn, type WithholdingsRemitted } from './filed-returns.js';
+import { roundToWhole } from './whole-units.js';
 
 // ============================================================
 // THE IVA WITHHELD TO A VENDOR IS CREDITED AFTER ITS REMITTANCE (#1075, MNE-001-909)
@@ -63,21 +63,18 @@ import { roundToWhole, toCents } from './whole-units.js';
 // before the ledger parked anything does the answer have to tell, and
 // `pending reopen` keeps it until a person gives another.
 //
-// TWO ACTS OF A PERSON RELEASE IT, and nothing else does. An amended return of
-// the month whose result says that this IVA, and only it, was taken out (CFF
-// art. 32; `earlyCreditTakenOut`): one amended for another reason says nothing
-// of it, and a chain that can be read two ways holds the credit. Or the answer
-// `after_remittance`, given again: that every month is settled. The paper that
-// credits it then says which of the two it relied on.
+// ONE ACT OF A PERSON RELEASES IT, and nothing else does: the answer
+// `after_remittance`, given again, which says that every month is settled. An
+// amended return (CFF art. 32) does not, however exact the change: the record
+// keeps the net result of a return and not its lines, and sales corrected by
+// the same amount move it as much as this IVA taken out. The paper that credits
+// it then says that it relied on the answer.
 //
 // THE GENERAL RULE: NOTHING IS TAKEN AS SAID THAT THE RECORD ALSO EXPLAINS IN
-// ANOTHER WAY. It holds for both sides, and where the two readings cannot be
-// told apart the credit is held and the notice asks the person to answer the
-// key. Of a return, a change that rounding alone may explain (`movedByRounding`:
-// the record keeps no method of rounding, and two returns of a month may use
-// different ones) says nothing. Of a payment, a zero that rounding parked may be
-// of today or of the retired answer (`applicationsCreditedAtOnce`): what is
-// proven of a month is proven by its own payments, whatever is undone later.
+// ANOTHER WAY. Of a payment, a zero that rounding parked may be of today or of
+// the retired answer (`applicationsCreditedAtOnce`): what is proven of a month
+// is proven by its own payments, whatever is undone later. Where the readings
+// cannot be told apart the credit is held, and the notice asks for the answer.
 // ============================================================
 
 // The key and its reader live with the ledger's side, which reads them too.
@@ -196,9 +193,6 @@ function vatRemitted(r: WithholdingsRemitted): Decimal {
   return Decimal.max(0, new Decimal(r.withheldVatPayable).minus(unpaid));
 }
 
-/** The IVA of a split, rate by rate: the lines of the return it is part of. */
-const byRate = (d: Desglose): Decimal[] => [d.tasa16, d.tasa8, d.tasa0, d.exento, ...d.otras].map((box) => new Decimal(box.iva));
-
 /** `part` of the bills' `whole`, box by box on the cumulative, so the boxes add up to `part` exactly. */
 function shareOf<B extends WithheldOfBill>(bills: readonly B[], part: Decimal, whole: Decimal): B[] {
   if (part.equals(whole)) return [...bills];
@@ -252,57 +246,6 @@ export interface CreditedEarly {
 function creditedAtOnce(h: HechoPagado, retiredAnswer: boolean): Decimal {
   const { proven = '0', unsaid = '0' } = h.creditedWithPayment ?? {};
   return Decimal.max(0, Decimal.min(new Decimal(proven).plus(retiredAnswer ? unsaid : 0), h.ivaRetenido, h.ivaPagado));
-}
-
-/**
- * The lines of an IVA return its result comes from: 16 % and 8 % charged and creditable, the IVA withheld by customers,
- * and four more for the rates the books could not name.
- */
-const LINES_OF_A_RETURN = 9;
-
-/**
- * The most units that two results of the same figures may be apart by their rounding alone: half a unit for each line
- * of the one rounded line by line, and another half for the one rounded once. With earlier balances in cents, which are
- * rounded apart from what was paid (`FiledResult.withinOneUnit`), half a unit more.
- */
-const movedByRounding = (chain: readonly FiledResult[]): number =>
-  Math.ceil((LINES_OF_A_RETURN + (chain.some((r) => r.withinOneUnit) ? 2 : 1)) / 2) - 1;
-
-/**
- * MNE-001-1307 · Whether a month's chain of returns says that the one in force does not carry `early`, the IVA its
- * books credited with the payment. One amended return raised the result by that IVA and by nothing else: from the one
- * it replaces, and above every earlier one that may have carried it, or it only undid another amendment. And none
- * since may have put it back: each stayed above those by that IVA, and none fell by it from the highest since. Any
- * other chain can be read two ways, and says nothing.
- * NOTE: `early` is that IVA by rate, because each rate is a line of the return, rounded apart (CFF art. 20): each line
- * moves by its IVA rounded down or up and by no other figure.
- * NOTE: the record does not say how a return was rounded, line by line or only what it paid, and that is a panel key,
- * so two returns of one month may differ. An early credit within `movedByRounding` then says nothing, whichever way
- * the result moved, and a fall short of it by as much may have put it back.
- */
-export function earlyCreditTakenOut(chain: readonly FiledResult[], early: readonly Decimal[]): boolean {
-  const cents = early.map(toCents);
-  const least = cents.reduce((sum, c) => sum.plus(c.floor()), new Decimal(0));
-  const most = cents.reduce((sum, c) => sum.plus(c.ceil()), new Decimal(0));
-  const rounding = movedByRounding(chain);
-  if (least.lessThanOrEqualTo(rounding)) return false;
-  let carried: Decimal | null = null; // The highest result of a return that may carry it.
-  let without: Decimal | null = null; // The highest result since it was taken out; null while it may be carried.
-  let previous = new Decimal(0);
-  for (const r of chain) {
-    const result = new Decimal(r.result);
-    const change = result.minus(previous);
-    const above = carried !== null && result.minus(carried).greaterThanOrEqualTo(least);
-    if (without !== null) {
-      without = Decimal.max(without, result);
-      if (!above || without.minus(result).greaterThanOrEqualTo(least.minus(rounding))) without = null;
-    } else if (above && change.greaterThanOrEqualTo(least) && change.lessThanOrEqualTo(most)) {
-      without = result;
-    }
-    if (without === null) carried = Decimal.max(carried ?? result, result);
-    previous = result;
-  }
-  return without !== null;
 }
 
 /**
@@ -438,15 +381,11 @@ export async function withheldOfMonthBefore(
   const credit = covered ? amount : Decimal.min(amount, remitted ?? 0);
   const missing = amount.minus(credit);
   const early = answer ? bills.reduce((s, b) => s.plus(b.earlyVat), new Decimal(0)) : new Decimal(0);
-  const chain = early.isZero() ? [] : await filedResultsOf(entityScope(scope.tenantId, scope.entityId), 'iva_monthly', period, client);
-  const filed = chain.at(-1);
-  const earlyBreakdown = chain.length === 0
-    ? desgloseCero()
-    : bills.flatMap((b) => shareOf([b], b.earlyVat, b.vat)).reduce((sum, b) => sumarDesgloses(sum, b.breakdown), desgloseCero());
-  const amended = earlyCreditTakenOut(chain, byRate(earlyBreakdown));
+  // Named in the notice, and nothing is read from its result.
+  const filed = early.isZero() ? null : await filedReturnInForce(entityScope(scope.tenantId, scope.entityId), 'iva_monthly', period, client);
   // Reopened or dismissed, the key has no answer: only one a person gives says that the months are settled.
   const answeredAgain = answer !== null && answer.defined && answer.retired === null;
-  const mayHaveCarried = !early.isZero() && !amended && !answeredAgain;
+  const mayHaveCarried = !early.isZero() && !answeredAgain;
   const finding = (suffix: string, key: WithheldFindingKey, figure: Decimal, of: ReadonlyArray<{ documentNumber: string }> = bills): Hallazgo => ({
     codigo: `IVA-WP-WITHHELD-VAT-${suffix}`,
     severidad: 'aviso',
@@ -456,7 +395,7 @@ export async function withheldOfMonthBefore(
       params: {
         amount: q4(figure), withheld: q4(amount), bills: of.map((b) => b.documentNumber).join(', '), period,
         month: month(paper.year, paper.month), acknowledgement: record?.acknowledgementNumber ?? stated?.acknowledgement ?? '',
-        filed: filed ? 'yes' : 'no', carried: filed?.acknowledgementNumber ?? '', early: q4(early), rounding: `${movedByRounding(chain)}`, how: amended ? 'amended' : 'answered', remitted: q4(remitted ?? 0), vat: record?.withheldVatPayable ?? '', payable: record?.amountPayable ?? '', paid: record?.amountPaid ?? '',
+        filed: filed ? 'yes' : 'no', carried: filed?.acknowledgementNumber ?? '', remitted: q4(remitted ?? 0), vat: record?.withheldVatPayable ?? '', payable: record?.amountPayable ?? '', paid: record?.amountPaid ?? '',
       },
     },
   });

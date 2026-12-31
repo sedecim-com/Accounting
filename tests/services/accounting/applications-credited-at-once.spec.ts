@@ -10,7 +10,7 @@ import { applicationsCreditedAtOnce, parkWithheldVat, type PostedApplication } f
 // MNE-001-1307 · WHICH PAYMENTS OF A BILL CREDITED THE WITHHELD IVA AT ONCE
 //
 // The bill is the fees of the issue: 9,533.33 paid to the vendor, 1,600.00 of IVA and 1,066.67 of it withheld. The
-// histories are posted by the program's own rule (`parkWithheldVat`, over a double of its one reading) or, under the
+// histories are posted by the program's own rule (`parkWithheldVat`, over a double of its two readings) or, under the
 // retired answer, with a zero. The oracle knows which; the reader sees only the rows.
 // ============================================================
 
@@ -24,7 +24,6 @@ type Act = { pay: string; retired?: boolean } | { undo: number };
 async function posted(acts: readonly Act[]): Promise<Known[]> {
   const rows: Known[] = [];
   const total = (of: Known[], key: 'released' | 'parked' | 'amount'): Decimal => of.reduce((s, r) => s.plus(r[key]), new Decimal(0));
-  const share = (r: Known): Decimal => new Decimal(r.released).times(BILL.withheld).dividedBy(BILL.tax);
   for (const [i, act] of acts.entries()) {
     const now = String(i).padStart(3, '0');
     if ('undo' in act) {
@@ -36,13 +35,9 @@ async function posted(acts: readonly Act[]): Promise<Known[]> {
     const released = Decimal.max(0, upTo.minus(total(live, 'released'))).toFixed(4);
     let parked = '0.0000';
     if (act.retired !== true) {
-      const bill = {
-        id: 'b', tax: BILL.tax, withheld: BILL.withheld, released: total(live, 'released').toFixed(4), parked: total(live, 'parked').toFixed(4),
-        unparked: total(live.filter((r) => Number(r.parked) === 0), 'released').toFixed(4), undone: live.length < rows.length,
-        early: rows.some((r) => Number(r.parked) === 0 && share(r).greaterThanOrEqualTo('0.01')),
-      };
+      const bill = { id: 'b', tax: BILL.tax, withheld: BILL.withheld };
       const client = {
-        query: async (sql: string) => ({ rows: /FROM bills/.test(sql) ? [bill] : [{ role: 'iva_retenido_por_acreditar', account_id: 'p' }, { role: 'iva_acreditable', account_id: 'c' }] }),
+        query: async (sql: string) => ({ rows: /JOIN payment_applications/.test(sql) ? rows.map((r) => ({ ...r, billId: 'b' })) : /FROM bills/.test(sql) ? [bill] : [{ role: 'iva_retenido_por_acreditar', account_id: 'p' }, { role: 'iva_acreditable', account_id: 'c' }] }),
       } as unknown as pg.PoolClient;
       parked = (await parkWithheldVat(client, 'e', [{ billId: 'b', billNumber: 'B', amount: released }], false)).byBill.get('b')!;
     }
@@ -71,6 +66,17 @@ describe('applicationsCreditedAtOnce', () => {
       expect(said(await posted([...acts, ...undo])), `undone: ${undone.join(', ')}`).toEqual([]);
       expect(said(await posted([...acts, ...undo, ...undone.map((i) => acts[i])])), `paid again: ${undone.join(', ')}`).toEqual([]);
     }
+  });
+
+  it('a payment undone and made again parks what it parked before, after two or twelve of 0.06 under the retired answer or of today', async () => {
+    // 1,066.67 less the 0.0133 and the 0.0800 that the small ones withheld, to the cent.
+    for (const [small, count, rest, parks] of [[early, 2, '9533.21', '1066.6600'], [early, 12, '9532.61', '1066.5900'], [today, 2, '9533.21', '1066.6600'], [today, 12, '9532.61', '1066.5900']] as const) {
+      const first = Array.from({ length: count }, () => small('0.06'));
+      const rows = await posted([...first, today(rest), { undo: count }, today(rest), { undo: count + 1 }, today(rest)]);
+      expect(rows.slice(count).map((r) => r.parked), `${count} ${small === early ? 'early' : 'of today'}`).toEqual([parks, parks, parks]);
+    }
+    // One of the small ones undone and made again, of today: the cent it had parked and no more.
+    expect((await posted([today('0.06'), today('0.06'), { undo: 0 }, today('0.06')])).map((r) => r.parked)).toEqual(['0.0100', '0.0000', '0.0100']);
   });
 
   it('a zero that rounding explains goes with the payment beside it: held next to an early one, of today between two of today', async () => {
