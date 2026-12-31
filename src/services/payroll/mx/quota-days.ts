@@ -78,6 +78,8 @@ export interface QuotaDays {
   start: string | null;
   end: string | null;
   days: number;
+  /** Only when the person left before the period: their last day, as recorded when this was calculated. */
+  left?: string;
   /** Only when the person left before the period: whether another paycheck charged quotas for that day. */
   last_day_charged?: boolean;
   /** Only when another paycheck of the period charged quotas over other days: what this one charged, by month. */
@@ -149,7 +151,8 @@ interface Employment {
 export function quotaDaysOf(period: { start: string; end: string }, { hired, terminated }: Employment): QuotaDays {
   const start = hired > period.start ? hired : period.start;
   const end = terminated && terminated < period.end ? terminated : period.end;
-  return start > end ? { start: null, end: null, days: 0 } : { start, end, days: daysBetween(start, end) + 1 };
+  if (start > end) return { start: null, end: null, days: 0, ...(terminated && terminated < period.start ? { left: terminated } : {}) };
+  return { start, end, days: daysBetween(start, end) + 1 };
 }
 
 /** A paycheck as the cover of its period reads it, with what the whole period owed when it was calculated. */
@@ -485,6 +488,11 @@ export function quotaInMonth(paycheck: ChargedQuotas, part: QuotaPart, month: st
 /** Whether a paycheck charged nothing in `month`, to either side. */
 export function chargedNothingIn(paycheck: ChargedQuotas, month: string): boolean {
   return QUOTA_PARTS.every((part) => quotaInMonth(paycheck, part, month).isZero());
+}
+
+/** Whether a paycheck adds quotas to `month`, of either side. */
+export function addsTo(paycheck: ChargedQuotas, month: string): boolean {
+  return QUOTA_PARTS.some((part) => quotaInMonth(paycheck, part, month).gt(0));
 }
 
 /** Whether a paycheck takes from `month` what it moves to another. */

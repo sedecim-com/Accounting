@@ -218,7 +218,7 @@ async function stampHoldingThePaycheck(
             p.imss_employee, p.infonavit_withheld,
             pp.period_start, pp.period_end, pp.pay_date, pp.tax_year,
             CASE WHEN p.calculation_details ? '${QUOTA_DAYS_DETAIL}'
-                 THEN COALESCE(p.calculation_details #>> '{${QUOTA_DAYS_DETAIL},end}', e.termination_date::text) END AS last_quota_day,
+                 THEN COALESCE(p.calculation_details #>> '{${QUOTA_DAYS_DETAIL},end}', p.calculation_details #>> '{${QUOTA_DAYS_DETAIL},left}') END AS last_quota_day,
             e.first_name AS emp_first, e.middle_name AS emp_middle, e.last_name AS emp_last,
             e.second_last_name AS emp_second_last, e.work_state AS emp_work_state,
             e.rfc AS emp_rfc, e.curp AS emp_curp, e.nss AS emp_nss, e.sbc AS emp_sbc,
@@ -299,6 +299,8 @@ async function stampHoldingThePaycheck(
   // SalarioBaseCotApor IS THE BASE THE QUOTAS PAY ON (MNE-001-1217, #1340):
   // the SBC capped at 25 UMA (LSS art. 28), by the function the IMSS and
   // INFONAVIT engines use, with the UMA of the period's last contribution day.
+  // That day is the one the paycheck stored when it was calculated: a termination
+  // date corrected between the approval and the stamp changes no quota of it.
   // The integrated wage stays the column: the filling guide makes it the wage
   // of LFT art. 84, the one severance pay is computed on (payroll.md).
   // A UMA that cannot be read stops the stamp before anything is sent.

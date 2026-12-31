@@ -134,12 +134,22 @@ const LIABILITY: readonly Case[] = [
       '`provision_cuotas_patronales` dice ahora «mensual_al_cierre» y el renglón del mes ya los incluye. ' +
       'Dejarlos habría duplicado el IMSS patronal del mes.'],
   ['payroll.finding.share_in_already_settled_month',
-    { days: 4, start: '2026-02-25', end: '2026-02-28', monthStart: '2026-02-01', closedRows: 2, settled: 'both' },
-    'La corrida cruza el cambio de mes: 4 día(s) cotizados, del 2026-02-25 al 2026-02-28, caen en el mes ' +
-      'que inicia el 2026-02-01, que ya tiene 2 renglón(es) de IMSS/INFONAVIT patronal ya depositados y su ' +
+    { adding: 2, moving: 0, monthStart: '2026-02-01', closedRows: 2, settled: 'both' },
+    'La corrida cobra a 2 trabajador(es) cuotas del mes que inicia el 2026-02-01, que ya tiene 2 renglón(es) de IMSS/INFONAVIT patronal ya depositados y su ' +
       'cédula de cotejo de cuotas ya generada. Esa parte de las cuotas llega después de cerrado el mes: la ' +
       'cédula ya generada la cuenta de menos y, si el renglón del mes ya se depositó, no se reescribe. ' +
       'Presenta la complementaria de ese mes.'],
+  ['payroll.finding.share_in_already_settled_month.moved_out',
+    { adding: 0, moving: 1, monthStart: '2026-10-01', closedRows: 0, settled: 'sua' },
+    'La corrida pasa a otro mes cuotas cobradas a 1 trabajador(es) en el mes que inicia el 2026-10-01, que ya tiene ' +
+      'su cédula de cotejo de cuotas ya generada: ahí todavía se cuentan. Vuelve a generar la cédula y, si el mes ' +
+      'ya se presentó, corrígelo ante el IMSS y el INFONAVIT.'],
+  ['payroll.finding.share_in_already_settled_month.both',
+    { adding: 2, moving: 1, monthStart: '2026-10-01', closedRows: 0, settled: 'sua' },
+    'La corrida cambia en los dos sentidos el mes que inicia el 2026-10-01: cobra a 2 trabajador(es) cuotas de ese ' +
+      'mes y pasa a otro mes cuotas cobradas en él a 1 trabajador(es). El mes ya tiene su cédula de cotejo de cuotas ' +
+      'ya generada, y ahí no está ninguno de los dos cambios. Vuelve a generar la cédula y, si el mes ya se ' +
+      'presentó, corrígelo ante el IMSS y el INFONAVIT.'],
   ['payroll.finding.pasivo_reubicado_de_mes', { count: 1 },
     '1 renglón(es) de pasivo de esta corrida cambiaron de mes en este cierre y el apunte anterior se ' +
       'retiró: cada mes lleva ahora sólo su parte, y dejar los dos habría duplicado el impuesto. Revisa las ' +
@@ -157,7 +167,7 @@ describe('the employer liability findings print today\'s Spanish', () => {
   });
 
   it('the settled month names only what it has', () => {
-    const p = { days: 4, start: '2026-02-25', end: '2026-02-28', monthStart: '2026-02-01', closedRows: 0 };
+    const p = { adding: 1, moving: 0, monthStart: '2026-02-01', closedRows: 0 };
     const key = 'payroll.finding.share_in_already_settled_month';
     expect(t(key, { ...p, settled: 'sua' }, 'es')).toContain('que ya tiene su cédula de cotejo de cuotas ya generada. Esa');
     expect(t(key, { ...p, closedRows: 1, settled: 'rows' }, 'es')).toContain(

@@ -10,7 +10,7 @@ import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from '../mx/employment-subsidy.js';
 import { PTU_EARNING } from '../mx/isr-exemption.js';
 import {
-  QUOTA_DAYS_DETAIL, chargedNothingIn, chargedQuotasColumns, leaningPaychecks, movesOutOf, quotaInMonth, type ChargedQuotas,
+  QUOTA_DAYS_DETAIL, addsTo, chargedNothingIn, chargedQuotasColumns, leaningPaychecks, movesOutOf, quotaInMonth, type ChargedQuotas,
 } from '../mx/quota-days.js';
 import {
   basesIsnDeCorrida,
@@ -936,15 +936,20 @@ async function acumular(
     );
     const { closed_rows: closedRows, sua_filings: suaFilings } = settled.rows[0];
     if (closedRows === 0 && suaFilings === 0) continue;
+    // WHAT IS SAID IS WHAT THE PAYSLIPS DO, each by its own sign: some may add to the month while others take from it. How
+    // many days of the period the month has says neither, so no count of days is given.
+    // CONTRACT: the texts of the finding `share_in_already_settled_month` (MNE-001-1434).
+    const adding = payslips.rows.filter((p) => addsTo(p, month)).length;
+    const moving = payslips.rows.filter((p) => movesOutOf(p, month)).length;
     hallazgos.push({
       codigo: 'share_in_already_settled_month',
       severidad: 'aviso',
       periodo: `${s.start} a ${s.end}`,
       mensaje: {
-        key: payslips.rows.every((p) => chargedNothingIn(p, month) || movesOutOf(p, month))
-          ? 'payroll.finding.share_in_already_settled_month.moved_out' : 'payroll.finding.share_in_already_settled_month',
+        key: moving === 0 ? 'payroll.finding.share_in_already_settled_month'
+          : adding === 0 ? 'payroll.finding.share_in_already_settled_month.moved_out' : 'payroll.finding.share_in_already_settled_month.both',
         params: {
-          days: s.days, start: s.start, end: s.end, monthStart, closedRows,
+          adding, moving, monthStart, closedRows,
           settled: closedRows === 0 ? 'sua' : suaFilings === 0 ? 'rows' : 'both',
         },
       },
@@ -1098,8 +1103,24 @@ export interface StraddleResplit {
   findings: HallazgoNomina[];
 }
 
-/** Thrown inside a re-accrual transaction to roll it back. */
-class ResplitRehearsal extends Error {}
+/** Thrown inside a re-accrual to undo it. */
+class ResplitUndone extends Error {}
+
+/** Runs one piece of the repair, that stays or is undone whole. */
+type RepairStep = <T>(work: (client: pg.PoolClient) => Promise<T>) => Promise<T>;
+
+/** The pieces of a rehearsal, in one transaction that its caller undoes: each reads what the ones before it left. */
+const stepsOf = (client: pg.PoolClient): RepairStep => async (work) => {
+  await client.query('SAVEPOINT resplit_step');
+  try {
+    return await work(client);
+  } catch (err) {
+    await client.query('ROLLBACK TO SAVEPOINT resplit_step');
+    throw err;
+  } finally {
+    await client.query('RELEASE SAVEPOINT resplit_step');
+  }
+};
 
 async function liabilitySnapshot(client: pg.PoolClient, tenantId: string, entityId: string): Promise<string[]> {
   const r = await client.query<{ row: string }>(
@@ -1190,19 +1211,8 @@ const gapsSaidBy = (x: StraddleResplit): { taxType: string; month: string; booke
   x.findings.filter((h) => h.codigo === 'quota_month_does_not_add_up').flatMap((h) => h.lists?.rows ?? [])
     .flatMap((r) => (typeof r === 'object' && r.params ? [r.params as { taxType: string; month: string; booked: string; charged: string }] : []));
 
-/**
- * Whether the runs a rehearsal would write leave the gap as it is not today. Each was tried alone and undone: one that
- * settles it is enough, and if none does, what each would add has to make it up between all of them.
- */
-function settledTogether(gap: MonthOutOfTie, written: readonly StraddleResplit[]): boolean {
-  if (written.length === 0) return false;
-  const after = written.map((x) => gapsSaidBy(x).find((g) => g.taxType === gap.taxType && g.month.split(', ').some((m) => gap.month.includes(m))));
-  if (after.some((g) => g === undefined)) return true;
-  return after.reduce((total, g) => (g!.month === gap.month ? total.plus(g!.booked).minus(gap.booked) : total), gap.booked).equals(gap.charged);
-}
-
 /** Accrues one run again, and says what changed, or why nothing did; null when it had nothing to change and its months add up. */
-async function accrueAgain(tenantId: string, run: RunToRepair, apply: boolean): Promise<StraddleResplit | null> {
+async function accrueAgain(tenantId: string, run: RunToRepair, step: RepairStep): Promise<StraddleResplit | null> {
   const base = { payRunId: run.id, entityId: run.entity_id, periodStart: run.period_start, periodEnd: run.period_end };
   const untouched = (outcome: StraddleResplit['outcome'], findings: HallazgoNomina[] = []): StraddleResplit =>
     ({ ...base, outcome, removed: [], added: [], findings });
@@ -1210,10 +1220,10 @@ async function accrueAgain(tenantId: string, run: RunToRepair, apply: boolean): 
   let found: StraddleResplit | null = null;
   const undo = (result: StraddleResplit | null) => {
     found = result;
-    throw new ResplitRehearsal();
+    throw new ResplitUndone();
   };
   try {
-    await withTransaction(async (client) => {
+    await step(async (client) => {
       const before = await liabilitySnapshot(client, tenantId, run.entity_id);
       const accrual = await acumular(client, { tenantId, payRunId: run.id });
       // Asked again: the row may have been deposited after the list was read. The accrual
@@ -1232,47 +1242,63 @@ async function accrueAgain(tenantId: string, run: RunToRepair, apply: boolean): 
         undo(said('quota_rows_left_as_they_were') || said('quota_month_does_not_add_up') ? untouched('skipped_unproven', accrual.hallazgos) : null);
       }
       found = { ...base, outcome: 'resplit', removed, added, findings: accrual.hallazgos };
-      if (!apply) throw new ResplitRehearsal();
     });
   } catch (err) {
-    if (!(err instanceof ResplitRehearsal)) throw err;
+    if (!(err instanceof ResplitUndone)) throw err;
   }
   return found;
 }
+
+/**
+ * The repair, or what it would do. The rehearsal walks the same way, in one transaction that is undone at the end: two runs of
+ * one month are read one after the other, as when they are written, and not each against the rows of today. Meanwhile it holds
+ * the locks of the entities it went through.
+ */
 
 export async function resplitStraddlingLiabilities(
   tenantId: string,
   options: { apply: boolean }
 ): Promise<StraddleResplit[]> {
+  if (options.apply) return resplitBy(tenantId, withTransaction);
+  let found: StraddleResplit[] = [];
+  try {
+    await withTransaction(async (client) => {
+      found = await resplitBy(tenantId, stepsOf(client));
+      throw new ResplitUndone();
+    });
+  } catch (err) {
+    if (!(err instanceof ResplitUndone)) throw err;
+  }
+  return found;
+}
+
+async function resplitBy(tenantId: string, step: RepairStep): Promise<StraddleResplit[]> {
   const results: StraddleResplit[] = [];
   /** Changed nothing, and its month does not add up: another run may be what it lacks, so it is said at the end and once. */
   const waiting: StraddleResplit[] = [];
   const again = async (runs: RunToRepair[]) => {
     for (const run of runs) {
-      const result = await accrueAgain(tenantId, run, options.apply);
+      const result = await accrueAgain(tenantId, run, step);
       if (!result) continue;
       const named = result.findings.some((h) => h.codigo === 'quota_rows_left_as_they_were' || h.codigo === 'pasivo_mensual_y_por_corrida_a_la_vez');
       const crosses = run.period_start.slice(0, 7) !== run.period_end.slice(0, 7);
       (result.outcome === 'skipped_unproven' && !(named && crosses) ? waiting : results).push(result);
     }
   };
-  await again(await withTransaction((client) => runsToRepair(client, tenantId, null)));
+  await again(await step((client) => runsToRepair(client, tenantId, null)));
 
   // The months that still do not add up: a run inside one of them may be in no row either.
-  const out = await withTransaction((client) => monthsOutOfTie(client, tenantId));
-  await again(await withTransaction((client) => runsToRepair(client, tenantId, [...new Set(out.flatMap((x) => x.runs))])));
+  const out = await step((client) => monthsOutOfTie(client, tenantId));
+  await again(await step((client) => runsToRepair(client, tenantId, [...new Set(out.flatMap((x) => x.runs))])));
 
-  // And what is left is never silent, whether a run explains it or not. A rehearsal wrote nothing: a month its runs would
-  // put right between them is told there.
+  // And what is left is never silent, whether a run explains it or not.
   const touches = (x: StraddleResplit, out: EntityOutOfTie) =>
     x.entityId === out.entityId && x.periodStart <= finDeMes(out.months[out.months.length - 1]) && x.periodEnd >= out.months[0];
   const names = (x: StraddleResplit, gap: MonthOutOfTie) => gapsSaidBy(x).some((g) =>
     g.taxType === gap.taxType && g.month === gap.month && gap.booked.equals(g.booked) && gap.charged.equals(g.charged));
-  for (const month of options.apply ? await withTransaction((client) => monthsOutOfTie(client, tenantId)) : out) {
+  for (const month of await step((client) => monthsOutOfTie(client, tenantId))) {
     const near = results.filter((x) => touches(x, month));
-    const written = options.apply ? [] : near.filter((x) => x.outcome === 'resplit');
-    const untold = month.gaps.filter((gap) => !settledTogether(gap, written)
-      && !near.some((x) => x.outcome === 'skipped_counted_twice' || (x.outcome !== 'resplit' && names(x, gap))));
+    const untold = month.gaps.filter((gap) => !near.some((x) => x.outcome === 'skipped_counted_twice' || (x.outcome !== 'resplit' && names(x, gap))));
     if (untold.length === 0) continue;
     const said = waiting.find((x) => touches(x, month) && untold.every((gap) => names(x, gap)));
     const [periodStart, periodEnd] = [month.months[0], finDeMes(month.months[month.months.length - 1])];

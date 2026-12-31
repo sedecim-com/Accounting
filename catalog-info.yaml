@@ -731,7 +731,8 @@ external:
     # #601). The hour of Fecha is still the literal 10:00:00, not the local time of issue.
     # CONTRACT (MNE-001-1434): for a worker hired or terminated inside the period, or paid after
     # leaving, the SalarioBaseCotApor of the payroll CFDI is the contribution base of the last
-    # day of the employment, and the quota sheet counts the days its amounts paid; both read the
+    # day of the employment as it was recorded when the paycheck was calculated (for who had left before
+    # the period, calculation_details.quota_days.left), and the quota sheet counts the days its amounts paid; both read the
     # whole period before. The paychecks of POST /v1/payroll/pay-runs/:id/calculate withhold and
     # accrue IMSS and INFONAVIT for the days of the employment only, and its `warnings` may
     # carry the reasons employment_ended, hired_after_period, leave_past_termination,
@@ -766,6 +767,9 @@ external:
     # is owed in some month, on some side; it names the month and the amounts (POST /v1/payroll/pay-runs/:id/approve answers no finding). imss_patronal_en_cero is said of
     # such a paycheck too, where it was silent; share_in_already_settled_month is no longer
     # said of a run that charged nothing in the month, and is said of the month a run takes quotas from.
+    # Its message has three texts (what is added, `.moved_out`, `.both`) with the parameters adding, moving,
+    # monthStart, closedRows and settled: `days`, `start` and `end` are gone, since the days of the period in
+    # the month are not those charged in it.
     # A move whose approval would be refused with either 409 is not read as charged: last_day of
     # employment_ended is unpaid, and quota_month_not_charged is said, until its run is calculated again.
     # The IMSS and INFONAVIT rows of a month add up to its approved paychecks whichever answer of
@@ -798,7 +802,8 @@ external:
     # where a row can be read in two ways that differ on what would be written, nothing is written and it is
     # named (quota_rows_left_as_they_were), so a week an earlier version stated whole in its last month, and
     # deposited there, is not owed again in the one before. pasivo_mensual_y_por_corrida_a_la_vez is said only of
-    # an overlap the amounts prove. The id of the run may be written in capitals or without hyphens, at the
+    # an overlap the amounts prove. Without --apply it walks the runs one after another in one transaction that is
+    # undone, so it prints the rows and amounts --apply writes when nobody else writes meanwhile. The id of the run may be written in capitals or without hyphens, at the
     # terminal and at POST /v1/payroll/pay-runs/:id/approve and /post-to-gl: the answers, the events and the
     # reference of the entry carry the database's, and a run with a draft waiting is refused (409) so written too,
     # also when an earlier version left that draft with the id as it was typed: approved in review, it is linked to

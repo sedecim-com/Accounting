@@ -13,7 +13,8 @@ import { logOperatorError } from '../src/utils/safe-error-log.js';
 // A pay run approved before the split booked a period that crosses a month
 // whole in the month of its `period_end`. This re-accrues those runs with the
 // same code an approval runs, so each month gets its share by contribution
-// days. By default it writes NOTHING: it prints what --apply would change.
+// days. By default it writes NOTHING: it prints what --apply would change, each
+// run after the ones before it, in a transaction that is undone at the end.
 // Running it again after --apply finds nothing. A run already in the row of its
 // month, paid or not, is not booked again, and one approved after that row was
 // deposited, that no row holds, is booked once, also when its period is inside

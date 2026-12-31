@@ -620,6 +620,14 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       expect(await codes(await newEmployee('2026-10-05'))).toEqual(['imss_patronal_en_cero']);
       // Controls: a hire on the last day of September, and a run where one of two workers adds to it.
       expect(await codes(await newEmployee('2026-09-30'))).toEqual(['share_in_already_settled_month']);
+      // One day of September, or three: the notice counts who was charged, never the days of the period the month has.
+      for (const hire of ['2026-09-30', '2025-01-06']) {
+        const { runId } = await calculated(inputOf(await newPeriod(...week, 'weekly'), await newEmployee(hire), [salary(5000)]));
+        const said = (await approvePayRun(runId, f.userId, scope())).hallazgos.find((h) => h.codigo === 'share_in_already_settled_month')!;
+        expect(said.mensaje).toMatchObject({ key: 'payroll.finding.share_in_already_settled_month', params: { adding: 1, moving: 0 } });
+        expect(findingText(said, 'es')).toMatch(/^La corrida cobra a 1 trabajador\(es\) cuotas del mes que inicia el 2026-09-01, /);
+        expect(findingText(said, 'en')).toMatch(/^The run charges 1 worker\(s\) quotas of the month starting 2026-09-01, /);
+      }
       const period = await newPeriod(...week, 'weekly');
       const both = await calculated(inputOf(period, await newEmployee('2026-10-01'), [salary(5000)]));
       await recalculated(both.runId, period, [await newEmployee('2026-10-01'), await newEmployee()]);
@@ -1386,6 +1394,31 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       async (period) => (await calculated(inputOf(period, await newEmployee('2025-01-06', { sbc: '500', ...more }), [salary(5000)]))).runId
     );
 
+    // October's sheet was generated with the three days of A. A's own run moves them to September: 295.03 and 75.00 leave
+    // October. The worker beside A is charged one day of October, 98.34 and 25.00, or none.
+    it.each<[string, Mode, string | null, string, { imss: string; housing: string }]>([
+      ['one leaves and another enters, by run', byRun, '2026-10-01', 'both', { imss: '98.34', housing: '25.00' }],
+      ['one leaves and another enters, by month', monthly, '2026-10-01', 'both', { imss: '98.34', housing: '25.00' }],
+      ['one leaves and the other has no day of it, by run', byRun, '2026-09-30', 'moved_out', none],
+      ['one leaves and the other has no day of it, by month', monthly, '2026-09-30', 'moved_out', none],
+    ])('a settled month a run changes: %s', async (_name, mode, last, form, left10) => {
+      const r = await october(mode);
+      expect(await owed(10)).toEqual(three);
+      await recalculated(r.a, r.period, [r.employee, await newEmployee('2025-01-06', { sbc: '500', left: last! })]);
+      await generateSuaFile(f.tenantId, f.entityId, 2026, 10);
+      const said = (await approve(r.a, mode)).filter((h) => h.codigo === 'share_in_already_settled_month');
+      expect(said.map((h) => h.mensaje)).toEqual([expect.objectContaining({
+        key: `payroll.finding.share_in_already_settled_month.${form}`, params: expect.objectContaining({ moving: 1, adding: form === 'both' ? 1 : 0 }),
+      })]);
+      const [es, en] = [findingText(said[0], 'es'), findingText(said[0], 'en')];
+      expect(es).toContain('pasa a otro mes cuotas cobradas');
+      expect(en).toMatch(/moves to another month quotas charged/);
+      expect(es.includes('cobra a 1 trabajador(es) cuotas de ese mes')).toBe(form === 'both');
+      expect(en.includes('it charges 1 worker(s) quotas of that month')).toBe(form === 'both');
+      expect(`${es} ${en}`).not.toMatch(/día|day\(s\)|de menos|counts it short/);
+      expect(await owed(10)).toEqual(left10);
+    });
+
     /** B charges October by `mode` and is approved; A, calculated again with the date back at 30 September, moves it. */
     const october = async (mode: Mode) => {
       const period = await newPeriod('2026-09-28', '2026-10-04', 'weekly');
@@ -1720,7 +1753,14 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
 
     describe('a run accrued again, or a worker moved to another entity: what goes is replaced by the same money', () => {
       const twoWeeks = { imss: '1376.80', housing: '350.00' };
-      const repair = (apply = true) => resplitStraddlingLiabilities(f.tenantId, { apply });
+      /** The repair or its rehearsal. Nobody else writes meanwhile, so what it does is what the rehearsal just said, run by run and row by row. */
+      const repair = async (apply = true) => {
+        const said = await resplitStraddlingLiabilities(f.tenantId, { apply: false });
+        if (!apply) return said;
+        const done = await resplitStraddlingLiabilities(f.tenantId, { apply: true });
+        expect(done).toEqual(said);
+        return done;
+      };
       const outcomes = async (apply = true) => (await repair(apply)).map((x) => x.outcome);
       /** Every row of the entity, as they are stored. */
       const stored = async () => (await query<{ r: string }>(
@@ -1755,6 +1795,27 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
           expect((await total(10, ['deposited'])).imss).toBe(taxes.length > 0 ? october.imss : '0.00');
         }
       );
+
+      it('two weeks by run that share October, then provisioned by month: the rehearsal says October once, and writes nothing', async () => {
+        await approve(await weekly('2026-09-28', '2026-10-04'), byRun);
+        await approve(await weekly('2026-10-26', '2026-11-01'), byRun);
+        await provisioned(monthly);
+        const before = await stored();
+        const said = await repair(false);
+        expect(await stored()).toEqual(before);
+        // Eight rows by run go, and one of each tax comes for September, October and November. Of October, by hand: four days and six, 393.37 + 590.06.
+        const changes = (of: 'removed' | 'added') => said.flatMap((x) => x[of]);
+        const net = changes('added').filter((row) => !changes('removed').includes(row));
+        expect([said.map((x) => x.outcome), changes('removed').length, changes('added').length]).toEqual([['resplit', 'resplit'], 8, 6]);
+        expect(net.filter((row) => row.includes(' 2026-10-01 ')).map((row) => row.split(' ').slice(0, 6).join(' '))).toEqual([
+          'imss_employer MX month 2026-10-01 2026-10-31 983.43', 'infonavit_employer MX month 2026-10-01 2026-10-31 250.00',
+        ]);
+        expect(await repair()).toEqual(said);
+        expect([await owed(9), await owed(10), await owed(11)]).toEqual([
+          { imss: '295.03', housing: '75.00' }, { imss: '983.43', housing: '250.00' }, { imss: '98.34', housing: '25.00' },
+        ]);
+        expect(await repair()).toEqual([]);
+      });
 
       it('a charge and the move that takes it away leave no row of October, and neither run is booked in it again', async () => {
         const r = await october(byRun);
@@ -2305,5 +2366,20 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
     await approvePayRun(later.runId, f.userId, scope());
     const settled = await generateAndStampCfdiNomina((await charged(later.runId)).id, { tenantId: f.tenantId, userId: f.userId }, scope());
     expect(settled.xml).toContain('SalarioBaseCotApor="2828.50"');
+  });
+
+  it.each<[string, string, string | null]>([
+    ['into February', '2026-02-20', '2026-01-10'], ['to another day of January', '2026-01-12', '2026-01-10'],
+    ['taken away', '', '2026-01-10'], ['of someone who had not left, into January', '2026-01-10', null],
+  ])('a termination date corrected after the approval, %s: the payroll CFDI states the base the paycheck was calculated with', async (_name, corrected, first) => {
+    // Paid for 19 to 25 January or, who had not left, for the week that begins on 2 February.
+    const week: [string, string] = first ? ['2026-01-19', '2026-01-25'] : ['2026-02-02', '2026-02-08'];
+    const employee = await newEmployee('2025-01-06', { left: first ?? undefined, sbc: '3000' });
+    const { runId } = await calculated(inputOf(await newPeriod(...week, 'weekly'), employee, [salary(8000)]));
+    await approvePayRun(runId, f.userId, scope());
+    if (first) expect((await charged(runId)).quota_days).toMatchObject({ days: 0, left: first });
+    await query(`UPDATE employees SET termination_date = NULLIF($3, '')::date WHERE id = $1 AND tenant_id = $2`, [employee, f.tenantId, corrected]);
+    const { xml } = await generateAndStampCfdiNomina((await charged(runId)).id, { tenantId: f.tenantId, userId: f.userId }, scope());
+    expect(xml).toContain(`SalarioBaseCotApor="${first ? '2828.50' : '2932.75'}"`);
   });
 });
