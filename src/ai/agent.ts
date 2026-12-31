@@ -21,6 +21,7 @@ import {
   type ResolvedCompactionConfig,
 } from './providers/config.js';
 import { GroundingGuard, type GroundingOptions } from './grounding.js';
+import { afterNote, boundedHistory, type SessionHistory } from './session-history.js';
 import { sessionLanguage } from './session-language.js';
 
 // ============================================================
@@ -65,6 +66,10 @@ export interface AgentOptions {
   compaction?: CompactionConfig & Pick<ResolvedCompactionConfig, 'umbralDerivable'>;
   /** Directorio del mnemosine.config.json para resolver la ventana del perfil. */
   cwd?: string;
+  /** The earlier turns of a resumed chat, bounded here by this profile's window (session-history.ts). */
+  historial?: SessionHistory;
+  /** The resumed session, while its turns do not go to this provider: `session_search` leaves it out. */
+  withheldSession?: () => string | undefined;
   /** Grounding backstop (see grounding.ts); enabled by default. */
   grounding?: GroundingOptions;
   /** Lista blanca de herramientas (tools/superficie.ts); sin ella, todas. */
@@ -94,6 +99,8 @@ export class MnemosineAgent implements LlmSession {
    * que ya se acumuló.
    */
   private readonly compactacion: ResolvedCompactionConfig;
+  /** The note of a resumed chat, which no summary may lose (session-history.ts). */
+  private resumedNote: string | undefined;
   /**
    * Turnos de descarga de memoria ya corridos en ESTA sesión, y su tope.
    * El tope es la decisión de autonomía que config.ts declara junto a
@@ -123,6 +130,12 @@ export class MnemosineAgent implements LlmSession {
     );
     this.maxDescargasDeMemoria =
       this.compactacion.maxDescargasMemoria ?? MAX_DESCARGAS_MEMORIA_POR_SESION;
+    const earlier = boundedHistory(options.historial, this.compactacion);
+    this.resumedNote = earlier.note;
+    this.messages = earlier.messages.map((m) => ({
+      role: m.role,
+      content: [{ type: 'text', text: m.text }],
+    }));
     this.language = sessionLanguage(ctx);
     this.grounding = new GroundingGuard(this.language, options.grounding);
     this.tools = buildTools(
@@ -135,6 +148,7 @@ export class MnemosineAgent implements LlmSession {
         askUser: callbacks.askUser,
         onDraftCreated: callbacks.onDraftCreated,
         draftOrigin: callbacks.draftOrigin,
+        withheldSession: options.withheldSession,
       },
       options.herramientas
     );
@@ -208,7 +222,7 @@ export class MnemosineAgent implements LlmSession {
       identifierPolicy: this.compactacion.identifierPolicy,
       language: this.language,
       complete: (instruction, sourceText) => this.summarize(instruction, sourceText, signal),
-      makeSummaryMessage: (text) => ({ role: 'user', content: [{ type: 'text', text }] }),
+      makeSummaryMessage: (text) => ({ role: 'user', content: [{ type: 'text', text: afterNote(this.resumedNote, text) }] }),
     });
     if (!compacted) return null;
     this.messages = compacted.messages;
@@ -330,6 +344,7 @@ export class MnemosineAgent implements LlmSession {
   /** Discard conversation history (\`/new\` in the REPL). */
   reset(): void {
     this.messages = [];
+    this.resumedNote = undefined;
     // El tope de descargas es POR SESIÓN, y reset() empieza una: un tope gastado
     // dejaría a la conversación nueva sin barrido de criterio ninguno.
     this.descargasDeMemoria = 0;

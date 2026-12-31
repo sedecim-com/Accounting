@@ -216,3 +216,22 @@ describe('session_search — delegation to searchSessions', () => {
     expect(params).toEqual(['entity-1', 'folio', 3]);
   });
 });
+
+describe('session_search — the resumed session this provider does not receive (MNE-001-392)', () => {
+  const search = async (withheld?: string): Promise<string> => {
+    const [tool] = buildSessionSearchTools(CTX, { model: 'm', withheldSession: () => withheld });
+    return await (tool as ToolHandle<SessionSearchInput>).run({ query: 'folio' }) as string;
+  };
+
+  it('is left out, and the model is told so, with matches and without', async () => {
+    expect(await search('sess-9')).toMatch(/^No matches[^\n]*\nThe conversation being resumed was NOT searched/);
+    expect(mockQuery.mock.calls[0][1]).toContain('sess-9');
+    mockQuery.mockResolvedValue({ rows: [row()] });
+    expect(await search('sess-9')).toMatch(/A-123[\s\S]*\nThe conversation being resumed was NOT searched/);
+  });
+
+  it('with none withheld nothing changes', async () => {
+    expect(await search()).not.toContain('NOT searched');
+    expect(mockQuery.mock.calls[0][1]).toHaveLength(3);
+  });
+});

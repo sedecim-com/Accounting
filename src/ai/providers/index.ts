@@ -4,9 +4,11 @@ import { MnemosineAgent } from '../agent.js';
 import { OpenAiCompatSession } from './openai-compat.js';
 import { createOpenAiClient } from './openai-client.js';
 import { createAnthropicClient } from './anthropic-client.js';
-import type { LlmSession, ResolvedProfile, SessionCallbacks } from './types.js';
+import { RecipientChangedError, resolveRecipient, sameRecipient, watchRequests, type Recipient } from './recipient.js';
+import type { LlmSession, ResolvedProfile, SessionCallbacks, TurnRecipient } from './types.js';
 import type { CompactionConfig, CompactionResult } from '../compaction.js';
 import type { GroundingOptions } from '../grounding.js';
+import type { SessionHistory } from '../session-history.js';
 import {
   listProfiles,
   resolveCompactionConfig,
@@ -26,7 +28,8 @@ import { assertTrialEndpointAllowed, isTrialEndpoint, type TrialEndpointAllowanc
 export { resolveProfile, listProfiles, BUILTIN_PROFILES, configFilePaths, resolveCompactionConfig, resolveFailoverChain } from './config.js';
 export { classifyProviderError, runWithFailover, CooldownRegistry } from './failover.js';
 export { redactDetail } from './probe.js';
-export type { LlmSession, ResolvedProfile, ProviderProfile, SessionCallbacks } from './types.js';
+export { RecipientChangedError, recipientOf, sameRecipient } from './recipient.js';
+export type { LlmSession, ResolvedProfile, ProviderProfile, SessionCallbacks, TurnRecipient } from './types.js';
 
 // ============================================================
 // SESSION FACTORY
@@ -74,6 +77,26 @@ export interface CreateLlmSessionOptions {
    * knows it (MNE-001-446). The failover wrapper forwards it by exclusion.
    */
   onCredential?: (token: string) => void;
+  /**
+   * CONTRACT: the earlier turns of the chat this session goes on with, which
+   * the provider receives (model-providers, catalog-info.yaml; MNE-001-392).
+   * Absent = the model starts with nothing said. Only `chat --continue` and
+   * `--resume` pass it; each runner keeps what fits the window of its profile.
+   */
+  historial?: SessionHistory;
+  /**
+   * SECURITY: the session being resumed, while its turns do not go to this
+   * provider. `session_search` leaves it out, or the model would ask for what
+   * the first request did not carry. Asked at each search: `/new` withholds it.
+   * Only a chat that goes on with a session passes it.
+   */
+  withheldSession?: () => string | undefined;
+  /**
+   * SECURITY: the recipient that was announced for the earlier turns. They leave
+   * only in requests to it; the one object follows what the session finds, so
+   * whoever passes it announces it again. Absent, this session tells its own.
+   */
+  recipient?: Recipient;
 }
 
 export async function createLlmSession(
@@ -99,6 +122,9 @@ export async function createLlmSession(
       guard.addSpend(estimateCostUsd(u) ?? 0);
       callbacks.onUsage?.(u);
     },
+    // Said here for both runners: a chat whose first turn walks a failover
+    // chain cannot know from outside which profile answered (MNE-001-392).
+    onTurnComplete: (record) => callbacks.onTurnComplete?.({ ...record, answeredBy: to.who }),
   };
 
   const systemBlocks = await buildSystemBlocks(ctx);
@@ -120,14 +146,31 @@ export async function createLlmSession(
   const compaction = opts.compaction ?? resolveCompactionConfig(opts.cwd);
 
   if (profile.apiKey) opts.onCredential?.(profile.apiKey);
-  let session: LlmSession;
+  // One recipient for the whole session: told, kept with each turn and held to.
+  const to = opts.recipient ?? (await resolveRecipient(profile));
+  let restarted = false;
+  let changed: RecipientChangedError | undefined;
+  const onRequest = (actual: Recipient, request: RequestInit): void => {
+    const announced = to.binding === actual.binding;
+    Object.assign(to, actual);
+    const carriesTurns = opts.historial !== undefined && !restarted;
+    const mayFindThem = opts.withheldSession !== undefined && opts.withheldSession() === undefined;
+    if (!carriesTurns && !mayFindThem) return;
+    // SECURITY: `fetch` would send the body again wherever a 307 or a 308 points.
+    request.redirect = 'manual';
+    if (carriesTurns && !announced) throw (changed = new RecipientChangedError(to.who));
+  };
+  let runner: LlmSession;
   if (profile.type === 'anthropic') {
     // SECURITY: built in anthropic-client.ts, which `mnemosine status` probes
     // with too: the profile's key or the SDK's own sources, nothing else.
     const client = createAnthropicClient(profile);
-    session = new MnemosineAgent(client, ctx, systemBlocks, budgeted, profile.model, profile.name, {
+    watchRequests(client, profile, onRequest);
+    runner = new MnemosineAgent(client, ctx, systemBlocks, budgeted, profile.model, profile.name, {
       compaction,
       cwd: opts.cwd,
+      historial: opts.historial,
+      withheldSession: opts.withheldSession,
       grounding: opts.grounding,
       herramientas: opts.herramientas,
     });
@@ -137,14 +180,38 @@ export async function createLlmSession(
     // for OpenAI's own hosts; anywhere else only the profile's key and
     // headers go (MNE-001-445).
     const client = createOpenAiClient(profile, { onCredential: opts.onCredential });
+    watchRequests(client, profile, onRequest);
     const systemText = systemBlocks.map((b) => b.text).join('\n\n');
-    session = new OpenAiCompatSession(client, profile, ctx, systemText, budgeted, {
+    runner = new OpenAiCompatSession(client, profile, ctx, systemText, budgeted, {
       compaction,
       cwd: opts.cwd,
+      historial: opts.historial,
+      withheldSession: opts.withheldSession,
       grounding: opts.grounding,
       herramientas: opts.herramientas,
     });
   }
+  /** The SDKs wrap what a request throws in an error of theirs; the change is told as it is. */
+  const orChanged = async <T>(run: () => Promise<T>): Promise<T> => {
+    changed = undefined;
+    try {
+      return await run();
+    } catch (err) {
+      throw changed ?? err;
+    }
+  };
+  const session: LlmSession = {
+    label: runner.label,
+    get recipient() {
+      return to.who;
+    },
+    runTurn: (userInput, signal) => orChanged(() => runner.runTurn(userInput, signal)),
+    reset: () => {
+      restarted = true;
+      runner.reset();
+    },
+    compact: (signal) => orChanged(async () => (runner.compact ? runner.compact(signal) : null)),
+  };
   return withBudgetGuard(session, guard);
 }
 
@@ -153,6 +220,9 @@ function withBudgetGuard(session: LlmSession, guard: BudgetGuard): LlmSession {
   return {
     get label() {
       return session.label;
+    },
+    get recipient() {
+      return session.recipient;
     },
     async runTurn(userInput: string, signal?: AbortSignal): Promise<string> {
       guard.check();
@@ -181,6 +251,20 @@ function withBudgetGuard(session: LlmSession, guard: BudgetGuard): LlmSession {
 export interface FailoverSessionOptions extends CreateLlmSessionOptions {
   /** --model override; applied to the REQUESTED profile only, never to fallbacks. */
   model?: string;
+  /**
+   * SECURITY: the one recipient of every turn of `historial`, when there was one
+   * and it is known. A fallback receives them only if it is that one, by its
+   * address and not just by its name (MNE-001-392). A fallback is chosen by an
+   * error, after the question is typed: nobody can be asked first, so any other
+   * one starts without the earlier turns. The requested profile receives them as
+   * `chat` announced it, from the `recipient` of this session: if it is another by
+   * the time it is asked, the turn fails with RecipientChangedError and nothing is sent.
+   */
+  historyHeldBy?: TurnRecipient | null;
+  /** The session those turns are of: whoever does not receive them cannot search it either, and after `/new` nobody can. */
+  historySession?: string;
+  /** Warning hook: `provider` is about to be asked, and the earlier turns do not go to it. */
+  onHistoryWithheld?: (provider: string) => void;
   /** Warning hook: "provider X failed (rate_limit), trying Y". */
   onFailover?: (from: string, errorType: string, to: string) => void;
   /** Config lookup directory (defaults to process.cwd()). */
@@ -235,19 +319,45 @@ export async function createLlmSessionWithFailover(
   // failover y se reenvía el resto, así que un campo nuevo de
   // CreateLlmSessionOptions viaja por construcción y uno nuevo del failover
   // obliga a tocar esta línea, que es visible en el diff.
-  const { model: _model, onFailover: _onFailover, sessionFactory: _factory, cooldowns: _cooldowns, ...heredadas } = opts;
+  let restarted = false;
+  const {
+    model: _model, onFailover: _onFailover, sessionFactory: _factory, cooldowns: _cooldowns,
+    historyHeldBy: _heldBy, historySession: _session, onHistoryWithheld: _onWithheld, ...heredadas
+  } = opts;
   const sessionOpts: CreateLlmSessionOptions = heredadas;
 
   // No fallbacks configured → plain single-provider session, created eagerly
   // (same behavior as createLlmSession, credential errors surface now).
   if (chain.length === 1) {
-    return make(resolveProfile(name, opts.model, cwd), ctx, callbacks, sessionOpts);
+    const only = resolveProfile(name, opts.model, cwd);
+    if (!opts.historySession) return make(only, ctx, callbacks, sessionOpts);
+    const session = await make(only, ctx, callbacks, {
+      ...sessionOpts, withheldSession: () => (restarted ? opts.historySession : undefined),
+    });
+    return {
+      get label() {
+        return session.label;
+      },
+      get recipient() {
+        return session.recipient;
+      },
+      runTurn: (userInput, signal) => session.runTurn(userInput, signal),
+      reset(): void {
+        restarted = true;
+        session.reset();
+      },
+      async compact(signal?: AbortSignal): Promise<CompactionResult | null> {
+        return session.compact ? session.compact(signal) : null;
+      },
+    };
   }
 
   const onFailoverEvent = (event: { provider: string; errorType: ProviderErrorCategory; nextProvider?: string }) => {
     if (event.nextProvider) opts.onFailover?.(event.provider, event.errorType, event.nextProvider);
   };
 
+  // The requested one, told once: what the notice says is what its requests are held to.
+  const announced = await resolveRecipient({ ...chain[0], model: opts.model ?? chain[0].model });
   let live: LlmSession | null = null;
   // Reflect the --model override in the label from the START: the banner and
   // the `[entity · label]` header are printed before the first turn runs, and
@@ -266,9 +376,31 @@ export async function createLlmSessionWithFailover(
           candidate.name === name ? opts.model : undefined,
           cwd
         );
-        const session = await make(resolved, ctx, callbacks, sessionOpts);
-        const text = await session.runTurn(userInput, signal);
-        return { session, text };
+        const requested = candidate.name === name;
+        const recipient = requested ? announced : await resolveRecipient(resolved);
+        const ask = async (mayRead: boolean): Promise<{ session: LlmSession; text: string }> => {
+          // Said before the request goes out, and also when the requested profile
+          // is cooling down and is not asked at all.
+          if (sessionOpts.historial && !mayRead) opts.onHistoryWithheld?.(candidate.name);
+          // Its own copy of the history: a candidate that fails halfway must not
+          // leave the next one a conversation it already changed.
+          const session = await make(resolved, ctx, callbacks, {
+            ...sessionOpts,
+            recipient,
+            historial: mayRead ? structuredClone(sessionOpts.historial) : undefined,
+            ...(opts.historySession && {
+              withheldSession: () => (restarted || !mayRead ? opts.historySession : undefined),
+            }),
+          });
+          return { session, text: await session.runTurn(userInput, signal) };
+        };
+        if (requested) return ask(true);
+        const held = sameRecipient(opts.historyHeldBy, recipient.who);
+        return ask(held).catch((err: unknown) => {
+          // It is not who it was taken for, and nobody announces a fallback: it goes on without them.
+          if (held && err instanceof RecipientChangedError) return ask(false);
+          throw err;
+        });
       },
       { onFailover: onFailoverEvent, cooldowns: opts.cooldowns, signal }
     ).catch((err: unknown) => {
@@ -287,12 +419,19 @@ export async function createLlmSessionWithFailover(
     get label() {
       return liveLabel;
     },
+    get recipient() {
+      return live ? live.recipient : announced.who;
+    },
     async runTurn(userInput: string, signal?: AbortSignal): Promise<string> {
       // Single-provider once live: later turns never re-walk the chain.
       if (live) return live.runTurn(userInput, signal);
       return firstTurn(userInput, signal);
     },
     reset(): void {
+      // Before the first turn there is no session to empty: the history a
+      // resumed chat still waits to send goes too, or /new would not be new.
+      restarted = true;
+      sessionOpts.historial = undefined;
       live?.reset();
     },
     async compact(signal?: AbortSignal): Promise<CompactionResult | null> {

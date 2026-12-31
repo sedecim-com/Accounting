@@ -195,6 +195,19 @@ output when a connection problem is unclear.
 - Inside chat, `/provider <name>` switches models by opening a NEW
   conversation: history is not portable across wire formats, so the current
   context is dropped.
+- `chat --continue` and `--resume <id>` send the earlier turns of that session
+  with the first message, as text: the newest whole ones that fit the profile's
+  window, and only previews of what the tools returned. They go to whatever
+  provider the chat is resumed with, even if the session was held with another:
+  a line says so before the first message, by who answered each stored turn, or
+  that some turns do not say it. The same provider means the same profile name,
+  model and address, routing headers included. If it changes after that line,
+  nothing is sent and the chat says where those turns would go now; the next
+  message goes there. A fallback of its `failover` chain gets them only if it
+  answered all of them; any other one answers the question without them, its
+  `session_search` leaves that session out, and the chat says so. After `/new`
+  no provider finds it, `/provider` included. If your
+  search says that session was not searched, tell the user; do not guess it.
 - `hermes-agent` and `openclaw` run their OWN tools server-side: on those
   channels you have NO accounting tools — say so instead of citing figures.
 - A profile may declare a `failover` chain (ordered list of other profiles),

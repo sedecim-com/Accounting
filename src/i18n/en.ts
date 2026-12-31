@@ -10816,7 +10816,15 @@ WHAT IS RECORDED
   /** The two speakers of the transcript; the code pads them to the longer one. */
   'root.chat.you': 'you>',
   'root.chat.ai': 'ai>',
-  'root.chat.reminder': '(reminder only — the model starts with a fresh context)',
+  'root.chat.reminder': '(only the last exchanges — with your first message, the model gets the earlier turns of this session that fit)',
+  'root.chat.resumed_elsewhere':
+    'This session was held with {before}; with your first message its earlier turns go to {now}. /new starts without them.',
+  'root.chat.resumed_unknown':
+    'This session does not say where all of its earlier turns were sent (on record: {before}); with your first message they go to {now}. /new starts without them.',
+  'root.chat.recipient_changed':
+    'Your message was not sent: since the notice, the provider or its address changed, and the earlier turns of this session would now go to {now}. Send it again to go on there; /new starts without them.',
+  'root.chat.another_address': '{provider}, at another address',
+  'root.chat.turns_withheld': '{provider} answers without the earlier turns of this session: they are not sent to it, and it cannot search them.',
   'root.chat.interrupted': 'Interrupted.',
   'root.chat.seed': 'Sending your first message: "{message}"',
   'root.chat.restarted': 'Conversation restarted.',
@@ -16320,7 +16328,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.chat.option.provider': 'Model provider (see: mnemosine providers)',
   'help.chat.option.model': 'Override the profile model',
   'help.chat.option.continue':
-    'Resume the latest session of this terminal/entity (transcript continuity; the model context starts fresh)',
+    'Resume the latest session of this terminal/entity; the model gets its earlier turns with your first message',
   'help.chat.option.resume': 'Resume a specific session by id (see: mnemosine sessions)',
   'help.chat.option.no_banner': 'Suppress the startup banner (also: MNEMOSINE_NO_BANNER=1)',
   'help.compact.description': 'Dry-run compaction report for a session transcript (no API calls)',

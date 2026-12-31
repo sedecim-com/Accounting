@@ -66,7 +66,13 @@ mnemosine chat --resume <id>
 mnemosine chat --continue
 ```
 
-Aquí hay una honestidad que ahorra frustración: **`--continue` te devuelve la transcripción, no la memoria del modelo.** Vuelves a ver los últimos intercambios en pantalla, y la fila de auditoría sigue siendo la misma sesión, pero el modelo arranca en blanco. La propia salida lo dice. Si en la sesión de ayer le explicaste un criterio, hoy hay que volver a dárselo —o mejor, sembrarlo como precedente, que es la sección de más abajo.
+**Al retomarla, el modelo recuerda lo que se habló.** Ves los últimos intercambios en pantalla y, con tu primer mensaje, el modelo recibe los turnos anteriores de esa sesión: los más recientes que quepan. Tres cosas que conviene saber:
+
+- **El primer mensaje cuesta más**, porque paga toda la historia que entra; si es larga, el modelo la resume antes de contestar. Para empezar de cero, abre `mnemosine chat` sin la bandera, o escribe `/new` antes de tu primer mensaje.
+- **Una cifra de otro día no es una cifra de hoy.** El modelo sabe de cuándo es la conversación y tiene la instrucción de leer el dato otra vez antes de usarlo.
+- **La historia va al proveedor con el que retomas**, aunque la conversación haya sido con otro. Si la tuviste con un modelo local y retomas con `--provider openai`, OpenAI la recibe. Antes de que escribas, una línea te dice con quién se tuvo y a quién va: puedes salir, o escribir `/new`, y no se envía ni la puede buscar ningún proveedor de ese chat. Si el proveedor o su dirección cambian después de esa línea, tu mensaje no se envía y otra línea te dice a dónde iría ahora: envíalo otra vez para seguir ahí. También la ves si el perfil se llama igual pero ahora apunta a otro servidor o a otro modelo. Si ese proveedor falla y contesta el siguiente de su cadena de respaldo, ése no la recibe ni puede buscarla, salvo que haya contestado él todos los turnos; el chat lo avisa y contesta sólo tu pregunta.
+
+Un criterio que deba valer en todas las sesiones, y no sólo en ésta, se siembra como precedente, que es la sección de más abajo.
 
 ---
 
@@ -388,7 +394,7 @@ Esta lista existe para que no la descubras en un cierre.
 
 - **No conduce el cierre de mes.** Sabe qué periodo toca y qué le falta —incluidas las colas de la IA: borradores esperando revisión, que bloquean el cierre por cualquier puerta, preguntas sin contestar, operaciones encoladas— y te lo puede decir. Pero `mnemosine close` está declarado irreversible y por construcción no puede ser una herramienta suya. El cierre lo teclea una persona. Ver [[Manual-El-cierre-de-mes]].
 - **No aprende de tus rechazos.** Ya está dicho arriba: el ciclo de aprendizaje pasa por `question answer` y `memory teach` (o por el precedente que `review` te ofrece sembrar), no por el motivo del rechazo.
-- **`--continue` no le devuelve la memoria**, sólo te devuelve la transcripción a ti.
+- **No recuerda una sesión en otra.** `--continue` y `--resume` le devuelven los turnos de esa sesión, no los de las demás: ésas las busca cuando las necesita.
 - **Nadie aprueba en lote lo que no leyó.** `review` es una cola primero-en-entrar, completa y sin filtro. `draft approve` acepta varios ids, pero pide el hash de cada uno: con 200 borradores siguen siendo 200 lecturas.
 - **La pantalla de revisión no trae el comprobante al lado.** Hay que copiar el UUID y consultarlo aparte.
 - **`draft list` no filtra ni ordena por importe.** Enseña el total y lo da en JSON; el orden por materialidad lo pones tú fuera.

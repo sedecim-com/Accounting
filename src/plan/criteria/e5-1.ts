@@ -748,24 +748,80 @@ export const E5_1: Criterio[] = [
     id: 'resumed-session-rehydrates-history',
     enunciado: 'El «--continue» rehidrata el contexto que promete',
     evaluar: () => {
-      // ROJO HONESTO (S1, hueco confesado de E5.1-b): la propia opción lo
-      // dice — «transcript continuity; the model context starts fresh». Un
-      // usuario que retoma su sesión espera que el agente recuerde la
-      // conversación, no sólo que el transcript se anexe. Verde exige que
-      // las opciones de sesión acepten un historial y que el camino de
-      // --continue lo alimente desde getSessionMessages.
-      const tipos = codigoDe('src/ai/providers/index.ts');
+      // Red from S1 until MNE-001-392: the option said it itself («the model
+      // context starts fresh»). It used to look for the word `historial` in two
+      // files; now it follows the messages from the store to each request. What
+      // the model receives is measured in tests/ai/providers/resumed-history.spec.ts.
       const cli = codigoDe('src/cli/mnemosine.ts');
-      if (!/historial/.test(tipos)) {
-        return falla(
-          'CreateLlmSessionOptions no acepta historial: --continue anexa transcript pero el ' +
-            'modelo arranca en blanco — la rehidratación es trabajo de la familia del agente'
-        );
+      const resumePath: Array<[RegExp, string]> = [
+        [
+          /const transcript = await getSessionMessages\(session\.id\);[\s\S]{0,300}?return \{[^}]*historial: historyFromTranscript\(transcript,/,
+          'the session that --continue or --resume names is read without turning its stored messages into history',
+        ],
+        [/const resumed = await earlierTurns\?\.\(ctx\);/, 'buildSession does not ask for the earlier turns before it opens the session'],
+        [/createLlmSessionWithFailover\(providerFlag, ctx, callbacks, \{[^}]*\bhistorial: resumed\?\.historial,\s*historyHeldBy: resumed\?\.heldBy,\s*historySession: resumed\?\.session\.id,/, 'buildSession opens the session without the history, or without who held it'],
+      ];
+      for (const [there, missing] of resumePath) if (!there.test(cli)) return falla(missing);
+      if ((cli.match(/callbacks, earlierTurns\)/g) ?? []).length !== 2) {
+        return falla('one of the two ways `chat` opens its session does not pass the earlier turns');
       }
-      return /historial/.test(cli)
-        ? ok('el camino de --continue alimenta el historial de la sesión')
-        : falla('las opciones aceptan historial y el CLI no lo alimenta');
+
+      const factory = codigoDe('src/ai/providers/index.ts');
+      if ((factory.match(/historial: opts\.historial,/g) ?? []).length !== 2) {
+        return falla('createLlmSession does not hand the history to both runners');
+      }
+      const runners: Array<[string, RegExp]> = [
+        ['src/ai/agent.ts', /const earlier = boundedHistory\(options\.historial, this\.compactacion\);[\s\S]{0,80}this\.messages = earlier\.messages/],
+        ['src/ai/providers/openai-compat.ts', /const earlier = boundedHistory\(options\.historial, this\.compactacion\);[\s\S]{0,80}this\.history = earlier\.messages/],
+      ];
+      for (const [file, starts] of runners) {
+        if (!starts.test(codigoDe(file))) return falla(`${file} does not start its conversation from the history it receives`);
+      }
+      // SECURITY: a fallback is chosen by an error, after the question is typed.
+      if (!/if \(requested\) return ask\(true\);\s*const held = sameRecipient\(opts\.historyHeldBy, recipient\.who\);\s*return ask\(held\)/.test(factory)
+        || !/historial: mayRead \? structuredClone\(sessionOpts\.historial\) : undefined,/.test(factory)) {
+        return falla('a fallback receives the earlier turns without having held them');
+      }
+      // And the requested one is read again at each turn: it is held to who was announced.
+      if (!/const recipient = requested \? announced : await resolveRecipient\(resolved\);/.test(factory)
+        || !/if \(carriesTurns && !announced\) throw \(changed = new RecipientChangedError\(to\.who\)\);/.test(factory)
+        || (factory.match(/watchRequests\(client, profile, onRequest\);/g) ?? []).length !== 2) {
+        return falla('the earlier turns leave for a recipient that is not the one announced');
+      }
+      return ok('the stored messages of the resumed session reach both runners, each bounded by the window of its profile, no fallback that did not hold them, and only in requests to the recipient that was announced');
     },
+    mutantes: [
+      {
+        archivo: 'src/cli/mnemosine.ts',
+        de: 'historial: historyFromTranscript(transcript, ',
+        a: 'historial: historyFromTranscript([], ',
+        porque: 'the resume path: the word `historial` is still in the file and the stored messages no longer go with it (MNE-001-392)',
+      },
+      {
+        archivo: 'src/ai/agent.ts',
+        de: 'boundedHistory(options.historial, ',
+        a: 'boundedHistory(undefined, ',
+        porque: 'the Anthropic runner takes the option and starts from nothing: accepted and not honoured (MNE-001-392)',
+      },
+      {
+        archivo: 'src/ai/providers/openai-compat.ts',
+        de: 'boundedHistory(options.historial, ',
+        a: 'boundedHistory(undefined, ',
+        porque: 'the other runner alone: one of the two is not enough, a failover changes from one to the other (MNE-001-392)',
+      },
+      {
+        archivo: 'src/ai/providers/index.ts',
+        de: 'historial: mayRead ? structuredClone(sessionOpts.historial) : undefined,',
+        a: 'historial: structuredClone(sessionOpts.historial),',
+        porque: 'every candidate of the chain receives what was said to another provider, which nobody was told (MNE-001-392)',
+      },
+      {
+        archivo: 'src/ai/providers/index.ts',
+        de: 'if (carriesTurns && !announced) throw ',
+        a: 'if (carriesTurns && !announced) void ',
+        porque: 'the profile changed after the notice and the earlier turns leave for the new address all the same (MNE-001-392)',
+      },
+    ],
   },
   {
     paquete: 'E5.1',

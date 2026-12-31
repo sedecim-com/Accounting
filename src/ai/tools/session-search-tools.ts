@@ -7,8 +7,9 @@ import type { ToolDeps } from './observer.js';
 // ============================================================
 // SESSION RECALL TOOL (read-only)
 // Exposes searchSessions as session_search. Recall is strictly
-// on-demand: past transcripts are NEVER injected into the live
-// context automatically — this tool is the only path to them.
+// on-demand: the transcripts of OTHER sessions are NEVER injected
+// into the live context automatically — this tool is the only path
+// to them, and to the turns a resumed chat left out for length.
 //
 // Transcript snippets echo third-party document content (ingested
 // CFDIs, bank descriptions, webhook bodies) — attacker-influenced.
@@ -96,6 +97,10 @@ export function buildSessionSearchTools(ctx: AgentContext, deps: ToolDeps) {
     }),
     run: async (input) => {
       deps.observe?.('session_search', input);
+      const exceptSession = deps.withheldSession?.();
+      const withheld = exceptSession
+        ? '\nThe conversation being resumed was NOT searched: its earlier turns are not sent to you. If one is needed, tell the user.'
+        : '';
 
       let since: Date | undefined;
       if (input.since !== undefined) {
@@ -115,9 +120,10 @@ export function buildSessionSearchTools(ctx: AgentContext, deps: ToolDeps) {
         query: input.query,
         limit: input.limit,
         since,
+        exceptSession,
       });
       if (hits.length === 0) {
-        return 'No matches in past sessions. Try other literal terms (an RFC, folio, amount, or vendor name).';
+        return 'No matches in past sessions. Try other literal terms (an RFC, folio, amount, or vendor name).' + withheld;
       }
 
       const lines = hits.map((h) => {
@@ -136,7 +142,7 @@ export function buildSessionSearchTools(ctx: AgentContext, deps: ToolDeps) {
       if (matchCount > hits.length) {
         out += `\n${matchCount - hits.length} more matches — refine the query.`;
       }
-      return out;
+      return out + withheld;
     },
   });
 

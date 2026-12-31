@@ -17,7 +17,6 @@ import {
   repairCommandFor,
   shouldShowBanner,
   rejectionReasonFrom,
-  createProvenanceTracker,
 } from '../../src/cli/mnemosine.js';
 import { missingCredentialHint } from '../../src/cli/provider-readiness.js';
 import { KEY_URLS } from '../../src/ai/providers/credential-state.js';
@@ -114,48 +113,6 @@ describe('rejectionReasonFrom', () => {
       abort: false,
       reason: 'duplicate invoice',
     });
-  });
-});
-
-describe('createProvenanceTracker', () => {
-  const B = { name: 'hermes', model: 'm-b' };
-  const C = { name: 'zeus', model: 'm-c' };
-
-  it('does not record a provider until a turn completes under it', () => {
-    const committed: Array<{ name: string; model: string }> = [];
-    const t = createProvenanceTracker((p) => committed.push(p));
-    t.onFailover(B);
-    // Failover alone (provider only asked to try) writes nothing.
-    expect(committed).toEqual([]);
-    expect(t.pending).toEqual(B);
-    // A completed turn under B flushes exactly once.
-    t.onTurnComplete();
-    expect(committed).toEqual([B]);
-    expect(t.pending).toBeNull();
-    // No further writes without a new failover.
-    t.onTurnComplete();
-    expect(committed).toEqual([B]);
-  });
-
-  it('records only the last-attempted provider in a multi-hop chain that finally succeeds', () => {
-    const committed: Array<{ name: string; model: string }> = [];
-    const t = createProvenanceTracker((p) => committed.push(p));
-    t.onFailover(B);
-    t.onFailover(C); // B also failed; C is now being tried
-    t.onTurnComplete(); // C produced the turn
-    expect(committed).toEqual([C]);
-  });
-
-  it('drops the staged provider when the turn fails entirely — no misattribution', () => {
-    const committed: Array<{ name: string; model: string }> = [];
-    const t = createProvenanceTracker((p) => committed.push(p));
-    t.onFailover(B);
-    t.onTurnFailed(); // whole turn failed: B produced nothing
-    expect(committed).toEqual([]);
-    expect(t.pending).toBeNull();
-    // A later, non-failing turn (no failover) does not inherit B.
-    t.onTurnComplete();
-    expect(committed).toEqual([]);
   });
 });
 

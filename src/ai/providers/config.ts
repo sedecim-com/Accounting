@@ -940,7 +940,11 @@ const KEY_SHAPE_RE =
 // never read as a variable name, so any value of it is a credential.
 const AUTH_NAME_RE = /(^|[-_])(auth|authorization|key|apikey|api-key|token|secret|cookie|password)([-_]|$)/i;
 
-function urlCarriesCredential(url: string): boolean {
+/** A header that authenticates, by its name or by a bearer value. */
+export const carriesCredential = ([header, value]: [string, string]): boolean =>
+  AUTH_NAME_RE.test(header.trim()) || BEARER_VALUE_RE.test(value.trim());
+
+export function urlCarriesCredential(url: string): boolean {
   try {
     const u = new URL(url);
     if (u.username || u.password) return true;
@@ -1499,13 +1503,11 @@ function credentialsFromElsewhere(
     else if (sdk?.via === 'auth_token') variable('ANTHROPIC_AUTH_TOKEN');
     else if (sdk) out.push(ANTHROPIC_SIGN_IN);
   }
-  const carriesKey = ([header, value]: [string, string]): boolean =>
-    AUTH_NAME_RE.test(header.trim()) || BEARER_VALUE_RE.test(value.trim());
   if (profile.type === 'anthropic') {
     const lines = (env.ANTHROPIC_CUSTOM_HEADERS ?? '').split('\n').filter((line) => line.includes(':'));
     const headers = lines.map((line): [string, string] => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]);
-    if (headers.some(carriesKey)) variable('ANTHROPIC_CUSTOM_HEADERS');
-  } else if (Object.entries(profile.headers ?? {}).some(carriesKey)) {
+    if (headers.some(carriesCredential)) variable('ANTHROPIC_CUSTOM_HEADERS');
+  } else if (Object.entries(profile.headers ?? {}).some(carriesCredential)) {
     out.push(`providers.${name}.headers`);
   }
   return out;

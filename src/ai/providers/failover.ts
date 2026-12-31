@@ -161,6 +161,8 @@ function fullText(err: ErrorShape): string {
  */
 export function classifyProviderError(err: unknown): ProviderErrorCategory {
   if (err == null) return 'unknown';
+  // The chat's own refusal to send (recipient.ts): no provider failed, and it quotes a host's name.
+  if ((err as { name?: unknown }).name === 'RecipientChangedError') return 'unknown';
   // First: a helper's deadline would otherwise read as a timeout.
   if (isUnconfigured(err)) return 'unconfigured';
   const e = (typeof err === 'object' ? err : { message: String(err) }) as ErrorShape;

@@ -5,10 +5,12 @@ import type { AgentContext } from './context.js';
 // SESSION TRANSCRIPT SEARCH (on-demand recall)
 // Full-text search over ai_messages so the agent can recall
 // facts from PAST sessions (decisions, amounts, classifications)
-// when it needs them — NOTHING is ever injected into the live
-// context automatically; the session_search tool is the only
-// path. That is the design point: unlimited historical recall
-// without inflating every session's context.
+// when it needs them — NOTHING of another session is ever injected
+// into the live context automatically; the session_search tool is
+// the only path. That is the design point: unlimited historical
+// recall without inflating every session's context. The session a
+// person resumes is not another one: its own turns go to the model
+// (session-history.ts), and this finds the ones that did not fit.
 //
 // The tsquery config is 'simple' to mirror the expression GIN
 // index from migration 029 (language-neutral: RFCs, folios and
@@ -27,6 +29,8 @@ export interface SessionSearchOptions {
   limit?: number;
   /** Only messages created at/after this instant. */
   since?: Date;
+  /** A session whose turns the provider that asks may not receive: none of it is matched or counted. */
+  exceptSession?: string;
 }
 
 export interface SessionSearchHit {
@@ -96,6 +100,11 @@ export async function searchSessions(
     params.push(opts.since);
     sinceClause = ` AND m.created_at >= $${params.length}`;
   }
+  let exceptClause = '';
+  if (opts.exceptSession) {
+    params.push(opts.exceptSession);
+    exceptClause = ` AND m.session_id <> $${params.length}`;
+  }
   params.push(limit);
   const limitParam = `$${params.length}`;
 
@@ -113,7 +122,7 @@ export async function searchSessions(
             COUNT(*) OVER () AS match_count
      FROM ai_messages m
      JOIN ai_sessions s ON s.id = m.session_id AND s.entity_id = $1
-     WHERE to_tsvector('simple', m.content) @@ plainto_tsquery('simple', $2)${sinceClause}
+     WHERE to_tsvector('simple', m.content) @@ plainto_tsquery('simple', $2)${sinceClause}${exceptClause}
      ORDER BY ts_rank(to_tsvector('simple', m.content), plainto_tsquery('simple', $2)) DESC,
               m.created_at DESC
      LIMIT ${limitParam}`,

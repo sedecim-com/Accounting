@@ -96,4 +96,6 @@ export interface ToolDeps {
   onDraftCreated?: (info: DraftCreatedInfo) => void;
   /** The CFDI pre-registration a draft is born bound to (#318); system-set, never model input. */
   draftOrigin?: () => string | undefined;
+  /** The resumed session this provider does not receive; `session_search` leaves it out and says so (MNE-001-392). */
+  withheldSession?: () => string | undefined;
 }
