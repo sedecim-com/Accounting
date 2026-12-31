@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Command } from 'commander';
 import Decimal from 'decimal.js';
+import pg from 'pg';
+import { config } from '../../src/config/index.js';
 import { closeDatabase, query, withTenant } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { registerAnnualFigureCommand } from '../../src/cli/annual-figure-command.js';
@@ -15,6 +17,7 @@ import { t } from '../../src/i18n/index.js';
 import type { KeyedText } from '../../src/utils/errors.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
+import { APP_ROLE, asTheApp } from './helpers/as-the-app.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
 // ============================================================
@@ -269,6 +272,72 @@ describe('the losses by year of origin', () => {
       await expect(recordPendingLoss(foreign, { lossYear: 2023, value: '1', updatedThrough: '2026-06', ...returnOf(2025) }))
         .rejects.toMatchObject({ statusCode: 404 });
       await expect(buildAnnualIncomeTaxWorkpaper(foreign, 2026)).rejects.toMatchObject({ statusCode: 404 });
+    });
+  });
+
+  it('a company of the same tenant neither reads nor corrects the losses of its sister', async () => {
+    const [one, sister] = [await company('one'), await company('its sister')];
+    await lose(one, 2023, '50000.0000');
+    await lose(sister, 2023, '7.0000');
+    await lose(sister, 2023, '0');
+    await inpc([2025, 11, 100], [2026, 6, 102.5]);
+    expect((await annual(one)).losses).toMatchObject({ updated: '50000.00' });
+    expect((await annual(sister)).losses).toMatchObject({ captured: '0.0000', updated: '0.00' });
+    const kept = await query<{ amount: string }>('SELECT amount FROM income_tax_pending_losses WHERE entity_id = $1', [one.entityId]);
+    expect(kept.rows).toEqual([{ amount: '50000.0000' }]);
+  });
+
+  // The suite connects as a superuser, who is asked for neither privileges nor
+  // policies. The two layers below are the ones an installation has: what
+  // rls-policies.sql grants the application, and the policy of the table.
+  describe('seen by the role of the application', () => {
+    const NOT_ALLOWED = { code: '42501', message: expect.stringMatching(/^permission denied for table income_tax_pending_losses$/) };
+    const COUNT = 'SELECT count(*)::int AS n FROM income_tax_pending_losses';
+    const INSERT = `INSERT INTO income_tax_pending_losses
+      (entity_id, source_fiscal_year, loss_year, amount, updated_through, source_filed_on, source_document)
+      VALUES ($1, 2025, 2022, 1, '2026-06-01', '2026-03-20', 'return of 2025')`;
+    const admin = new pg.Client({ connectionString: config.database.url });
+    let mine: Fixture;
+    let foreign: Fixture;
+    beforeAll(async () => {
+      await admin.connect();
+      mine = await company('seen by the application');
+      await lose(mine, 2023, '50000.0000');
+      foreign = await crearInquilino('MNE-001-921 · a tenant with a loss of its own');
+      await lose(foreign, 2021, '3.0000');
+    });
+    afterAll(() => admin.end());
+
+    it('it holds SELECT and INSERT on the table, and nothing else', async () => {
+      const { rows } = await admin.query<{ privilege: string }>(`SELECT p AS privilege
+        FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p
+        WHERE has_table_privilege($1, 'public.income_tax_pending_losses', p)`, [APP_ROLE]);
+      expect(rows.map((r) => r.privilege).sort()).toEqual(['INSERT', 'SELECT']);
+    });
+
+    it.each(['UPDATE income_tax_pending_losses SET amount = 1', 'DELETE FROM income_tax_pending_losses', 'TRUNCATE income_tax_pending_losses'])(
+      'the privilege refuses %s before the trigger is asked, on the rows of its own tenant', async (sql) => {
+        await expect(asTheApp(admin, mine.tenantId, sql)).rejects.toMatchObject(NOT_ALLOWED);
+        expect((await asTheApp<{ n: number }>(admin, mine.tenantId, `${COUNT} WHERE entity_id = $1`, [mine.entityId])).rows[0].n).toBe(1);
+      });
+
+    it('each tenant reads its own rows and none of the other, and without a tenant nothing is served', async () => {
+      const seen = async (tenant: string, entity: string) =>
+        (await asTheApp<{ n: number }>(admin, tenant, `${COUNT} WHERE entity_id = $1`, [entity])).rows[0].n;
+      expect(await seen(mine.tenantId, mine.entityId)).toBe(1);
+      expect(await seen(foreign.tenantId, foreign.entityId)).toBe(1);
+      expect(await seen(foreign.tenantId, mine.entityId)).toBe(0);
+      expect(await seen(mine.tenantId, foreign.entityId)).toBe(0);
+      const all = await asTheApp<{ entity_id: string }>(admin, foreign.tenantId, 'SELECT DISTINCT entity_id FROM income_tax_pending_losses');
+      expect(all.rows).toEqual([{ entity_id: foreign.entityId }]);
+      const nobody = await asTheApp<{ n: number }>(admin, null, COUNT).then((r) => r.rows[0].n, (e: Error) => e.message);
+      expect(nobody === 0 || /app\.current_tenant/.test(String(nobody)), String(nobody)).toBe(true);
+    });
+
+    it('it adds a row for a company of its tenant, and the policy refuses one for the company of another', async () => {
+      expect((await asTheApp(admin, mine.tenantId, INSERT, [mine.entityId])).rowCount).toBe(1);
+      await expect(asTheApp(admin, foreign.tenantId, INSERT, [mine.entityId]))
+        .rejects.toMatchObject({ code: '42501', message: expect.stringMatching(/row-level security policy/) });
     });
   });
 });
