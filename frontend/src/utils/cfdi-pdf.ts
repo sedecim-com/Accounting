@@ -63,6 +63,7 @@ function pseudoHash(seed: string, len: number): string {
   return out;
 }
 
+/** A drawing in the shape of a QR. It does not encode the text: no reader takes an address out of it. */
 export function buildQrMatrix(text: string): boolean[][] {
   const size = 21;
   const grid: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
@@ -125,9 +126,10 @@ export function fromCfdiPreReg(
   entityRfc = '',
   options?: { mode?: 'demo' | 'live'; notStamped?: boolean },
 ): CfdiVisualModel {
-  const isLive = options?.mode === 'live';
-  // With real data nothing is worked out or made up: what the row does not say is said to be missing.
-  const orDemo = (stated: string | undefined, demo: string, missing = NOT_STATED) => stated || (isLive ? missing : demo);
+  // With real data, or with the file of a document, nothing is worked out or made up: what it does not say is said to be
+  // missing. The examples of the demonstration are the only ones completed, and they bring no file.
+  const asGiven = options?.mode === 'live' || Boolean(pre.xml_raw);
+  const orDemo = (stated: string | undefined, demo: string, missing = NOT_STATED) => stated || (asGiven ? missing : demo);
   // Nor is an amount worked out from the others: what is left of a total is not a tax (it may be a discount, or a withholding).
   const subtotal = pre.subtotal ?? NaN;
   const iva = pre.iva ?? NaN;
@@ -142,7 +144,7 @@ export function fromCfdiPreReg(
   const conceptos: CfdiConcepto[] =
     pre.conceptos && pre.conceptos.length > 0
       ? pre.conceptos
-      : isLive
+      : asGiven
         ? []
         : [
           {
@@ -163,20 +165,20 @@ export function fromCfdiPreReg(
   // SECURITY: Never fabricate fake SAT digital stamps in live mode.
   // Nor is a document said to be unstamped because its list gives no stamp: only its status says so.
   const unstamped = (said: string) => (options?.notStamped ? said : NOT_STATED);
-  const selloCfdi = pre.sello_cfdi || (isLive ? unstamped('SIN TIMBRE FISCAL (NO TIMBRADO)') : pseudoHash(`${pre.uuid}:cfd`, 128));
-  const selloSat = pre.sello_sat || (isLive ? unstamped('SIN TIMBRE FISCAL (NO TIMBRADO)') : pseudoHash(`${pre.uuid}:sat`, 128));
-  const fechaTimbrado = pre.fecha_timbrado || (isLive ? unstamped('PENDIENTE') : `${pre.fecha}T12:04:19`);
-  const noCertEmisor = pre.no_certificado_emisor || (isLive ? unstamped('N/A') : '00001000000509182736');
-  const noCertSat = pre.no_certificado_sat || (isLive ? unstamped('N/A') : '00001000000504465028');
+  const selloCfdi = pre.sello_cfdi || (asGiven ? unstamped('SIN TIMBRE FISCAL (NO TIMBRADO)') : pseudoHash(`${pre.uuid}:cfd`, 128));
+  const selloSat = pre.sello_sat || (asGiven ? unstamped('SIN TIMBRE FISCAL (NO TIMBRADO)') : pseudoHash(`${pre.uuid}:sat`, 128));
+  const fechaTimbrado = pre.fecha_timbrado || (asGiven ? unstamped('PENDIENTE') : `${pre.fecha}T12:04:19`);
+  const noCertEmisor = pre.no_certificado_emisor || (asGiven ? unstamped('N/A') : '00001000000509182736');
+  const noCertSat = pre.no_certificado_sat || (asGiven ? unstamped('N/A') : '00001000000504465028');
   // The entity's name and RFC go together, and only on a CFDI somebody else is known to
-  // have issued that says nothing of its receiver: a receiver that is named never gets the
+  // have issued whose list says nothing of its receiver, never on a file that names none: a receiver that is named never gets the
   // RFC of the entity, and an issuer with no RFC may be the entity itself.
   const emisorRfc = (pre.emisor_rfc ?? '').trim();
   const issuerRfc = emisorRfc.toUpperCase();
   const ownRfc = entityRfc.trim().toUpperCase();
   const isEntity = pre.receptor_rfc
     ? pre.receptor_rfc === entityRfc
-    : !pre.receptor_nombre && Boolean(issuerRfc && ownRfc) && issuerRfc !== ownRfc;
+    : !pre.xml_raw && !pre.receptor_nombre && Boolean(issuerRfc && ownRfc) && issuerRfc !== ownRfc;
   const recRfc = pre.receptor_rfc || (isEntity ? entityRfc : '');
   const recNom = pre.receptor_nombre || (isEntity ? entityName : '');
   const satVerifyUrl = hasRealStamps
@@ -188,9 +190,9 @@ export function fromCfdiPreReg(
 
   const base: Omit<CfdiVisualModel, 'xmlRaw'> = {
     uuid: pre.uuid,
-    version: pre.version_cfdi ?? (isLive ? '' : '4.0'),
+    version: pre.version_cfdi ?? (asGiven ? '' : '4.0'),
     // A number with no series in it is given one that is blank: the demo's stands only for one nobody gave.
-    serie: pre.serie ?? (isLive ? '' : 'A'),
+    serie: pre.serie ?? (asGiven ? '' : 'A'),
     folio: orDemo(pre.folio, pre.id.slice(-4).toUpperCase(), ''),
     tipo: pre.tipo_comprobante,
     tipoLabel: TIPO_MAP[pre.tipo_comprobante] || pre.tipo_comprobante || NOT_STATED,
@@ -220,7 +222,7 @@ export function fromCfdiPreReg(
     satVerifyUrl,
     isSimulated,
   };
-  return { ...base, xmlRaw: pre.xml_raw || (isLive ? '' : buildSynthesizedXml(base)) };
+  return { ...base, xmlRaw: pre.xml_raw || (asGiven ? '' : buildSynthesizedXml(base)) };
 }
 
 /** Series and folio of a demo number. With real data the number is one datum, and nothing says which part of it is a series. */
@@ -332,6 +334,8 @@ const stated = (node: Element | undefined, attribute: string): Amount | undefine
 
 const LOCAL_TAXES_NAMESPACE = 'http://www.sat.gob.mx/implocal';
 const CFDI_NAMESPACES = ['http://www.sat.gob.mx/cfd/4', 'http://www.sat.gob.mx/cfd/3'];
+/** How a CFDI 3.3 or 4.0 says it is paid. Before them the same words named other things, so none is read as one of these. */
+const METHODS = ['PUE', 'PPD'] as const;
 const STAMP_NAMESPACE = 'http://www.sat.gob.mx/TimbreFiscalDigital';
 const UUID_SHAPE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -400,11 +404,11 @@ export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> 
     const conceptoNodes = parts('Conceptos').flatMap((el) => childrenOf(el, comp.namespaceURI, 'Concepto'));
 
     const conceptos: CfdiConcepto[] = conceptoNodes.map((n) => ({
-      clave_prod_serv: attr(n, 'ClaveProdServ') || '01010101',
-      cantidad: stated(n, 'Cantidad') ?? 1,
-      clave_unidad: attr(n, 'ClaveUnidad') || 'E48',
+      clave_prod_serv: attr(n, 'ClaveProdServ') ?? '',
+      cantidad: stated(n, 'Cantidad') ?? NaN,
+      clave_unidad: attr(n, 'ClaveUnidad') ?? '',
       unidad: attr(n, 'Unidad'),
-      descripcion: attr(n, 'Descripcion') || 'Concepto CFDI',
+      descripcion: attr(n, 'Descripcion') ?? '',
       valor_unitario: stated(n, 'ValorUnitario') ?? NaN,
       importe: stated(n, 'Importe') ?? NaN,
     }));
@@ -435,7 +439,7 @@ export function parseRealCfdiXml(xmlText: string): Partial<CfdiPreRegistration> 
       total: stated(comp, 'Total'),
       moneda: attr(comp, 'Moneda'),
       forma_pago: attr(comp, 'FormaPago'),
-      metodo_pago: attr(comp, 'MetodoPago') as CfdiPreRegistration['metodo_pago'] | undefined,
+      metodo_pago: METHODS.find((method) => method === attr(comp, 'MetodoPago')?.toUpperCase()),
       no_certificado_emisor: attr(comp, 'NoCertificado'),
       no_certificado_sat: attr(tfd, 'NoCertificadoSAT'),
       sello_cfdi: attr(tfd, 'SelloCFD'),
@@ -518,10 +522,10 @@ const fits = (width: number, size: number): number => Math.floor(width / (size *
 
 /** The columns of the concepts, `x` being the right edge of a figure. */
 const COLUMNS: Array<{ title: string; x: number; width: number; right?: boolean; of: (c: CfdiConcepto) => string }> = [
-  { title: 'ClaveSAT', x: 42, width: 46, of: (c) => c.clave_prod_serv },
+  { title: 'ClaveSAT', x: 42, width: 46, of: (c) => c.clave_prod_serv || '-' },
   { title: 'Cant.', x: 90, width: 60, of: (c) => quantityText(c.cantidad, '-') },
-  { title: 'Unidad', x: 152, width: 34, of: (c) => c.clave_unidad },
-  { title: 'Descripcion', x: 190, width: 164, of: (c) => c.descripcion },
+  { title: 'Unidad', x: 152, width: 34, of: (c) => c.clave_unidad || '-' },
+  { title: 'Descripcion', x: 190, width: 164, of: (c) => c.descripcion || '-' },
   { title: 'V. Unitario', x: 462, width: 104, right: true, of: (c) => moneyTxt(c.valor_unitario, '', true) },
   { title: 'Importe', x: 570, width: 104, right: true, of: (c) => moneyTxt(c.importe, '') },
 ];
@@ -683,7 +687,7 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
   textTo(570, totalAt, moneyTxt(model.total, model.moneda), 8.5, GREEN);
   y -= totalsHeight + 14;
 
-  // QR, and the stamps beside it
+  // The drawing of a QR, which carries no address to read: it never says that it verifies. The stamps go beside it.
   const qrSize = 96;
   room(qrSize + 16);
   const qrGrid = buildQrMatrix(model.satVerifyUrl);
@@ -692,7 +696,7 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
   qrGrid.forEach((row, r) => row.forEach((on, c) => {
     if (on) draw(`0 0 0 rg ${(36 + c * cell).toFixed(2)} ${(y - (r + 1) * cell).toFixed(2)} ${cell.toFixed(2)} ${cell.toFixed(2)} re f`);
   }));
-  text(36, y - qrSize - 11, model.isSimulated ? 'QR Simulado (No valido SAT)' : 'Verificacion SAT (QR)', 7, 'F1', model.isSimulated ? '0.75 0.20 0.10' : '0.35 0.40 0.45');
+  text(36, y - qrSize - 11, model.isSimulated ? 'QR Simulado (No valido SAT)' : 'QR ilustrativo (no verifica)', 7, 'F1', '0.75 0.20 0.10');
   y -= 8;
   for (const [heading, stamp] of [
     ['SELLO DIGITAL DEL CFDI:', model.selloCfdi],

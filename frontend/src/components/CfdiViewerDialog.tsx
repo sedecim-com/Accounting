@@ -154,10 +154,10 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                   )}
                   {model.conceptos.map((c, idx) => (
                     <TableRow key={idx}>
-                      <TableCell className="mono-num">{c.clave_prod_serv}</TableCell>
+                      <TableCell className="mono-num">{c.clave_prod_serv || '—'}</TableCell>
                       <TableCell align="right" className="mono-num">{quantityText(c.cantidad, '—')}</TableCell>
-                      <TableCell className="mono-num">{c.clave_unidad}</TableCell>
-                      <TableCell>{c.descripcion}</TableCell>
+                      <TableCell className="mono-num">{c.clave_unidad || '—'}</TableCell>
+                      <TableCell>{c.descripcion || '—'}</TableCell>
                       <TableCell align="right" className="mono-num">{formatMoney(c.valor_unitario, model.moneda, true)}</TableCell>
                       <TableCell align="right" className="mono-num" sx={{ fontWeight: 600 }}>{formatMoney(c.importe, model.moneda)}</TableCell>
                     </TableRow>
@@ -218,7 +218,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                       row.map((on, c) => (on ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#111" /> : null)),
                     )}
                   </svg>
-                  <Typography variant="caption" color="text.secondary" display="block">{model.isSimulated ? 'QR simulado (no válido ante el SAT)' : 'QR verificación SAT'}</Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">{model.isSimulated ? 'QR simulado (no válido ante el SAT)' : 'QR ilustrativo: no sirve para verificar ante el SAT'}</Typography>
                 </Grid>
                 <Grid size={{ xs: 12, sm: 9 }}>
                   <Stack spacing={1}>

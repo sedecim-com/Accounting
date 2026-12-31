@@ -1216,16 +1216,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const newPre: CfdiPreRegistration = {
         ...parsed,
         id: `pre-${Date.now()}`,
-        // Without a fiscal stamp there is no UUID, and none is made up.
+        // What the receipt does not say stays blank: its UUID, its day, its currency or its method.
         uuid: parsed.uuid || '',
         version_cfdi: parsed.version_cfdi || '',
-        tipo_comprobante: parsed.tipo_comprobante || 'I',
+        tipo_comprobante: parsed.tipo_comprobante || '',
         emisor_rfc: parsed.emisor_rfc || '',
-        emisor_nombre: parsed.emisor_nombre || 'Emisor extraído de XML CFDI',
-        fecha: parsed.fecha || new Date().toISOString().slice(0, 10),
+        emisor_nombre: parsed.emisor_nombre || '',
+        fecha: parsed.fecha || '',
         total: parsed.total ?? NaN,
-        moneda: parsed.moneda || 'MXN',
-        metodo_pago: parsed.metodo_pago || 'PUE',
+        moneda: parsed.moneda || '',
+        metodo_pago: parsed.metodo_pago || '',
         xml_raw: xmlText,
         suggested_account: '6015-01 · Servicios Tecnológicos y Nube',
         classification_reason: 'XML parseado como dato no confiable (nunca instrucción); clasificado en bandeja para revisión humana (MNE-FUN-142).',
@@ -1687,6 +1687,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify('El documento no informa su total: no se generó ninguna póliza.', 'warning');
         return;
       }
+      // Each line goes to the cent, as the journal shows it, and what the rounding leaves stays in the expense: a line
+      // rounded apart from the others left the debits a cent over the credit.
+      const total = centsText(item.total);
+      const iva = centsText(item.iva_desglosado ?? 0);
+      const base = minus(total, iva);
+      if ([iva, base].some((amount) => toCents(amount)! < 0n)) {
+        notify('El IVA del documento no cabe en su total: no se generó ninguna póliza.', 'warning');
+        return;
+      }
+      // The entry of a purchase is of an invoice with its day, its currency and an amount, and IVA goes to one account or
+      // another by its method. None of them is supposed when the document does not say it.
+      const missing = [
+        !item.fecha && 'su fecha',
+        !item.moneda && 'su moneda',
+        !item.tipo_comprobante && 'su tipo',
+        isPositive(iva) && !item.metodo_pago && 'si se paga en una exhibición o en parcialidades (PUE o PPD)',
+      ].filter(Boolean);
+      if (missing.length > 0) {
+        notify(`El documento no informa ${missing.join(', ')}: no se generó ninguna póliza.`, 'warning');
+        return;
+      }
+      if (item.xml_raw && item.tipo_comprobante !== 'I') {
+        notify('La demostración sólo tiene póliza para un CFDI de ingreso: no se generó ninguna póliza.', 'warning');
+        return;
+      }
       // Only IVA has an account here. What the document transfers of another tax, does not tell apart, withholds or
       // charges for a state goes to none: which one is a matter of criterion, so it is not simulated (MNE-001-1440).
       const states = (amount: Amount | undefined) => amount !== undefined && toCents(amount) !== 0n;
@@ -1700,23 +1725,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
       // Without a stated tax, the entry has none: the whole total goes to the expense.
-      const iva = item.iva_desglosado ?? 0;
-      const base = minus(item.total, iva);
       const ivaAcc = item.metodo_pago === 'PUE' ? { code: '1180-01', name: 'IVA Acreditable Pagado' } : { code: '1190-01', name: 'IVA Pendiente de Acreditar (PPD)' };
       const je: JournalEntry = {
         id: `je-cfdi-${Date.now()}`,
         entry_number: `POL-CFDI-${String(journalEntries.length + 1).padStart(3, '0')}`,
         entry_date: item.fecha,
-        description: `CFDI ${item.uuid.slice(0, 8) || 'sin UUID'} · ${item.emisor_nombre} (${item.metodo_pago})`,
+        description: `CFDI ${item.uuid.slice(0, 8) || 'sin UUID'} · ${item.emisor_nombre || item.emisor_rfc || 'emisor no informado'} (${item.metodo_pago || 'método no informado'})`,
         status: 'posted',
         source: 'cfdi',
-        total_debit: item.total,
-        total_credit: item.total,
+        total_debit: total,
+        total_credit: total,
         currency_code: item.moneda,
         lines: [
           { account_code: '6015-01', account_name: 'Servicios Tecnológicos y Nube', debit: base, credit: 0 },
           ...(isPositive(iva) ? [{ account_code: ivaAcc.code, account_name: ivaAcc.name, debit: iva, credit: 0 }] : []),
-          { account_code: '2010-01', account_name: 'Proveedores Nacionales (Control CxP)', debit: 0, credit: item.total },
+          { account_code: '2010-01', account_name: 'Proveedores Nacionales (Control CxP)', debit: 0, credit: total },
         ],
       };
       setJournalEntries((prev) => [je, ...prev]);

@@ -38,7 +38,7 @@ import { useDocumentView } from '@/utils/document-view';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
 import { awaitsApproval, isToBeProcessed, statesOf } from '@/utils/states';
 
-const SAMPLE_CFDI_XML = `<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" TipoDeComprobante="I" MetodoPago="PPD" SubTotal="15000.00" Total="17400.00" Moneda="MXN">
+const SAMPLE_CFDI_XML = `<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Fecha="2026-12-22T10:00:00" TipoDeComprobante="I" MetodoPago="PPD" SubTotal="15000.00" Total="17400.00" Moneda="MXN">
   <cfdi:Emisor Rfc="NAZ190510H41" Nombre="Nube Azteca S.A. de C.V." />
   <cfdi:Impuestos TotalImpuestosTrasladados="2400.00">
     <cfdi:Traslados>
