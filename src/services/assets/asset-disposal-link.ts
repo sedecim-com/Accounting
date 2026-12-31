@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { atMinorUnit } from '../fx/conversion.js';
+import { requireProvenCharges } from '../accruals/instalment-state.js';
 import { LIVE_ROW } from './depreciation.js';
 
 // ============================================================
@@ -123,6 +124,10 @@ interface ApprovedDisposal {
  * cost leaves its account whole, and the accumulated depreciation cancelled
  * is the sum of the live rows plus the opening one (MNE-001-886). A month posted after the draft was proposed
  * makes it stale, and the approval rolls back: reject it and dispose again.
+ * An entry put back meanwhile that no row records leaves that sum as it was,
+ * so the proof the proposal asked for is asked again (MNE-001-1433). The
+ * approval locks the asset before (`draft-service`), so this reads what the
+ * reversal it waited for left.
  * A correction may move the gain or the loss, not the proceeds: what was
  * received, on the account it was charged to, is a fact of the sale; nor the
  * VAT its CFDI transferred. A sale linked to its CFDI closes that CFDI's
@@ -145,6 +150,7 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
   );
   const asset = locked.rows[0];
   if (!asset) throw new NotFoundError('Asset', d.assetId);
+  await requireProvenCharges(client, 'depreciation', d.entityId, d.assetId);
 
   const sum = (code: string, side: 'debit' | 'credit') =>
     d.approved.lines.filter((l) => l.account_code === code).reduce((s, l) => s.plus(l[side] ?? 0), new Decimal(0));

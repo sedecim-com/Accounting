@@ -6,7 +6,8 @@ import { createDraft, type DraftPayload } from '../../ai/draft-service.js';
 import { entryStands } from '../accruals/prepaid-service.js';
 import { ivaDelDesglose } from '../sat/diot/index.js';
 import { buildIvaWorkpaper, type Proration } from './iva-workpaper.js';
-import { destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER } from './credit-destination.js';
+import { destinationLinesOfBills } from './credit-destination.js';
+import { IVA_PRORATION_CLOSE_PRODUCER } from './iva-settlement-link.js';
 
 // ============================================================
 // DECISION REVIEW #1516 · THE CLOSE DRAFT THAT TAKES THE NON-CREDITABLE VAT

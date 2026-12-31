@@ -265,6 +265,8 @@ export const EN = {
     'Entry {entry} is not reversed: it would put back {original}, whose month was run again after it was reversed. The schedule remembers only the later entry, so the month could be posted twice. Put back that later entry (reverse its reversal) or run the month again. Nothing was written.',
   'error.MONTH_NOT_PUT_BACK.cancelled':
     'Entry {entry} is not reversed: it would put back {original}, an instalment of a schedule cancelled since, and what the schedule had left, that month included, already went out with the cancellation. Nothing was written.',
+  'error.MONTH_NOT_PUT_BACK.disposed':
+    'Entry {entry} is not reversed: it would put back {original}, the depreciation of an asset disposed of since, and the disposal cancelled only what was accumulated then. Bring the asset back first (mnemosine asset restore). Nothing was written.',
   'error.ALREADY_VOID': 'Journal entry is already voided',
   // vat-overcredit.ts
   'error.POLICY_VALUE_UNKNOWN': '{policy} = "{value}" is not a value this system knows ({known}); nothing was posted.',

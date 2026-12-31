@@ -993,7 +993,8 @@ export interface DeferredRevenueBacking {
  * ledger does not hold it, the schedule has nothing to back, and nothing
  * recognized before it is backed either. That recognition stays apart in the
  * box: credited in period 13 and recognized in December, December's ledger
- * holds a debit no schedule explains.
+ * holds a debit no schedule explains. The same of a credit reversed in the
+ * period and put back after it: the ledger of the period does not hold it.
  * A recognition or a credit that was reversed is read at the same cut
  * (`ledgerHoldsEntrySql`), not as it stands today: recognized in December and
  * reversed in period 13, December's ledger still holds the recognition, so its

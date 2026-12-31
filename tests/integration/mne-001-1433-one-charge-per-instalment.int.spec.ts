@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Command } from 'commander';
 import type pg from 'pg';
 import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
+import { approveDraft } from '../../src/ai/draft-service.js';
 import { registerDeferredRevenueCommand } from '../../src/cli/deferred-revenue-command.js';
 import { registerPrepaidCommand } from '../../src/cli/prepaid-command.js';
 import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
@@ -14,6 +15,7 @@ import { createFiscalYear } from '../../src/services/accounting/fiscal-calendar-
 import { getPeriodCloseStatus } from '../../src/services/accounting/period-close.js';
 import { createJournalEntry, drainAttestations, reverseJournalEntry, reverseWithinTransaction } from '../../src/services/accounting/posting.js';
 import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
+import { restoreDisposedAsset } from '../../src/services/assets/asset-restore.js';
 import { crearActivo } from '../../src/services/assets/asset-service.js';
 import { planDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
 import { runMonthlyDepreciation } from '../../src/services/assets/depreciation.js';
@@ -351,6 +353,138 @@ describe('a chain replaced by the earlier version, after the upgrade', () => {
       expect(after.get(s.id)!.reduce((sum, e) => sum + e.sign, 0), s.name).toBe(i % 2 === 0 ? 1 : 3);
     }
     expect(await boxRows(b)).toEqual(new Map());
+  }, 300_000);
+});
+
+describe('a cancellation or a disposal proposed before an entry of its subject was put back or taken out', () => {
+  const LEAVES = '2026-01-20';
+  const keyOf = (act: Promise<unknown>): Promise<string> => act.then(() => 'approved', (e: AppError) => e.messageKey?.key ?? e.message);
+  const wait = () => new Promise((done) => { setTimeout(done, 1_500); });
+  const GONE = { prepaid: 'cancelled', deferred: 'cancelled', machine: 'disposed' } as const;
+  const STALE = {
+    prepaid: 'error.RESOURCE_ALREADY_EXISTS.accrual_schedule.cancel_draft_stale', deferred: 'error.RESOURCE_ALREADY_EXISTS.accrual_schedule.cancel_draft_stale',
+    machine: 'error.RESOURCE_ALREADY_EXISTS.asset.dispose_draft_stale',
+  } as const;
+
+  const propose = async (b: Books, s: Subject): Promise<string> => {
+    enterTenant(b.f.tenantId);
+    if (s.kind !== 'machine') {
+      const [kind, options] = s.kind === 'prepaid' ? ['prepaid_expense', {}] as const : ['deferred_revenue', { disposition: 'recognize' }] as const;
+      return (await cancelSchedule(b.f.entityId, kind, s.id, LEAVES, 'It ended', b.f.userId, options)).draft_id;
+    }
+    const { rows: [{ asset_number }] } = await query<{ asset_number: string }>('SELECT asset_number FROM fixed_assets WHERE id = $1', [s.id]);
+    return (await disposeAsset(b.f.entityId, asset_number, LEAVES, 'It ended', b.f.userId)).draft_id;
+  };
+  const approve = async (b: Books, draft: string) => {
+    enterTenant(b.f.tenantId);
+    const { rows: [{ email }] } = await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [b.f.userId]);
+    return approveDraft({
+      tenantId: b.f.tenantId, entityId: b.f.entityId, entityName: 'MNE-001-1433', currency: 'MXN', country: 'MX', accountingStandard: 'mx_nif', taxId: 'XAXX010101000',
+    }, draft, { userId: b.f.userId, email });
+  };
+  /** What a refusal must leave as it was: the draft, the subject, and every entry of the entity. */
+  const state = async (b: Books, s: Subject, draft: string) => (await query<{ draft: string; subject: string; entries: string }>(
+    `SELECT (SELECT status FROM ai_drafts WHERE id = $1) AS draft, (SELECT count(*) FROM journal_entries WHERE entity_id = $3)::text AS entries,
+            COALESCE((SELECT status FROM prepaid_expenses WHERE id = $2), (SELECT status FROM fixed_assets WHERE id = $2)) AS subject`, [draft, s.id, b.f.entityId])).rows[0];
+  /** What left the account the subject is carried on, or came to it, from its charges and its end: its whole worth and no more. */
+  const moved = async (b: Books, s: Subject, draft: string): Promise<number> => Number((await query<{ out: string }>(
+    `WITH RECURSIVE own AS (
+       SELECT id FROM journal_entries WHERE entity_id = $1 AND (source_id = $2 OR id = (SELECT journal_entry_id FROM ai_drafts WHERE id = $3))
+       UNION ALL SELECT m.id FROM own JOIN journal_entries m ON m.reverses_entry_id = own.id)
+     SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS out
+       FROM own JOIN journal_entry_lines l ON l.journal_entry_id = own.id
+      WHERE l.account_id IN (SELECT prepaid_account_id FROM prepaid_expenses WHERE id = $2 UNION ALL SELECT asset_account_id FROM fixed_assets WHERE id = $2
+        UNION ALL SELECT accumulated_depreciation_account_id FROM fixed_assets WHERE id = $2)`, [b.f.entityId, s.id, draft])).rows[0].out);
+  const WHOLE = { prepaid: -1, deferred: 1, machine: -1 } as const;
+  const subjectsOf = async (b: Books, months: number): Promise<Subject[]> => {
+    const subjects: Subject[] = [];
+    for (const kind of KINDS) subjects.push(await b.add(kind, `The ${kind}`, months));
+    expect(await run(b, '2025-12')).toEqual([]);
+    return subjects;
+  };
+  /** Charged, returned in January, charged again as the earlier version did, and that one returned in December: nothing stands. The mirror to undo. */
+  const replaced = async (b: Books, s: Subject): Promise<string> => {
+    const first = (await lastOf(b, s)).id;
+    const mirror = await mirrorAsBefore(b, first, OUT);
+    await mirrorAsBefore(b, await replaceAsBefore(b, s, first), IN);
+    return mirror;
+  };
+
+  it('put back in between, the approval is refused with the amount unchanged and names the entry; reversed, it is approved', async () => {
+    const b = await books();
+    for (const s of await subjectsOf(b, 1)) {
+      const mirror = await replaced(b, s);
+      const draft = await propose(b, s);
+      const back = await reverse(b, mirror, OUT);
+      const before = await state(b, s, draft);
+      const said: AppError = await approve(b, draft).then(() => { throw new Error(`${s.kind} was approved`); }, (e: AppError) => e);
+      expect(said.messageKey, s.kind).toMatchObject({ key: 'error.VALIDATION_ERROR.instalment_unproven', params: { entry: back.entry_number } });
+      expect(await state(b, s, draft), s.kind).toEqual(before);
+      expect(before).toMatchObject({ draft: 'pending_review' });
+      await reverse(b, back.id, String(said.messageKey?.params?.date));
+      expect(await keyOf(approve(b, draft)), s.kind).toBe('approved');
+      expect(await state(b, s, draft)).toMatchObject({ draft: 'approved', subject: GONE[s.kind] });
+      expect(await moved(b, s, draft), s.kind).toBe(1000 * WHOLE[s.kind]);
+    }
+  }, 300_000);
+
+  it('with nothing put back, the same draft is approved', async () => {
+    const b = await books();
+    for (const s of await subjectsOf(b, 1)) {
+      await replaced(b, s);
+      const draft = await propose(b, s);
+      expect(await keyOf(approve(b, draft)), s.kind).toBe('approved');
+      expect(await moved(b, s, draft), s.kind).toBe(1000 * WHOLE[s.kind]);
+    }
+  }, 300_000);
+
+  it.each(['put back', 'taken out'] as const)('%s while the approval waits for it, the approval reads it and is refused', async (how) => {
+    const b = await books();
+    for (const s of await subjectsOf(b, how === 'put back' ? 1 : 3)) {
+      const entry = how === 'put back' ? await replaced(b, s) : (await lastOf(b, s)).id;
+      const draft = await propose(b, s);
+      let approval: Promise<string> = Promise.resolve('');
+      await withTransaction(async (client) => {
+        // The reversal has the subject, and not yet the number of its entry, when the approval begins.
+        const table = s.kind === 'machine' ? 'fixed_assets' : 'prepaid_expenses';
+        await client.query(`SELECT id FROM ${table} WHERE id = $1 AND entity_id = $2 FOR UPDATE`, [s.id, b.f.entityId]);
+        approval = keyOf(approve(b, draft));
+        await wait();
+        const { rows: [e] } = await client.query<JournalEntry>('SELECT * FROM journal_entries WHERE id = $1 FOR UPDATE', [entry]);
+        await reverseWithinTransaction(client, e, b.f.userId, 'x', how === 'put back' ? OUT : IN);
+      });
+      expect(await approval, s.kind).toBe(how === 'put back' ? 'error.VALIDATION_ERROR.instalment_unproven' : STALE[s.kind]);
+      expect(await state(b, s, draft), s.kind).toMatchObject({ draft: 'pending_review' });
+    }
+  }, 300_000);
+
+  it('approved first, the entry is not put back: not after it, nor when it waited for the approval', async () => {
+    const b = await books();
+    const [atOnce, after] = [await subjectsOf(b, 1), [] as Subject[]];
+    for (const kind of KINDS) after.push(await b.add(kind, `Another ${kind}`));
+    expect(await run(b, '2025-12')).toEqual([]);
+    for (const s of [...atOnce, ...after]) {
+      const mirror = after.includes(s) ? (await reverse(b, (await lastOf(b, s)).id, IN)).id : await replaced(b, s);
+      const draft = await propose(b, s);
+      const started: Array<Promise<string>> = [];
+      if (after.includes(s)) started.push(Promise.resolve(await keyOf(approve(b, draft))), keyOf(reverse(b, mirror, OUT)));
+      else {
+        await withTransaction(async (client) => {
+          await client.query('SELECT 1 FROM entity_sequences WHERE entity_id = $1 FOR UPDATE', [b.f.entityId]);
+          started.push(keyOf(approve(b, draft)));
+          await wait();
+          started.push(keyOf(reverse(b, mirror, OUT)));
+          await wait();
+        });
+      }
+      expect(await Promise.all(started), s.name).toEqual(['approved', `error.MONTH_NOT_PUT_BACK.${GONE[s.kind]}`]);
+      expect(await moved(b, s, draft), s.name).toBe(1000 * WHOLE[s.kind]);
+      // An asset brought back takes its instalment back too.
+      if (s.kind !== 'machine') continue;
+      const { rows: [{ asset_number }] } = await query<{ asset_number: string }>('SELECT asset_number FROM fixed_assets WHERE id = $1', [s.id]);
+      await restoreDisposedAsset(b.f.entityId, asset_number, 'Back in use', b.f.userId);
+      expect(await keyOf(reverse(b, mirror, OUT)), s.name).toBe('approved');
+    }
   }, 300_000);
 });
 

@@ -445,6 +445,7 @@ describe('reverseJournalEntry · NIF B-1', () => {
     responde: { rows: [{ id: ID.cuentaA, entry_number: 'JE-2026-00001', source_type: 'depreciation', source_id: ASSET, fiscal_period_id: 'p-1', mirrors: 0, ...first }] },
   });
   const LOCK: ReglaConsulta = { cuando: /FROM fixed_assets .* FOR UPDATE/, responde: { rows: [] } };
+  const disposed = (yes: boolean): ReglaConsulta => ({ cuando: /FROM fixed_assets .*status = 'disposed'/, responde: { rows: yes ? [{ one: 1 }] : [] } });
   const root = (over: Record<string, unknown> = {}) => ({
     subject: ASSET, id: ID.cuentaA, of_month: true, recorded: true, stands: false, net: 0,
     month_end: '2026-03-31', day_after: '2026-04-01', entry: 'JE-2026-00007', entry_date: '2026-03-31', ...over,
@@ -462,7 +463,7 @@ describe('reverseJournalEntry · NIF B-1', () => {
 
   it('MNE-001-1433 · the reversal of its mirror refreshes the same card: the mirror names no source, the entry it undid does', async () => {
     const mirror = asientoFalso({ status: 'posted', is_reversal: true, reverses_entry_id: ID.cuentaA } as Partial<JournalEntry>);
-    const cf = (arnes.actual = reglasReversa(mirror, undefined, [chain({ mirrors: 1 }), LOCK, entries(root())]));
+    const cf = (arnes.actual = reglasReversa(mirror, undefined, [chain({ mirrors: 1 }), LOCK, entries(root()), disposed(false)]));
     await reverseJournalEntry(ID.asiento, ID.usuario);
     expect(cf.coincidencias(/WITH RECURSIVE chain/)[0].params).toEqual([ID.asiento, ID.entidad]);
     expect(refreshAssetCard.mock.calls).toEqual([[cf.client, ID.entidad, ASSET]]);
@@ -481,6 +482,14 @@ describe('reverseJournalEntry · NIF B-1', () => {
       });
       expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries/)).toHaveLength(0);
     });
+
+  it("MNE-001-1433 · the mirror of a run's entry is not reversed when the asset was disposed of since: refused by key, and nothing is written", async () => {
+    const mirror = asientoFalso({ status: 'posted', is_reversal: true, reverses_entry_id: ID.cuentaA } as Partial<JournalEntry>);
+    const cf = (arnes.actual = reglasReversa(mirror, undefined, [chain({ mirrors: 1 }), LOCK, entries(root()), disposed(true)]));
+    await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toMatchObject({ code: 'MONTH_NOT_PUT_BACK', messageKey: { key: 'error.MONTH_NOT_PUT_BACK.disposed' } });
+    expect(cf.coincidencias(/status = 'disposed'/).map((q) => q.params)).toEqual([[ASSET, ID.entidad]]);
+    expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries/)).toHaveLength(0);
+  });
 
   it('MNE-001-646 · a card that was not refreshed refuses the reversal', async () => {
     refreshAssetCard.mockResolvedValue(0);

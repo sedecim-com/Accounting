@@ -19,11 +19,12 @@ import { requirePtuRunTies } from '../services/payroll/mx/ptu-run.js';
 import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-link.js';
 import { yearEndCountPeriodOfDraft } from '../services/inventory/year-end-count-link.js';
 import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../services/assets/asset-disposal-link.js';
+import { lockMonthOf } from '../services/accruals/month-lock.js';
 import { closeCancelledSchedule, scheduleOfCancellationDraft } from '../services/accruals/schedule-cancellation-link.js';
 import { itemOfRecostDraft, settleApprovedRecost, type RecostLine } from '../services/inventory/movement-ledger.js';
 import { itemOfCountDraft, settleApprovedCount, type CountedUnits } from '../services/inventory/count-link.js';
 import { itemOfNrvDraft, settleApprovedNrv, type CapturedNrv } from '../services/inventory/nrv-link.js';
-import { IVA_SETTLEMENT_SOURCE, isIvaSettlementDraft } from '../services/fiscal/iva-settlement-link.js';
+import { IVA_SETTLEMENT_SOURCE, isIvaSettlementDraft, refuseMonthInLedger } from '../services/fiscal/iva-settlement-link.js';
 import {
   sujetoAutenticado,
   decidirSujeto,
@@ -918,6 +919,15 @@ async function approveDraftInternal(
     // the pay run's) posts sourced `iva_settlement`, which the IVA paper's
     // tie-outs leave out: the entry empties 2120 and 1130 by design.
     const ivaSettlement = isIvaSettlementDraft(draft);
+    await refuseMonthInLedger(client, { tenantId: ctx.tenantId, entityId: ctx.entityId }, draft);
+
+    // CONTRACT (MNE-001-1433): the asset or the schedule this draft ends is
+    // locked before the entry takes its number, in the order a run and a
+    // reversal take the two. The other way round each waits for the other, and
+    // the database ends one of them with an error that says nothing.
+    const cancelledScheduleId = scheduleOfCancellationDraft(draft);
+    if (disposedAssetId) await lockMonthOf(client, 'depreciation', disposedAssetId, ctx.entityId);
+    if (cancelledScheduleId) await lockMonthOf(client, 'prepaid_amortization', cancelledScheduleId, ctx.entityId);
 
     const entry = await createJournalEntry(
       ctx.entityId,
@@ -960,7 +970,6 @@ async function approveDraftInternal(
     }
     // MNE-001-888: a cancellation draft (read from the STORED payload, as the
     // disposal's) leaves its schedule `cancelled` in this same transaction.
-    const cancelledScheduleId = scheduleOfCancellationDraft(draft);
     if (cancelledScheduleId) {
       await closeCancelledSchedule(client, {
         scheduleId: cancelledScheduleId, tenantId: ctx.tenantId, entityId: ctx.entityId, userId: reviewer.userId,

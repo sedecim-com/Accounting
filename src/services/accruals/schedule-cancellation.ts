@@ -5,13 +5,13 @@ import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import { isRealCalendarDate } from '../../utils/calendar-date.js';
 import { createDraft } from '../../ai/draft-service.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
-import { requireProvenCharges } from './instalment-state.js';
 import { RENGLON_VIGENTE, type PrepaidKind } from './prepaid-service.js';
 import {
   SCHEDULE_CANCELLATION_PRODUCER,
   cancellationReference,
   cancellationRemainder,
   lockSchedule,
+  requireProvenSchedule,
 } from './schedule-cancellation-link.js';
 
 // ============================================================
@@ -135,8 +135,7 @@ export async function cancelSchedule(
     }
     const name = { schedule: s.description };
     if (s.status === 'cancelled') refuse('cancel_already_cancelled', name);
-    // CONTRACT (MNE-001-1433): the remainder is the total less the rows, so an entry no row records would go out twice.
-    await requireProvenCharges(client, kind === 'deferred_revenue' ? 'deferred_revenue_recognition' : 'prepaid_amortization', entityId, s.id);
+    await requireProvenSchedule(client, entityId, s);
     const remainder = cancellationRemainder(s.total, s.posted);
     if (remainder.isZero()) refuse('cancel_nothing_left', { ...name, total: new Decimal(s.total).toFixed(2) });
 

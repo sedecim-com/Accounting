@@ -182,6 +182,22 @@ describe('filing post --form iva proposes March as a draft, and a person posts i
       }
     }
   });
+
+  it('proposed again and its first entry put back before the approval, the month is not settled twice (MNE-001-1433)', async () => {
+    const { draftId } = await draftIvaSettlement(scope(), '2026-03');
+    const { rows: [{ id: last }] } = await query<{ id: string }>(
+      `SELECT id FROM journal_entries WHERE entity_id = $1 AND entry_date = '2026-03-31' AND reverses_entry_id IS NOT NULL AND reversed_by_entry_id IS NULL
+        ORDER BY entry_number COLLATE "C" DESC LIMIT 1`, [f.entityId]
+    );
+    const back = await reverseJournalEntry(last, f.userId, { reason: 'spec', reversalDate: '2026-03-31' });
+    const approve = async () => approveDraft(await resolveEntity(f.entityId), draftId, await resolveReviewer(f.tenantId, email), 'spec');
+    expect((await refused(approve())).messageKey).toMatchObject({ key: 'fiscal.iva_settlement.already_posted', params: { month: '2026-03' } });
+    expect(await balance('2122', '2026-03-31')).toBe('-6400.00');
+    // Taken out again, the same draft settles it once.
+    await reverseJournalEntry(back.id, f.userId, { reason: 'spec', reversalDate: '2026-03-31' });
+    await approve();
+    expect([await balance('2120', '2026-03-31'), await balance('1130', '2026-03-31'), await balance('2122', '2026-03-31')]).toEqual(['0.00', '0.00', '-6400.00']);
+  });
 });
 
 describe('tax_settlement_entry_date = filing_date dates it the day the return was filed', () => {

@@ -16,7 +16,8 @@ import { SCHEDULE_CANCELLATION_PRODUCER, cancellationReference } from './schedul
 // once more. So that reversal is refused before it writes, whatever door it
 // comes from; the entry of the later run can be put back, or the month run.
 // The same when another entry holds the month, or when the schedule was
-// cancelled and what it had left went out with the cancellation.
+// cancelled and what it had left went out with the cancellation; and when the
+// asset was disposed of, with the depreciation it had then.
 //
 // An entry its month still holds, returned by a later date, or holds with the
 // wrong sign, is put back even with its row gone: until that entry is reversed
@@ -59,7 +60,7 @@ export async function refuseReturnOfReplacedInstalment(client: pg.PoolClient, en
   // One entry of the benefit accrual is of many employees: the ones of its rows, or any when a row is missing.
   const others = roots.filter((r) => r.of_month && r.id !== first.id &&
     (!whole || r.subject === first.source_id || own.some((o) => o.subject === r.subject)));
-  const refuse = (why: 'posted_again' | 'cancelled'): never => {
+  const refuse = (why: 'posted_again' | 'cancelled' | 'disposed'): never => {
     throw new AccountingError('MONTH_NOT_PUT_BACK', {
       key: `error.MONTH_NOT_PUT_BACK.${why}`,
       params: { entry: entry.entry_number, original: first.entry_number },
@@ -67,6 +68,12 @@ export async function refuseReturnOfReplacedInstalment(client: pg.PoolClient, en
   };
   const heldApart = own.some((r) => r.net !== 0);
   if (others.some((r) => r.stands) || (!heldApart && (!whole || others.some((r) => r.net > 0)))) refuse('posted_again');
+  if (run.table === 'depreciation_schedules') {
+    const disposed = await client.query(
+      `SELECT 1 FROM fixed_assets WHERE id = $1 AND entity_id = $2 AND status = 'disposed'`, [first.source_id, entry.entity_id]
+    );
+    if (disposed.rows.length > 0) refuse('disposed');
+  }
   if (run.table !== 'prepaid_amortization_schedules') return;
   const cancelled = await client.query(
     `SELECT 1 FROM prepaid_expenses pe

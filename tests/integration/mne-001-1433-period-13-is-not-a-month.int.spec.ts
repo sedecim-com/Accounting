@@ -803,6 +803,107 @@ describe('a deferred revenue whose recognition or credit was reversed, at each c
   }, 240_000);
 });
 
+describe('a deferred revenue whose credit a later date put back, or any other history of its credit and its recognition', () => {
+  // Where an act is booked: December, period 13 (the same day) or January 10. The first act is the entry, the rest its chain of reversals.
+  type Place = 'D' | 'T' | 'J';
+  const CUTS = { D: ['D'], T: ['D', 'T'], J: ['D', 'T', 'J'] } as const;
+  type Cut = keyof typeof CUTS;
+  const chains = (acts: number): string[] =>
+    acts === 1 ? ['D', 'T'] : chains(acts - 1).flatMap((c) => (c.length === acts - 1 ? [c, `${c}D`, `${c}T`, `${c}J`] : [c]));
+  const entries = (history: string): Array<{ at: Place; sign: number }> => [...history].map((at, i) => ({ at: at as Place, sign: i % 2 === 0 ? 1 : -1 }));
+  const held = (history: string, cut: Cut): number =>
+    entries(history).filter((e) => (CUTS[cut] as readonly string[]).includes(e.at)).reduce((sum, e) => sum + e.sign, 0);
+  const of = (ledger: number, scheduled: number): string[] => [ledger.toFixed(4), scheduled.toFixed(4)];
+
+  // [credit, recognition, at December, at period 13, at January], by hand. A service of 1,000.00.
+  const BY_HAND = [
+    // Reversed in December and put back on January 10. Recognized in December, its ledger holds 1,000.00 of DEBIT: the
+    // recognition with no credit. It is a difference, and it is said, as when the recognition comes before its credit.
+    ['DDJ', 'D', of(-1000, 0), of(-1000, 0), of(0, 0)],
+    // Not recognized, December holds nothing and its schedule asks for nothing.
+    ['DDJ', '', of(0, 0), of(0, 0), of(1000, 1000)],
+    // Put back inside December, there is nothing to say.
+    ['DDD', 'D', of(0, 0), of(0, 0), of(0, 0)],
+    ['DDD', '', of(1000, 1000), of(1000, 1000), of(1000, 1000)],
+    // Never put back, its schedule has to be cancelled, and every cut says it.
+    ['DD', '', of(0, 1000), of(0, 1000), of(0, 1000)],
+    ['DDJJ', '', of(0, 1000), of(0, 1000), of(0, 1000)],
+  ] as const;
+
+  it('each cut compares what its ledger holds with what its schedule still owes there, and only an unexplained balance is said', async () => {
+    const b = await books('MX');
+    const { f } = b;
+    enterTenant(f.tenantId);
+    // Every history of up to four acts of the credit, each with three of the recognition; the ones by hand first.
+    const recognitions = ['', ...chains(4)];
+    const cases: Array<readonly [string, string]> = [
+      ...BY_HAND.map(([credit, recognition]) => [credit, recognition] as const),
+      ...chains(4).flatMap((credit, i) => ['', 'D', recognitions[(i * 7 + 2) % recognitions.length]].map((r) => [credit, r] as const)),
+    ];
+    const book = { D: b.periods.get(12)!, T: b.periods.get(13)!, J: f.periodos[1] };
+    // A liability for each one, so no history hides behind another.
+    const accounts = (await query<{ id: string }>(
+      `INSERT INTO accounts (code, name, account_type, fs_category, normal_balance, entity_id, created_by)
+       SELECT '2999-' || lpad(n::text, 4, '0'), 'Service ' || n, 'liability', 'current_liabilities', 'credit', $1, $2 FROM generate_series(1, $3::int) n RETURNING id`,
+      [f.entityId, f.userId, cases.length])).rows.map((r) => r.id);
+    await withTransaction(async (client) => {
+      const chain = async (history: string, debit: string, credit: string): Promise<string | null> => {
+        let first: string | null = null;
+        let last: string | null = null;
+        for (const { at, sign } of entries(history)) {
+          const [dr, cr] = sign === 1 ? [debit, credit] : [credit, debit];
+          const entry = await createJournalEntry(f.entityId, at === 'J' ? '2026-01-10' : '2025-12-31', JournalEntryType.STANDARD, history, [
+            { account_id: dr, debit_amount: '1000.0000', credit_amount: null, description: 'x' },
+            { account_id: cr, debit_amount: null, credit_amount: '1000.0000', description: 'x' },
+          ], f.userId, { autoPost: true, client, fiscalPeriodId: book[at], ...(last ? { isReversal: true, reversesEntryId: last } : {}) });
+          if (last) await client.query('UPDATE journal_entries SET reversed_by_entry_id = $1 WHERE id = $2 AND entity_id = $3', [entry.id, last, f.entityId]);
+          first ??= entry.id;
+          last = entry.id;
+        }
+        return first;
+      };
+      for (const [i, [credit, recognition]] of cases.entries()) {
+        const id = accounts[i];
+        const origin = await chain(credit, f.roles.banco, id);
+        const { rows: [{ id: schedule }] } = await client.query<{ id: string }>(
+          `INSERT INTO prepaid_expenses (entity_id, kind, description, total_amount, coverage_start_date, coverage_end_date,
+             prepaid_account_id, expense_account_id, amortization_convention, origin, created_by, source_journal_entry_id)
+           VALUES ($1, 'deferred_revenue', $2, 1000, '2025-12-01', '2025-12-31', $3, $4, 'meses_completos', 'manual', $5, $6) RETURNING id`,
+          [f.entityId, `Service ${i}`, id, f.roles.ingreso, f.userId, origin]);
+        const recognized = await chain(recognition, id, f.roles.ingreso);
+        if (recognized) {
+          await client.query(
+            `INSERT INTO prepaid_amortization_schedules (entity_id, prepaid_expense_id, fiscal_period_id, amortization_date, period_index, days_covered,
+               amortization_amount, accumulated_amortization, remaining_balance, is_posted, journal_entry_id)
+             VALUES ($1, $2, $3, '2025-12-31', 0, 31, 1000, 1000, 0, true, $4)`, [f.entityId, schedule, book[recognition[0] as Place], recognized]);
+        }
+      }
+    });
+
+    enterTenant(f.tenantId);
+    for (const [cut, end] of [['D', '2025-12-31'], ['T', '2025-12-31'], ['J', '2026-01-31']] as const) {
+      const backing = new Map((await deferredRevenueBacking(f.entityId, { id: book[cut], end })).map((x) => [x.accountId, [x.ledger, x.scheduled]]));
+      for (const [i, row] of BY_HAND.entries()) expect(backing.get(accounts[i]), `${row[0]}/${row[1]} at ${cut}`).toEqual(row[cut === 'D' ? 2 : cut === 'T' ? 3 : 4]);
+      for (const [i, [credit, recognition]] of cases.entries()) {
+        const say = `credit ${credit}, recognition ${recognition || 'none'}, at ${cut}`;
+        const [ledger, scheduled] = backing.get(accounts[i])!;
+        const [c, r] = [held(credit, cut), held(recognition, cut)];
+        expect(Number(ledger), say).toBe(1000 * (c - r));
+        // The oracle: what a person says of those two figures, without the schedule. A credit that is there, or that is not
+        // there yet, explains itself; so does one with its recognition. The recognition with no credit does not, nor a credit gone for good.
+        const arrived = (CUTS[cut] as readonly string[]).includes(credit[0]);
+        const goneForGood = arrived && c === 0 && credit.length % 2 === 0;
+        if (c === 1 && (r === 0 || r === 1)) expect(scheduled, say).toBe(ledger);
+        if (c === 0 && r === 0) expect(scheduled === ledger, say).toBe(!goneForGood);
+        if (c === 0 && r === 1) expect(scheduled, say).not.toBe(ledger);
+      }
+    }
+    const said = await explainCloseCheck(f.entityId, book.D, 'deferred-revenue-recognized', { limit: 10_000 });
+    const apart = new Set(said.renglones.map((x) => x.account_id));
+    expect(BY_HAND.map((_, i) => apart.has(accounts[i]))).toEqual([true, false, false, false, true, true]);
+  }, 600_000);
+});
+
 describe('a deferred revenue cancelled while December is still open', () => {
   it('cancelled in January, December still holds its liability and its schedule; cancelled in December, neither', async () => {
     const b = await books('MX');

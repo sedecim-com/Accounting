@@ -1,5 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
+import { ConflictError } from '../../utils/errors.js';
+import { entryStands } from '../accruals/prepaid-service.js';
 import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
 import type { RangoDelMes } from '../sat/diot/index.js';
 
@@ -24,6 +26,12 @@ import type { RangoDelMes } from '../sat/diot/index.js';
 /** What `ai_drafts.ai_model` says produced the draft. The agent cannot set it. */
 export const IVA_SETTLEMENT_PRODUCER = 'mnemosine/iva-settlement';
 
+/**
+ * Who writes the close draft of the proportion (`ai_drafts.ai_model`, persisted); see `iva-proration-close.ts`.
+ * Here because the approval reads it, and what reads the VAT of each document cannot load before `draft-service`.
+ */
+export const IVA_PRORATION_CLOSE_PRODUCER = 'mnemosine/iva-proration-close';
+
 /** CONTRACT: the `journal_entries.source_type` of an approved IVA determination. Persisted: never rename it. */
 export const IVA_SETTLEMENT_SOURCE = 'iva_settlement';
 
@@ -38,6 +46,31 @@ const REFERENCE_RE = /^iva-settlement:\d{4}-(0[1-9]|1[0-2])$/;
  */
 export function isIvaSettlementDraft(draft: { ai_model: string; payload: { reference?: string } }): boolean {
   return draft.ai_model === IVA_SETTLEMENT_PRODUCER && REFERENCE_RE.test(draft.payload.reference ?? '');
+}
+
+/**
+ * CONTRACT (MNE-001-1433): the approval of a VAT draft of a month, its
+ * determination or the close of its proportion, asks again what the proposal
+ * asked: whether an earlier one of the same month stands. Its reversal may have
+ * been reversed since, and the two would settle the month twice.
+ */
+export async function refuseMonthInLedger(
+  client: pg.PoolClient,
+  scope: { tenantId: string; entityId: string },
+  draft: { id: string; ai_model: string; payload: { reference?: string } }
+): Promise<void> {
+  const key = draft.ai_model === IVA_SETTLEMENT_PRODUCER ? 'fiscal.iva_settlement.already_posted'
+    : draft.ai_model === IVA_PRORATION_CLOSE_PRODUCER ? 'fiscal.iva_proration_close.already_posted' : null;
+  if (!key || !draft.payload.reference) return;
+  const { rows } = await client.query<{ entry: string }>(
+    `SELECT je.entry_number AS entry
+       FROM ai_drafts d JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = d.entity_id
+      WHERE d.tenant_id = $1 AND d.entity_id = $2 AND d.ai_model = $3 AND d.payload->>'reference' = $4
+        AND d.status = 'approved' AND d.id <> $5 AND ${entryStands('je')}
+      ORDER BY d.created_at LIMIT 1`,
+    [scope.tenantId, scope.entityId, draft.ai_model, draft.payload.reference, draft.id]
+  );
+  if (rows[0]) throw new ConflictError({ key, params: { entry: rows[0].entry, month: draft.payload.reference.slice(-7) } });
 }
 
 /**

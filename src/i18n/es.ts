@@ -207,6 +207,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La póliza {entry} no se reversa: devolvería la {original}, cuyo mes se corrió otra vez después de reversarla. El calendario sólo recuerda la póliza posterior, así que el mes podría quedar contabilizado dos veces. Devuelve esa póliza posterior (reversa su reversa) o corre el mes otra vez. No se escribió nada.',
   'error.MONTH_NOT_PUT_BACK.cancelled':
     'La póliza {entry} no se reversa: devolvería la {original}, una cuota de un calendario que se canceló después, y lo que al calendario le quedaba, incluido ese mes, ya salió con la cancelación. No se escribió nada.',
+  'error.MONTH_NOT_PUT_BACK.disposed':
+    'La póliza {entry} no se reversa: devolvería la {original}, la depreciación de un activo que se dio de baja después, y la baja sólo canceló lo acumulado hasta entonces. Primero devuelve el activo (mnemosine asset restore). No se escribió nada.',
   'error.ALREADY_VOID': 'La póliza ya está anulada',
   'error.POLICY_VALUE_UNKNOWN': '{policy} = "{value}" no es un valor que este sistema conozca ({known}); no se aplicó nada.',
   // MNE-001-956; see en.ts

@@ -10,7 +10,7 @@ import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { setAccountGovernance } from '../../src/services/accounting/account-service.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { draftIvaProrationClose, ivaProrationCloseReference, planIvaProrationClose } from '../../src/services/fiscal/iva-proration-close.js';
-import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
+import { approveDraft, rejectDraft, resolveReviewer } from '../../src/ai/draft-service.js';
 import { resolveEntity } from '../../src/ai/context.js';
 import { textIn } from '../../src/utils/errors.js';
 
@@ -208,8 +208,13 @@ describe('the close draft takes the non-creditable VAT out of 1130, to the expen
     );
     const mirror = await reverseJournalEntry(close.id, f.userId, { reason: 'spec', reversalDate: '2026-05-31' });
     expect((await planIvaProrationClose(scope(), '2026-05')).payload.lines.length).toBeGreaterThan(0);
+    const { draftId } = await draftIvaProrationClose(scope(), { month: '2026-05', reason: 'again' });
     await reverseJournalEntry(mirror.id, f.userId, { reason: 'spec', reversalDate: '2026-05-31' });
+    // The draft proposed in between is not approved either: it would take the same VAT out of 1130 again.
+    expect((await refused(approveDraft(await resolveEntity(f.entityId), draftId, await resolveReviewer(f.tenantId, email), 'spec'))).messageKey)
+      .toMatchObject({ key: 'fiscal.iva_proration_close.already_posted', params: { month: '2026-05' } });
     expect(await movedInMay('1130')).toBe('22400.00');
+    await rejectDraft(await resolveEntity(f.entityId), draftId, await resolveReviewer(f.tenantId, email), 'spec');
     expect((await refused(planIvaProrationClose(scope(), '2026-05'))).messageKey?.key).toBe('fiscal.iva_proration_close.already_posted');
   });
 

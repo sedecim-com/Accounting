@@ -622,6 +622,11 @@ provides:
     # A month whose charge a later date reversed is no longer posted again by these runs nor by `payroll accrue`:
     # the month still holds it. Where the charge cannot be proven, the runs and their previews (exit code 4), the
     # cancellation of the schedule and `asset dispose` answer VALIDATION_ERROR and name the entry to reverse.
+    # The approval of those two drafts asks for the same proof again, and answers the same: an entry put back after
+    # the draft was proposed leaves its amount as it was, and used to be approved. The approval of a VAT draft of a
+    # month (`filing post --form iva`, the close of the proration) answers 409 RESOURCE_ALREADY_EXISTS when an earlier
+    # one of that month was put back meanwhile. MONTH_NOT_PUT_BACK is also the answer for the depreciation of an
+    # asset disposed of since; `asset restore` comes first.
     # `depreciation run` gains the motive `unproven_charge`.
     # Nothing posted before is touched. Rollback: revert the commit;
     # nothing is migrated.
