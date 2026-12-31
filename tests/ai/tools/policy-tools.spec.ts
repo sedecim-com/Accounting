@@ -164,6 +164,8 @@ async function detail(keys: string[]): Promise<PolicyDetail> {
 }
 
 const UMBRAL_KEY = ['umbral_capitalizacion_mxn'];
+/** The key only its own option answers (MNE-001-1307). */
+const NORM_CLOSED_KEY = 'withheld_vat_credit_month';
 
 beforeEach(() => mockQuery.mockReset());
 
@@ -240,6 +242,28 @@ describe('contestada vs sin contestar: la diferencia que hace todo el tramo', ()
     expect(p.answered_value).toBe('5000');
     expect(p.notes).toBe('Acordado en junta');
     expect(panel.unanswered).toEqual([]);
+  });
+
+  it('MNE-001-1307 · an option the panel retired travels as the one it is read as, never as the criterion to follow', async () => {
+    mockPanel([filaPanel({ key: 'withheld_vat_credit_month', status: 'resolved', resolved_value: 'payment_month' })]);
+    const p = (await leerPanel(CTX)).policies[0];
+    expect([p.status, p.value, p.answered_value]).toEqual(['answered', 'after_remittance', 'payment_month']);
+  });
+
+  it('MNE-001-1307 · where the norm closed the list, a text that is no option travels as unanswered and says why; on any other key it is still the firm\'s', async () => {
+    for (const resolved_value of ['payment_month ', 'unknown', ' after_remittance']) {
+      const row = filaPanel({ key: 'withheld_vat_credit_month', status: 'resolved', resolved_value, default_value: 'after_remittance' });
+      mockPanel([row]);
+      const p = (await detail(['withheld_vat_credit_month'])).policies[0];
+      expect([p.status, p.value, p.answered_value], resolved_value).toEqual(['unanswered', 'after_remittance', null]);
+      expect(p.answer_defect).toContain('is not an option of this key');
+      mockPanel([row]);
+      expect((await correr()).policies[0].answer_defect).toBe('resolved_but_not_an_option');
+    }
+    mockPanel([filaPanel({ key: 'withheld_vat_credit_month', status: 'resolved', resolved_value: 'after_remittance' })]);
+    expect((await leerPanel(CTX)).policies[0]).toMatchObject({ status: 'answered', answered_value: 'after_remittance', answer_defect: null });
+    mockPanel([filaPanel({ status: 'resolved', resolved_value: '7321' })]);
+    expect((await leerPanel(CTX)).policies[0]).toMatchObject({ status: 'answered', value: '7321', answer_defect: null });
   });
 
   it('una pendiente viaja con el defecto PERO marcada como no contestada', async () => {
@@ -788,11 +812,13 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
     expect(panel.policies).toHaveLength(POLICY_CATALOG.length + 40);
     expect(panel.not_listed).toBeUndefined();
     for (const p of panel.policies) {
-      expect(p.status, p.key).toBe('answered');
-      expect(p.value, p.key).toBe('si');
+      // «si» answers any key but one whose list the norm closed (MNE-001-1307).
+      const answers = p.key !== NORM_CLOSED_KEY;
+      expect(p.status, p.key).toBe(answers ? 'answered' : 'unanswered');
+      expect(p.value, p.key).toBe(answers ? 'si' : 'after_remittance');
       expect(p.has_notes, p.key).toBe(true);
     }
-    expect(panel.answered_count).toBe(panel.policies.length);
+    expect(panel.answered_count).toBe(panel.policies.length - 1);
     expect(output).not.toContain('Agreed by the partners');
     expect(output).not.toContain('"notes"');
     expect(output).not.toContain('"question"');
@@ -886,11 +912,13 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
     const panel = JSON.parse(output) as CompactPanel;
     expect(panel.policies).toHaveLength(POLICY_CATALOG.length + 40);
     expect(panel.not_listed).toBeUndefined();
-    const previews = new Set(panel.policies.map((p) => p.value.length));
+    const typed = panel.policies.filter((p) => p.key !== NORM_CLOSED_KEY);
+    expect(typed).toHaveLength(panel.policies.length - 1);
+    const previews = new Set(typed.map((p) => p.value.length));
     expect(previews.size, 'every preview is cut alike').toBe(1);
     process.stdout.write(`[MNE-001-1234] ${[...previews][0]} characters each\n`);
     expect([...previews][0]).toBeGreaterThanOrEqual(20);
-    for (const p of panel.policies) expect(p.value_trimmed, p.key).toBe(true);
+    for (const p of typed) expect(p.value_trimmed, p.key).toBe(true);
   });
 
   it('a value of up to 80 characters is never cut, however many long ones share the list', async () => {

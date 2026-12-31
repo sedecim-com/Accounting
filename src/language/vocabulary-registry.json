@@ -6893,7 +6893,7 @@
       "es": "payment_month",
       "en": null,
       "keptBecause": "identical-in-both",
-      "why": "Born in English: credited with the rest of the bill's IVA, in the month of its payment."
+      "why": "Born in English: credited with the rest of the bill's IVA, in the month of its payment. Retired by MNE-001-1307 (LIVA art. 5o. fr. IV): a stored answer is read as after_remittance."
     },
     {
       "class": "policy-key",

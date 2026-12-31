@@ -56,27 +56,26 @@ describe('checkedRemittance', () => {
   const A = { acknowledgement: 'A' };
 
   it('takes the month before the paper\'s, trimmed and as typed; December for January\'s paper; repeated, it is one statement', () => {
-    expect(checkedRemittance([{ period: ' 2026-02 ', acknowledgement: ' acuse 1/x ' }], MARCH, 'after_remittance'))
+    expect(checkedRemittance([{ period: ' 2026-02 ', acknowledgement: ' acuse 1/x ' }], MARCH))
       .toEqual({ period: '2026-02', acknowledgement: 'acuse 1/x' });
-    expect(checkedRemittance([{ period: '2026-12', ...A }], { year: 2027, month: 1 }, 'after_remittance')).toEqual({ period: '2026-12', ...A });
-    expect(checkedRemittance([{ period: '2026-02', ...A }, { period: '2026-02', ...A }], MARCH, 'after_remittance')).toEqual({ period: '2026-02', ...A });
-    expect([checkedRemittance(undefined, MARCH, 'payment_month'), checkedRemittance([], MARCH, 'after_remittance')]).toEqual([null, null]);
+    expect(checkedRemittance([{ period: '2026-12', ...A }], { year: 2027, month: 1 })).toEqual({ period: '2026-12', ...A });
+    expect(checkedRemittance([{ period: '2026-02', ...A }, { period: '2026-02', ...A }], MARCH)).toEqual({ period: '2026-02', ...A });
+    expect([checkedRemittance(undefined, MARCH), checkedRemittance([], MARCH)]).toEqual([null, null]);
   });
 
-  it('refuses any other month, naming the paper it belongs on; a blank acuse; two acuses; and any statement under payment_month', () => {
+  it('refuses any other month, naming the paper it belongs on; a blank acuse; and two acuses', () => {
     const OTHER = 'filing.workpaper.withheld_vat.remittance_other_month';
     for (const period of ['2026-01', '2026-03', '2026-04', '2025-02']) {
-      expect(key(() => checkedRemittance([{ period, ...A }], MARCH, 'after_remittance')), period).toBe(OTHER);
+      expect(key(() => checkedRemittance([{ period, ...A }], MARCH)), period).toBe(OTHER);
     }
     try {
-      checkedRemittance([{ period: '2025-12', ...A }], MARCH, 'after_remittance');
+      checkedRemittance([{ period: '2025-12', ...A }], MARCH);
     } catch (e) {
       expect((e as ValidationError).messageKey?.params).toEqual({ period: '2025-12', belongs: '2026-01', month: '2026-03', before: '2026-02' });
     }
     const INVALID = 'filing.workpaper.withheld_vat.remittance_invalid';
-    expect(key(() => checkedRemittance([{ period: '2026-02', acknowledgement: '' }], MARCH, 'after_remittance'))).toBe(INVALID);
-    expect(key(() => checkedRemittance([{ period: '2026-13', ...A }], MARCH, 'after_remittance'))).toBe(INVALID);
-    expect(key(() => checkedRemittance([{ period: '2026-02', ...A }, { period: '2026-02', acknowledgement: 'B' }], MARCH, 'after_remittance'))).toBe(INVALID);
-    expect(key(() => checkedRemittance([{ period: '2026-02', ...A }], MARCH, 'payment_month'))).toBe('filing.workpaper.withheld_vat.remittance_not_asked');
+    expect(key(() => checkedRemittance([{ period: '2026-02', acknowledgement: '' }], MARCH))).toBe(INVALID);
+    expect(key(() => checkedRemittance([{ period: '2026-13', ...A }], MARCH))).toBe(INVALID);
+    expect(key(() => checkedRemittance([{ period: '2026-02', ...A }, { period: '2026-02', acknowledgement: 'B' }], MARCH))).toBe(INVALID);
   });
 });

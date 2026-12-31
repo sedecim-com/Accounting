@@ -407,6 +407,11 @@ export interface EffectivePolicy {
   /** Which of the five links decided the value. */
   link: PolicyLink;
   /**
+   * What the row still says, answered or reopened since, when it is no option of today: one the panel retired or,
+   * where the norm closed the list (`isAnswer`), any other text. Absent otherwise.
+   */
+  retiredAnswer?: string;
+  /**
    * MNE-001-325: for a key denominated in the legal currency, the currency the
    * value is read in, the asked jurisdiction's (MXN without one). Absent on
    * every other key.
@@ -457,6 +462,38 @@ export async function getPolicy(
  */
 export function currentOption(spec: PolicySpec | undefined, value: string): string {
   return spec?.retiredOptions?.find((r) => r.retired === value)?.readAs ?? value;
+}
+
+/**
+ * The value a new answer is filed as: the current option of a retired one, or
+ * the refusal that option carries, which cites the norm that took it away.
+ * CONTRACT: `pending define` refuses such an option with VALIDATION_ERROR
+ * (MNE-001-1307: withheld_vat_credit_month = payment_month).
+ */
+export function filedOption(spec: PolicySpec | undefined, value: string): string {
+  const refusal = spec?.retiredOptions?.find((r) => r.retired === value.trim())?.refusal;
+  if (refusal) throw new ValidationError({ key: refusal, params: { policy: spec.key, value } }, 'value');
+  return currentOption(spec, value);
+}
+
+/** The options of a key whose list the norm closed: it took one away (`refusal`). Null for every other key. */
+function closedOptions(spec: PolicySpec | undefined): string[] | null {
+  return spec?.retiredOptions?.some((r) => r.refusal) ? spec.options.map((o) => o.value) : null;
+}
+
+/**
+ * Whether a value is an answer of the key. Any text is one in general: the panel files it with a note, and its reader
+ * decides. Not where the norm took an option away: that refusal would be worth nothing if the same option with a
+ * space behind it, or any other text, were filed and read as the firm's answer (MNE-001-1307).
+ */
+export function isAnswer(spec: PolicySpec | undefined, value: string): boolean {
+  return closedOptions(spec)?.includes(value) ?? true;
+}
+
+/** What a row holds when it is no option of today, retired or never one (`isAnswer`); null when it is, or holds nothing. */
+export function staleAnswer(spec: PolicySpec | undefined, held: string | null | undefined): string | null {
+  if (held === null || held === undefined) return null;
+  return currentOption(spec, held) !== held || !isAnswer(spec, held) ? held : null;
 }
 
 /** The currency an amount key is read in for a jurisdiction; nothing for any other key (MNE-001-325). */
@@ -533,12 +570,14 @@ async function readPolicy(
     : undefined;
   const spec = getPolicySpec(key);
 
-  if (row?.status === 'resolved' && row.resolved_value !== null) {
+  if (row?.status === 'resolved' && row.resolved_value !== null && isAnswer(spec, currentOption(spec, row.resolved_value))) {
     // A retired option is read as the one that replaced it (decision review #1514).
-    row.resolved_value = currentOption(spec, row.resolved_value);
+    const stored = row.resolved_value;
+    row.resolved_value = currentOption(spec, stored);
     validarDominio(spec, row.resolved_value);
     return { asked, effective: {
       key, value: row.resolved_value, defined: true,
+      ...(row.resolved_value === stored ? {} : { retiredAnswer: stored }),
       question: policyWording(row).question,
       // The reviewer's note is STATE — what someone wrote when resolving — so
       // it stays on the row.
@@ -563,8 +602,11 @@ async function readPolicy(
   const wording = policyWording(
     row ?? { key, question: key, impact: '', options: [], default_rationale: null, asked_jurisdiction: asked }
   );
+  // The row may hold what is no answer: the option the norm took away, reopened (`reopenPolicy`), or a text that never was one.
+  const last = staleAnswer(spec, row?.resolved_value);
   return { asked, effective: {
     key, value: fallback, defined: false,
+    ...(last !== null ? { retiredAnswer: last } : {}),
     question: wording.question,
     rationale: wording.defaultRationale,
     // The authority behind the value: the jurisdiction whose default
@@ -840,8 +882,8 @@ export async function resolvePolicy(
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.policy.retired', params: { policy: key } }, 'key');
   }
   const spec = getPolicySpec(key);
-  // A retired option is filed as the one that replaced it (decision review #1514).
-  value = currentOption(spec, value);
+  // A retired option is filed as the one that replaced it (decision review #1514), or refused with its norm.
+  value = filedOption(spec, value);
 
   // UNA RESPUESTA EN BLANCO NO ES UNA RESPUESTA, y hasta hoy sí lo era.
   //
@@ -867,6 +909,13 @@ export async function resolvePolicy(
   // detiene la errata en el teclado; la de `getPolicy` es la que cubre lo que
   // ya está escrito.
   validarDominio(spec, value);
+  // CONTRACT (MNE-001-1307): where the norm closed the list, a text that is not an option is refused, not filed with a note.
+  if (!isAnswer(spec, value)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.policy.not_an_option',
+      params: { policy: key, value, options: (closedOptions(spec) ?? []).join(' | ') },
+    }, 'value');
+  }
   // The zone is refused here too (#242), so a misspelt one never gets filed
   // as the firm's answer; `todayFor` refuses it again on read.
   if (key === TIME_ZONE_POLICY_KEY) assertTimeZone(value);
@@ -1007,6 +1056,11 @@ export async function dismissPolicy(
  * With an entity, only that entity's row reopens — including an answer it
  * had only inherited from the tenant: the copy is reopened and the tenant
  * row keeps governing the others.
+ *
+ * An answer the norm took away (`retiredOptions` with a `refusal`), or a text
+ * that never was an option of that key, stays on the row, pending: what was
+ * posted under it does not change because the question opens again, and its
+ * reader needs to know it until a person answers (MNE-001-1307).
  */
 export async function reopenPolicy(ctx: PolicyContext, key: string): Promise<void> {
   await ownRow(ctx, key);
@@ -1018,12 +1072,14 @@ export async function reopenPolicy(ctx: PolicyContext, key: string): Promise<voi
   }
   const r = await query(
     `UPDATE policy_decisions
-     SET status = 'pending', resolved_value = NULL, resolved_by = NULL,
+     SET status = 'pending', resolved_by = NULL,
+         resolved_value = CASE WHEN resolved_value <> ALL($5::text[]) THEN resolved_value END,
          resolved_at = NULL, updated_at = NOW()
      WHERE tenant_id = $1 AND key = $2 AND status != 'pending'
        AND entity_id IS NOT DISTINCT FROM $3::uuid
        AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $4)`,
-    [ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
+    // Null for a key whose list is open: the comparison is then null, and nothing is kept.
+    [ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null, closedOptions(getPolicySpec(key))]
   );
   if (r.rowCount === 0) {
     throw new Error(`Decision "${key}" is already pending or does not exist in ${scopeName(ctx)}`);

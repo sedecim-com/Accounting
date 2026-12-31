@@ -15,9 +15,9 @@ import { reclassRoles } from './iva-cash-basis.js';
 // LIVA art. 5o. fr. IV: the VAT withheld under art. 1o.-A may be credited in
 // the monthly return after the one that remitted it. The month's payment made
 // it creditable all the same: it moved the whole VAT of the bill from 1135 to
-// 1130. Under `withheld_vat_credit_month = after_remittance` (the default) the
-// same entry now takes the withheld share on to an account of its own (1137,
-// PARKED_WITHHELD_VAT_ROLE), where it stays until a month's determination credits it.
+// 1130. The same entry now takes the withheld share on to an account of its
+// own (1137, PARKED_WITHHELD_VAT_ROLE), where it stays until a month's
+// determination credits it.
 //
 // A PAIR OF ITS OWN, NOT A SMALLER RELEASE. The release (1135 to 1130) keeps
 // its lines, its amount and the column that stores it, because its readers
@@ -32,23 +32,45 @@ import { reclassRoles } from './iva-cash-basis.js';
 // rate of the day it is paid, which is what reached 1130.
 //
 // WHAT IS NEVER TOUCHED: a payment posted before this module. Its row says
-// NULL, its VAT is in 1130 and stays there; the paper names it.
+// NULL, its VAT is in 1130 and stays there; the paper names it. Nor one posted
+// under `payment_month`, the option the panel retired because no text of the
+// law allows it (MNE-001-1307): its row says 0 beside a release that had a cent
+// or more to park (`applicationsCreditedAtOnce`).
 // ============================================================
 
 /** The panel key. Its values are persisted: never rename them. */
 export const WITHHELD_VAT_CREDIT_MONTH_KEY = 'withheld_vat_credit_month';
 
-export type WithheldVatCreditMonth = 'after_remittance' | 'payment_month';
+/** The one option: LIVA art. 5o. fr. IV names the month. `payment_month` is retired and read as it (MNE-001-1307). */
+export type WithheldVatCreditMonth = 'after_remittance';
+
+/**
+ * What a paper prints of the key, and what the row still says when that is not its one option (null when it is, or
+ * says nothing): the retired one or any other text. No such row says that a month is settled, and the notice names it.
+ */
+export interface WithheldVatCreditMonthAnswer {
+  key: string;
+  value: WithheldVatCreditMonth;
+  defined: boolean;
+  retired: string | null;
+}
 
 export const PARKED_WITHHELD_VAT_ROLE = 'iva_retenido_por_acreditar' satisfies AccountRole;
 
-/** The reader of `withheld_vat_credit_month`: any value but `payment_month` reads as the default. */
+/**
+ * True for an application written before the ledger parked anything (migration 410): its row cannot say under which
+ * answer it was posted. One posted since with no account to park in says NULL too, and stores the VAT it held for
+ * lack of a document (migration 424), 0 included.
+ */
+export const POSTED_BEFORE_PARKING = '(pa.withheld_vat_parked IS NULL AND pa.vat_unsupported_amount IS NULL)';
+
+/** The reader of `withheld_vat_credit_month`: whatever the row says reads as its one option, and what is not that option is told apart. */
 export async function readWithheldVatCreditMonth(
   ctx: PolicyContext,
   client: pg.PoolClient
-): Promise<{ key: string; value: WithheldVatCreditMonth; defined: boolean }> {
+): Promise<WithheldVatCreditMonthAnswer> {
   const p = await getPolicy(ctx, WITHHELD_VAT_CREDIT_MONTH_KEY, client);
-  return { key: p.key, value: p.value === 'payment_month' ? 'payment_month' : 'after_remittance', defined: p.defined };
+  return { key: p.key, value: 'after_remittance', defined: p.defined, retired: p.retiredAnswer ?? null };
 }
 
 /** What an event moved into the creditable account for one bill, in the functional currency. */
@@ -86,10 +108,134 @@ async function accountsOf(client: pg.PoolClient, entityId: string): Promise<{ pa
   return { parked: of(PARKED_WITHHELD_VAT_ROLE), creditable: of(creditable) };
 }
 
+/** What the live applications of a bill stand at when another one is posted. */
+interface BillStanding {
+  released: Decimal.Value;
+  parked: Decimal.Value;
+  /** Of `released`, what the ones whose payment credited the withheld IVA at once released (`creditedAtOnce`). */
+  atOnce: Decimal.Value;
+}
+
+/**
+ * THE RULE OF WHAT IS PARKED: of `amount`, released beside what `standing` says, the share the bill's CFDI withheld.
+ * What the retired answer left in 1130 stays there, measured on its own payments, whatever was undone since: a
+ * payment undone and made again parks what it parked before.
+ */
+function shareToPark(bill: { tax: string; withheld: string }, standing: BillStanding, amount: Decimal.Value, foreign: boolean): Decimal {
+  const share = (released: Decimal): Decimal =>
+    Decimal.min(atMinorUnit(released.times(bill.withheld).dividedBy(bill.tax)), foreign ? released : bill.withheld);
+  const target = foreign
+    ? share(new Decimal(amount))
+    : share(new Decimal(standing.released).plus(amount)).minus(share(new Decimal(standing.atOnce))).minus(standing.parked);
+  return Decimal.max(0, Decimal.min(target, amount));
+}
+
+/** One application of a bill that says what it parked, as its row stores it. */
+export interface PostedApplication {
+  id: string;
+  released: string;
+  parked: string;
+  /** When its IVA was released and when it was undone: the moment each was written, in a text that sorts, not its accounting day. */
+  postedAt: string;
+  undoneAt: string | null;
+}
+
+/**
+ * MNE-001-1307 · Of a bill's applications, those whose payment credited the withheld IVA at once: the retired answer
+ * posted them. The evidence is each one's own: it parked nothing where `shareToPark` parks a cent or more, over what
+ * the bill stood at when it was posted. So undoing another one later neither gives that evidence nor takes it away.
+ * One whose 0 the rule explains too was posted under either answer, and goes with those beside it that do say: next to
+ * one credited early, before or after, it cannot be told and counts as it; between payments of today it is one of them.
+ */
+export function applicationsCreditedAtOnce(
+  bill: { tax: string; withheld: string; foreign: boolean },
+  applications: readonly PostedApplication[]
+): Set<string> {
+  const posted = [...applications].sort((a, b) => (a.postedAt < b.postedAt ? -1 : a.postedAt > b.postedAt ? 1 : 0));
+  const said: Array<'today' | 'early' | null> = [];
+  for (const a of posted) {
+    if (!new Decimal(a.parked).isZero()) said.push('today');
+    // NOTE: in another currency the row keeps its release at the rate of the bill, and what it parks is at that of the payment.
+    else if (bill.foreign) said.push(new Decimal(a.released).times(bill.withheld).greaterThanOrEqualTo(new Decimal(bill.tax).times('0.01')) ? 'early' : null);
+    else {
+      const standing = standingOf(posted.slice(0, said.length), creditedAtOnce(posted, said), (x) => x.undoneAt === null || x.undoneAt > a.postedAt);
+      said.push(shareToPark(bill, standing, a.released, false).greaterThan(0) ? 'early' : null);
+    }
+  }
+  return creditedAtOnce(posted, said);
+}
+
+/** Of the applications `said` speaks of, the ones credited at once: those that say so, and those beside one that say nothing. */
+function creditedAtOnce(posted: readonly PostedApplication[], said: ReadonlyArray<'today' | 'early' | null>): Set<string> {
+  const beside = (i: number, step: 1 | -1): string | null => {
+    let j = i + step;
+    while (said[j] === null) j += step;
+    return said[j] ?? null;
+  };
+  return new Set(posted.filter((_, i) => said[i] === 'early' || (said[i] === null && [beside(i, -1), beside(i, 1)].includes('early'))).map((a) => a.id));
+}
+
+/** What the applications that are `live` add up to, with `atOnce` the ones credited with their payment. */
+function standingOf(applications: readonly PostedApplication[], atOnce: ReadonlySet<string>, live: (a: PostedApplication) => boolean): BillStanding {
+  const sum = (key: 'released' | 'parked', of: (a: PostedApplication) => boolean = () => true): Decimal =>
+    applications.filter((a) => live(a) && of(a)).reduce((s, a) => s.plus(a[key]), new Decimal(0));
+  return { released: sum('released'), parked: sum('parked'), atOnce: sum('released', (a) => atOnce.has(a.id)) };
+}
+
+/** A bill's application as `postedApplicationsOf` reads it: with the bill it is of, and what that bill's CFDI withheld. */
+export interface PostedApplicationOfBill extends PostedApplication {
+  billId: string;
+  tax: string;
+  withheld: string;
+  foreign: boolean;
+}
+
+/** A moment written, as a text that sorts by it. */
+const written = (at: string): string => `to_char(${at} AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')`;
+
+/**
+ * MNE-001-1307 · The applications that say what they parked, undone or not, of the bills `bills` picks: a condition on
+ * the bill `b`, with $1 the entity and `params` from $2 on.
+ * NOTE: the order is the one they were written in, which an accounting day does not say. The books may record two
+ * payments in the reverse of their dates, and pay again under an earlier date than the undo. What a check releases is
+ * written with the entry of its cashing, and the undo of an application with the entry of that day for its payment.
+ */
+export async function postedApplicationsOf(
+  client: pg.PoolClient, entityId: string, bills: string, params: readonly unknown[]
+): Promise<PostedApplicationOfBill[]> {
+  const { rows } = await client.query<PostedApplicationOfBill>(
+    `SELECT pa.id, b.id AS "billId", b.tax_amount::text AS tax, b.exchange_rate <> 1 AS "foreign", w.withheld::text AS withheld,
+            COALESCE(pa.iva_reclass_amount, 0)::text AS released, pa.withheld_vat_parked::text AS parked,
+            ${written(`GREATEST(pa.created_at, (SELECT MAX(c.created_at) FROM journal_entries c
+              WHERE c.entity_id = $1 AND c.source_type = 'bank_check_clearing' AND c.source_id = vp.id))`)} AS "postedAt",
+            CASE WHEN pa.unapplied_at IS NOT NULL THEN ${written(`COALESCE((SELECT MIN(u.created_at)
+               FROM journal_entries u
+               LEFT JOIN journal_entries o ON o.id = u.reverses_entry_id AND o.entity_id = u.entity_id
+              WHERE u.entity_id = $1 AND u.entry_date = pa.unapplied_at::date AND u.created_at > pa.created_at
+                AND ((u.source_type = 'vendor_unapplication' AND u.source_id = vp.id) OR o.source_id = vp.id)), pa.unapplied_at)`)} END AS "undoneAt"
+       FROM bills b
+      CROSS JOIN LATERAL (SELECT MAX(x.total_iva_retenido) AS withheld FROM xml_documents x
+                           WHERE lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id) w
+       JOIN payment_applications pa ON pa.bill_id = b.id
+       JOIN vendor_payments vp ON vp.id = pa.payment_id
+      WHERE b.entity_id = $1 AND vp.entity_id = $1 AND b.tax_amount > 0 AND w.withheld > 0 AND pa.withheld_vat_parked IS NOT NULL
+        AND ${bills}
+      ORDER BY b.id, pa.created_at, pa.id`,
+    [entityId, ...params]
+  );
+  return rows;
+}
+
 /**
  * The lines that park the withheld share of what `credited` moved into the
- * creditable account, and the figure each application stores. One statement
- * for every bill of the event, and none more when no CFDI withheld VAT.
+ * creditable account, and the figure each application stores. Two statements
+ * for every bill of the event, and one when no CFDI withheld VAT.
+ *
+ * NOTE: what the payments of a bill parked is always the share of all they
+ * released, to the cent, so a shortfall is VAT the retired `payment_month`
+ * left in 1130 (MNE-001-1307). It stays there: the next payment parks its own
+ * share, not both, and so does one undone and made again. Which payments left
+ * it is each one's own evidence (`applicationsCreditedAtOnce`).
  *
  * NOTE: an entity whose chart has no account for the role is not refused. Its
  * payment posts as before this module and stores NULL, so a payment never
@@ -103,22 +249,17 @@ export async function parkWithheldVat(
 ): Promise<ParkedVat> {
   const out: ParkedVat = { lines: [], byBill: new Map() };
   if (credited.length === 0) return out;
-  const { rows } = await client.query<{
-    id: string; tenant_id: string; tax: string; withheld: string; released: string; parked: string;
-  }>(
-    `SELECT b.id, le.tenant_id, b.tax_amount::text AS tax, x.total_iva_retenido::text AS withheld,
-            COALESCE(SUM(pa.iva_reclass_amount), 0)::text AS released, COALESCE(SUM(pa.withheld_vat_parked), 0)::text AS parked
+  const { rows } = await client.query<{ id: string; tax: string; withheld: string }>(
+    `SELECT b.id, b.tax_amount::text AS tax, MAX(x.total_iva_retenido)::text AS withheld
        FROM bills b
-       JOIN legal_entities le ON le.id = b.entity_id
        JOIN xml_documents x ON lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0
-       LEFT JOIN payment_applications pa ON pa.bill_id = b.id AND pa.unapplied_at IS NULL AND pa.withheld_vat_parked IS NOT NULL
       WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
-      GROUP BY b.id, le.tenant_id, x.total_iva_retenido`,
+      GROUP BY b.id`,
     [entityId, credited.map((c) => c.billId)]
   );
   if (rows.length === 0) return out;
-  const answer = await readWithheldVatCreditMonth({ tenantId: rows[0].tenant_id, entityId }, client);
-  if (answer.value === 'payment_month') return out;
+  // In another currency each payment parks its own share, whatever the others did.
+  const applications = foreign ? [] : await postedApplicationsOf(client, entityId, 'b.id = ANY($2::uuid[])', [rows.map((r) => r.id)]);
   const { parked: parkedId, creditable } = await accountsOf(client, entityId);
   for (const c of credited) {
     const bill = rows.find((r) => r.id === c.billId);
@@ -127,10 +268,9 @@ export async function parkWithheldVat(
       out.byBill.set(c.billId, null);
       continue;
     }
-    const share = (released: Decimal): Decimal =>
-      Decimal.min(atMinorUnit(released.times(bill.withheld).dividedBy(bill.tax)), foreign ? released : bill.withheld);
-    const target = foreign ? share(new Decimal(c.amount)) : share(new Decimal(bill.released).plus(c.amount)).minus(bill.parked);
-    const amount = Decimal.max(0, Decimal.min(target, c.amount)).toFixed(4);
+    const own = applications.filter((a) => a.billId === c.billId);
+    const standing = standingOf(own, applicationsCreditedAtOnce({ ...bill, foreign }, own), (a) => a.undoneAt === null);
+    const amount = shareToPark(bill, standing, c.amount, foreign).toFixed(4);
     out.byBill.set(c.billId, amount);
     if (new Decimal(amount).greaterThan(0)) out.lines.push(...pair({ parked: parkedId, creditable }, amount, c.billNumber, 'park'));
   }

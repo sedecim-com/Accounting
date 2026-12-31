@@ -583,6 +583,8 @@ describe('doctor devuelve el hallazgo de precedentes en conflicto', () => {
       if (q.includes('version()')) return rows([{ v: 'PostgreSQL 15.17 on x86_64' }]);
       if (q.includes('public.migrations')) return rows([{ filename: '001_a.sql' }]);
       // ── memoria ── (antes de los comodines: comparten tablas)
+      // Asked for one key, the database gives no row of another (MNE-001-1307).
+      if (q.includes('policy_decisions') && paramTexto(params, 3) === 'withheld_vat_credit_month') return rows([]);
       if (q.includes('policy_decisions')) return rows(over.politicas ?? []);
       if (q.includes('e.is_active = false')) return rows(over.varados ?? []);
       if (q.includes('FROM ai_questions q')) return rows(over.precedentes ?? []);

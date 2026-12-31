@@ -170,8 +170,6 @@ describe.each<Answer>(['undo_month', 'payment_month'])('vendor_undo_iva_month = 
     f = await crearInquilino(`MNE-001-682 vendor undo month, ${answer}`);
     await seedPolicies({ tenantId: f.tenantId });
     if (amend) await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, KEY, answer, 'it@example.test');
-    // MNE-001-909: U4's withheld IVA is credited with its payment here, as before `withheld_vat_credit_month`; that key has its own spec.
-    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'withheld_vat_credit_month', 'payment_month', 'it@example.test');
     bank = uuidv4();
     await query(
       `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
@@ -252,20 +250,23 @@ describe.each<Answer>(['undo_month', 'payment_month'])('vendor_undo_iva_month = 
     }
   }, 240_000);
 
-  it('U4 · the IVA withheld to the vendor follows the same months: 106.67 in April, −106.67 in May, or none', async () => {
+  // Its own months: the ledger gives back 53.33 of the 160.00 the paper takes out, and the other cases read April and May tied out.
+  it('U4 · the IVA withheld to the vendor follows the same months: 106.67 in July, −106.67 in August, or none', async () => {
     const b = await bill();
     // Two thirds of 160.00, as the vendor's CFDI rounds it.
     await query(`UPDATE xml_documents SET total_iva_retenido = 106.67 WHERE cfdi_uuid = $1 AND entity_id = $2`, [b.uuid, f.entityId]);
-    await unapply(await pay(b.id), b.id);
+    await unapply(await pay(b.id, { date: '2026-07-20' }), b.id, '2026-08-12');
 
-    const [april, may] = [await month(4, b.id), await month(5, b.id)];
+    const [july, august] = [await month(7, b.id), await month(8, b.id)];
     if (!amend) {
-      expect([april.withheld, may.withheld]).toEqual(['106.6700', '-106.6700']);
-      expect([figures(april), figures(may)]).toEqual([WHOLE, TAKEN_OUT]);
+      expect([july.withheld, august.withheld]).toEqual(['106.6700', '-106.6700']);
+      // MNE-001-909: the month of the payment credits what was paid to the vendor, 160.00 − 106.67.
+      const PAID_TO_VENDOR = '1000.0000 / 53.3300';
+      expect([figures(july), figures(august)]).toEqual([{ paper: PAID_TO_VENDOR, diot: PAID_TO_VENDOR }, TAKEN_OUT]);
       return;
     }
-    expect([april.withheld, may.withheld]).toEqual([null, null]);
-    expect([figures(april), figures(may)]).toEqual([NOTHING, NOTHING]);
+    expect([july.withheld, august.withheld]).toEqual([null, null]);
+    expect([figures(july), figures(august)]).toEqual([NOTHING, NOTHING]);
   }, 240_000);
 
   it('U5 · unapplied in May and applied again on June 9th: June adds it, whatever the answer', async () => {

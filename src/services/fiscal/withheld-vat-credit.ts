@@ -2,14 +2,15 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { ValidationError } from '../../utils/errors.js';
 import {
-  parkedVatMovement, readWithheldVatCreditMonth, WITHHELD_VAT_CREDIT_MONTH_KEY, type WithheldVatCreditMonth,
+  parkedVatMovement, readWithheldVatCreditMonth, WITHHELD_VAT_CREDIT_MONTH_KEY, type WithheldVatCreditMonthAnswer,
 } from '../accounting/withheld-vat-parking.js';
 import {
-  desglosarDocumento, desgloseCero, hechosDelMes, ivaDelDesglose, sumarDesgloses,
+  APPLICATION_CREDIT_DATE, desglosarDocumento, desgloseCero, hechosDelMes, ivaDelDesglose, sumarDesgloses,
   type Desglose, type Hallazgo, type HechoPagado, type PoliticaBaseExenta, type VendorUndoIvaMonth,
 } from '../sat/diot/index.js';
 import { entityScope } from '../../database/scope.js';
-import { withholdingsRemittedIn, type WithholdingsRemitted } from './filed-returns.js';
+import { filedReturnInForce, withholdingsRemittedIn, type WithholdingsRemitted } from './filed-returns.js';
+import { roundToWhole } from './whole-units.js';
 
 // ============================================================
 // THE IVA WITHHELD TO A VENDOR IS CREDITED AFTER ITS REMITTANCE (#1075, MNE-001-909)
@@ -20,9 +21,8 @@ import { withholdingsRemittedIn, type WithholdingsRemitted } from './filed-retur
 // withholding is made when the price is paid, on what is paid (art. 1o.-A), so
 // the DIOT's facts already carry it by month (`HechoPagado.ivaRetenido`).
 //
-// Under `withheld_vat_credit_month = after_remittance` (the default) the paper
-// of a month credits what was paid to the vendor and leaves the withheld part
-// of each fact out.
+// So the paper of a month credits what was paid to the vendor and leaves the
+// withheld part of each fact out.
 //
 // THAT PART BELONGS TO ONE PAPER, AND THE LAW SAYS WHICH. What is withheld in
 // month M is remitted with the return of M (art. 1o.-A) and credited in the
@@ -48,13 +48,37 @@ import { withholdingsRemittedIn, type WithholdingsRemitted } from './filed-retur
 // amount. The record outranks the statement: another acknowledgement for the
 // same month is refused, naming the recorded one.
 //
-// Under `payment_month` nothing here runs and the paper is the one before this
-// key. An undo (a negative fact) is never held back: it leaves in its own month
+// An undo (a negative fact) is never held back: it leaves in its own month
 // with the rest of the bill's IVA, so the paper never credits more than the ledger.
+//
+// `payment_month`, WHICH CREDITED IT WITH THE PAYMENT, IS RETIRED (MNE-001-1307,
+// #1534): no text of the law allows it. An entity whose row still says it is
+// read as every other, and `creditedEarly` names the months it credited too
+// soon. What was posted and filed then is not touched, so what a month's return
+// may have carried, recorded here or not, is not credited in the next one.
+//
+// WHAT WAS CREDITED EARLY IS READ FROM THE BOOKS, NOT FROM THE ANSWER: the
+// application that released the IVA and parked none of it says so whatever the
+// panel says now, and a payment of today never does. Only for a payment posted
+// before the ledger parked anything does the answer have to tell, and
+// `pending reopen` keeps it until a person gives another.
+//
+// ONE ACT OF A PERSON RELEASES IT, and nothing else does: the answer
+// `after_remittance`, given again, which says that every month is settled. An
+// amended return (CFF art. 32) does not, however exact the change: the record
+// keeps the net result of a return and not its lines, and sales corrected by
+// the same amount move it as much as this IVA taken out. The paper that credits
+// it then says that it relied on the answer.
+//
+// THE GENERAL RULE: NOTHING IS TAKEN AS SAID THAT THE RECORD ALSO EXPLAINS IN
+// ANOTHER WAY. Of a payment, a zero that rounding parked may be of today or of
+// the retired answer (`applicationsCreditedAtOnce`): what is proven of a month
+// is proven by its own payments, whatever is undone later. Where the readings
+// cannot be told apart the credit is held, and the notice asks for the answer.
 // ============================================================
 
 // The key and its reader live with the ledger's side, which reads them too.
-export { readWithheldVatCreditMonth, WITHHELD_VAT_CREDIT_MONTH_KEY, type WithheldVatCreditMonth };
+export { readWithheldVatCreditMonth, WITHHELD_VAT_CREDIT_MONTH_KEY, type WithheldVatCreditMonthAnswer };
 
 /** A remittance a person states: the month the IVA was withheld in (YYYY-MM) and the acknowledgement of the return that remitted it. */
 export interface WithheldVatRemittance {
@@ -63,10 +87,7 @@ export interface WithheldVatRemittance {
 }
 
 /** What the paper did with the IVA withheld to vendors. Amounts in four decimals. */
-export interface WithheldVatCredit {
-  key: string;
-  value: WithheldVatCreditMonth;
-  defined: boolean;
+export interface WithheldVatCredit extends Omit<WithheldVatCreditMonthAnswer, 'retired'> {
   /** Withheld on what this month paid and left out of its creditable IVA. */
   awaitingRemittance: string;
   /**
@@ -74,8 +95,10 @@ export interface WithheldVatCredit {
    * from. `remitted` is the IVA the record says was remitted; null when a person stated it.
    */
   credited: Array<WithheldVatRemittance & { amount: string; origin: 'filed_returns' | 'stated'; remitted: string | null }>;
-  /** What the month before withheld and this paper does not credit: no remittance, or one that falls short. */
+  /** What the month before withheld and this paper does not credit: no remittance, one that falls short, or credited already. */
   notCredited: Array<{ period: string; amount: string }>;
+  /** Where the paper read the remittance of the month before, whatever it credited of it; null when nobody recorded or stated one. */
+  remittance: { origin: 'filed_returns'; remitted: string } | { origin: 'stated' } | null;
 }
 
 const FIELD = 'withheldVatRemittances';
@@ -98,14 +121,10 @@ function shifted(period: string, by: 1 | -1): string {
  */
 export function checkedRemittance(
   raw: readonly WithheldVatRemittance[] | undefined,
-  paper: { year: number; month: number },
-  answer: WithheldVatCreditMonth
+  paper: { year: number; month: number }
 ): WithheldVatRemittance | null {
   const list = (raw ?? []).map((r) => ({ period: r.period.trim(), acknowledgement: r.acknowledgement.trim() }));
   if (list.length === 0) return null;
-  if (answer === 'payment_month') {
-    throw new ValidationError({ key: 'filing.workpaper.withheld_vat.remittance_not_asked' }, FIELD);
-  }
   const own = month(paper.year, paper.month);
   for (const r of list) {
     const invalid = new ValidationError(
@@ -174,9 +193,6 @@ function vatRemitted(r: WithholdingsRemitted): Decimal {
   return Decimal.max(0, new Decimal(r.withheldVatPayable).minus(unpaid));
 }
 
-/** CFF art. 20: 1 to 50 cents go down, 51 to 99 up. */
-const wholeUnits = (amount: Decimal): Decimal => amount.toDecimalPlaces(2).toDecimalPlaces(0, Decimal.ROUND_HALF_DOWN);
-
 /** `part` of the bills' `whole`, box by box on the cumulative, so the boxes add up to `part` exactly. */
 function shareOf<B extends WithheldOfBill>(bills: readonly B[], part: Decimal, whole: Decimal): B[] {
   if (part.equals(whole)) return [...bills];
@@ -215,6 +231,72 @@ export function awaitingFinding(paper: { year: number; month: number }, bills: r
   };
 }
 
+/** One month whose books credited withheld IVA with its payment, and how much. */
+export interface CreditedEarly {
+  /** YYYY-MM */
+  period: string;
+  /** Two decimals. */
+  amount: string;
+}
+
+/**
+ * Of a `'withheld'` fact, the IVA withheld that its payments credited at once. What the books do not say counts only
+ * while the panel keeps the retired answer, or another that is no option.
+ */
+function creditedAtOnce(h: HechoPagado, retiredAnswer: boolean): Decimal {
+  const { proven = '0', unsaid = '0' } = h.creditedWithPayment ?? {};
+  return Decimal.max(0, Decimal.min(new Decimal(proven).plus(retiredAnswer ? unsaid : 0), h.ivaRetenido, h.ivaPagado));
+}
+
+/**
+ * MNE-001-1307 · The months in which the ledger credited the IVA withheld to
+ * vendors with its payment, in order. By the facts of the papers, month by
+ * month, so a month here is the month a paper counted it in. Asked only for an
+ * entity whose row still says `payment_month`, or no option at all: one statement for the months
+ * and one reading for each.
+ */
+export async function creditedEarly(
+  client: pg.PoolClient,
+  entityId: string,
+  undoMonth: VendorUndoIvaMonth
+): Promise<CreditedEarly[]> {
+  const { rows } = await client.query<{ period: string }>(
+    `SELECT DISTINCT to_char(d.day, 'YYYY-MM') COLLATE "C" AS period
+       FROM bills b
+      CROSS JOIN LATERAL (
+        SELECT b.bill_date AS day
+         UNION
+        SELECT ${APPLICATION_CREDIT_DATE}
+          FROM payment_applications pa
+          JOIN vendor_payments vp ON vp.id = pa.payment_id AND vp.entity_id = $1
+         WHERE pa.bill_id = b.id) d
+      WHERE b.entity_id = $1 AND b.journal_entry_id IS NOT NULL AND d.day IS NOT NULL
+        AND EXISTS (SELECT 1 FROM xml_documents x
+                     WHERE lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0)
+      ORDER BY 1`,
+    [entityId]
+  );
+  const out: CreditedEarly[] = [];
+  for (const { period } of rows) {
+    const { hechos: facts } = await hechosDelMes(client, entityId, Number(period.slice(0, 4)), Number(period.slice(5)), undoMonth, 'withheld');
+    const early = facts.reduce((sum, h) => sum.plus(creditedAtOnce(h, true)), new Decimal(0));
+    if (early.greaterThanOrEqualTo('0.005')) out.push({ period, amount: early.toFixed(2) });
+  }
+  return out;
+}
+
+/** `2026-06 (1066.67), 2026-07 (1066.67)`. */
+export const monthsText = (months: readonly CreditedEarly[]): string => months.map((m) => `${m.period} (${m.amount})`).join(', ');
+
+/** The one notice of a paper about the retired answer, with every month it credited early. Each paper gives it its own code. */
+export function creditedEarlyNotice(months: readonly CreditedEarly[], answer: string): Omit<Hallazgo, 'codigo'> {
+  return {
+    severidad: 'aviso',
+    politica: WITHHELD_VAT_CREDIT_MONTH_KEY,
+    mensaje: { key: 'filing.workpaper.withheld_vat.finding_credited_early', params: { answer, count: months.length, months: monthsText(months) } },
+  };
+}
+
 export interface WithheldBefore {
   /** YYYY-MM, the month before the paper's. */
   period: string;
@@ -225,7 +307,11 @@ export interface WithheldBefore {
   contributions: WithheldOfBill[];
   credited: WithheldVatCredit['credited'];
   notCredited: WithheldVatCredit['notCredited'];
-  /** Of `contributions`, what the ledger parked on payment: the DIOT declared the rest whole in its month. */
+  remittance: WithheldVatCredit['remittance'];
+  /**
+   * Of `contributions`, bill by bill, what the ledger parked on payment: the DIOT declared the rest whole in its month,
+   * and the month's determination takes only this out of the parked account.
+   */
   parked: WithheldOfSupplier[];
   /** Parked by the ledger and not credited, for want of a remittance or of all of it. */
   parkedNotRemitted: Decimal;
@@ -238,6 +324,12 @@ export interface WithheldBefore {
  * withheld IVA): credited up to what the record says was remitted, or whole
  * when a person states its remittance, and named otherwise. Two readings a
  * paper, bounded by entity and month; none per bill here.
+ *
+ * `answer`: what the panel says of the key, when the caller credits the whole
+ * IVA (the IVA paper; the DIOT credits only what the ledger parked). What the
+ * ledger credited with the payment is then left out until a person says it is
+ * settled (MNE-001-1307): the return of that month may have carried it, and so
+ * may one nobody recorded. One reading more, only for a month that has some.
  */
 export async function withheldOfMonthBefore(
   client: pg.PoolClient,
@@ -245,7 +337,8 @@ export async function withheldOfMonthBefore(
   paper: { year: number; month: number },
   stated: WithheldVatRemittance | null,
   undoMonth: VendorUndoIvaMonth,
-  exemptBase: PoliticaBaseExenta
+  exemptBase: PoliticaBaseExenta,
+  answer: Pick<WithheldVatCreditMonthAnswer, 'defined' | 'retired'> | null = null
 ): Promise<WithheldBefore> {
   const period = shifted(month(paper.year, paper.month), -1);
   const record = await withholdingsRemittedIn(entityScope(scope.tenantId, scope.entityId), period, client);
@@ -260,12 +353,13 @@ export async function withheldOfMonthBefore(
   }
   const out: WithheldBefore = {
     period, record: record?.acknowledgementNumber ?? null, breakdown: desgloseCero(), contributions: [], credited: [], notCredited: [],
+    remittance: record ? { origin: 'filed_returns', remitted: q4(vatRemitted(record)) } : stated ? { origin: 'stated' } : null,
     parked: [], parkedNotRemitted: new Decimal(0), findings: [],
   };
   const { hechos: facts } = await hechosDelMes(
     client, scope.entityId, Number(period.slice(0, 4)), Number(period.slice(5)), undoMonth, 'withheld'
   );
-  const bills: Array<WithheldOfSupplier & { parkedVat: Decimal }> = [];
+  const bills: Array<WithheldOfSupplier & { vat: Decimal; parkedVat: Decimal; earlyVat: Decimal }> = [];
   const splitFindings: Hallazgo[] = [];
   for (const h of facts) {
     const r = desglosarDocumento({
@@ -277,25 +371,31 @@ export async function withheldOfMonthBefore(
     if (vat.isZero()) continue;
     bills.push({
       documentId: h.billId, documentNumber: h.billNumber, breakdown: withheld, vendorId: h.vendorId, method: h.metodo,
-      parkedVat: Decimal.min(vat, h.withheldParked),
+      vat, parkedVat: Decimal.min(vat, h.withheldParked), earlyVat: Decimal.min(vat, creditedAtOnce(h, (answer?.retired ?? null) !== null)),
     });
     splitFindings.push(...r.hallazgos);
   }
   const amount = bills.reduce((s, b) => s.plus(ivaDelDesglose(b.breakdown)), new Decimal(0));
   const remitted = record ? vatRemitted(record) : null;
-  const covered = remitted ? remitted.greaterThanOrEqualTo(wholeUnits(amount)) : stated !== null;
+  const covered = remitted ? remitted.greaterThanOrEqualTo(roundToWhole(amount)) : stated !== null;
   const credit = covered ? amount : Decimal.min(amount, remitted ?? 0);
   const missing = amount.minus(credit);
-  const finding = (suffix: string, key: WithheldFindingKey, figure: Decimal): Hallazgo => ({
+  const early = answer ? bills.reduce((s, b) => s.plus(b.earlyVat), new Decimal(0)) : new Decimal(0);
+  // Named in the notice, and nothing is read from its result.
+  const filed = early.isZero() ? null : await filedReturnInForce(entityScope(scope.tenantId, scope.entityId), 'iva_monthly', period, client);
+  // Reopened or dismissed, the key has no answer: only one a person gives says that the months are settled.
+  const answeredAgain = answer !== null && answer.defined && answer.retired === null;
+  const mayHaveCarried = !early.isZero() && !answeredAgain;
+  const finding = (suffix: string, key: WithheldFindingKey, figure: Decimal, of: ReadonlyArray<{ documentNumber: string }> = bills): Hallazgo => ({
     codigo: `IVA-WP-WITHHELD-VAT-${suffix}`,
     severidad: 'aviso',
     politica: WITHHELD_VAT_CREDIT_MONTH_KEY,
     mensaje: {
       key: `filing.workpaper.withheld_vat.${key}`,
       params: {
-        amount: q4(figure), withheld: q4(amount), bills: bills.map((b) => b.documentNumber).join(', '), period,
+        amount: q4(figure), withheld: q4(amount), bills: of.map((b) => b.documentNumber).join(', '), period,
         month: month(paper.year, paper.month), acknowledgement: record?.acknowledgementNumber ?? stated?.acknowledgement ?? '',
-        remitted: q4(remitted ?? 0), vat: record?.withheldVatPayable ?? '', payable: record?.amountPayable ?? '', paid: record?.amountPaid ?? '',
+        filed: filed ? 'yes' : 'no', carried: filed?.acknowledgementNumber ?? '', remitted: q4(remitted ?? 0), vat: record?.withheldVatPayable ?? '', payable: record?.amountPayable ?? '', paid: record?.amountPaid ?? '',
       },
     },
   });
@@ -307,21 +407,39 @@ export async function withheldOfMonthBefore(
     }
     return out;
   }
+  let already = new Decimal(0);
+  let released = new Decimal(0);
   if (credit.greaterThan(0)) {
-    const credited = shareOf(bills, credit, amount);
-    out.credited.push({
-      period, acknowledgement: record?.acknowledgementNumber ?? stated?.acknowledgement ?? '', amount: q4(credit),
-      origin: record ? 'filed_returns' : 'stated', remitted: remitted ? q4(remitted) : null,
-    });
-    for (const b of credited) {
+    for (const b of shareOf(bills, credit, amount)) {
       const whole = new Decimal(ivaDelDesglose(b.breakdown));
-      const parkedShare = b.parkedVat.times(credit).dividedBy(amount).toDecimalPlaces(4);
-      out.contributions.push({ documentId: b.documentId, documentNumber: b.documentNumber, breakdown: b.breakdown });
-      out.breakdown = sumarDesgloses(out.breakdown, b.breakdown);
-      if (parkedShare.greaterThan(0)) out.parked.push(...shareOf([b], Decimal.min(parkedShare, whole), whole));
+      // Of the bill's share, what its payments credited at once: left out, or released.
+      const atOnce = whole.minus(whole.times(b.vat.minus(b.earlyVat)).dividedBy(b.vat).toDecimalPlaces(4));
+      const now = mayHaveCarried ? whole.minus(atOnce) : whole;
+      // Of the same share, what they parked: it comes out of the parked account, and the rest of `now` was in the creditable one.
+      const parkedShare = Decimal.min(whole.times(b.parkedVat).dividedBy(b.vat).toDecimalPlaces(4), now);
+      if (mayHaveCarried) already = already.plus(atOnce);
+      else released = released.plus(atOnce);
+      if (now.isZero()) continue;
+      const [part] = shareOf([b], now, whole);
+      out.contributions.push({ documentId: b.documentId, documentNumber: b.documentNumber, breakdown: part.breakdown });
+      out.breakdown = sumarDesgloses(out.breakdown, part.breakdown);
+      if (parkedShare.greaterThan(0)) out.parked.push(...shareOf([b], parkedShare, whole));
     }
-    // The split of a credited bill is this paper's figure: what its lines could not say blocks here too.
-    out.findings.push(...splitFindings, finding('CREDITED', record ? 'finding_credited_recorded' : 'finding_credited', credit));
+    const credited = credit.minus(already);
+    if (credited.greaterThan(0)) {
+      out.credited.push({
+        period, acknowledgement: record?.acknowledgementNumber ?? stated?.acknowledgement ?? '', amount: q4(credited),
+        origin: record ? 'filed_returns' : 'stated', remitted: remitted ? q4(remitted) : null,
+      });
+      // The split of a credited bill is this paper's figure: what its lines could not say blocks here too.
+      out.findings.push(...splitFindings, finding('CREDITED', record ? 'finding_credited_recorded' : 'finding_credited', credited));
+    }
+  }
+  const creditedOnPayment = bills.filter((b) => !b.earlyVat.isZero());
+  if (released.greaterThan(0)) out.findings.push(finding('EARLY-RELEASED', 'finding_early_released', released, creditedOnPayment));
+  if (already.greaterThan(0)) {
+    out.notCredited.push({ period, amount: q4(already) });
+    out.findings.push(finding('NOT-CREDITED', 'finding_already_credited', already, creditedOnPayment));
   }
   if (missing.greaterThan(0)) {
     out.notCredited.push({ period, amount: q4(missing) });
@@ -333,7 +451,7 @@ export async function withheldOfMonthBefore(
 
 type WithheldFindingKey =
   | 'finding_credited' | 'finding_credited_recorded' | 'finding_not_credited' | 'finding_remittance_short'
-  | 'finding_nothing_withheld' | 'finding_recorded_nothing_withheld';
+  | 'finding_nothing_withheld' | 'finding_recorded_nothing_withheld' | 'finding_already_credited' | 'finding_early_released';
 
 /** One reason the creditable IVA and the account that holds it differ, for the tie-out. */
 interface Cause {
@@ -354,37 +472,49 @@ interface Cause {
  * `settled` is what the paper's creditable figure takes out of the parked account, for the month's determination
  * (MNE-001-915): what it credits from the month before, plus what the month parked and the paper credits at once,
  * less what an undo already took out. Negative when the month only undid. The rest of the figure is in 1130.
+ *
+ * WHICH ACCOUNT HOLDS IT IS SAID BILL BY BILL (`parkedOfBills`), never by netting two totals (MNE-001-1307): a total of
+ * the parked account does not say whether the bills credited are the ones it holds, and beside a bill credited with its
+ * payment, or one undone in the month, it emptied 1137 for IVA that was in 1130. The ledger's own total is only the cap.
  */
 export async function withheldInLedger(
   client: pg.PoolClient,
   entityId: string,
   range: { from: string; to: string },
   before: { from: string; to: string },
-  credit: Pick<WithheldVatCredit, 'key' | 'value' | 'awaitingRemittance' | 'credited'>
+  credit: Pick<WithheldVatCredit, 'key' | 'value' | 'awaitingRemittance' | 'credited'>,
+  /** By the bills: of `awaitingRemittance`, and of what `credit` takes from the month before, what their payments parked. */
+  parkedOfBills: { awaiting: Decimal; credited: Decimal }
 ): Promise<{ waiting: Decimal; settled: Decimal; causes: Cause[] }> {
   const zero = new Decimal(0);
   const now = await parkedVatMovement(client, entityId, range.from, range.to);
   const causes: Cause[] = [];
+  const waits = Decimal.min(parkedOfBills.awaiting, now.parked);
+  const onPayment = waits.minus(credit.awaitingRemittance);
+  if (onPayment.abs().greaterThan('0.01')) {
+    causes.push({
+      amount: onPayment,
+      text: `IVA withheld to vendors on this month's payments (${credit.key} = ${credit.value}: the ledger credited it on payment, and the paper credits it after its remittance)`,
+    });
+  }
   // An application undone in its own month nets to nothing on both sides.
-  const extra = now.parked.minus(credit.awaitingRemittance);
-  const netted = Decimal.max(0, Decimal.min(extra, now.givenBack.negated()));
+  const extra = now.parked.minus(waits);
+  const netted = Decimal.min(extra, now.givenBack.negated());
   const apart = extra.minus(netted);
-  if (apart.abs().greaterThan('0.01')) {
+  if (apart.greaterThan('0.01')) {
     causes.push({
       amount: apart,
-      text: apart.isNegative()
-        ? `IVA withheld to vendors on this month's payments (${credit.key} = ${credit.value}: the ledger credited it on payment, and the paper credits it after its remittance)`
-        : `IVA withheld to vendors that this month's payments parked in iva_retenido_por_acreditar and the paper credits in the month (${credit.key} = ${credit.value})`,
+      text: `IVA withheld to vendors that this month's payments parked in iva_retenido_por_acreditar and the paper credits in the month (${credit.key} = ${credit.value})`,
     });
   }
   const undone = now.givenBack.plus(netted);
   if (undone.abs().greaterThan('0.01')) {
     causes.push({ amount: undone, text: `IVA withheld to vendors of payments undone in the month: the ledger takes it out of iva_retenido_por_acreditar` });
   }
-  const ofMonth = undone.plus(Decimal.max(0, apart));
+  const ofMonth = undone.plus(apart);
   if (credit.credited.length === 0) return { waiting: zero, settled: ofMonth, causes };
-  const earlier = (await parkedVatMovement(client, entityId, before.from, before.to)).parked;
-  let left = earlier;
+  const fromParked = Decimal.min(parkedOfBills.credited, (await parkedVatMovement(client, entityId, before.from, before.to)).parked);
+  let left = fromParked;
   for (const c of credit.credited) {
     const legacy = Decimal.max(0, new Decimal(c.amount).minus(left));
     left = Decimal.max(0, left.minus(c.amount));
@@ -394,6 +524,6 @@ export async function withheldInLedger(
       text: `IVA withheld to vendors in ${c.period}, remitted with acuse ${c.acknowledgement} (the ledger credited it on payment, and the paper credits it this month)`,
     });
   }
-  const waiting = Decimal.max(0, earlier.minus(left).minus(now.transferred));
+  const waiting = Decimal.max(0, fromParked.minus(now.transferred));
   return { waiting, settled: waiting.plus(ofMonth), causes };
 }

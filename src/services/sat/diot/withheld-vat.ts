@@ -32,7 +32,7 @@ const zero = (d: Decimal): boolean => d.abs().lessThanOrEqualTo('0.005');
 const money = (d: Decimal): string => d.toFixed(2);
 
 export interface WithheldVatOfDiot {
-  /** What the month credits of a document: its breakdown less the withheld VAT the ledger parked. */
+  /** What the month credits of a document: its breakdown less the withheld VAT the ledger parked and the month after adds. */
   creditedOf: (h: HechoPagado, breakdown: Desglose) => Desglose;
   /** Adds what the month before withheld and the record says was remitted, supplier by supplier, and names what it could not add. */
   addRemitted: (documentsOf: (vendorId: string) => DocumentoDelRenglon[] | undefined) => Hallazgo[];
@@ -42,29 +42,40 @@ const RATES = ['tasa16', 'tasa8'] as const;
 /** The layout takes creditable VAT only beside acts that round to a whole unit or more. */
 const hasActs = (acts: Desglose, rate: (typeof RATES)[number]): boolean => new Decimal(acts[rate].base).greaterThan('0.50');
 
-/** One month's reading, under `after_remittance`. The caller skips it under `payment_month`. */
+/**
+ * One month's reading. `retiredAnswer`: what the row still says when it is `payment_month` or no option at all, null
+ * otherwise (MNE-001-1307): the DIOT names once the months whose IVA the ledger credited with its payment, which stay
+ * declared whole, as they were.
+ */
 export async function withheldVatOfDiot(
   client: pg.PoolClient,
   scope: { tenantId: string; entityId: string },
   period: { year: number; month: number },
   undoMonth: VendorUndoIvaMonth,
-  exemptBase: PoliticaBaseExenta
+  exemptBase: PoliticaBaseExenta,
+  retiredAnswer: string | null
 ): Promise<WithheldVatOfDiot> {
   // NOTE: imported when called: that module imports this folder's index, which exports the DIOT.
-  const { splitWithheld, withheldOfMonthBefore } = await import('../../fiscal/withheld-vat-credit.js');
+  const { creditedEarly, creditedEarlyNotice, splitWithheld, withheldOfMonthBefore } = await import('../../fiscal/withheld-vat-credit.js');
   const before = await withheldOfMonthBefore(client, scope, period, null, undoMonth, exemptBase);
   const month = `${period.year}-${String(period.month).padStart(2, '0')}`;
   const waiting: Array<{ bill: string; vat: Decimal }> = [];
+  const early = retiredAnswer === null
+    ? []
+    : [{ codigo: 'DIOT-WITHHELD-VAT-CREDITED-EARLY', ...creditedEarlyNotice(await creditedEarly(client, scope.entityId, undoMonth), retiredAnswer) }];
 
   return {
     creditedOf: (h, breakdown) => {
-      const { paid, withheld } = splitWithheld({ ivaPagado: h.ivaPagado, ivaRetenido: h.withheldParked }, breakdown);
+      // What waits is what the month after adds (`withheldOfMonthBefore`): of what was parked, no more than the month
+      // withheld net of its undone payments, whose share is out of `ivaPagado` already.
+      const waits = Decimal.min(h.withheldParked, h.ivaRetenido).toFixed(DECIMALES_DIOT);
+      const { paid, withheld } = splitWithheld({ ivaPagado: h.ivaPagado, ivaRetenido: waits }, breakdown);
       const vat = new Decimal(ivaDelDesglose(withheld));
       if (!vat.isZero()) waiting.push({ bill: h.billNumber, vat });
       return paid;
     },
     addRemitted: (documentsOf) => {
-      const findings: Hallazgo[] = [];
+      const findings: Hallazgo[] = [...early];
       const total = (list: ReadonlyArray<{ vat: Decimal }>): Decimal => list.reduce((s, x) => s.plus(x.vat), new Decimal(0));
       const names = (list: ReadonlyArray<{ bill: string }>): string => [...new Set(list.map((x) => x.bill))].join(', ');
       if (waiting.length > 0) {
