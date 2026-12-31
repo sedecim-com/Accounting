@@ -149,6 +149,17 @@ describe('MNE-001-1397 · what is billed beside the rent excuses nothing of it',
       expect(isHeld(await run([last, ...times(200, line)], '04'))).toBe(true);
     }
     expect((await run([...times(200, line), { key: PREMISES, amount: '5.00', isr: '0.50', vat: '0.53' }], 'PPD')).verdict).toBe('ready');
+    // 20.00 more of rent with nothing withheld, 2.00 of the 102.00 it owes, in one line and in five hundred of 0.04.
+    const thousand: Line = { key: PREMISES, amount: '1000.00', isr: '100.00', vat: '106.67' };
+    for (const silent of [[{ key: PREMISES, amount: '20.00' }], times(500, { key: PREMISES, amount: '0.04' })]) {
+      for (const ls of orders([thousand], silent)) expect(isHeld(await run(ls, 'PPD'))).toBe(true);
+      for (const ls of orders([thousand], silent.map((l) => ({ ...l, isr: D(l.amount).times('0.1').toString(), vat: D(l.amount).times('0.106667').toDecimalPlaces(6).toString() })))) {
+        expect((await run(ls, 'PPD')).verdict).toBe('ready');
+      }
+    }
+    // Withholding nothing is no rounding of a cent owed either.
+    expect(isHeld(await run([{ key: PREMISES, amount: '0.10' }], 'PPD'))).toBe(true);
+    expect((await run([{ key: PREMISES, amount: '0.10', isr: '0.01', vat: '0.01' }], 'PPD')).verdict).toBe('ready');
   });
 });
 
