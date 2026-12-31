@@ -56,11 +56,13 @@ export function resolveParams(params: KeyedMessage['params'], language: Language
 }
 
 /** La frase y sus renglones, en el idioma que se pida (por omisión, el activo). */
-export function renderKeyed(message: KeyedMessage, language?: Language): string {
+export function renderKeyed(message: KeyedMessage, language?: Language, data: (text: string) => string = (text) => text): string {
   const target = language ?? getLanguage();
-  const head = t(known(message.key), resolveParams(message.params, target), target);
+  const given = (params: KeyedMessage['params']): KeyedMessage['params'] =>
+    Object.fromEntries(Object.entries(params ?? {}).map(([name, value]) => [name, typeof value === 'string' ? data(value) : value]));
+  const head = t(known(message.key), resolveParams(given(message.params), target), target);
   const rest = (message.lines ?? []).map(
-    (line) => `${line.prefix ?? ''}${t(known(line.key), line.params ?? {}, target)}`
+    (line) => `${line.prefix ?? ''}${t(known(line.key), resolveParams(given(line.params), target), target)}`
   );
   return [head, ...rest].join('\n');
 }

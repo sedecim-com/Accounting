@@ -96,6 +96,7 @@ export {
   helpKeyOf,
   englishOf,
   localizeCommanderError,
+  commanderRefusal,
   type OptionByKeyOptions,
   type ArgumentByKeyOptions,
 } from './help.js';
@@ -104,6 +105,7 @@ export { type KeyedMessage, type KeyedLine } from './exit.js';
 export * from './cli-error.js';
 export { renderKeyed } from './render-keyed.js';
 export {
+  outputFlagsOf,
   setErrorOutput,
   machineErrorOutput,
   resetErrorOutput,

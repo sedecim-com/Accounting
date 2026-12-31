@@ -66,9 +66,12 @@ export class CliError extends Error {
    * `language` es para quien necesita un idioma CONCRETO sin mover el idioma
    * activo del proceso: hoy, las pruebas. Omitido, manda el activo, que es lo
    * que hace `reportError` (src/cli/mnemosine.ts).
+   *
+   * `data` rewrites each text the message was given, not the message's own:
+   * the envelope tells one from the other by it (MNE-001-787).
    */
-  localized(language?: Language): string {
-    return this.keyed ? renderKeyed(this.keyed, language) : this.message;
+  localized(language?: Language, data?: (text: string) => string): string {
+    return this.keyed ? renderKeyed(this.keyed, language, data) : this.message;
   }
 }
 
