@@ -772,6 +772,33 @@ external:
     # or hours, and keys whose node is not written yet (014, 022, 023, 025, 039, 044, 045 and
     # deduction 006). Compatible for a receipt whose lines carry their keys; no amount changes.
     # Rollback: revert the commit; the column stays, nullable and unread.
+    # CONTRACT (MNE-001-1457): NumDiasPagados of an ordinary payroll CFDI (run_type regular) is
+    # the days of the employment inside the period, less those of the leaves it discounts, or
+    # the `days` of its wage line (or of its only perception) when they are fewer; 1 at least
+    # and never above the days of the period. Two wage lines that together cannot cover those days
+    # state 1; the days of a 014 are never cut, and those out of the
+    # employment are added to it. The employment is the one the run was calculated with, which an ordinary receipt now records. One of an earlier version has no record and reads
+    # the employee's dates; when the employee has an end, that end may have replaced none or any
+    # other, and no time stored says which one was read: unless they all give the same days,
+    # POST /v1/payroll/paychecks/:id/cfdi-nomina answers 409 payrun.cfdi.employment_end_unproven
+    # before the PAC. A leave line (014 or 006) that rounds to 0.00 is refused: 422 payroll.leave.amount
+    # by the calculation, payroll.cfdi.line.leave_under_a_cent by the stamp. Lines that prove more days
+    # than the receipt would state are refused too: the fewest different days on which its wages, its overtime
+    # (on days of its week), its Sunday premiums (each another Sunday), its rest days worked and its paid
+    # leaves (on their dates, with no work) can all be true. The figure held is the one that would be stated:
+    # 422 payroll.paid_days_contradicted by the calculation, 409 payrun.cfdi.paid_days_contradicted by the
+    # stamp of a run approved before. It was the calendar days of
+    # the period less those leaves, so a worker hired inside it got the whole period. A receipt
+    # of a whole period whose line states no days, and an extraordinary one, do not change; no
+    # amount, date or other attribute does. A stamped receipt keeps its number. `days` of a
+    # line is the one of MNE-001-931. `overtime_week` is now accepted on an `overtime_triple` line too, where it
+    # answered 422 payroll.overtime_week_wrong_line; those hours still do not count against the weekly limit
+    # of MNE-001-1318, and no amount depends on it. What is stored: calculation_details.employment_dates (hired,
+    # terminated) in paychecks of a regular Mexican run, internal to the stamp. GET
+    # /v1/payroll/paychecks/:id and /v1/payroll/pay-runs/:id answer the row without it, so their
+    # answers gain no field; `backup export`, a copy of the tables, carries it.
+    # Rollback: revert the commit; nothing is migrated, but the dates already stored stay in their
+    # rows and those two answers would show them.
     # CONTRACT: a Mexican maintenance order (pension_alimenticia, MNE-001-307, #1330) is a
     # Deduccion TipoDeduccion="007" Concepto="Pensión alimenticia" of the payroll CFDI, inside
     # TotalOtrasDeducciones. POST /v1/payroll/pay-runs/:id/calculate of a Mexican run withholds the

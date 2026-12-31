@@ -20,6 +20,9 @@ import { addCalendarDays, daysBetween, isRealCalendarDate } from '../../../utils
 //   · Hours with no week could be of any week. They pass only when no way of
 //     placing them exceeds the limit: all of them, in the week that already has
 //     the most. Otherwise the week is asked for.
+//   · The hours paid TRIPLE (LFT art. 68) are the ones over the limit, so they
+//     are never counted against it. Their line may state its week too: the days
+//     paid of the receipt read it (ordinary-paid-days.ts, MNE-001-1457).
 //   · A week before the pay period is taken: overtime is often paid one period
 //     late. One that starts after the period is not, nobody worked it yet.
 //
@@ -38,6 +41,9 @@ export interface OvertimeHours {
 /** The hours other runs already paid, by week; `week` null for those that state none. */
 export type HoursByWeek = ReadonlyArray<{ week: string | null; hours: Decimal }>;
 
+/** CONTRACT (MNE-001-1457): the lines that may state their week, the hours paid double and the ones paid triple. */
+const LINES_WITH_A_WEEK = ['overtime', 'overtime_triple'];
+
 type Refusal = 'over_limit' | 'needed' | 'invalid' | 'wrong_line' | 'overlap';
 const refuse = (why: Refusal, params: Record<string, string>): ValidationError =>
   new ValidationError({ key: `error.VALIDATION_ERROR.payroll.overtime_week_${why}`, params }, 'overtime_week');
@@ -46,7 +52,7 @@ const refuse = (why: Refusal, params: Record<string, string>): ValidationError =
 export function checkOvertimeWeeks(earnings: readonly OvertimeHours[], periodEnd: string): void {
   for (const { earning_type: type, overtime_week: week } of earnings) {
     if (week === undefined || week === null) continue;
-    if (type !== 'overtime') throw refuse('wrong_line', { type });
+    if (!LINES_WITH_A_WEEK.includes(type)) throw refuse('wrong_line', { type });
     if (typeof week !== 'string' || !isRealCalendarDate(week) || week > periodEnd) {
       throw refuse('invalid', { value: String(week), end: periodEnd });
     }

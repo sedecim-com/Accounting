@@ -1,6 +1,7 @@
 import { query } from '../../../database/connection.js';
 import type { EntityScope } from '../../../database/scope.js';
 import { NotFoundError } from '../../../utils/errors.js';
+import { EMPLOYMENT_DATES_DETAIL } from '../mx/ordinary-paid-days.js';
 import { reciboEnEntidad } from './alcance-nomina.js';
 import { getPayRun } from './pay-run-service.js';
 
@@ -31,6 +32,20 @@ export type PaycheckDetail = Record<string, unknown> & {
   taxes: Record<string, unknown>[];
 };
 
+/**
+ * A row of `paychecks` as an answer carries it: whole, but for the dates of the
+ * employment that only the stamp of the payroll CFDI reads (MNE-001-1457).
+ *
+ * CONTRACT: every door that answers with the whole row passes it through here,
+ * so that copy is in no answer, whenever the paycheck was calculated.
+ */
+export function paycheckForAnswer<T extends Record<string, unknown>>(row: T): T {
+  const details = row.calculation_details;
+  if (typeof details !== 'object' || details === null || !(EMPLOYMENT_DATES_DETAIL in details)) return row;
+  const { [EMPLOYMENT_DATES_DETAIL]: _dates, ...rest } = details as Record<string, unknown>;
+  return { ...row, calculation_details: rest };
+}
+
 /** One paycheck of the entity, with its earning, deduction and tax lines. */
 export async function getPaycheck(paycheckId: string, scope: EntityScope): Promise<PaycheckDetail> {
   if (!UUID_RE.test(paycheckId)) throw new NotFoundError('Paycheck', paycheckId);
@@ -48,7 +63,7 @@ export async function getPaycheck(paycheckId: string, scope: EntityScope): Promi
     query(`SELECT * FROM paycheck_deductions WHERE paycheck_id = $1 ORDER BY deduction_type, id`, [id]),
     query(`SELECT * FROM paycheck_taxes WHERE paycheck_id = $1 ORDER BY employee_employer, tax_type, id`, [id]),
   ]);
-  return { ...pc.rows[0], earnings: earnings.rows, deductions: deductions.rows, taxes: taxes.rows };
+  return { ...paycheckForAnswer(pc.rows[0]), earnings: earnings.rows, deductions: deductions.rows, taxes: taxes.rows };
 }
 
 export interface PaycheckSummary {

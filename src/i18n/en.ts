@@ -2236,6 +2236,14 @@ export const EN = {
     'The line of type {type} sends days = {value}: the days on which its hours were worked are a whole number from 1 ' +
     'to {max}, the calendar days of the pay period. No paycheck was written.',
   // ---- end of MNE-001-931 ----
+  // An ordinary receipt whose other lines prove more days than it would state (MNE-001-1457).
+  'error.VALIDATION_ERROR.payroll.paid_days_contradicted':
+    'Employee {employee}: the receipt would state {stated} days paid, and its lines prove {proven} or more: the days of ' +
+    'its wages, its overtime, the Sundays of its premiums (each line is another Sunday), its rest days worked and its paid ' +
+    'leaves. Nobody works on a day of leave or out of the employment. Correct `days` on the wage line; if there are ' +
+    'several wage lines, send the wages in one, with the days it pays. If the overtime, double or triple, was worked ' +
+    'before the pay period, say its week in `overtime_week`; a premium or a rest day of an earlier period goes in a run ' +
+    'of its own. No paycheck was written.',
   // ---- MNE-001-1318 · the labour limit of overtime, week by week ----
   'error.VALIDATION_ERROR.payroll.overtime_hours_missing':
     'An overtime line has no valid hours: LISR art. 93 fr. I exempts only the overtime within the labour limit (LFT art. 66), and a line without its hours cannot be checked against it. Send `hours` on every `overtime` line, or, for workers above the minimum wage, answer overtime_isr_exemption=taxed_in_full. No paycheck was written.',
@@ -2248,7 +2256,7 @@ export const EN = {
   'error.VALIDATION_ERROR.payroll.overtime_week_invalid':
     'An overtime line says `overtime_week` = {value}: it is the first day of the week in which its hours were worked, as YYYY-MM-DD, not after {end}, the end of the pay period. No paycheck was written.',
   'error.VALIDATION_ERROR.payroll.overtime_week_wrong_line':
-    'The line of type {type} says `overtime_week`, which goes only on an `overtime` line, the hours paid double. No paycheck was written.',
+    'The line of type {type} says `overtime_week`, which goes only on an overtime line: `overtime`, the hours paid double, or `overtime_triple`, the ones paid triple. No paycheck was written.',
   // ---- MNE-001-1258 · a disability leave stated on its line (issue #1340) ----
   // `kind` is `perception` or `deduction`, `key` 014 or 006, `sent` whether the datum came at all; field names,
   // keys and catalogue names are literals. `refused` is a list of the payroll.leave.* items below.
@@ -2269,7 +2277,7 @@ export const EN = {
     '`disability_imss_certified`: true if the IMSS issued the certificate, false if it did not',
   'payroll.leave.amount':
     'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} and needs an ' +
-    'amount above zero (it says {value})',
+    'amount of 0.01 or more once rounded to the cent (it says {value})',
   'payroll.leave.indemnity':
     'the {kind, select, deduction {deduction} other {perception}} of type {type} says `disability_indemnity_due_by` = ' +
     '{value}, which goes only on an earning with `cfdi_clave_sat` "014" whose `disability_type` is "01" (work risk) or ' +
@@ -2289,6 +2297,11 @@ export const EN = {
     'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key}, which needs ' +
     'the node Incapacidades, and its line does not state the leave; calculate the run again with `days`, ' +
     '`disability_type`, `disability_from` and `disability_imss_certified` on that line',
+  'payroll.cfdi.line.leave_under_a_cent':
+    'the {kind, select, deduction {deduction} other {perception}} of type {type} carries the key {key} with an amount of ' +
+    '{amount}: the receipt would state the days of a leave with no amount. Its run is approved and is not calculated ' +
+    'again, and the leave stays: a receipt without it would be false. This system cannot issue this receipt: issue it ' +
+    'outside, with that leave and its amount',
   // ---- end of MNE-001-1258 ----
   // ---- MNE-001-1273 · a receipt whose leave takes all it paid is not stamped (issue #1769) ----
   'error.VALIDATION_ERROR.payroll.cfdi_nothing_paid':
@@ -16555,6 +16568,18 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Paycheck {id} was not stamped again: it already has a payroll CFDI, folio {uuid} ({status}), stamped at ' +
     '{stamped_at}. A second stamp would be a second CFDI before the SAT for the same payment. Nothing was sent ' +
     'to the PAC and nothing was written.',
+  'payrun.cfdi.paid_days_contradicted':
+    'Paycheck {id} of employee {employee} was not stamped: it would state {stated} days paid, and its lines prove ' +
+    '{proven} or more: the days of its wages, its overtime, the Sundays of its premiums, its rest days worked and its ' +
+    'paid leaves. Its run is approved and is not calculated again. This system cannot issue this receipt: issue it ' +
+    'outside, with the days that were paid. Nothing was sent to the PAC and nothing was written.',
+  // A paycheck calculated before its employment's dates were recorded with it (MNE-001-1457).
+  'payrun.cfdi.employment_end_unproven':
+    'Paycheck {id} of employee {employee} was not stamped: nothing stored says which days it pays. An earlier version ' +
+    'calculated it and did not record the dates of the employment it read. ' +
+    'Today the employment ends on {left}, which gives {days} as the days paid, but the calculation may have read another ' +
+    'end or none, and those give from {fewest} to {most}. Recording the end again does not prove it. This system cannot ' +
+    'issue this receipt: issue it outside, with the days that were paid. Nothing was sent to the PAC and nothing was written.',
   'payrun.cfdi.stamp_in_progress':
     'Paycheck {id} was not stamped by this attempt: another stamp of it, or another change to it, is still in ' +
     'progress and this attempt stopped waiting. It sent nothing to the PAC and wrote nothing. Read the paycheck ' +

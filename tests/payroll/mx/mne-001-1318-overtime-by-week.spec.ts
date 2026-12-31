@@ -61,15 +61,18 @@ describe('the week a line states', () => {
     for (const bad of ['2026-07-20', '2026-02-30', 'week 1', 1, '']) expect(stated(bad)).toThrow(/overtime_week/);
   });
 
-  it('goes only on an `overtime` line', () => {
-    expect(stated(FIRST, 'rest_day_worked')).toThrow(/rest_day_worked/);
+  it('goes only on a line of overtime, double or triple (MNE-001-1457), whose date is read the same', () => {
+    for (const type of ['rest_day_worked', 'salary', 'sunday_premium']) expect(stated(FIRST, type)).toThrow(new RegExp(type));
+    for (const good of [FIRST, '2026-06-29', undefined]) expect(stated(good, 'overtime_triple')).not.toThrow();
+    for (const bad of ['2026-07-20', '2026-02-30']) expect(stated(bad, 'overtime_triple')).toThrow(/overtime_week/);
   });
 
   it('enters by the file of `pay-run calculate`', () => {
-    const file = (overtime_week: unknown) => JSON.stringify([{
-      employee_id: '3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17', earnings: [{ earning_type: 'overtime', amount: 900, hours: 9, overtime_week }],
+    const file = (overtime_week: unknown, earning_type = 'overtime') => JSON.stringify([{
+      employee_id: '3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17', earnings: [{ earning_type, amount: 900, hours: 9, overtime_week }],
     }]);
     expect(parseEmployeeInputs(file(FIRST), 'f.json')[0].earnings[0].overtime_week).toBe(FIRST);
+    expect(parseEmployeeInputs(file(FIRST, 'overtime_triple'), 'f.json')[0].earnings[0].overtime_week).toBe(FIRST);
     expect(() => parseEmployeeInputs(file(1), 'f.json')).toThrow(/overtime_week/);
   });
 });

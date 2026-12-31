@@ -101,6 +101,7 @@ import {
 } from '../mx/separate-payment-isr.js';
 import {
   CERTIFIED_LEAVE_DETAIL,
+  LEAVE_DEDUCTION_KEY,
   LEAVE_PERCEPTION_KEY,
   disabilityLeavesOf,
   isrBaseLessLeave,
@@ -113,6 +114,7 @@ import {
   type DisabilityLeaveData,
   type DisabilityLeaveNotice,
 } from '../mx/disability-leave.js';
+import { EMPLOYMENT_DATES_DETAIL, shortOfTheDaysWorked } from '../mx/ordinary-paid-days.js';
 import type { TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine.interface.js';
 
 // ============================================================
@@ -138,9 +140,15 @@ import type { TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine
 export interface EarningLine extends DisabilityLeaveData {
   earning_type: string;
   hours?: number;
-  /** The days on which an overtime line's hours were worked, which the payroll CFDI's overtime node declares (MNE-001-931). */
+  /**
+   * The days on which an overtime line's hours were worked, which the payroll CFDI's overtime node declares
+   * (MNE-001-931); on a wage line, the days it pays, which NumDiasPagados reads (MNE-001-1457).
+   */
   days?: number;
-  /** 'YYYY-MM-DD', the first day of the week in which an overtime line's hours were worked: the LFT limit is the week's (MNE-001-1318). */
+  /**
+   * 'YYYY-MM-DD', the first day of the week in which an overtime line's hours, double or triple, were worked: the LFT
+   * limit is the week's (MNE-001-1318), and the days paid of the receipt read it (MNE-001-1457).
+   */
   overtime_week?: string;
   rate?: number;
   amount: number;
@@ -481,6 +489,34 @@ export function checkEarningDays(earnings: readonly EarningLine[], daysInPeriod:
 }
 
 /**
+ * Refuses the lines of an ordinary Mexican paycheck whose receipt would state
+ * fewer days paid than they prove together (MNE-001-1457).
+ * Here, while the lines can still be corrected: once the run is approved the
+ * stamp can only refuse it.
+ */
+function checkPaidDays(input: PaycheckInput, { run, emp, period }: Awaited<ReturnType<typeof paycheckScope>>): void {
+  if (emp.country_code !== 'MX' || run.run_type !== 'regular') return;
+  const short = shortOfTheDaysWorked({
+    periodStart: toCalendarDate(period.period_start),
+    periodEnd: toCalendarDate(period.period_end),
+    hired: toCalendarDate(emp.hire_date),
+    terminated: emp.termination_date ? toCalendarDate(emp.termination_date) : null,
+    earnings: input.earnings.map((e) => ({
+      ...e, cfdi_clave_sat: e.cfdi_clave_sat ?? null, days: e.days ?? null, leave_from: e.disability_from ?? null,
+    })),
+    discountedLeaves: (input.deductions ?? [])
+      .filter((d) => d.cfdi_clave_sat?.trim() === LEAVE_DEDUCTION_KEY)
+      .map((d) => ({ from: d.disability_from ?? null, days: Number(d.days ?? 0) })),
+  });
+  if (short) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.payroll.paid_days_contradicted', params: { employee: emp.employee_number, ...short } },
+      'days'
+    );
+  }
+}
+
+/**
  * The bracket-table gaps one US employee's paycheck would hit, WITHOUT writing
  * anything (MNE-001-353). Empty for a non-US employee.
  *
@@ -651,6 +687,7 @@ export async function calculatePaycheck(
     start: toCalendarDate(period.period_start),
     end: toCalendarDate(period.period_end),
   });
+  checkPaidDays(input, scope);
   // Whether the certified days of a type 04 licence leave the quotas is the entity's answer (MNE-001-1273).
   const licenceQuotas = await readChildCancerLicenceQuotas({ tenantId: input.tenant_id, entityId: period.entity_id }, leaves, tx);
   const notices = leaveNotices(emp.employee_number, leaves, licenceQuotas);
@@ -1597,6 +1634,9 @@ export async function calculatePaycheck(
     // employer liability reads it to tell this zero from a missing SBC.
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(certifiedLeave ? { [CERTIFIED_LEAVE_DETAIL]: certifiedLeave } : {}),
+    // The stamp of an ordinary receipt states the days paid by these (MNE-001-1457), whatever is recorded of
+    // the person later. An extraordinary one states the days of its period and reads no date: none is kept.
+    ...(mx && scope.run.run_type === 'regular' ? { [EMPLOYMENT_DATES_DETAIL]: { hired: mx.hireDate, terminated: mx.terminationDate || null } } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
     ...(minimumWageIsrNotMeasuredRecord ? { [MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL]: minimumWageIsrNotMeasuredRecord } : {}),
