@@ -33,6 +33,7 @@ import { unlinkedAccount } from '../payments/own-bank-account.js';
 import { capKept, HELD_RESTITUTION_TAG, issuedVatKeptOnAccount, KEPT_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { giveBackWithheldVat, parkedOf, parkWithheldVat, type CreditedVat, type ParkedVat } from './withheld-vat-parking.js';
 import { CREDIT_NOTE_REFUND_SOURCE } from '../ar/customer-service.js';
+import { VENDOR_CREDIT_REFUND_SOURCE } from '../ap/vendor-credit-balance.js';
 import { billsWithoutVatSupport, vatHeldWithoutDocument } from './vat-support.js';
 import { atMinorUnit } from '../fx/conversion.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
@@ -2565,6 +2566,38 @@ export async function postCreditNoteRefundEntry(
     ],
     userId,
     { autoPost: true, client, sourceType: CREDIT_NOTE_REFUND_SOURCE, sourceId: refund.id, reference: refund.credit_note_number }
+  );
+}
+
+/**
+ * MNE-001-1251 · The money a vendor gave back of the balance its credit note
+ * left: the bank against the advances to vendors, where the note's entry put
+ * it. No VAT line: the note's own entry took it out of 1130, in the month of the
+ * return or the discount (LIVA art. 7o., third paragraph; for an advance given
+ * back, in the month the note was posted). The reference is the note's UUID, as on the
+ * note's entry, so the voucher carries that CFDI (CONTRACT: Anexo 24 vouchers).
+ * It goes into the month of the deposit, never into the year-end adjustment period.
+ */
+export async function postVendorCreditRefundEntry(
+  client: pg.PoolClient,
+  refund: { id: string; entity_id: string; number: string; note: string; currency: string; amount: string; date: string; bank_account_id: string | null },
+  userId: string
+): Promise<JournalEntry> {
+  const roles = await roleAccounts(client, refund.entity_id, ['anticipo_proveedores']);
+  const bank = await bankAccountOf(client, refund.entity_id, refund.bank_account_id);
+  assertBankCurrency(bank, refund.currency, refund.number);
+  const description = `Refund of vendor credit ${refund.number} (credit note ${refund.note})`;
+  return createJournalEntry(
+    refund.entity_id,
+    refund.date,
+    JournalEntryType.AUTO_PAYMENT,
+    description,
+    [
+      { account_id: bank.glAccountId, debit_amount: refund.amount, credit_amount: null, description },
+      { account_id: requireRole(roles, 'anticipo_proveedores'), debit_amount: null, credit_amount: refund.amount, description },
+    ],
+    userId,
+    { autoPost: true, client, sourceType: VENDOR_CREDIT_REFUND_SOURCE, sourceId: refund.id, reference: refund.note, monthOnly: true }
   );
 }
 

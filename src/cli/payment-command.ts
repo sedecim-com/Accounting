@@ -713,7 +713,8 @@ export function registerPaymentCommands(program: Command, deps: PaymentCommandDe
 // ---- payment trace record (MNE-001-568, #612) -----------------------
 //
 // The trace of a payment already registered, completed from its evidence:
-// only empty fields, with a reason, posting nothing (see
+// only empty fields, and a check number longer than the SAT node admits
+// (MNE-001-1379), with a reason, posting nothing (see
 // payment-trace-service.ts). `trace` qualifies `payment` as `cause` qualifies
 // `receipt`; the flags are the capture's own spellings in `payment create`.
 const TRACE_RECORD_EXAMPLES = `
@@ -723,6 +724,8 @@ Examples:
   # A cheque recorded without its number: look first, then complete it from the stub.
   mnemosine payment trace record VPMT-2026-00002 --check-number 000123 --dry-run
   mnemosine payment trace record VPMT-2026-00002 --check-number 000123 --reason "Cheque stub on file"
+  # A cheque stored with more than 20 characters, which blocks the vouchers file: its real number replaces it.
+  mnemosine payment trace record VPMT-2026-00004 --check-number 4123456 --reason "Cheque stub on file"
   # Paid without --bank: link the account it went out of; it must post to the ledger account the entry moved.
   mnemosine payment trace record VPMT-2026-00003 --bank "Operativa BBVA" --reason "November bank statement"
 `;
@@ -762,7 +765,7 @@ function registerTraceRecord(
     risk: 'irreversible',
     llave: { innecesaria: t('payment.trace.key_unneeded') },
     agent: false,
-    writes: 'vendor_payments: its empty trace columns (the cheque number, the destination account and bank, the bank account)',
+    writes: 'vendor_payments: its empty trace columns (the cheque number, the destination account and bank, the bank account), and a cheque number of more than 20 characters',
   });
   record.addHelpText('after', TRACE_RECORD_EXAMPLES);
   record.action((ref: string, opts: TraceOpts) =>
@@ -1048,6 +1051,9 @@ function printVendorPayment(vp: VendorPaymentDetail, p: Palette): void {
       })),
       { format: 'table', numeric: ['applied', 'discount', 'vat_withheld_parked'] }
     );
+  }
+  for (const r of vp.refunds) {
+    out.write(`  ${t('ap.payment.show.refund', { amount: r.amount, date: r.date, entry: r.entry_number, live: r.reversed_on === null ? 'yes' : 'no', reversed: r.reversed_on ?? '' })}\n`);
   }
   if (vp.withholdings.length > 0) {
     out.write(`\n${p.bold(t('ap.payment.show.withholdings'))} ${p.dim(`(${vp.withholdings.length})`)}\n`);

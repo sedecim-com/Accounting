@@ -190,6 +190,10 @@ describe('MNE-001-480 · the sites throw by key, before touching the database', 
     expect(() => assertRastroDePago({ paymentMethod: 'check', checkNumber: number.slice(0, 20) }, side)).not.toThrow();
     const err = await caught(() => assertRastroDePago({ paymentMethod: 'check', checkNumber: ` ${number} ` }, side));
     expect(err).toMatchObject({ messageKey: { key: 'error.VALIDATION_ERROR.payment.cheque_too_long', params: { cheque: number } } });
+    // MNE-001-1379: a digit outside the BMP is one character for the schema and two UTF-16 units.
+    const wide = `${number.slice(0, 19)}\u{1D7DA}`;
+    expect(() => assertRastroDePago({ paymentMethod: 'check', checkNumber: wide }, side)).not.toThrow();
+    expect(await caught(() => assertRastroDePago({ paymentMethod: 'check', checkNumber: `${wide}1` }, side))).toMatchObject({ messageKey: { key: 'error.VALIDATION_ERROR.payment.cheque_too_long' } });
   });
 
   it('both destination banks, with 999 as the national one: the select adds the code sentence', async () => {

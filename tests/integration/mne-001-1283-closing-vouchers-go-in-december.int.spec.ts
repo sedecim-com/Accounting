@@ -204,7 +204,7 @@ describe('a cheque number of more than 20 characters', () => {
     expect(kept.rows).toEqual([]);
   });
 
-  it('already stored, it blocks the file with the number of its voucher', async () => {
+  it('already stored, it blocks the file with the number of its voucher and the command that corrects it', async () => {
     const paid = await pay(LONG_NUMBER.slice(0, 20));
     expect((await vouchers(f.periodos[5])).puedeEntregarse).toBe(true);
 
@@ -220,5 +220,6 @@ describe('a cheque number of more than 20 characters', () => {
     expect(p.hallazgos.map((h) => [h.severity, h.referencia])).toEqual([['blocking', number]]);
     expect(p.hallazgos[0].detalle).toContain(LONG_NUMBER);
     expect(p.hallazgos[0].detalle).toContain('20 caracteres');
+    expect(p.hallazgos[0].detalle).toContain(`payment trace record ${paid.paymentNumber} --check-number`);
   });
 });

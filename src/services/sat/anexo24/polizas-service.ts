@@ -8,14 +8,16 @@ import { getTrialBalance } from '../../reporting/report-service.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../../xml-ingestion/received-credit-note.js';
 import { PAY_RUN_PAYMENT_SOURCE } from '../../payroll/common/pay-run-entry-link.js';
 import { CREDIT_NOTE_REFUND_SOURCE } from '../../ar/customer-service.js';
+import { VENDOR_CREDIT_REFUND_SOURCE } from '../../ap/vendor-credit-balance.js';
+import { bankAccountsOfRefunds } from '../../accounting/refund-mirror.js';
 import { formatearImporte, naturDe } from './balanza-invariantes.js';
 import { closingPeriodOf, resolverPeriodoDeBalanza, type PeriodoDeBalanza } from './balanza-service.js';
 import { archivarArtefacto, hashDelXml, type ArtefactoArchivado } from './artefactos.js';
 import { importeAnexo24 } from './xml.js';
 import { cfdisByLine, paymentSideOf, settledBy, settledDocumentsOf, type SettledDocument } from './settled-documents.js';
-import { moneyLegsOf, movementOf, takesOwnTrace, traceCommandFor, transferredLeg } from './traceable-entry.js';
+import { moneyAccountsOf, moneyLegsOf, movementOf, takesOwnTrace, traceCommandFor, transferredLeg } from './traceable-entry.js';
 import { MINIMUM_LEVELS, minimumFilingAccounts } from './minimum-levels.js';
-import { CHECK_NUMBER_MAX, EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, extCharacters } from './official-enumerations.js';
+import { CHECK_NUMBER_MAX, EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, extCharacters, xsdLength } from './official-enumerations.js';
 import {
   construirPolizasXml,
   nombreDelArchivoDePolizas,
@@ -98,6 +100,7 @@ import {
 //                                    moves (settled-documents.ts)
 //   source_type 'pay_run_payment'  → the receipts of the run it pays
 //   source_type 'credit_note_refund' → the note's own CFDI
+//   source_type 'vendor_credit_refund' → the received note's own CFDI, as its entry's (MNE-001-1251)
 //
 // MNE-001-1284: every line the document moves carries its CFDI, the bank's
 // included, and not only the line of the control account
@@ -180,6 +183,8 @@ interface FilaDePoliza {
   source_id: string | null;
   /** The mirror of a reversal: it carries no source either, and takes no trace of its own. */
   is_reversal: boolean;
+  /** The source of the entry a mirror undoes, for the money line of an undone refund (`moneyAccountsOf`). */
+  undoes: string | null;
   /** A received credit note keeps its own UUID here (received-credit-note-posting.ts). */
   reference: string | null;
 }
@@ -223,7 +228,9 @@ async function polizasDelPeriodo(
   const r = await query<FilaDePoliza>(
     `SELECT id, entry_number, entry_date::text AS entry_date, description,
             source_type, source_id::text AS source_id, reference,
-            (is_reversal OR reverses_entry_id IS NOT NULL) AS is_reversal
+            (is_reversal OR reverses_entry_id IS NOT NULL) AS is_reversal,
+            (SELECT o.source_type FROM journal_entries o
+              WHERE o.id = journal_entries.reverses_entry_id AND o.entity_id = $1) AS undoes
        FROM journal_entries
       WHERE entity_id = $1 AND status = 'posted'
         AND (fiscal_period_id = ANY($2::uuid[])
@@ -527,7 +534,8 @@ export function paymentOfTrace(
 function nodeOfTrace(t: EntryTraceRow, f: FilaDePoliza, L: Pick<Lectura, 'renglones' | 'dinero' | 'bancos'>, clean: Saneador): RastroResuelto {
   const from = L.bancos.get(t.bank_account_id);
   const to = t.to_bank_account_id === null ? undefined : L.bancos.get(t.to_bank_account_id);
-  const m = movementOf(moneyLegsOf(L.renglones.get(f.id) ?? [], L.dinero));
+  const lines = L.renglones.get(f.id) ?? [];
+  const m = movementOf(moneyLegsOf(lines, moneyAccountsOf(f, lines, L.dinero)));
   // The command refused every movement a node cannot tell, and a posted entry's lines do not change.
   const leg = m.direction === 'own' ? transferredLeg(m.from, m.to, from?.currency_code === to?.currency_code) : m.direction === null ? undefined : m.leg;
   const row = paymentOfTrace(t, f, (leg?.netOut ?? new Decimal(0)).abs().toFixed(4));
@@ -588,7 +596,7 @@ export function debitCardMetPago(answer: string): string {
 /** Where the missing datum lives, which decides the remedy the finding prescribes. */
 export type RemedyCause = Pick<
   UntracedMoney,
-  'missingOnRecord' | 'missingOnBankAccount' | 'bankAccountFlag' | 'noCommandFixes' | 'completedBy'
+  'missingOnRecord' | 'missingOnBankAccount' | 'bankAccountFlag' | 'completedBy'
 >;
 
 /** The defined fields of a cause only: `exactOptionalPropertyTypes` refuses an undefined one. */
@@ -597,7 +605,6 @@ function remedyCause(c: RemedyCause): RemedyCause {
     ...(c.missingOnRecord !== undefined ? { missingOnRecord: c.missingOnRecord } : {}),
     ...(c.missingOnBankAccount !== undefined ? { missingOnBankAccount: c.missingOnBankAccount } : {}),
     ...(c.bankAccountFlag !== undefined ? { bankAccountFlag: c.bankAccountFlag } : {}),
-    ...(c.noCommandFixes !== undefined ? { noCommandFixes: c.noCommandFixes } : {}),
     ...(c.completedBy !== undefined ? { completedBy: c.completedBy } : {}),
   };
 }
@@ -611,12 +618,13 @@ interface RastroResuelto extends RemedyCause {
 /**
  * MNE-001-1283 · A cheque number stored before the capture refused it. The
  * node is left out and its voucher is named: written, it would fail the whole
- * file against the schema with no voucher in the message.
+ * file against the schema with no voucher in the message. `completedBy` is the
+ * command that replaces it (MNE-001-1379).
  */
-function checkNumberGap(number: string): RastroResuelto {
+function checkNumberGap(number: string, completedBy: string): RastroResuelto {
   return {
     motivo: textIn({ key: 'anexo24.voucher.cheque_number_too_long', params: { cheque: number, max: CHECK_NUMBER_MAX } }, 'es'),
-    noCommandFixes: textIn({ key: 'anexo24.voucher.cheque_number_stays' }, 'es'),
+    completedBy,
   };
 }
 
@@ -845,7 +853,7 @@ export function rastroDePago(
         completedBy: traceRecord('--check-number <número>'),
       };
     }
-    if (num.length > CHECK_NUMBER_MAX) return checkNumberGap(num);
+    if (xsdLength(num) > CHECK_NUMBER_MAX) return checkNumberGap(num, traceRecord('--check-number <número>'));
     if (payerBank === undefined) return payerBankGap('Cheque', 'BanEmisNal', what);
     if (payerAccount === undefined) {
       return {
@@ -885,7 +893,7 @@ export function rastroDePago(
         completedBy: traceRecord('--check-number <número>'),
       };
     }
-    if (num.length > CHECK_NUMBER_MAX) return checkNumberGap(num);
+    if (xsdLength(num) > CHECK_NUMBER_MAX) return checkNumberGap(num, traceRecord('--check-number <número>'));
     if (banco === undefined || nuestroBanco === undefined) return ourBankGap('Cheque', 'BanEmisNal', `el cheque ${num}`);
     const foreign = ourForeignBank('Cheque', 'BanEmisExt', `el cheque ${num}`);
     if (foreign.gap !== undefined) return foreign.gap;
@@ -1058,8 +1066,11 @@ function rateAttribute(currency: string, rate: string | null): string | undefine
  * CFDI is never linked twice to one voucher.
  */
 export const SOURCES_WITH_OWN_CFDI: readonly string[] = [
-  'bill', 'invoice', 'credit_note', VENDOR_CREDIT_NOTE_SOURCE, 'pay_run', 'vendor_payment', 'customer_payment',
+  'bill', 'invoice', 'credit_note', VENDOR_CREDIT_NOTE_SOURCE, VENDOR_CREDIT_REFUND_SOURCE, 'pay_run', 'vendor_payment', 'customer_payment',
 ];
+
+/** The sources whose entry keeps the UUID of a received credit note in `reference`: the note's, and its refund's. */
+const RECEIVED_NOTE_SOURCES: readonly (string | null)[] = [VENDOR_CREDIT_NOTE_SOURCE, VENDOR_CREDIT_REFUND_SOURCE];
 
 /** The source types whose document carries the voucher's own CFDI. */
 type DocumentSource = 'bill' | 'invoice' | 'credit_note';
@@ -1281,6 +1292,8 @@ interface Lectura {
   advances: Set<string>;
   /** MNE-001-595 · the traces of the entries with no payment behind them, by entry id. */
   entryTraces: Map<string, EntryTraceRow>;
+  /** MNE-001-1251 · the bank account each refund was recorded through, by entry id. */
+  refundBanks: Map<string, { id: string; name: string }>;
   /** MNE-001-875 · by entry id. */
   linkedCfdis: Map<string, LinkedCfdiRow[]>;
   /** MNE-001-959 · the c_MetPagos code the panel gives a debit-card payment. */
@@ -1325,11 +1338,11 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
     renglones.set(l.journal_entry_id, lista);
   }
   const noteUuids = filas.flatMap((f) =>
-    f.source_type === VENDOR_CREDIT_NOTE_SOURCE && f.reference !== null ? [f.reference.trim()] : []
+    RECEIVED_NOTE_SOURCES.includes(f.source_type) && f.reference !== null ? [f.reference.trim()] : []
   );
   const vendorPaymentIds = paymentIdsOf(filas, 'vendor');
   const receiptIds = paymentIdsOf(filas, 'customer');
-  const [dinero, control, bancos, catalogoBancos, gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, settledBills, settledInvoices, advances, entryTraces, linkedCfdis, debitCardCode] =
+  const [dinero, control, bancos, catalogoBancos, gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, settledBills, settledInvoices, advances, entryTraces, refundBanks, linkedCfdis, debitCardCode] =
     await Promise.all([
       cuentasDeDinero(entityId),
       cuentasDeControl(entityId),
@@ -1346,13 +1359,16 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
       settledDocumentsOf(entityId, 'customer', receiptIds),
       advanceAccounts(entityId),
       entryTracesOf(entityId, filas.filter((f) => takesOwnTrace(f.source_type, f.is_reversal)).map((f) => f.id)),
+      bankAccountsOfRefunds(
+        { query }, entityId, filas.filter((f) => f.source_type === VENDOR_CREDIT_REFUND_SOURCE || f.source_type === CREDIT_NOTE_REFUND_SOURCE).map((f) => f.id)
+      ),
       linkedCfdiRows(entityId, filas.map((f) => f.id)),
       debitCardCodeOf(entityId, e.tenant_id),
     ]);
   return {
     e, periodo, withClosing: closing !== null, filas, renglones, dinero, control, bancos, catalogoBancos,
     gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, settledBills, settledInvoices, advances,
-    entryTraces, linkedCfdis, debitCardCode,
+    entryTraces, refundBanks, linkedCfdis, debitCardCode,
   };
 }
 
@@ -1558,7 +1574,8 @@ function originSupport(f: FilaDePoliza, L: Lectura, sanear: Saneador): Soporte {
   // MNE-001-896 · The received note's UUID is on the entry itself, so it is a
   // CFDI of the origin even when its row is missing: then no node is made up
   // and `origin-cfdi-without-node` names it.
-  if (f.source_type === VENDOR_CREDIT_NOTE_SOURCE) {
+  // CONTRACT (MNE-001-1251): the voucher of its refund in money carries the same CFDI.
+  if (RECEIVED_NOTE_SOURCES.includes(f.source_type)) {
     const uuid = (f.reference ?? '').trim();
     if (uuid === '') return { comprobantes: [] };
     const note = L.receivedNotes.get(uuid.toUpperCase());
@@ -1694,7 +1711,8 @@ export async function generarPolizas(
     const soporte = soporteDe(f, L, texto);
     for (const d of soporte.dropped ?? []) sinComprobante.push({ numUnIdenPol: f.entry_number, ...d });
     originCfdis.push(...voucherOrigin(f.entry_number, soporte));
-    const mueveDinero = lineas.some((l) => L.dinero.has(l.account_id));
+    const money = moneyAccountsOf(f, lineas, L.dinero);
+    const mueveDinero = lineas.some((l) => money.has(l.account_id));
 
     // DÓNDE CUELGA CADA NODO, y por qué ahí:
     //   · the CFDI, on every line it moves (MNE-001-1284): the expense, the
@@ -1702,12 +1720,12 @@ export async function generarPolizas(
     //     a payment settles carries that one and not the others (`cfdisByLine`);
     //   · el pago, del renglón de la CUENTA DE DINERO, que es la que el
     //     movimiento bancario mueve, y sólo de ése.
-    const iDinero = lineas.findIndex((l) => L.dinero.has(l.account_id));
+    const iDinero = lineas.findIndex((l) => money.has(l.account_id));
     // The control line is the one of the vendors' or customers' account or, in
     // an entry that touches neither, the first that moves no money. It takes a
     // CFDI no other line took.
     const iRol = lineas.findIndex((l) => L.control.has(l.account_id));
-    const iControl = iRol >= 0 ? iRol : lineas.findIndex((l) => !L.dinero.has(l.account_id));
+    const iControl = iRol >= 0 ? iRol : lineas.findIndex((l) => !money.has(l.account_id));
 
     // Money moved with NO registered payment behind it (a bank fee from
     // reconciliation, a pay run, a transfer between own accounts). Whether it
@@ -1750,7 +1768,7 @@ export async function generarPolizas(
       if (soporte.pago !== undefined && iDinero >= 0) {
         conRastro++;
       } else {
-        const traceCommand = traceCommandFor(f, moneyLegsOf(lineas, L.dinero), traceable);
+        const traceCommand = traceCommandFor(f, moneyLegsOf(lineas, money), traceable, L.refundBanks.has(f.id));
         sinRastro.push({
           numUnIdenPol: f.entry_number,
           ...(withoutRegisteredPayment ? { withoutRegisteredPayment: true } : {}),

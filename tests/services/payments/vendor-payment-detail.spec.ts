@@ -24,6 +24,7 @@ describe('getVendorPayment (MNE-001-744)', () => {
       id: ID, payment_amount: '30.0000',
       applications: [app('B-1', true), app('B-2', true), app('B-2', true)],
       withholdings: [{ bill_number: 'B-1', account_code: '2141', account_name: 'ISR', amount: '1.5000', currency_code: 'MXN' }],
+      refunds: [{ entry_number: 'JE-1', date: '2026-10-05', amount: '50.0000', reversed_on: null }],
     }]);
     const shown = await getVendorPayment('e1', ' VPMT-1 ');
     expect(vi.mocked(query)).toHaveBeenCalledTimes(1);
@@ -35,6 +36,7 @@ describe('getVendorPayment (MNE-001-744)', () => {
     expect(sql).toContain(UNDONE_ON);
     expect(shown.payment_amount).toBe('30.00');
     expect(shown.withholdings[0].amount).toBe('1.50');
+    expect(shown.refunds).toEqual([{ entry_number: 'JE-1', date: '2026-10-05', amount: '50.00', reversed_on: null }]);
     // B-1 has its credit; B-2 is named once.
     expect(shown.withholdings_not_located).toEqual(['B-2']);
     expect(shown.applications[0]).not.toHaveProperty('cfdi_withheld');

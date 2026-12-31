@@ -255,12 +255,22 @@ describe('credit-note refund record', () => {
     expect(await key(voidCreditNote(f.entityId, n.id, { reason: 'x' }, f.userId))).toBe('credit_note.void.refunded');
     expect(await key(refund(f, n.id, '2026-09-15'))).toBe('credit_note.refund.nothing_left');
 
+    // MNE-001-1251: a mirror of a day to come would free the note today.
+    expect(await key(reverseJournalEntry(done.entryId, f.userId, { reason: 'x', reversalDate: '2999-01-01' }))).toBe('error.VALIDATION_ERROR.refund_undone_in_the_future');
+    expect((await getCreditNote(f.entityId, n.id)).amount_available).toBe('0.00');
     await reverseJournalEntry(done.entryId, f.userId, { reason: 'The transfer bounced', reversalDate: '2026-10-05' });
     expect((await getCreditNote(f.entityId, n.id)).amount_available).toBe('232.00');
     expect(await key(applyCreditNote(f.entityId, n.id, [{ invoiceId: other, amount: '232.00' }], f.userId, { date: '2026-10-04' })))
       .toBe('credit_note.apply.date_before_undo');
     expect((await left('2026-10-04'))[0]).toBe('0.00');
     expect((await left('2026-10-05'))[0]).toBe('232.00');
+    // MNE-001-1251: reversed, that mirror would put the refund back while the note is free already.
+    const [mirror] = (await query<{ id: string }>(
+      `SELECT reversed_by_entry_id AS id FROM journal_entries WHERE id = $1 AND entity_id = $2`, [done.entryId, f.entityId])).rows;
+    await expect(reverseJournalEntry(mirror.id, f.userId, { reason: 'x', reversalDate: '2026-10-06' })).rejects.toMatchObject({
+      code: 'REFUND_MIRROR_NOT_REVERSIBLE',
+      messageKey: { key: 'error.REFUND_MIRROR_NOT_REVERSIBLE', params: { refund: done.entryNumber, document: done.creditNoteNumber, command: 'credit-note refund record', amount: '232.00', bank: 'none' } },
+    });
     await sale(f, '2026-09-01'); // September has acts to subtract the refund from (MNE-001-1309).
     expect(box(await paper(f, 10))).toEqual(['200.00', '32.00']);
   });

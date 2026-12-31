@@ -2275,9 +2275,10 @@ Options:
 
 Commands:
   record|registrar [options] <payment>  Complete the empty trace fields of a
-                                        registered payment from its evidence:
-                                        only empty fields, audited, posts
-                                        nothing
+                                        registered payment from its evidence,
+                                        and correct a cheque number of more than
+                                        20 characters: no other captured value
+                                        changes, audited, posts nothing
   help [command]                        display help for command
 ```
 
@@ -2286,8 +2287,9 @@ Commands:
 ```
 Usage: mnemosine payment trace record|registrar [options] <payment>
 
-Complete the empty trace fields of a registered payment from its evidence: only
-empty fields, audited, posts nothing
+Complete the empty trace fields of a registered payment from its evidence, and
+correct a cheque number of more than 20 characters: no other captured value
+changes, audited, posts nothing
 
 Arguments:
   payment                   payment number or id
@@ -2297,7 +2299,9 @@ Options:
                             one)
   -t, --tenant <id>         tenant (firm) whose data to scope to
   -u, --user <email>        acting user, for attribution and permissions
-  --check-number <number>   cheque number; only for a payment made by cheque
+  --check-number <number>   cheque number; only for a payment made by cheque; it
+                            replaces the stored one when that has more than 20
+                            characters
   --to-account <number>     account that received the money (CtaDest of the SAT
                             voucher)
   --to-bank <code>          destination bank key from the SAT c_Banco catalogue
@@ -2321,6 +2325,8 @@ Examples:
   # A cheque recorded without its number: look first, then complete it from the stub.
   mnemosine payment trace record VPMT-2026-00002 --check-number 000123 --dry-run
   mnemosine payment trace record VPMT-2026-00002 --check-number 000123 --reason "Cheque stub on file"
+  # A cheque stored with more than 20 characters, which blocks the vouchers file: its real number replaces it.
+  mnemosine payment trace record VPMT-2026-00004 --check-number 4123456 --reason "Cheque stub on file"
   # Paid without --bank: link the account it went out of; it must post to the ledger account the entry moved.
   mnemosine payment trace record VPMT-2026-00003 --bank "Operativa BBVA" --reason "November bank statement"
 ```
@@ -2340,6 +2346,8 @@ Commands:
                                        on a bill: the mirror of its entry, and
                                        the bill owes what the note took, with
                                        its VAT
+  refund|reembolso                     The refunds of a balance in your favour:
+                                       the money the vendor gave back
   help [command]                       display help for command
 ```
 
@@ -2381,6 +2389,60 @@ Examples:
     mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --dry-run
   Undo it on the last day of September:
     mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --date 2026-09-30
+```
+
+### `mnemosine vendor-credit refund` (alias: reembolso)
+
+```
+Usage: mnemosine vendor-credit refund|reembolso [options] [command]
+
+The refunds of a balance in your favour: the money the vendor gave back
+
+Options:
+  -h, --help                           display help for command
+
+Commands:
+  record|registrar [options] <credit>  Record that the vendor gave back in money
+                                       the balance its credit note left: posts
+                                       bank against advances to vendors
+  help [command]                       display help for command
+```
+
+#### `mnemosine vendor-credit refund record` (alias: registrar)
+
+```
+Usage: mnemosine vendor-credit refund record|registrar [options] <credit>
+
+Record that the vendor gave back in money the balance its credit note left:
+posts bank against advances to vendors
+
+Arguments:
+  credit                   number of the balance (VCR-YYYY-NNNNN) or its id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --amount <amount>        amount given back; without it, all the balance has
+                           left
+  --date <date>            day the money came in (YYYY-MM-DD, default today);
+                           never before the note
+  --bank <account>         bank account it came into, by name or id; without it,
+                           the entity's only one; with several, it is refused
+  --dry-run                walks the real path and rolls it back at the end
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  --idempotency-key <key>  client dedupe key, stored on success: a retry with
+                           the same key and payload returns the recorded result
+  -h, --help               display help for command
+
+It moves no money: it records a deposit already received. It leaves the VAT alone: for returned goods and discounts, the creditable VAT goes down in the month of the return or the discount (LIVA art. 7, third paragraph), and the note already lowered it. If it was an advance or a deposit the vendor gives back, that paragraph names the month you receive it, and here the note decided the month when it was posted: check it if they differ.
+Undo it with `entry reverse` on its entry, and the balance is free from the day of the mirror: if it was a mistake, pass `--date` with the day of the refund. The mirror is not reversed; the refund is recorded again. Nor does it take a payment trace, so `e-accounting voucher generate` holds its month while the policy `anexo24_voucher_money_without_trace` is `block`, as with the mirror of `payment reverse`.
+
+Examples:
+  mnemosine vendor-credit refund record VCR-2026-00001 --dry-run
+  mnemosine vendor-credit refund record VCR-2026-00001 --amount 50.00 --date 2026-10-05 --bank "Operativa BBVA"
 ```
 
 ## `mnemosine account` (alias: cuenta)
@@ -6620,9 +6682,10 @@ Options:
 
 Commands:
   record|registrar [options] <receipt>  Complete the empty trace fields of a
-                                        registered receipt from its evidence:
-                                        only empty fields, audited, posts
-                                        nothing
+                                        registered receipt from its evidence,
+                                        and correct a cheque number of more than
+                                        20 characters: no other captured value
+                                        changes, audited, posts nothing
   help [command]                        display help for command
 ```
 
@@ -6631,8 +6694,9 @@ Commands:
 ```
 Usage: mnemosine receipt trace record|registrar [options] <receipt>
 
-Complete the empty trace fields of a registered receipt from its evidence: only
-empty fields, audited, posts nothing
+Complete the empty trace fields of a registered receipt from its evidence, and
+correct a cheque number of more than 20 characters: no other captured value
+changes, audited, posts nothing
 
 Arguments:
   receipt                      receipt number or id
@@ -6643,7 +6707,8 @@ Options:
   -t, --tenant <id>            tenant (firm) whose data to scope to
   -u, --user <email>           acting user, for attribution and permissions
   --check-number <number>      cheque number; only for a receipt by the
-                               customer's cheque
+                               customer's cheque; it replaces the stored one
+                               when that has more than 20 characters
   --payer-bank <code>          c_Banco code (3 digits) of the bank the customer
                                paid from, or that issued its cheque
   --payer-account <number>     account the customer paid from, or the one its
@@ -6668,6 +6733,8 @@ Examples:
   mnemosine receipt trace record PMT-2026-00001 --bank "Operativa BBVA" --payer-bank 002 --payer-account 002180009876543210 --reason "CEP of the transfer"
   # A customer cheque recorded without its number: look first, then complete it from the deposit slip.
   mnemosine receipt trace record PMT-2026-00002 --check-number 4501 --payer-bank 072 --payer-account 1234567890 --dry-run
+  # A customer cheque stored with more than 20 characters, which blocks the vouchers file: its real number replaces it.
+  mnemosine receipt trace record PMT-2026-00003 --check-number 4123456 --reason "Deposit slip on file"
 ```
 
 ### `mnemosine receipt transfer` (alias: traspaso)
@@ -7028,7 +7095,7 @@ Options:
                            the same key and payload returns the recorded result
   -h, --help               display help for command
 
-It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names.
+It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names; the mirror is not reversed, the refund is recorded again.
 
 Examples:
   mnemosine credit-note refund record CN-2026-00007 --dry-run

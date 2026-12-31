@@ -3243,6 +3243,12 @@ export const EN = {
     '"{value}" is not an answer of inventory_nrv_writedown_credit: a write-down is credited to one of {options}. Fix it with mnemosine pending. Nothing was written.',
   'error.INVENTORY_NRV_RECOVERY_US_GAAP':
     'The recovery of {amount} on item {code} is not proposed on US GAAP books: the manuals of this system do not carry the US GAAP rule on it, and it waits for the United States work of release 1.2. The write-down stays as it is. Nothing was written.',
+  'error.VALIDATION_ERROR.refund_undone_before_its_day':
+    'Entry {entry} records a refund of {day}, and it is not undone on {date}, before that day: what the credit note had left between the two days would not be what its account held. Undo it on {day} or later: `mnemosine entry reverse {entry} --date <day> --reason <text>`. Nothing was written.',
+  'error.VALIDATION_ERROR.refund_undone_in_the_future':
+    'Entry {entry} records a refund, and it is not undone on {date}: that is after today, {today}, and what the credit note has left would count the money as free from now on. Undo it when that day comes: `mnemosine entry reverse {entry} --date {date} --reason <text>`. Nothing was written.',
+  'error.REFUND_MIRROR_NOT_REVERSIBLE':
+    'Entry {entry} undid the refund {refund} of {document}, for {amount}{bank, select, none {} check { in ledger account {ledger}} other { through {account}}}, and it is neither reversed nor voided: the refund would stay undone and the same money could be given back twice. If the money was given back after all, record it again with mnemosine {command} {document} --amount {amount} --date <day>{bank, select, none {} check { --bank <account>} other { --bank {bank}}}.{bank, select, check { Check first which account that money moved: it is not on record, or naming it today would not give the same entry.} other {}} Nothing was written.',
   'error.INVENTORY_NRV_NOT_REVERSIBLE':
     'Entry {entry} wrote item {code} down to its net realizable value, or recovered it: reversing or voiding it alone would leave the item, or the write-down its next capture starts from, out of step with the ledger. Correct it with another capture, mnemosine inventory nrv record {code} --nrv <amount> --as-of <date> --source "...", dated on it or later: the difference waits as its own draft. Nothing was written.',
   'error.MISSING_ROLE_ACCOUNT.inventory_nrv':
@@ -7590,7 +7596,7 @@ export const EN = {
   'payment.trace.not_completable':
     'The payment {number} is "{status}": only a completed or reversed payment has a posted entry whose voucher declares its trace. Nothing was written.',
   'payment.trace.already_captured':
-    'The payment {number} already has {stored} in {flag}: only an empty field is completed, and correcting a captured value is not this command. Nothing was written.',
+    'The payment {number} already has {stored} in {flag}: only an empty field is completed, or a cheque number of more than 20 characters corrected; correcting any other captured value is not this command. Nothing was written.',
   'payment.trace.race': '{number} changed while its trace was being completed; nothing was written.',
   // MNE-001-571 (#612): the capture warning is the generator's finding for that voucher.
   'payment.capture.untraced_voucher':
@@ -7611,7 +7617,9 @@ export const EN = {
     'The entry {entry} of payment {number} moved {moved}; "{account}" posts to {candidate}. Linking it would make the voucher declare a bank the ledger did not move. Nothing was written.',
   'payment.trace.would_complete': 'Would complete {number}: {fields}',
   'payment.trace.confirm':
-    'Complete {fields} on {number}? Only empty fields are filled, and nothing posts to the ledger.',
+    'Complete {fields} on {number}? No other captured value changes, and nothing posts to the ledger.',
+  // MNE-001-1379 (#1520): the one captured value the command replaces.
+  'payment.trace.replacement': '{field} (replaces {stored})',
   'payment.trace.completed': '{number}: {fields} completed; nothing was posted',
   'payment.trace.unchanged': '{number}: {fields} already held that value; nothing was written for it',
   'payment.trace.period_not_open':
@@ -7640,6 +7648,8 @@ export const EN = {
     'The entry {number} moves several bank accounts ({accounts}) and no single payment node tells that movement. Nothing was written.',
   'entry.trace.bank_not_in_entry':
     'The entry {number} moved {moved}; "{account}" posts to {candidate}. Recording it would make the voucher declare a bank the ledger did not move. Nothing was written.',
+  'entry.trace.bank_not_of_refund':
+    'The refund {number} was recorded through "{said}", not through "{account}": a trace on another account would make the voucher declare a bank that did not move the money. Record the trace on "{said}" ({id}). If the money moved "{account}", reverse the entry and record the refund on it. Nothing was written.',
   'entry.trace.money_in':
     'The entry {number} brought money into {moved}: give the payer\'s side, --payer-bank (or --payer-foreign-bank) and --payer-account, instead of a destination. Nothing was written.',
   'entry.trace.money_out':
@@ -9647,6 +9657,7 @@ WHAT IS RECORDED
   'ap.payment.show.entry': 'Ledger entry',
   'ap.payment.show.reversed': 'Reversed',
   'ap.payment.show.applications': 'Applications',
+  'ap.payment.show.refund': 'Given back {amount} on {date} ({entry}){live, select, yes {} other {, undone on {reversed}}}',
   'ap.payment.show.withholdings': 'Withheld on the bills it pays',
   'ap.payment.show.withholdings_whole':
     'The entry of each bill credits its withholdings whole, whatever part of the bill this payment covers.',
@@ -11118,7 +11129,7 @@ WHAT IS RECORDED
   'ar.receipt.reverse.dated': 'dated {date}',
   'ar.receipt.reverse.reopened': '{count} invoice(s) reopened',
   'ar.receipt.cause.key_unneeded': 'a cause is written once: a repeat finds the receipt with its cause and is refused',
-  'ar.receipt.trace.key_unneeded': 'only empty fields are filled: a repeat finds them filled and reports them unchanged',
+  'ar.receipt.trace.key_unneeded': 'a repeat finds every value already stored and reports it unchanged',
   'ar.credit_note.create.target_missing': 'A credit note needs its target: --invoice <ref> (recommended: the fiscal tie drives the IVA) or --customer <ref> for a standalone note.',
   'ar.credit_note.create.drafted': '{number} drafted',
   /** `target` is `invoice`, `customer` or `none`. */
@@ -11795,7 +11806,7 @@ WHAT IS RECORDED
   'bill.rule.status_unknown': '--status is active or inactive; got "{value}".',
   /** Why `bill approve` and `payment trace record` need no idempotency key. */
   'bill.approve.key_unneeded': 'approval is already idempotent behind the bill status and its journal_entry_id',
-  'payment.trace.key_unneeded': 'only empty fields are filled: a repeat finds them filled and reports them unchanged',
+  'payment.trace.key_unneeded': 'a repeat finds every value already stored and reports it unchanged',
   'assets.asset.category_seed.no_asset_account': '"{category}" has no asset account in this chart',
   'assets.asset.category_seed.account_missing': 'account {code} is missing, so depreciation has nowhere to post',
   // ==== end of I8b · ap, bank and assets ====
@@ -12437,9 +12448,9 @@ WHAT IS RECORDED
   // MNE-001-568 (#612): the trace of a registered payment, completed afterwards.
   'help.payment.trace.description': 'The payment trace of a registered payment: its cheque, and the account and bank the money went to',
   'help.payment.trace.record.description':
-    'Complete the empty trace fields of a registered payment from its evidence: only empty fields, audited, posts nothing',
+    'Complete the empty trace fields of a registered payment from its evidence, and correct a cheque number of more than 20 characters: no other captured value changes, audited, posts nothing',
   'help.payment.trace.record.argument.payment': 'payment number or id',
-  'help.payment.trace.record.option.check_number': 'cheque number; only for a payment made by cheque',
+  'help.payment.trace.record.option.check_number': 'cheque number; only for a payment made by cheque; it replaces the stored one when that has more than 20 characters',
   'help.payment.trace.record.option.to_account': 'account that received the money (CtaDest of the SAT voucher)',
   'help.payment.trace.record.option.to_bank': 'destination bank key from the SAT c_Banco catalogue (3 digits)',
   'help.payment.trace.record.option.to_foreign_bank': 'destination bank name when it is a foreign one',
@@ -12448,9 +12459,9 @@ WHAT IS RECORDED
   // MNE-001-570 (#612): the trace of a registered receipt, completed afterwards.
   'help.receipt.trace.description': "The payment trace of a registered receipt: the customer's bank and account, its cheque, and our bank account",
   'help.receipt.trace.record.description':
-    'Complete the empty trace fields of a registered receipt from its evidence: only empty fields, audited, posts nothing',
+    'Complete the empty trace fields of a registered receipt from its evidence, and correct a cheque number of more than 20 characters: no other captured value changes, audited, posts nothing',
   'help.receipt.trace.record.argument.receipt': 'receipt number or id',
-  'help.receipt.trace.record.option.check_number': "cheque number; only for a receipt by the customer's cheque",
+  'help.receipt.trace.record.option.check_number': "cheque number; only for a receipt by the customer's cheque; it replaces the stored one when that has more than 20 characters",
   'help.receipt.trace.record.option.payer_bank': 'c_Banco code (3 digits) of the bank the customer paid from, or that issued its cheque',
   'help.receipt.trace.record.option.payer_account': 'account the customer paid from, or the one its cheque is drawn on',
   'help.receipt.trace.record.option.payer_foreign_bank': "name of the customer's bank when it is a foreign one",
@@ -14835,7 +14846,7 @@ WHAT IS RECORDED
   'help.credit_note.refund.record.option.bank':
     "bank account it left from, by name or id; without it, the entity's only one; with several, it is refused",
   'help.credit_note.refund.record.footer':
-    'It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names.\n' +
+    'It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names; the mirror is not reversed, the refund is recorded again.\n' +
     '\nExamples:\n' +
     '  mnemosine credit-note refund record CN-2026-00007 --dry-run\n' +
     '  mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15 --bank "Operativa BBVA"',
@@ -15097,7 +15108,9 @@ WHAT IS RECORDED
   'vendor_credit.unapply.credit_applied':
     'The note {note} left the balance {credit} with the vendor, and it settles {bills}. Take it off first with: mnemosine payment unapply {credit} --bill <bill>. Nothing was written.',
   'vendor_credit.unapply.before_credit_undo':
-    'The balance {credit} was taken off a bill on {since}: undoing its note on {date} would take the balance back before that. Nothing was written.',
+    'The balance {credit} was taken off a bill, or its refund in money undone, on {since}: undoing its note on {date} would take the balance back before that. Nothing was written.',
+  'vendor_credit.unapply.credit_refunded':
+    'The note {note} left the balance {credit} with the vendor, and the vendor gave it back in money ({entries}). Undo that refund first with: mnemosine entry reverse {entry} --reason "<why>". Nothing was written.',
   'vendor_credit.unapply.race': '{bill} changed while the note {note} was being undone; nothing was written.',
   /** `vendor-credit unapply`: the question, the receipt and the notices. Amounts are at the cent. */
   'ap.vendor_credit.unapply.confirm':
@@ -15110,7 +15123,39 @@ WHAT IS RECORDED
     '--idempotency-key was not needed: a note already undone is not undone again.',
   'ap.vendor_credit.unapply.post_again': 'If it was undone by mistake: mnemosine bill inbox run {id} --reason "<why>" posts the note again.',
   'ap.vendor_credit.unapply.dry_run': 'Dry run: nothing was written.',
+  // MNE-001-1251 (#1529): `vendor-credit refund record`, the money the vendor gave back.
+  'vendor_credit.refund.not_a_credit':
+    '{ref} is not a balance in your favour with a vendor in this entity: name it by its VCR number, the one `report aged-payable show` lists. Nothing was written.',
+  'vendor_credit.refund.nothing_left': '{credit} is {status} and has nothing left to give back. Nothing was written.',
+  'vendor_credit.refund.amount_invalid': 'The refund of {credit} is an amount above zero, with two decimals at most; got "{amount}". Nothing was written.',
+  'vendor_credit.refund.exceeds_left': '{credit} has {left} left and the refund is {amount}. Nothing was written.',
+  'vendor_credit.refund.date':
+    'The refund of {credit} is dated from {from}, the day of the note, to {to}: {date} is outside. Nothing was written.',
+  'vendor_credit.refund.not_free_on_date':
+    'The refund of {credit} is {amount}, and from {date} on it did not always have that much free: on one day it had only {free} left, because the rest settled a bill or was already given back. It is free from {since}: date the refund on that day or later. Nothing was written.',
+  'refund.accounts_changed':
+    'The entry of the refund of {document} was confirmed on accounts {before} and would now move {now}. Nothing was written: run it again to see it as it is now.',
+  'ap.vendor_credit.refund.confirm':
+    'Record that the vendor gave back {amount} {currency} of {credit} on {date}? The balance has {before} → {after} left. It posts an entry: bank against advances to vendors.',
+  'ap.vendor_credit.refund.idempotency_hit': '↩ Idempotency hit: the key "{key}" already recorded this refund ({entry}). Nothing was written again; this is the recorded result.',
+  'ap.vendor_credit.refund.result':
+    '{mode, select, dry_run {Would record the refund of {credit}} other {Refund of {credit} recorded as {entry}}} · {amount} {currency} on {date} · balance {before} → {after} left',
   'help.vendor_credit.description': 'Received credit notes (a vendor\'s CFDI type E) and their application to bills',
+  'help.vendor_credit.refund.description': 'The refunds of a balance in your favour: the money the vendor gave back',
+  'help.vendor_credit.refund.record.description':
+    'Record that the vendor gave back in money the balance its credit note left: posts bank against advances to vendors',
+  'help.vendor_credit.refund.record.argument.credit': 'number of the balance (VCR-YYYY-NNNNN) or its id',
+  'help.vendor_credit.refund.record.option.amount': 'amount given back; without it, all the balance has left',
+  'help.vendor_credit.refund.record.option.date': 'day the money came in (YYYY-MM-DD, default today); never before the note',
+  'help.vendor_credit.refund.record.option.bank':
+    "bank account it came into, by name or id; without it, the entity's only one; with several, it is refused",
+  'help.vendor_credit.refund.record.option.dry_run': 'walks the real path and rolls it back at the end',
+  'help.vendor_credit.refund.record.footer':
+    'It moves no money: it records a deposit already received. It leaves the VAT alone: for returned goods and discounts, the creditable VAT goes down in the month of the return or the discount (LIVA art. 7, third paragraph), and the note already lowered it. If it was an advance or a deposit the vendor gives back, that paragraph names the month you receive it, and here the note decided the month when it was posted: check it if they differ.\n' +
+    'Undo it with `entry reverse` on its entry, and the balance is free from the day of the mirror: if it was a mistake, pass `--date` with the day of the refund. The mirror is not reversed; the refund is recorded again. Nor does it take a payment trace, so `e-accounting voucher generate` holds its month while the policy `anexo24_voucher_money_without_trace` is `block`, as with the mirror of `payment reverse`.\n' +
+    '\nExamples:\n' +
+    '  mnemosine vendor-credit refund record VCR-2026-00001 --dry-run\n' +
+    '  mnemosine vendor-credit refund record VCR-2026-00001 --amount 50.00 --date 2026-10-05 --bank "Operativa BBVA"',
   'help.vendor_credit.unapply.description':
     'Undo a received credit note\'s application on a bill: the mirror of its entry, and the bill owes what the note took, with its VAT',
   'help.vendor_credit.unapply.argument.note': 'UUID of the received credit note (its CFDI)',
@@ -17375,7 +17420,6 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'entry trace record {number} --bank <account it left> --method transfer --to-own-account <account it entered> --reason <reason>',
   'anexo24.voucher.cheque_number_too_long':
     'cheque number «{cheque}» is longer than the {max} characters the Cheque node admits',
-  'anexo24.voucher.cheque_number_stays': 'a cheque number already recorded is not replaced',
   // ---- MNE-001-875 · entry support (issue #1068) ----
   'anexo24.voucher.origin.linked_support': 'the support linked to the entry',
   'entry_support.key_unneeded': 'an entry and a CFDI are linked once: a retry finds the link and writes nothing',

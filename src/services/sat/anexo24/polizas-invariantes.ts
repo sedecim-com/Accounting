@@ -156,11 +156,6 @@ export interface UntracedMoney {
    */
   bankAccountFlag?: string;
   /**
-   * Why no command completes the datum today, when that is the truth. The
-   * finding then says so instead of prescribing a remedy that fixes nothing.
-   */
-  noCommandFixes?: string;
-  /**
    * MNE-001-568 · The command line that completes the datum on the payment
    * already registered, named by its number. A registered payment is never
    * sent back to the command that captures one: paying again posts twice.
@@ -314,9 +309,8 @@ export function polizaConDineroSinRastro(
     // bank account, so sending the reader to the payment would be a remedy
     // that fixes nothing: reversing it and paying again leaves two blocking
     // entries where there was one. A datum of the payment itself is completed
-    // on it (MNE-001-568), never captured again. Where no command completes
-    // the datum, the finding says so; with no cause at all it prescribes
-    // nothing rather than a command that fixes nothing.
+    // on it (MNE-001-568), never captured again. With no cause at all the
+    // finding prescribes nothing rather than a command that fixes nothing.
     const remedy =
       s.missingOnRecord !== undefined
         ? ` El dato falta en ${s.missingOnRecord}, no en el pago: corregir, reversar o volver a ` +
@@ -333,9 +327,7 @@ export function polizaConDineroSinRastro(
                 `y vuelve a generar.`)
           : s.completedBy !== undefined
             ? ` Complétalo en el pago ya registrado (\`${s.completedBy}\`) y vuelve a generar.`
-            : s.noCommandFixes !== undefined
-              ? ` Hoy ningún comando lo completa: ${s.noCommandFixes}.`
-              : '';
+            : '';
     return hallazgo(
       'poliza-con-dinero-sin-rastro',
       'blocking',

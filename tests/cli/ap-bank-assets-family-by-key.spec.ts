@@ -119,7 +119,7 @@ describe('under es-MX, bank, bill rule, asset and prepaid speak Spanish', () => 
   it('the innecesaria reasons of bill approve and payment trace record', () => {
     setLanguage('es');
     expect(riskOf(leaf(['bill', 'approve']))?.llave).toEqual({ innecesaria: 'la aprobación ya es idempotente detrás del estado de la factura y su journal_entry_id' });
-    expect(riskOf(leaf(['payment', 'trace', 'record']))?.llave).toEqual({ innecesaria: 'sólo se llenan los campos vacíos: un reintento los encuentra llenos y los reporta sin cambio' });
+    expect(riskOf(leaf(['payment', 'trace', 'record']))?.llave).toEqual({ innecesaria: 'un reintento encuentra cada dato ya guardado y lo reporta sin cambio' });
   });
 });
 

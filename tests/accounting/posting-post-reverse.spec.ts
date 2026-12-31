@@ -44,7 +44,8 @@ vi.mock('../../src/services/blockchain/orchestrator.js', () => ({
 }));
 
 // MNE-001-612: what a credit note's reversal posts besides its mirror, loaded on demand by posting.ts.
-vi.mock('../../src/services/accounting/ar-ap-posting.js', () => ({
+vi.mock('../../src/services/accounting/ar-ap-posting.js', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
   followNoteReversal: (...a: unknown[]) => followNoteReversal(...a),
 }));
 
@@ -299,6 +300,7 @@ describe('reverseJournalEntry · NIF B-1', () => {
       { cuando: /UPDATE journal_entries SET reversed_by_entry_id/, responde: {} },
       { cuando: /UPDATE journal_entries SET notes/, responde: {} },
       { cuando: /SELECT tenant_id FROM legal_entities/, responde: { rows: [{ tenant_id: 'tenant-1' }] } },
+      { cuando: /e\.source_type IN \(\$3, \$4\)/, responde: { rows: [] } },
     ]);
   }
 
@@ -462,6 +464,71 @@ describe('reverseJournalEntry · NIF B-1', () => {
   const DRAFT = '66666666-6666-4666-8666-666666666666';
   const fromDraft = () =>
     asientoFalso({ status: 'posted', source_type: 'ai_draft', source_id: DRAFT } as Partial<JournalEntry>);
+
+  // The rule itself runs against the fake client: what it asks, and what it says of each kind of refund.
+  it.each([
+    ['a vendor gave back', 'vendor_credit_refund', 'vendor-credit refund record'],
+    ['a customer got back', 'credit_note_refund', 'credit-note refund record'],
+  ])('MNE-001-1251 · the mirror that undid what %s is refused by key, naming the command that records it again', async (_what, source, command) => {
+    const mirror = asientoFalso({ status: 'posted', entry_number: 'JE-2026-00012', is_reversal: true, reverses_entry_id: 'refund' } as Partial<JournalEntry>);
+    const cf = reglas(mirror, [{
+      cuando: /e\.source_type IN \(\$3, \$4\)/, responde: { rows: [{
+        refund: 'JE-2026-00011', source, document: 'DOC-1', amount: '50.00', currency: 'MXN', functional: 'MXN', ledger_id: 'l-1', ledger: '1112', known: true, bank: 'box-1',
+      }] },
+    }, {
+      cuando: /FROM bank_accounts b LEFT JOIN accounts a/, responde: { rows: [{ id: 'box-1', account_name: 'Caja', account_type: 'petty-cash', currency: 'MXN', is_active: true, ledger_id: 'l-1', is_named: true }] },
+    }, {
+      cuando: /SELECT account_name, gl_account_id, currency_code FROM bank_accounts/, responde: { rows: [{ account_name: 'Caja', gl_account_id: 'l-1', currency_code: 'MXN' }] },
+    }]);
+    arnes.actual = cf;
+    const err = (await reverseJournalEntry(ID.asiento, ID.usuario).catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'REFUND_MIRROR_NOT_REVERSIBLE',
+      messageKey: { params: { entry: 'JE-2026-00012', refund: 'JE-2026-00011', document: 'DOC-1', command, amount: '50.00', bank: 'box-1', account: 'Caja', ledger: '1112' } },
+    });
+    expect(err.localized('en')).toContain(`with mnemosine ${command} DOC-1 --amount 50.00 --date <day> --bank box-1. Nothing`);
+    expect(err.localized('es')).toContain(`con mnemosine ${command} DOC-1 --amount 50.00 --date <día> --bank box-1. No se`);
+    expect(cf.coincidencias(/e\.source_type IN/)[0].params?.slice(0, 2)).toEqual(['refund', mirror.entity_id]);
+    expect(cf.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(0);
+  });
+
+  it.each(['vendor_credit_refund', 'credit_note_refund'])('MNE-001-1251 · a %s is not undone before its own day, and is on that day', async (source) => {
+    const refund = () => asientoFalso({ status: 'posted', entry_number: 'JE-2026-00011', source_type: source, entry_date: new Date(2026, 9, 5) } as Partial<JournalEntry>);
+    const cf = (arnes.actual = reglasReversa(refund()));
+    const err = (await reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2026-10-04' }).catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      messageKey: { key: 'error.VALIDATION_ERROR.refund_undone_before_its_day', params: { entry: 'JE-2026-00011', date: '2026-10-04', day: '2026-10-05' } },
+    });
+    expect(err.localized('es')).toContain('no se deshace con fecha 2026-10-04');
+    expect(cf.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(0);
+    const same = (arnes.actual = reglasReversa(refund()));
+    await reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2026-10-05' });
+    expect(same.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(1);
+    // The mirror of a vendor's refund asks for the month of its day, never for the adjustment period.
+    expect(same.coincidencias(/FROM fiscal_periods[\s\S]*period_type = 'regular'/)).toHaveLength(source === 'vendor_credit_refund' ? 1 : 0);
+  });
+
+  it.each(['vendor_credit_refund', 'credit_note_refund'])('MNE-001-1251 · a %s is not undone on a day after today', async (source) => {
+    const cf = (arnes.actual = reglasReversa(
+      asientoFalso({ status: 'posted', entry_number: 'JE-2026-00011', source_type: source, entry_date: new Date(2026, 9, 5) } as Partial<JournalEntry>)
+    ));
+    const err = (await reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2999-01-01' }).catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      messageKey: { key: 'error.VALIDATION_ERROR.refund_undone_in_the_future', params: { entry: 'JE-2026-00011', date: '2999-01-01' } },
+    });
+    expect(err.localized('es')).toContain('es posterior a hoy');
+    expect(cf.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(0);
+  });
+
+  it('MNE-001-1251 · the mirror of any other entry still reverses', async () => {
+    const cf = reglasReversa(asientoFalso({ status: 'posted', is_reversal: true, reverses_entry_id: 'other' } as Partial<JournalEntry>));
+    arnes.actual = cf;
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+    expect(cf.coincidencias(/e\.source_type IN/)).toHaveLength(1);
+    expect(cf.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(1);
+  });
 
   it('MNE-001-879 · an approved disposal\'s entry is refused by key, naming the asset, and nothing is written', async () => {
     disposedAssetOfEntry.mockResolvedValue('AF-2026-00007');

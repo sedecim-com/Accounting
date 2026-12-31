@@ -80,7 +80,6 @@ function finding(
       ...(r.missingOnRecord !== undefined ? { missingOnRecord: r.missingOnRecord } : {}),
       ...(r.missingOnBankAccount !== undefined ? { missingOnBankAccount: r.missingOnBankAccount } : {}),
       ...(r.bankAccountFlag !== undefined ? { bankAccountFlag: r.bankAccountFlag } : {}),
-      ...(r.noCommandFixes !== undefined ? { noCommandFixes: r.noCommandFixes } : {}),
       ...(r.completedBy !== undefined ? { completedBy: r.completedBy } : {}),
     },
   ]);
@@ -426,6 +425,8 @@ const vendorCheck = (over: Partial<Payment> = {}): Payment => payment({ payment_
 const CAUSES: readonly Cause[] = [
   { name: 'a vendor without RFC', direction: 'sale', payment: payment({ contraparte_rfc: null }), bank: account(), remedy: 'falta en el registro del proveedor', site: 'payee' },
   { name: 'a cheque with no number', direction: 'sale', payment: vendorCheck({ check_number: null }), bank: account(), remedy: '`payment trace record VPMT-2026-00007 --check-number <número> --reason <motivo>`', site: 'sale-check-number' },
+  // MNE-001-1379: a number stored before the capture refused it, 24 digits over the node's 20.
+  { name: 'a cheque with a number too long', direction: 'sale', payment: vendorCheck({ check_number: '000000000000000041234567' }), bank: account(), remedy: '`payment trace record VPMT-2026-00007 --check-number <número> --reason <motivo>`', site: 'sale-check-number' },
   { name: 'a cheque from an account with no c_Banco code', direction: 'sale', payment: vendorCheck(), bank: account({ sat_bank_code: null }), remedy: 'bank account edit <cuenta> --sat-bank-code <clave>', site: 'our-bank-code' },
   { name: 'a cheque with no bank account', direction: 'sale', payment: vendorCheck({ bank_account_id: null }), bank: undefined, remedy: '`payment trace record VPMT-2026-00007 --bank <cuenta> --reason <motivo>`', site: 'our-bank-none' },
   { name: 'a cheque from an account with no number', direction: 'sale', payment: vendorCheck(), bank: account({ clabe_encrypted: null }), remedy: 'bank account edit <cuenta> --clabe <18 dígitos>', site: 'sale-check-account' },
@@ -435,6 +436,7 @@ const CAUSES: readonly Cause[] = [
   { name: 'a transfer with no destination bank', direction: 'sale', payment: payment({ banco_destino_sat: null }), bank: account(), remedy: '`payment trace record VPMT-2026-00007 --to-bank <clave> --reason <motivo>`', site: 'sale-to-bank' },
   { name: 'a receipt from a customer with no RFC', direction: 'entra', payment: receipt({ contraparte_rfc: null }), bank: account(), remedy: 'falta en el registro del cliente «Cliente Puntual SA» (id c-1)', site: 'payee' },
   { name: 'a customer cheque with no number', direction: 'entra', payment: customerCheckPayment({ check_number: null }), bank: undefined, remedy: '`receipt trace record PMT-2026-00011 --check-number <número> --reason <motivo>`', site: 'entra-check-number' },
+  { name: 'a customer cheque with a number too long', direction: 'entra', payment: customerCheckPayment({ check_number: '000000000000000041234567' }), bank: undefined, remedy: '`receipt trace record PMT-2026-00011 --check-number <número> --reason <motivo>`', site: 'entra-check-number' },
   { name: 'a customer cheque with no payer bank', direction: 'entra', payment: customerCheckPayment({ banco_origen_sat: null }), bank: undefined, remedy: '`receipt trace record PMT-2026-00011 --payer-bank <clave> --reason <motivo>`', site: 'payer-bank' },
   { name: 'a customer cheque with no drawn-on account', direction: 'entra', payment: customerCheckPayment({ cuenta_origen: null }), bank: undefined, remedy: '`receipt trace record PMT-2026-00011 --payer-account <cuenta> --reason <motivo>`', site: 'entra-check-account' },
   { name: 'a receipt with no bank account', direction: 'entra', payment: receipt({ bank_account_id: null }), bank: undefined, remedy: '`receipt trace record PMT-2026-00011 --bank <cuenta> --reason <motivo>`', site: 'our-bank-none' },
@@ -466,31 +468,32 @@ describe('every cause of a registered payment has a remedy that is true (MNE-001
     expect(text).not.toContain('receipt record');
   });
 
-  // MNE-001-401 (#532): a foreign bank is declared as 999 with its name, so the
-  // two foreign-bank causes 570 left with no command are gone, and no cause is.
-  it('no cause is left with no command that completes it (a foreign bank is declared, MNE-001-401)', () => {
-    const none = CAUSES.filter((c) => rastroDePago(c.payment, c.direction, c.bank, passThrough, ENTRY).noCommandFixes !== undefined);
-    expect(none.map((c) => c.site)).toEqual([]);
+  // MNE-001-401 (#532) and MNE-001-1379: a foreign bank is declared as 999 and a long
+  // cheque number is corrected, the last two causes that no command completed.
+  it('every cause names a record, a bank account or a command: none is left without a remedy', () => {
+    const none = CAUSES.filter((c) => {
+      const r = rastroDePago(c.payment, c.direction, c.bank, passThrough, ENTRY);
+      return (r.missingOnRecord ?? r.missingOnBankAccount ?? r.completedBy) === undefined;
+    });
+    expect(none.map((c) => c.name)).toEqual([]);
   });
 
   it('the receipt leaf completes what `receipt record` captures, naming the receipt by its number (MNE-001-570)', () => {
     const completed = CAUSES.filter((c) => c.remedy.startsWith('`receipt trace record'));
-    expect(completed.map((c) => c.site)).toEqual(['entra-check-number', 'payer-bank', 'entra-check-account', 'our-bank-none', 'payer-bank']);
+    expect(completed.map((c) => c.site)).toEqual(['entra-check-number', 'entra-check-number', 'payer-bank', 'entra-check-account', 'our-bank-none', 'payer-bank']);
     for (const c of completed) {
       const r = rastroDePago(c.payment, c.direction, c.bank, passThrough, ENTRY);
       expect(r.completedBy).toMatch(/^receipt trace record PMT-2026-00011 --/);
-      expect(r.noCommandFixes).toBeUndefined();
       expect(textOf(c)).toContain('Complétalo en el pago ya registrado');
     }
   });
 
   it('the leaf completes what the vendor side captures, naming the payment by its number', () => {
     const completed = CAUSES.filter((c) => c.remedy.startsWith('`payment trace record'));
-    expect(completed.map((c) => c.site)).toEqual(['sale-check-number', 'our-bank-none', 'sale-to-account', 'our-bank-none', 'sale-to-bank']);
+    expect(completed.map((c) => c.site)).toEqual(['sale-check-number', 'sale-check-number', 'our-bank-none', 'sale-to-account', 'our-bank-none', 'sale-to-bank']);
     for (const c of completed) {
       const r = rastroDePago(c.payment, c.direction, c.bank, passThrough, ENTRY);
       expect(r.completedBy).toMatch(/^payment trace record VPMT-2026-00007 --/);
-      expect(r.noCommandFixes).toBeUndefined();
       expect(textOf(c)).toContain('Complétalo en el pago ya registrado');
     }
   });

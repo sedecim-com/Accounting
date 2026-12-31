@@ -10,6 +10,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { ConflictError, NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
 import { decrypt } from '../../utils/encryption.js';
 import { STATEMENT_SOURCE_FORMATS } from '../../database/enums.js';
+import type { Queryable } from '../../utils/sequence.js';
 import { finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import type { ExtractoLeido, LineaLeida } from './parsers/tipos.js';
 import {
@@ -247,14 +248,16 @@ function ambiguousBankAccount(needle: string): ValidationError {
 /**
  * Resuelve `--account` por id o por nombre. El nombre es lo que un operador
  * teclea; el uuid es lo que devuelve `list`. Ambos acotados por entidad DENTRO
- * del SQL, así que un uuid ajeno no resuelve.
+ * del SQL, así que un uuid ajeno no resuelve. With `db`, on the caller's own
+ * transaction, for an act that takes its idempotency key before it resolves.
  */
 export async function resolverCuentaBancaria(
   entityId: string,
-  aguja: string
+  aguja: string,
+  db: Queryable = { query }
 ): Promise<{ id: string; account_name: string }> {
   if (UUID_RE.test(aguja)) {
-    const r = await query<{ id: string; account_name: string }>(
+    const r = await db.query<{ id: string; account_name: string }>(
       'SELECT id, account_name FROM bank_accounts WHERE id = $1 AND entity_id = $2',
       [aguja, entityId]
     );
@@ -263,7 +266,7 @@ export async function resolverCuentaBancaria(
   }
   // The exact name wins before any substring: with 'BBVA' and 'BBVA USD' on the
   // same entity, `BBVA` names the first one and is not ambiguous (#327).
-  const exact = await query<{ id: string; account_name: string }>(
+  const exact = await db.query<{ id: string; account_name: string }>(
     `SELECT id, account_name FROM bank_accounts
       WHERE entity_id = $1 AND lower(account_name) = lower($2)
       ORDER BY is_active DESC, account_name
@@ -275,7 +278,7 @@ export async function resolverCuentaBancaria(
   // LIKE metacharacters in the needle are escaped: `--bank %` must not match
   // every account.
   const escapedNeedle = aguja.replace(/[\\%_]/g, '\\$&');
-  const r = await query<{ id: string; account_name: string }>(
+  const r = await db.query<{ id: string; account_name: string }>(
     `SELECT id, account_name FROM bank_accounts
       WHERE entity_id = $1 AND account_name ILIKE $2
       ORDER BY is_active DESC, account_name

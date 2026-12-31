@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  moneyLegsOf, movementOf, takesOwnTrace, traceCommandFor, transferredLeg, type MoneyLine,
+  moneyAccountsOf, moneyLegsOf, movementOf, takesOwnTrace, traceCommandFor, transferredLeg, type MoneyLine,
 } from '../../../src/services/sat/anexo24/traceable-entry.js';
 
 // ============================================================
@@ -39,6 +39,24 @@ describe('the money accounts an entry moved', () => {
   });
 });
 
+describe('the money accounts of an entry, today and in a refund (MNE-001-1251)', () => {
+  const both = [line('D', { debit_amount: '50' }), line('C', { credit_amount: '50' })];
+  const of = (source_type: string | null, undoes: string | null = null) => [...moneyAccountsOf({ source_type, undoes }, both, MONEY)];
+
+  it('a refund by its own side, whichever account is of a bank today, and its mirror by the other', () => {
+    expect(of('vendor_credit_refund')).toEqual(['D']);
+    expect(of('credit_note_refund')).toEqual(['C']);
+    expect(of(null, 'vendor_credit_refund')).toEqual(['C']);
+    expect(of(null, 'credit_note_refund')).toEqual(['D']);
+  });
+
+  it('any other entry by the accounts of today', () => {
+    for (const [source, undoes] of [[null, null], ['bank_fee', null], [null, 'bank_fee'], ['vendor_payment', null]] as const) {
+      expect(of(source, undoes)).toEqual([...MONEY]);
+    }
+  });
+});
+
 describe('the movement', () => {
   it('out, in, and between two of ours', () => {
     expect(movementOf(legs(line('A', { credit_amount: '5' })))).toMatchObject({ direction: 'out' });
@@ -68,8 +86,8 @@ describe('the entries the command takes, and the line the finding prints', () =>
   const entry = (over = {}) => ({ entry_number: 'JE-2026-00012', source_type: null, is_reversal: false, ...over });
   const out = legs(line('A', { credit_amount: '5' }));
 
-  it('typed ones and the four sources that register no payment; never a mirror', () => {
-    for (const s of [null, 'bank_fee', 'bank_interest', 'bank_reconciliation', 'credit_note_refund']) {
+  it('typed ones and the five sources that register no payment; never a mirror', () => {
+    for (const s of [null, 'bank_fee', 'bank_interest', 'bank_reconciliation', 'credit_note_refund', 'vendor_credit_refund']) {
       expect(takesOwnTrace(s, false), String(s)).toBe(true);
       expect(takesOwnTrace(s, true), String(s)).toBe(false);
     }
@@ -87,6 +105,7 @@ describe('the entries the command takes, and the line the finding prints', () =>
     expect(traceCommandFor(entry({ is_reversal: true }), out, MONEY)).toBeUndefined();
     expect(traceCommandFor(entry(), [], MONEY)).toBeUndefined();
     expect(traceCommandFor(entry(), out, new Set(['B']))).toBeUndefined();
+    expect(traceCommandFor(entry({ source_type: 'credit_note_refund' }), out, new Set(['B']), true)).toContain('entry trace record');
     expect(traceCommandFor(entry(), legs(line('A', { credit_amount: '5' }), line('B', { debit_amount: '5' })), new Set(['A']))).toBeUndefined();
   });
 });

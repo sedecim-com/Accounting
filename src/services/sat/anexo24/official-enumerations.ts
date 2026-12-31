@@ -44,6 +44,9 @@ export const FOREIGN_BANK_CODE = '999';
  */
 export const EXT_MAX_CHARACTERS = 150;
 
+/** How long a text is for `xs:maxLength`, and for a VARCHAR column: in code points, not in UTF-16 units. */
+export const xsdLength = (text: string): number => [...text].length;
+
 /**
  * MNE-001-615 · How long a foreign bank's name is in its `*Ext` attribute: the
  * text as the vouchers' sanitizer leaves it (each run of whitespace one space,
@@ -51,7 +54,7 @@ export const EXT_MAX_CHARACTERS = 150;
  * file and `bank account create|edit|show` read the same count.
  */
 export function extCharacters(name: string): number {
-  return [...name.replace(/\s+/g, ' ').trim()].length;
+  return xsdLength(name.replace(/\s+/g, ' ').trim());
 }
 
 /** The `xs:simpleType` names the generators check against. */
@@ -81,5 +84,5 @@ export function officialEnumeration(type: OfficialEnumeration): ReadonlySet<stri
   return values;
 }
 
-/** The characters the Num attribute of a check node admits (maxLength in the vouchers schema). A longer one fails the whole file. */
+/** The characters the Num attribute of a check node admits (maxLength in the vouchers schema), as `xsdLength` counts them. A longer one fails the whole file. */
 export const CHECK_NUMBER_MAX = 20;

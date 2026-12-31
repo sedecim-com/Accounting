@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { NotFoundError } from '../../utils/errors.js';
 import { APPLIED_ON, UNDONE_ON } from '../sat/diot/hechos.js';
+import { VENDOR_CREDIT_REFUND_SOURCE } from '../ap/vendor-credit-balance.js';
 import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 
 // ============================================================
@@ -65,6 +66,11 @@ export interface VendorPaymentDetail {
   applications: VendorPaymentApplication[];
   withholdings: BillWithholding[];
   /**
+   * The money the vendor gave back of a balance its credit note left (`vendor-credit refund record`, MNE-001-1251),
+   * the undone refunds too: `reversed_on` is the day of the mirror. Empty on a payment.
+   */
+  refunds: { entry_number: string; date: string; amount: string; reversed_on: string | null }[];
+  /**
    * Bills whose CFDI withheld tax and whose entry credits no account that has a
    * withholding role today (`account role sync` moves the role, not the past).
    */
@@ -120,7 +126,16 @@ export async function getVendorPayment(entityId: string, ref: string): Promise<V
                  AND b.id IN (SELECT pa.bill_id FROM payment_applications pa WHERE pa.payment_id = vp.id)
                  AND EXISTS (SELECT 1 FROM account_roles ar
                               WHERE ar.entity_id = b.entity_id AND ar.account_id = l.account_id
-                                AND ar.role IN (${WITHHOLDING_ROLES.map((r) => `'${r}'`).join(', ')}))), '[]') AS withholdings
+                                AND ar.role IN (${WITHHOLDING_ROLES.map((r) => `'${r}'`).join(', ')}))), '[]') AS withholdings,
+            COALESCE((
+              SELECT json_agg(json_build_object(
+                       'entry_number', e.entry_number, 'date', to_char(e.entry_date, 'YYYY-MM-DD'),
+                       'amount', e.total_debits::text, 'reversed_on', to_char(m.entry_date, 'YYYY-MM-DD')
+                     ) ORDER BY e.entry_date, e.entry_number COLLATE "C")
+                FROM journal_entries e
+                LEFT JOIN journal_entries m ON m.id = e.reversed_by_entry_id AND m.status = 'posted'
+               WHERE e.entity_id = vp.entity_id AND e.source_type = '${VENDOR_CREDIT_REFUND_SOURCE}'
+                 AND e.source_id = vp.id AND e.status = 'posted'), '[]') AS refunds
        FROM vendor_payments vp
        JOIN legal_entities le ON le.id = vp.entity_id
        LEFT JOIN vendors v ON v.id = vp.vendor_id AND v.entity_id = vp.entity_id
@@ -130,7 +145,7 @@ export async function getVendorPayment(entityId: string, ref: string): Promise<V
     [entityId, wanted]
   );
   if (rows.length === 0) throw new NotFoundError('Vendor payment', wanted);
-  const { applications, withholdings, ...payment } = rows[0];
+  const { applications, withholdings, refunds, ...payment } = rows[0];
   const located = new Set(withholdings.map((w) => w.bill_number));
   const missing = applications.filter((a) => a.cfdi_withheld && !located.has(a.bill_number)).map((a) => a.bill_number);
   return {
@@ -143,6 +158,7 @@ export async function getVendorPayment(entityId: string, ref: string): Promise<V
       vat_withheld_parked: a.vat_withheld_parked === null ? null : money(a.vat_withheld_parked),
     })),
     withholdings: withholdings.map((w) => ({ ...w, amount: money(w.amount) })),
+    refunds: refunds.map((r) => ({ ...r, amount: money(r.amount) })),
     withholdings_not_located: [...new Set(missing)],
   };
 }

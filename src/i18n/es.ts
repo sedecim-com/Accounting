@@ -2902,6 +2902,12 @@ export const ES: Record<keyof typeof EN, string> = {
     '"{value}" no es una respuesta de inventory_nrv_writedown_credit: una baja se abona a una de {options}. Corrígela con mnemosine pending. No se escribió nada.',
   'error.INVENTORY_NRV_RECOVERY_US_GAAP':
     'La recuperación de {amount} del artículo {code} no se propone en libros US GAAP: los manuales de este sistema no llevan la regla de US GAAP sobre ella, y espera el trabajo de Estados Unidos de la liberación 1.2. La baja se queda como está. No se escribió nada.',
+  'error.VALIDATION_ERROR.refund_undone_before_its_day':
+    'La póliza {entry} registra una devolución del {day} y no se deshace con fecha {date}, anterior a ella: entre los dos días, lo que quedaba de la nota de crédito no sería lo que tiene su cuenta. Deshazla el {day} o después: `mnemosine entry reverse {entry} --date <día> --reason <texto>`. No se escribió nada.',
+  'error.VALIDATION_ERROR.refund_undone_in_the_future':
+    'La póliza {entry} registra una devolución y no se deshace con fecha {date}: es posterior a hoy, {today}, y lo que queda de la nota de crédito contaría ese dinero como libre desde ahora. Deshazla cuando llegue ese día: `mnemosine entry reverse {entry} --date {date} --reason <texto>`. No se escribió nada.',
+  'error.REFUND_MIRROR_NOT_REVERSIBLE':
+    'La póliza {entry} deshizo la devolución {refund} de {document}, por {amount}{bank, select, none {} check { en la cuenta contable {ledger}} other { en {account}}}, y no se reversa ni se anula: la devolución seguiría deshecha y el mismo dinero podría devolverse dos veces. Si el dinero sí se devolvió, regístralo de nuevo con mnemosine {command} {document} --amount {amount} --date <día>{bank, select, none {} check { --bank <cuenta>} other { --bank {bank}}}.{bank, select, check { Verifica antes qué cuenta movió ese dinero: no consta, o nombrarla hoy no daría la misma póliza.} other {}} No se escribió nada.',
   'error.INVENTORY_NRV_NOT_REVERSIBLE':
     'La póliza {entry} dio de baja el artículo {code} a su valor neto de realización, o lo recuperó: reversarla o anularla sola dejaría al artículo, o a la baja de la que parte su siguiente captura, sin cuadrar con los libros. Corrígela con otra captura, mnemosine inventory nrv record {code} --nrv <importe> --as-of <fecha> --source "...", con su misma fecha o una posterior: la diferencia espera como su propio borrador. No se escribió nada.',
   'error.MISSING_ROLE_ACCOUNT.inventory_nrv':
@@ -7049,7 +7055,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'payment.trace.not_completable':
     'El pago {number} está en «{status}»: sólo un pago completado o reversado tiene un asiento posteado cuya póliza declara su rastro. No se escribió nada.',
   'payment.trace.already_captured':
-    'El pago {number} ya tiene {stored} en {flag}: sólo se completa un campo vacío, y corregir un valor capturado no es este comando. No se escribió nada.',
+    'El pago {number} ya tiene {stored} en {flag}: sólo se completa un campo vacío o se corrige un número de cheque de más de 20 caracteres; corregir otro valor capturado no es este comando. No se escribió nada.',
   'payment.trace.race': '{number} cambió mientras se completaba su rastro; no se escribió nada.',
   // MNE-001-571 (#612): el aviso al capturar es el hallazgo del generador para esa póliza.
   'payment.capture.untraced_voucher':
@@ -7070,7 +7076,9 @@ export const ES: Record<keyof typeof EN, string> = {
     'El asiento {entry} del pago {number} movió {moved}; «{account}» postea a {candidate}. Ligarla haría que la póliza declarara un banco que el mayor no movió. No se escribió nada.',
   'payment.trace.would_complete': 'Completaría {number}: {fields}',
   'payment.trace.confirm':
-    '¿Completar {fields} en {number}? Sólo se llenan campos vacíos, y no se postea nada en el mayor.',
+    '¿Completar {fields} en {number}? Ningún otro dato capturado cambia, y no se postea nada en el mayor.',
+  // MNE-001-1379 (#1520): the one captured value the command replaces.
+  'payment.trace.replacement': '{field} (reemplaza a {stored})',
   'payment.trace.completed': '{number}: {fields} completado; no se posteó nada',
   'payment.trace.unchanged': '{number}: {fields} ya tenía ese valor; no se escribió nada para eso',
   'payment.trace.period_not_open':
@@ -7099,6 +7107,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La póliza {number} mueve varias cuentas bancarias ({accounts}) y ningún nodo de pago dice solo ese movimiento. No se escribió nada.',
   'entry.trace.bank_not_in_entry':
     'La póliza {number} movió {moved}; «{account}» postea a {candidate}. Registrarla haría que el comprobante declarara un banco que el mayor no movió. No se escribió nada.',
+  'entry.trace.bank_not_of_refund':
+    'La devolución {number} se registró en «{said}», no en «{account}»: un rastro en otra cuenta haría que el comprobante declarara un banco que no movió el dinero. Registra el rastro en «{said}» ({id}). Si el dinero se movió por «{account}», reversa la póliza y registra la devolución ahí. No se escribió nada.',
   'entry.trace.money_in':
     'La póliza {number} metió dinero a {moved}: da el lado de quien pagó, --payer-bank (o --payer-foreign-bank) y --payer-account, en vez de un destino. No se escribió nada.',
   'entry.trace.money_out':
@@ -8649,6 +8659,7 @@ QUÉ QUEDA REGISTRADO
   'ap.payment.show.entry': 'Póliza',
   'ap.payment.show.reversed': 'Reversado',
   'ap.payment.show.applications': 'Aplicaciones',
+  'ap.payment.show.refund': 'Devueltos {amount} el {date} ({entry}){live, select, yes {} other {, deshecho el {reversed}}}',
   'ap.payment.show.withholdings': 'Retenido en las facturas que paga',
   'ap.payment.show.withholdings_whole':
     'La póliza de cada factura abona sus retenciones completas, sea cual sea la parte de la factura que cubre este pago.',
@@ -9957,7 +9968,7 @@ QUÉ QUEDA REGISTRADO
   'ar.receipt.reverse.dated': 'fechada el {date}',
   'ar.receipt.reverse.reopened': '{count, plural, one {# factura reabierta} other {# facturas reabiertas}}',
   'ar.receipt.cause.key_unneeded': 'una causa se escribe una sola vez: un reintento encuentra el cobro con su causa y se rechaza',
-  'ar.receipt.trace.key_unneeded': 'sólo se llenan los campos vacíos: un reintento los encuentra llenos y los reporta sin cambio',
+  'ar.receipt.trace.key_unneeded': 'un reintento encuentra cada dato ya guardado y lo reporta sin cambio',
   'ar.credit_note.create.target_missing': 'Una nota de crédito necesita su destino: --invoice <ref> (lo recomendado: la liga fiscal decide el IVA) o --customer <ref> para una nota suelta.',
   'ar.credit_note.create.drafted': '{number} quedó en borrador',
   'ar.credit_note.create.drafted_detail': '({type}, {amount} {currency}{target, select, invoice {, acredita {invoice}} customer {, {customer}} other {}})',
@@ -10558,7 +10569,7 @@ QUÉ QUEDA REGISTRADO
   'bill.rule.type_unknown': '--type es uno de {types}; llegó "{value}".',
   'bill.rule.status_unknown': '--status es active o inactive; llegó "{value}".',
   'bill.approve.key_unneeded': 'la aprobación ya es idempotente detrás del estado de la factura y su journal_entry_id',
-  'payment.trace.key_unneeded': 'sólo se llenan los campos vacíos: un reintento los encuentra llenos y los reporta sin cambio',
+  'payment.trace.key_unneeded': 'un reintento encuentra cada dato ya guardado y lo reporta sin cambio',
   'assets.asset.category_seed.no_asset_account': '"{category}" no tiene cuenta de activo en este catálogo',
   'assets.asset.category_seed.account_missing': 'falta la cuenta {code}, así que la depreciación no tiene dónde contabilizarse',
   // ==== end of I8b · ap, bank and assets ====
@@ -11153,9 +11164,9 @@ QUÉ QUEDA REGISTRADO
   // MNE-001-568 (#612): el rastro de un pago registrado, completado después.
   'help.payment.trace.description': 'El rastro de un pago registrado: su cheque, y la cuenta y el banco a donde fue el dinero',
   'help.payment.trace.record.description':
-    'Completa los campos vacíos del rastro de un pago registrado con su evidencia: sólo campos vacíos, auditado, no postea nada',
+    'Completa los campos vacíos del rastro de un pago registrado con su evidencia, y corrige un número de cheque de más de 20 caracteres: ningún otro dato capturado cambia, auditado, no postea nada',
   'help.payment.trace.record.argument.payment': 'número o id del pago',
-  'help.payment.trace.record.option.check_number': 'número de cheque; sólo para un pago hecho con cheque',
+  'help.payment.trace.record.option.check_number': 'número de cheque; sólo para un pago hecho con cheque; reemplaza al guardado cuando pasa de 20 caracteres',
   'help.payment.trace.record.option.to_account': 'cuenta que recibió el dinero (CtaDest de la póliza del SAT)',
   'help.payment.trace.record.option.to_bank': 'clave del banco destino en el catálogo c_Banco del SAT (3 dígitos)',
   'help.payment.trace.record.option.to_foreign_bank': 'nombre del banco destino cuando es extranjero',
@@ -11164,9 +11175,9 @@ QUÉ QUEDA REGISTRADO
   // MNE-001-570 (#612): el rastro de un cobro registrado, completado después.
   'help.receipt.trace.description': 'El rastro de un cobro registrado: el banco y la cuenta del cliente, su cheque y nuestra cuenta bancaria',
   'help.receipt.trace.record.description':
-    'Completa los campos vacíos del rastro de un cobro registrado con su evidencia: sólo campos vacíos, auditado, no postea nada',
+    'Completa los campos vacíos del rastro de un cobro registrado con su evidencia, y corrige un número de cheque de más de 20 caracteres: ningún otro dato capturado cambia, auditado, no postea nada',
   'help.receipt.trace.record.argument.receipt': 'número o id del cobro',
-  'help.receipt.trace.record.option.check_number': 'número de cheque; sólo para un cobro con cheque del cliente',
+  'help.receipt.trace.record.option.check_number': 'número de cheque; sólo para un cobro con cheque del cliente; reemplaza al guardado cuando pasa de 20 caracteres',
   'help.receipt.trace.record.option.payer_bank': 'clave c_Banco (3 dígitos) del banco del que pagó el cliente, o que emitió su cheque',
   'help.receipt.trace.record.option.payer_account': 'cuenta de la que pagó el cliente, o contra la que se giró su cheque',
   'help.receipt.trace.record.option.payer_foreign_bank': 'nombre del banco del cliente cuando es extranjero',
@@ -13568,7 +13579,7 @@ QUÉ QUEDA REGISTRADO
   'help.credit_note.refund.record.option.bank':
     'cuenta bancaria de la que salió, por nombre o id; sin ella, la única de la entidad; con varias, se niega',
   'help.credit_note.refund.record.footer':
-    'No mueve dinero: registra una transferencia ya hecha. Una nota sobre una venta ya cobrada baja el IVA del mes en que se devuelve, o en que se aplica a otra factura, y no el del mes en que se emite (RLIVA art. 24). `entry reverse` lo deshace, con la póliza que nombra `credit-note show`.\n' +
+    'No mueve dinero: registra una transferencia ya hecha. Una nota sobre una venta ya cobrada baja el IVA del mes en que se devuelve, o en que se aplica a otra factura, y no el del mes en que se emite (RLIVA art. 24). `entry reverse` lo deshace, con la póliza que nombra `credit-note show`; el espejo no se reversa, la devolución se registra de nuevo.\n' +
     '\nEjemplos:\n' +
     '  mnemosine credit-note refund record CN-2026-00007 --dry-run\n' +
     '  mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15 --bank "Operativa BBVA"',
@@ -13832,7 +13843,9 @@ QUÉ QUEDA REGISTRADO
   'vendor_credit.unapply.credit_applied':
     'La nota {note} dejó el saldo {credit} con el proveedor, y con él se pagó {bills}. Quítalo primero con: mnemosine payment unapply {credit} --bill <gasto>. No se escribió nada.',
   'vendor_credit.unapply.before_credit_undo':
-    'El saldo {credit} se quitó de un gasto el {since}: deshacer su nota con fecha {date} se llevaría el saldo antes de eso. No se escribió nada.',
+    'El saldo {credit} se quitó de un gasto, o se deshizo su devolución en dinero, el {since}: deshacer su nota con fecha {date} se llevaría el saldo antes de eso. No se escribió nada.',
+  'vendor_credit.unapply.credit_refunded':
+    'La nota {note} dejó el saldo {credit} con el proveedor, y el proveedor lo devolvió en dinero ({entries}). Deshaz primero esa devolución con: mnemosine entry reverse {entry} --reason "<por qué>". No se escribió nada.',
   'vendor_credit.unapply.race': '{bill} cambió mientras se deshacía la nota {note}; no se escribió nada.',
   'ap.vendor_credit.unapply.confirm':
     '¿Deshacer la nota de crédito recibida {note} sobre {bill}? Se contabiliza el espejo de su póliza con fecha {date} y el gasto vuelve a deber {amount}: {before} → {after}.{credit, select, none {} other { Se reversa el saldo {credit} de {creditAmount} con el proveedor.}} Esto no se puede deshacer.',
@@ -13844,7 +13857,39 @@ QUÉ QUEDA REGISTRADO
     'No hacía falta --idempotency-key: una nota ya deshecha no se deshace otra vez.',
   'ap.vendor_credit.unapply.post_again': 'Si se deshizo por error: mnemosine bill inbox run {id} --reason "<por qué>" vuelve a contabilizar la nota.',
   'ap.vendor_credit.unapply.dry_run': 'Ensayo: no se escribió nada.',
+  // MNE-001-1251 (#1529): `vendor-credit refund record`, the money the vendor gave back.
+  'vendor_credit.refund.not_a_credit':
+    '{ref} no es un saldo a favor con un proveedor en esta entidad: se nombra con su número VCR, el que lista `report aged-payable show`. No se escribió nada.',
+  'vendor_credit.refund.nothing_left': '{credit} está en {status} y no le queda nada por devolver. No se escribió nada.',
+  'vendor_credit.refund.amount_invalid': 'La devolución de {credit} es un importe mayor que cero y con dos decimales a lo más; llegó "{amount}". No se escribió nada.',
+  'vendor_credit.refund.exceeds_left': 'A {credit} le quedan {left} y la devolución es de {amount}. No se escribió nada.',
+  'vendor_credit.refund.date':
+    'La devolución de {credit} se fecha del {from}, el día de la nota, al {to}: {date} queda fuera. No se escribió nada.',
+  'vendor_credit.refund.not_free_on_date':
+    'La devolución de {credit} es de {amount} y desde el {date} no los tuvo libres siempre: hubo un día en que sólo le quedaban {free}, porque lo demás liquidaba un gasto o ya estaba devuelto. Los tiene libres desde el {since}: fecha la devolución ese día o después. No se escribió nada.',
+  'refund.accounts_changed':
+    'La póliza de la devolución de {document} se confirmó con las cuentas {before} y ahora movería {now}. No se escribió nada: vuelve a correrlo para verla como está ahora.',
+  'ap.vendor_credit.refund.confirm':
+    '¿Registrar que el proveedor devolvió {amount} {currency} de {credit} el {date}? Al saldo le quedan {before} → {after}. Contabiliza una póliza: bancos contra anticipo a proveedores.',
+  'ap.vendor_credit.refund.idempotency_hit': '↩ Llave repetida: "{key}" ya registró esta devolución ({entry}). No se volvió a escribir nada; éste es el resultado registrado.',
+  'ap.vendor_credit.refund.result':
+    '{mode, select, dry_run {Se registraría la devolución de {credit}} other {Devolución de {credit} registrada como {entry}}} · {amount} {currency} el {date} · al saldo le quedan {before} → {after}',
   'help.vendor_credit.description': 'Notas de crédito recibidas (el CFDI tipo E de un proveedor) y su aplicación a los gastos',
+  'help.vendor_credit.refund.description': 'Las devoluciones de un saldo a favor: el dinero que regresó el proveedor',
+  'help.vendor_credit.refund.record.description':
+    'Registra que el proveedor devolvió en dinero el saldo que dejó su nota de crédito: contabiliza bancos contra anticipo a proveedores',
+  'help.vendor_credit.refund.record.argument.credit': 'número del saldo (VCR-AAAA-NNNNN) o su id',
+  'help.vendor_credit.refund.record.option.amount': 'importe devuelto; sin él, todo lo que le queda al saldo',
+  'help.vendor_credit.refund.record.option.date': 'día en que entró el dinero (AAAA-MM-DD, por omisión hoy); nunca antes de la nota',
+  'help.vendor_credit.refund.record.option.bank':
+    'cuenta bancaria a la que entró, por nombre o id; sin ella, la única de la entidad; con varias, se niega',
+  'help.vendor_credit.refund.record.option.dry_run': 'recorre el camino real y lo revierte al final',
+  'help.vendor_credit.refund.record.footer':
+    'No mueve dinero: registra un depósito que ya entró. No toca el IVA: en devoluciones de bienes y descuentos, el acreditable baja en el mes de la devolución o del descuento (LIVA art. 7o., tercer párrafo), y la nota ya lo bajó. Si era un anticipo o un depósito que el proveedor te regresa, ese párrafo nombra el mes en que lo recibes, y aquí el mes lo decidió la nota cuando se contabilizó: revísalo si no es el mismo.\n' +
+    'Se deshace con `entry reverse` sobre su póliza, y el saldo queda libre desde el día del espejo: si fue un error, pasa `--date` con el día de la devolución. El espejo no se reversa; la devolución se registra de nuevo. Tampoco lleva rastro de pago, así que `e-accounting voucher generate` detiene su mes mientras la política `anexo24_voucher_money_without_trace` esté en `block`, como con el espejo de `payment reverse`.\n' +
+    '\nEjemplos:\n' +
+    '  mnemosine vendor-credit refund record VCR-2026-00001 --dry-run\n' +
+    '  mnemosine vendor-credit refund record VCR-2026-00001 --amount 50.00 --date 2026-10-05 --bank "Operativa BBVA"',
   'help.vendor_credit.unapply.description':
     'Deshace la aplicación de una nota de crédito recibida sobre un gasto: el espejo de su póliza, y el gasto vuelve a deber lo que la nota le bajó, con su IVA',
   'help.vendor_credit.unapply.argument.note': 'UUID de la nota de crédito recibida (su CFDI)',
@@ -16019,7 +16064,6 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'entry trace record {number} --bank <cuenta de la que salió> --method transfer --to-own-account <cuenta que lo recibió> --reason <motivo>',
   'anexo24.voucher.cheque_number_too_long':
     'el número de cheque «{cheque}» pasa de los {max} caracteres que admite el nodo Cheque',
-  'anexo24.voucher.cheque_number_stays': 'un número de cheque ya registrado no se reemplaza',
   // ---- MNE-001-875 · entry support (issue #1068) ----
   'anexo24.voucher.origin.linked_support': 'el soporte ligado a la póliza',
   'entry_support.key_unneeded': 'una póliza y un CFDI se ligan una vez: un reintento encuentra la liga y no escribe nada',

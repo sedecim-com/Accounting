@@ -234,7 +234,17 @@ La nota de crédito **a tu cliente** tiene su familia, `credit-note`. La que **t
 mnemosine payment apply VCR-2026-00001 --bill BILL-2026-00011 --amount 116.00
 ```
 
-Ese día se acredita también el IVA de la parte del otro gasto que quedó pagada (LIVA art. 1o.-B). Si te equivocaste de gasto, `payment unapply` lo regresa; si la nota se canceló, `vendor-credit unapply <uuid-de-la-nota> --bill <gasto>` la deshace junto con su saldo. Si el pago del gasto fue con un cheque que el banco no ha cobrado, la nota espera: registra primero el cobro con `bank check reconcile`.
+Ese día se acredita también el IVA de la parte del otro gasto que quedó pagada (LIVA art. 1o.-B). Si te equivocaste de gasto, `payment unapply` lo regresa; si la nota se canceló, `vendor-credit unapply <uuid-de-la-nota> --bill <gasto>` la deshace junto con su saldo. Y si el proveedor te **devuelve el dinero** en lugar de descontártelo de otro gasto, registra el depósito que ya entró (MNE-001-1251):
+
+```bash
+mnemosine vendor-credit refund record VCR-2026-00001 --amount 50.00 --date 2026-10-05
+```
+
+Carga el banco y abona 1150 por 50.00, y al saldo le quedan 66.00. No toca el IVA: en devoluciones de bienes y descuentos el acreditable baja en el mes de la devolución o del descuento (LIVA art. 7o., tercer párrafo), y la nota ya lo bajó. Si lo que te regresan es un anticipo o un depósito, ese párrafo nombra el mes en que lo recibes, y aquí el mes lo decidió la nota cuando se contabilizó: revísalo si no es el mismo.
+
+El importe tiene que haber estado libre ese día y todos los siguientes; si no, el comando dice desde qué día lo está. `payment show VCR-2026-00001` lista las devoluciones del saldo. Si registraste una por error, deshazla con `entry reverse <póliza> --date <día de la devolución>`: el saldo queda libre desde el día del espejo, que no puede ser anterior al de la devolución. Tres límites: mientras la devolución siga vigente, la nota no se puede deshacer; el espejo no se reversa, la devolución se registra de nuevo con el comando que da el rechazo, que ya trae su importe y su cuenta; y el espejo no lleva rastro de pago, así que `e-accounting voucher generate` detiene las pólizas de su mes mientras la política `anexo24_voucher_money_without_trace` esté en `block`, igual que con el espejo de `payment reverse`.
+
+Si el pago del gasto fue con un cheque que el banco no ha cobrado, la nota espera: registra primero el cobro con `bank check reconcile`.
 
 **La nota que tú emitiste fuera del sistema** llega igual, como tipo `E`, y la registras con `cfdi post <uuid>` (MNE-001-897): si su relación es 01 o 03 y nombra una sola factura tuya, del mismo cliente, ya contabilizada y en la moneda de tus libros, el comando crea la nota de crédito del cliente con el UUID del CFDI y la emite, como harían `credit-note create --invoice` y `credit-note issue`. El IVA sale de donde esté el de la factura: de 2125 si es PPD y no se ha cobrado, de 2120 si ya se causó. Una nota de 100.00 + 16.00 sobre una factura PPD de 1,000.00 + 160.00 sin cobrar queda en 4400 100.00 y 2125 16.00 al cargo, y 1120 116.00 al abono. La nota queda emitida y sin aplicar: la aplicas con `credit-note apply`. Cualquier otro caso (otra moneda, relación 07, ninguna factura o varias, otro cliente, más que la factura, un IVA fuera de proporción) se niega diciendo por qué y no escribe nada.
 
@@ -509,7 +519,6 @@ Sin terminal (dentro de un `cron`, por ejemplo) el comando no asume tu consentim
 | Timbrar una factura de cliente | ❌ No existe | Timbrar en el portal del PAC con los mismos datos |
 | Cancelar un CFDI ante el SAT | ❌ No existe | Cancelar en el PAC, después `cfdi status sync --live` e `invoice void --reason` con el acuse |
 | Emitir el REP de un cobro | ❌ No existe | Emitirlo en el PAC; llevar la cuenta con `rep missing list --direction issued` |
-| Registrar que un proveedor te devolvió en efectivo el saldo a favor que dejó su nota de crédito | ❌ No existe. El saldo sólo se aplica a otro gasto del mismo proveedor con `payment apply` (ver «La nota de crédito», arriba) | Póliza del depósito contra 1150 con `entry create`; el saldo `VCR-…` sigue en la lista de `report aged-payable show` |
 | Corregir una factura de proveedor ya aprobada | ❌ No se edita. Se anula con `bill void` mientras se deba entera; si la bajó una nota de crédito recibida, primero se deshace la nota | `vendor-credit unapply <uuid-de-la-nota> --bill <factura> --reason "..."` si hace falta, luego `bill void <factura> --reason "..."` y volver a capturar |
 | Programar un pago | ❌ No existe, y el sistema lo dice: no tiene programador de pagos ni conexión con ningún banco | Pagar en el banco y registrar el hecho con `payment create` |
 | Declarar PUE/PPD con una bandera | ❌ No hay `--metodo-pago` | Escribir el literal `PUE` o `PPD` dentro de `--terms` |

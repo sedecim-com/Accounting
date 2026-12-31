@@ -256,6 +256,8 @@ describe('the locality baseline', () => {
       'filing post': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-1000: it only writes the database, and --yes answers its confirmation.
       'vendor-credit unapply': local({ remote: 'server' }),
+      // MNE-001-1251: a new leaf declares its locality. It posts one entry.
+      'vendor-credit refund record': local({ remote: 'server' }),
       // MNE-001-1220: it only writes the database, and --yes answers its confirmation.
       // MNE-001-1308: a new leaf declares its locality. It posts one entry.
       'credit-note refund record': local({ remote: 'server' }),

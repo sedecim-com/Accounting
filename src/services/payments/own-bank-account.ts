@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
 
 // ============================================================
 // WHICH ACCOUNT OF OURS A RECEIPT, A PAYMENT OR A REFUND MOVED (MNE-001-1332)
@@ -10,9 +10,10 @@ import { NotFoundError, ValidationError, type ErrorMessageKey } from '../../util
 //
 // This is the only place that decides it, and it runs once, inside the
 // transaction and before anything is written: `recordCustomerPayment`,
-// `recordVendorPayment` and `refundCreditNote` call it, so the terminal and
-// the API cannot differ. The agent has no door that records money (E5.1). A
-// batch of payments, the day there is one, comes through the same functions.
+// `recordVendorPayment`, `refundCreditNote` and `refundVendorCredit` call it,
+// so the terminal and the API cannot differ. The agent has no door that records
+// money (E5.1). A batch of payments, the day there is one, comes through the
+// same functions.
 // ============================================================
 
 /** What the money moves: a bank account, the cash box or our credit card. */
@@ -56,6 +57,8 @@ interface AccountRow {
   currency: string;
   is_active: boolean;
   ledger_id: string | null;
+  /** The one the caller names, in any spelling of its UUID PostgreSQL reads. */
+  is_named: boolean | null;
 }
 
 /**
@@ -71,14 +74,14 @@ export async function resolveOwnAccount(client: pg.PoolClient, request: OwnAccou
   const named = request.named ?? null;
   if (named === null && request.leftUnnamed) return { account: null };
   const { rows } = await client.query<AccountRow>(
-    `SELECT b.id, b.account_name, b.account_type, TRIM(b.currency_code) AS currency, b.is_active, a.id AS ledger_id
+    `SELECT b.id, b.account_name, b.account_type, TRIM(b.currency_code) AS currency, b.is_active, a.id AS ledger_id, b.id = $2 AS is_named
        FROM bank_accounts b LEFT JOIN accounts a ON a.id = b.gl_account_id AND a.entity_id = b.entity_id
       WHERE b.entity_id = $1 AND (b.is_active OR b.id = $2)
       ORDER BY b.account_name COLLATE "C", b.id`,
     [request.entityId, named]
   );
   if (named !== null) {
-    const account = rows.find((a) => a.id === named);
+    const account = rows.find((a) => a.is_named);
     // Zero rows means both "does not exist" and "not yours" (#327).
     if (!account) throw new NotFoundError('Bank Account', named);
     if (!account.is_active) {
@@ -108,6 +111,35 @@ export async function resolveOwnAccount(client: pg.PoolClient, request: OwnAccou
     }, 'bank_account_id');
   }
   return linked(only);
+}
+
+/** What the entry of a refund moves, and a confirmation covers: its accounts, the one debited first, and our bank account. */
+export interface MovedAccounts {
+  accounts: { id: string; code: string }[];
+  /** Null when the entry moved the bank role's. */
+  bankAccount: { id: string; name: string } | null;
+}
+
+/**
+ * CONTRACT (MNE-001-1251): what `entryId` moved through `bankAccount`. With `confirmed`, what the rehearsal showed, anything else is refused: another
+ * account of the ledger, or another bank account on the same one, where there was none too. The audit row, the trace and the
+ * command that records the refund again all name the bank account, so none enters that nobody was shown.
+ */
+export async function movedAccounts(
+  client: pg.PoolClient, entityId: string, entryId: string, document: string, bankAccount: MovedAccounts['bankAccount'], confirmed?: MovedAccounts
+): Promise<MovedAccounts> {
+  const { rows: accounts } = await client.query<{ id: string; code: string }>(
+    `SELECT a.id, a.code FROM journal_entry_lines l JOIN accounts a ON a.id = l.account_id
+      WHERE l.journal_entry_id = $1 AND a.entity_id = $2 ORDER BY l.line_number`,
+    [entryId, entityId]
+  );
+  const now: MovedAccounts = { accounts, bankAccount };
+  const ids = (m: MovedAccounts): string => [...m.accounts.map((a) => a.id), m.bankAccount?.id ?? ''].join();
+  const said = (m: MovedAccounts): string => m.accounts.map((a) => a.code).join(' / ') + (m.bankAccount ? ` («${m.bankAccount.name}»)` : '');
+  if (confirmed && ids(confirmed) !== ids(now)) {
+    throw new ConflictError({ key: 'refund.accounts_changed', params: { document, before: said(confirmed), now: said(now) } });
+  }
+  return now;
 }
 
 function linked(account: AccountRow): OwnAccount {
