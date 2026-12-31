@@ -604,8 +604,6 @@ jobs:
   # credencial, el job se salta y lo ANUNCIA: un ::warning en la corrida y una
   # nota en el resumen del PR. Verde porque no había nada que correr, y dicho.
   eval:
-    # No provider secrets on synthetic merge groups. PR metadata travels as data, never shell code.
-    if: github.event_name != 'merge_group'
     name: Eval del clasificador
     runs-on: ubuntu-latest
     services:
@@ -633,7 +631,7 @@ jobs:
       - name: ¿Hay credencial de proveedor?
         id: credencial
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ github.event_name != 'merge_group' && secrets.ANTHROPIC_API_KEY || '' }}
         run: |
           if [ -n "$ANTHROPIC_API_KEY" ]; then
             echo "hay=si" >> "$GITHUB_OUTPUT"
@@ -688,7 +686,7 @@ jobs:
       - name: Eval contra el golden set
         if: steps.credencial.outputs.hay == 'si'
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ github.event_name != 'merge_group' && secrets.ANTHROPIC_API_KEY || '' }}
           TEST_ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: npm run eval -- --provider anthropic
       # La bitácora es la memoria del «mejoró/empeoró» y el checkout se tira al

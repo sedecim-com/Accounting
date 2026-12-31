@@ -532,7 +532,7 @@ export const E0_0: Criterio[] = [
       if (/\|\|\s*true/.test(withoutComments) || /continue-on-error/.test(withoutComments)) {
         return falla('el job de asuntos de commit se traga su propio fallo (`|| true` o `continue-on-error`): corre, informa y no detiene nada');
       }
-      if (!withoutComments.includes("if: github.event_name == 'pull_request'")) {
+      if (!/^    if: github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'$/m.test(withoutComments)) {
         return falla('el job de asuntos de commit perdió su condición: o no corre nunca, o corre sobre `main`, donde el rojo no se puede arreglar sin reescribir el registro');
       }
       // EL TÍTULO ES LA ÚNICA CADENA QUE EL SQUASH ESCRIBE EN `main`.
