@@ -819,7 +819,7 @@ export async function classifyParsed(
     // CONTRACT (MNE-001-1397): rent billed beside something else credits each account its own ISR, or the CFDI waits.
     const ofTheRest = mixedIsr && accountOn(mixedIsr.rest);
     if (mixedIsr && acct?.code !== ofTheRest?.code) {
-      const ofRent = isrOfRent(facts, mixedIsr, amount, recordedAsIssued);
+      const ofRent = isrOfRent(facts, { lines: law?.lines ?? { isr: [], iva: [] }, mixedIsr }, amount, recordedAsIssued);
       if (ofRent === null) {
         heldForReview ??= inseparableIsrFinding(mixedIsr, amount);
       } else if (ofRent < amount) {

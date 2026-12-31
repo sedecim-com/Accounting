@@ -234,11 +234,15 @@ describe('MNE-001-1397 · movable goods, and rent beside another concept', () =>
   });
 
   it.each([
-    ['the floor itself', 1000, 1066.67], ['the whole CFDI', 1100, 1173.33], ['a cent of rounding a concept', 999.98, 1066.65],
+    ['the floor itself', 1000, 1066.67], ['the whole CFDI', 1100, 1173.33], ['a cent of rounding in each tax', 999.99, 1066.66],
   ])('withheld on %s, it posts as declared', async (_on, isr, vat) => {
     const c = await run(billOf(MIXED, isr, vat));
     expect(c.verdict, c.reason).toBe('ready');
     expect(withheld(c)).toEqual([['2141', isr], ['2142', vat]]);
+  });
+
+  it('two cents under the floor are held: the maintenance beside the rent rounds nothing of it', async () => {
+    for (const [isr, vat] of [[999.98, 1066.67], [1000, 1066.65]]) expect((await run(billOf(MIXED, isr, vat))).verdict).toBe('needs_input');
   });
 
   it('withheld below the floor in one tax only: held, and the other stands as declared', async () => {
@@ -290,7 +294,7 @@ describe('MNE-001-1397 · movable goods, and rent beside another concept', () =>
     });
 
     it.each([
-      ['the VAT of the goods', 0, 1066.67], ['the VAT of the whole CFDI', 0, 1173.33], ['two cents under, one a concept', 0, 1066.65], ['an ISR it chose to declare', 500, 1066.67],
+      ['the VAT of the goods', 0, 1066.67], ['the VAT of the whole CFDI', 0, 1173.33], ['a cent under', 0, 1066.66], ['an ISR it chose to declare', 500, 1066.67],
     ])('withheld %s: it posts as declared, in both orders', async (_what, isr, vat) => {
       for (const sold of orders(GOODS)) for (const [, paidBy] of paid) {
         const c = await run(paidBy(billOf(sold, isr, vat)));
@@ -299,8 +303,8 @@ describe('MNE-001-1397 · movable goods, and rent beside another concept', () =>
       }
     });
 
-    it('three cents under the VAT of the goods is held, and so is an ISR withheld with no VAT', async () => {
-      for (const sold of orders(GOODS)) for (const [isr, vat] of [[0, 1066.64], [500, 0]]) {
+    it('two or three cents under the VAT of the goods is held, and so is an ISR withheld with no VAT', async () => {
+      for (const sold of orders(GOODS)) for (const [isr, vat] of [[0, 1066.65], [0, 1066.64], [500, 0]]) {
         const c = await run(billOf(sold, isr, vat));
         expect(c.verdict).toBe('needs_input');
         expect(withheld(c)).toEqual([...(isr ? [['2141', isr]] : []), ['2142', 1066.67]]);

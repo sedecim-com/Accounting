@@ -3666,8 +3666,8 @@ export const E1_2: Criterio[] = [
       },
       {
         archivo: 'src/services/xml-ingestion/withholding-law.ts',
-        de: '.every((k) => PROFESSIONAL_SERVICE_PREFIXES',
-        a: '.some((k) => PROFESSIONAL_SERVICE_PREFIXES',
+        de: 'f.clavesProdServ.every(isProfessionalService)',
+        a: 'f.clavesProdServ.some(isProfessionalService)',
         porque: 'a CFDI that sells a good next to a service is held as professional fees',
       },
       {
@@ -3688,7 +3688,7 @@ export const E1_2: Criterio[] = [
       if (!/find\(\(p\) => p === value\) \?\? 'request_substitute_cfdi';/.test(law)) {
         return falla('an unknown or missing answer no longer holds the fees: they would post with no withholding');
       }
-      if (!/\.every\(\(k\) => PROFESSIONAL_SERVICE_PREFIXES\.some/.test(law)) {
+      if (!/f\.clavesProdServ\.every\(isProfessionalService\)/.test(law)) {
         return falla('a CFDI with a concept that is not a professional service can be taken for fees');
       }
       const classifier = codigoDe('src/services/xml-ingestion/cfdi-classifier.ts');
