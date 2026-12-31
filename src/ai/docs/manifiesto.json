@@ -168,7 +168,7 @@
     "src/services/accounting/ar-ap-posting.ts": "999307d02715f9a0a55878904554fc1a400585af",
     "src/ai/providers/index.ts": "a1eb62c57a08de42feb868c7ede22a3ca60e9503",
     "src/ai/providers/config.ts": "6d37664697b77dec2b0b41dfc72cb2385509ee35",
-    "src/ai/draft-service.ts": "cbaf13200008053db8787de1fac8e4b1fb98d2e0",
+    "src/ai/draft-service.ts": "4757a6df0d62f8cd5be15d8ac912f3d7d77fb67c",
     "src/ai/question-service.ts": "b688cacd9d47d3cd3aac2c250fa796e41085c5b9",
     "src/ai/budget.ts": "501401dcfc093c50e86ab33976d41ba7805010b6",
     "src/ai/floor.ts": "f1a5ebed1e5d3e8f4bdea31b831c812d86e4c6b7",
@@ -185,7 +185,7 @@
     "src/services/accruals/ptu.ts": "af5d0181739c6724ec46822ea6710543e14916d5",
     "src/services/accruals/provisions-run.ts": "31f30882d4a86b74c5df43df5fd190002dcf1d56",
     "src/services/accruals/amortization-run.ts": "3124b2a796b78a7a8a2351b43203eb8de8602cf0",
-    "src/services/accruals/prepaid-service.ts": "7d9ab176b43b8a4f22e6e161abd7ad2d695b4fb2",
+    "src/services/accruals/prepaid-service.ts": "6e66afb63577f98c7446956ecade395efa728f04",
     "src/services/assets/depreciation.ts": "510a4f5ad709fee9c49ac8218803f23dd22e892e",
     "src/services/assets/asset-service.ts": "a352edc441c9719866354d2988c1ac2cdcd8ac37",
     "src/services/accounting/closing-conductor.ts": "84b5e388b9482fa7c76fc60baa16dd655182efb5",
@@ -199,7 +199,7 @@
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "dc1ee522e9e4bd3a1d1fa7726eff307502305132",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
     "src/services/fiscal/provisional-income-tax.ts": "b885b573a30044af1bae093effa0cf68480b7941",
-    "src/services/accruals/schedule-cancellation.ts": "7d785ebd6e7964ddafa6daff29f60e8c039c0f11",
+    "src/services/accruals/schedule-cancellation.ts": "bd90fbf100914e22cbd6dd0aee4adfe0850a117a",
     "src/services/entity/fiscal-identity.ts": "1411f46e81951b90f0501e9bb6401d6ea3021364"
   }
 }
