@@ -24,7 +24,7 @@ Y para ver qué tienes pendiente en esa empresa:
 npm run mnemosine -- pending
 ```
 
-Con más de una empresa dada de alta, `pending`, `ingest`, `question`, `memory`, `drafts`, `review`, `usage` y los comandos `sat` no leen la entidad fijada: se niegan y piden `-e <RFC>`.
+Con más de una empresa dada de alta, `pending`, `ingest`, `question`, `memory`, `drafts`, `review`, `usage` y los comandos `sat` no leen la entidad fijada: se niegan y piden `-e <RFC>`. La excepción es `drafts` con una opción de salida (`--json`, `--format csv`, `--fields`, `-q`, `-o`): sin `-e` lee la misma entidad que `draft list`.
 
 **Aviso sobre el trabajo de despacho:** el panel de pendientes es **por entidad**. La vista que te dice de un vistazo, para tus cuarenta clientes, a cuáles les falta revisar borradores y a cuáles cerrar el mes es el tablero del navegador (`mnemosine web start`), que necesita la API y un proveedor de identidad configurados. En la terminal, se recorren uno por uno.
 

@@ -1,9 +1,9 @@
 import type { Command } from 'commander';
-import { resolveEntity, bootstrapTenant } from '../ai/context.js';
+import { bootstrapTenant } from '../ai/context.js';
 import { buildSystemBlocks } from '../ai/system-prompt.js';
 import { buildTools } from '../ai/tools/index.js';
 import { docsIndex } from '../ai/tools/docs-tools.js';
-import { describeCommand, exitCodeFor, optionByKey } from './kernel/index.js';
+import { describeCommand, entityOfOutput, exitCodeFor, legible, optionByKey, render, withOutput, type RenderOptions, type Row } from './kernel/index.js';
 import { t } from '../i18n/index.js';
 
 // ============================================================
@@ -57,7 +57,7 @@ export interface PromptBudget {
 
 const approxTokens = (chars: number): number => Math.ceil(chars / 4);
 
-/** The section labels the budget carries in English (--json keeps them); the table reads them back by key. */
+/** The section labels the budget carries in English (the rows keep them); the table reads them back by key. */
 const SECTIONS = ['role', 'docs', 'chart', 'volatile'] as const;
 const english = (k: (typeof SECTIONS)[number]): string => t(`platform.prompt_size.section.${k}`, {}, 'en');
 const spoken = (v: string): string => {
@@ -145,6 +145,26 @@ export function formatPromptBudget(budget: PromptBudget, c: PromptSizeDeps['pale
 }
 
 /**
+ * The budget as rows: one per block, one per tool, and the four totals.
+ *
+ * NOTE: the totals are the budget's own, never a sum of the rows. Tokens round
+ * up at each level, so two blocks of 41 characters are 22 tokens apart and 21
+ * together.
+ */
+export function promptBudgetRows(budget: PromptBudget): Row[] {
+  const total = (name: string, size: { chars: number; tokens: number }): Row =>
+    ({ kind: 'total', name, chars: size.chars, tokens: size.tokens, cached: null });
+  return [
+    ...budget.sections.map((s) => ({ kind: 'section', name: s.label, chars: s.chars, tokens: s.tokens, cached: s.cached })),
+    ...budget.tools.map((tool) => ({ kind: 'tool', name: tool.name, chars: tool.chars, tokens: tool.tokens, cached: true })),
+    total('tools', budget.toolsTotal),
+    total('cached', budget.cached),
+    total('uncached', budget.uncached),
+    total('total', budget.total),
+  ];
+}
+
+/**
  * Splits the stable system block into role / docs index / chart of accounts
  * using the docs index text as the anchor (it is embedded verbatim in the
  * role template). Falls back to attributing everything to `role` if the
@@ -167,12 +187,12 @@ export function registerPromptSizeCommand(program: Command, deps: PromptSizeDeps
   const promptSize = describeCommand(program.command('prompt-size').alias('tamano-prompt'), 'help.prompt_size.description');
   optionByKey(promptSize, '-e, --entity <idOrName>', 'help.prompt_size.option.entity');
   optionByKey(promptSize, '-t, --tenant <id>', 'help.prompt_size.option.tenant');
-  optionByKey(promptSize, '--json', 'help.prompt_size.option.json');
+  withOutput(promptSize);
   promptSize
-    .action(async (opts: { entity?: string; tenant?: string; json?: boolean }) => {
+    .action(async (opts: RenderOptions & { entity?: string; tenant?: string }, cmd: Command) => {
       try {
         bootstrapTenant(opts.tenant);
-        const ctx = await resolveEntity(opts.entity);
+        const ctx = await entityOfOutput(opts, cmd);
         // Reads the DB (chart of accounts) but NEVER calls a model.
         const blocks = await buildSystemBlocks(ctx);
         const stable = splitStableBlock(blocks[0]?.text ?? '');
@@ -180,10 +200,12 @@ export function registerPromptSizeCommand(program: Command, deps: PromptSizeDeps
         const tools = buildTools(ctx, { model: 'offline-inspect' }) as unknown as ToolLike[];
 
         const budget = computePromptBudget({ ...stable, volatile }, tools);
-        if (opts.json) {
-          console.log(JSON.stringify(budget, null, 2));
-        } else {
+        if (legible(opts)) {
           for (const line of formatPromptBudget(budget, deps.palette)) console.log(line);
+        } else {
+          // CONTRACT: the kernel's envelope since MNE-001-699, with the fields of the bare budget `--json` used to print.
+          // Its `total` is {chars, tokens}, the one of before: these rows are never cut, so the envelope has none to give.
+          render(promptBudgetRows(budget), { ...opts, idField: 'name', legacy: { ...budget } });
         }
         await deps.shutdown(0);
       } catch (err) {

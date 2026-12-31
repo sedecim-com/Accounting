@@ -740,6 +740,42 @@ provides:
     # before it, in the month of its entry, and lowers the creditable IVA of its record; what
     # is above the month's acts is named by the warning DIOT-RETURNS-ABOVE-ACTS. The amounts of
     # the `generate` receipt and of the working paper are net of the notes, as 1130 is.
+    # CONTRACT (MNE-001-699, #1398):
+    # `entities`, `sessions`, `drafts`, `whoami`, `prompt-size` and `compact` take --format,
+    # --json, --fields, -q and -o and answer in the envelope {schema, count, rows}, with total
+    # and truncated in the three lists. With no option each prints what it printed. Four gain
+    # a --json they did not have. The --json of the other two was a bare object, whose fields
+    # stay, with their names and values, beside `rows` (not with --fields):
+    # - prompt-size: {sections, tools, toolsTotal, cached, uncached, total}, and one row
+    #   {kind, name, chars, tokens, cached} per section and per tool, and four of kind total
+    #   named tools, cached, uncached and total. Its top-level `total` is the {chars, tokens} of
+    #   before, not the number of rows other lists give: its rows are never cut.
+    # - compact: {sessionId, title, messages, totalTokens, keepRecentTokens, plan}, and one row
+    #   {session_id, title, messages, transcript_tokens, keep_recent_tokens, drop_messages,
+    #   drop_tokens, keep_messages, keep_tokens}, the last four null with nothing to compact;
+    #   a missing session, still exit 3, is the error envelope on stderr and not a sentence on
+    #   stdout.
+    # `compact --session` with an empty id took the latest session, and with a malformed one
+    # exited 1 with the error of the database; both are now exit 2, with any option or none.
+    # Any spelling of a uuid PostgreSQL reads is taken, as before.
+    # `sessions --format table` typed says on stderr that the list was cut, as its other formats
+    # but JSON do; it gives at most 100 sessions, whatever --limit asks for.
+    # In EVERY command an empty destination (`-o ""`, `--output=`) is exit 2 before anything is
+    # read or written. Before, the data went to stdout with exit 0, and a deliverable
+    # (`closing pack generate`) was recorded and written nowhere.
+    # With an output option and no -e, `sessions`, `drafts`, `prompt-size` and `compact` read
+    # the entity `draft list` reads: MNEMOSINE_ENTITY, then the one pinned with `entity use`,
+    # then the only one; a pinned entity that is no longer active is exit 3, and a failure of
+    # the database while it is looked up is the internal error it was (exit 1). In EVERY command
+    # the JSON envelope tells as `cli.error.internal` also what the PostgreSQL driver throws with
+    # text alone (a connection cut, a timeout) and a certificate Node refuses: they went out with
+    # key null and that text as the message. The --json of
+    # `prompt-size` and `compact` took only the last rule, so with several entities it exited 1.
+    # `--format table` typed is an output option too. With one, `drafts` refuses an empty or
+    # unknown --status with exit 2, as `draft list` does.
+    # Every command ends only when its reader has taken what it printed (as MNE-001-1456): on a
+    # slow pipe the output was cut past 64 KiB with exit 0. An interruption (130) does not wait.
+    # Rollback: revert the commit; nothing is stored and no migration runs.
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers
     # in, because they become the Concepto of the Anexo 24 Polizas XML (#654,

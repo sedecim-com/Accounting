@@ -6486,6 +6486,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // --- El renderizador (`src/cli/kernel/output.ts`) --------------------
   'cli.output.unknown_format': 'No existe el --format "{value}". Usa uno de: {formats}.',
   'cli.output.unknown_fields': 'Campos que no existen: {unknown}. Disponibles: {available}.',
+  'cli.output.empty_destination': '-o/--output llegó con el destino vacío. Di dónde escribir.',
 
   // --- La salida (`src/cli/kernel/exit.ts`) ----------------------------
   'cli.exit.aborted': 'Cancelado.',
@@ -9699,6 +9700,8 @@ QUÉ QUEDA REGISTRADO
     '  mnemosine usage · status · jobs   ← más herramientas fuera del chat',
   'root.chat.goodbye': 'Hasta luego.',
   'root.chat.resume_hint': 'Reanuda esta conversación:  mnemosine --continue',
+  'root.sessions.truncated': 'Se {shown, plural, one {muestra # sesión} other {muestran # sesiones}} de {total}, de la más reciente a la más antigua. Sube --limit, hasta {most}.',
+  'root.sessions.truncated_at_most': 'Se muestran {shown} sesiones de {total}, de la más reciente a la más antigua. Esta lista nunca da más de {most}.',
   'root.sessions.none': 'No hay sesiones registradas para esta entidad.',
   'root.sessions.untitled': '(sin título)',
   'root.sessions.meta': '({when} · {provider} · {model} · {count, plural, one {# mensaje} other {# mensajes}})',
@@ -15058,7 +15061,6 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.compact.option.tenant': 'Inquilino (despacho)',
   'help.compact.option.session': 'Id de la sesión (por omisión: la más reciente)',
   'help.compact.option.keep': 'Cola reciente que se conserva intacta, en tokens',
-  'help.compact.option.json': 'salida en JSON',
   'help.drafts.option.entity': 'Entidad legal (id, RFC o parte del nombre)',
   'help.drafts.option.status': 'Estado: pending_review | approved | rejected',
   'help.review.option.entity': 'Entidad legal (id, RFC o parte del nombre)',
@@ -15069,7 +15071,6 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Desglose, sin conexión, del prompt de sistema y los esquemas de herramientas (sin llamadas a la API)',
   'help.prompt_size.option.entity': 'Entidad legal (id, RFC o parte del nombre)',
   'help.prompt_size.option.tenant': 'Inquilino (despacho)',
-  'help.prompt_size.option.json': 'salida en JSON',
   'help.ai.description': 'Métricas y calibración del agente contable',
   'help.ai.stats.description':
     'Aprobación por tramo de confianza, desfase entre confianza y realidad, costo y eventos',

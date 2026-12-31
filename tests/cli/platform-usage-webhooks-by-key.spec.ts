@@ -99,7 +99,7 @@ describe('under es-MX, webhooks speaks Spanish', () => {
 describe('under es-MX, compact speaks Spanish', () => {
   it('the missing session, the report and the note', async () => {
     expect(await es('compact')).toContain('Esta entidad todavía no tiene sesiones.');
-    expect(await es('compact', '--session', 's9')).toContain('No se encontró la sesión en esta entidad.');
+    expect(await es('compact', '--session', '00000000-0000-4000-8000-000000000009')).toContain('No se encontró la sesión en esta entidad.');
     setLanguage('es');
     const rep = { sessionId: 's1', title: null, messages: 1, totalTokens: 12345, keepRecentTokens: 8000 };
     const none = formatCompactReport({ ...rep, plan: null } as never, palette).join('\n');

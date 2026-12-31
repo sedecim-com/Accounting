@@ -65,6 +65,7 @@ import {
   getSession,
   getSessionMessages,
   listSessions,
+  SESSION_LIST_MAX,
   recordTurn,
   updateSessionProvider,
   type SessionRow,
@@ -89,6 +90,10 @@ import {
   withOutput,
   withSelection,
   globalsOf,
+  entityOfOutput,
+  typedOutputOption,
+  legible,
+  readState,
   render,
   abortedByUser,
   usageError,
@@ -97,6 +102,8 @@ import {
   batchExitCode,
   CliError,
   setErrorOutput,
+  refuseEmptyDestination,
+  noteTruncation,
   machineErrorOutput,
   writeErrorEnvelope,
   outputFlagsOf,
@@ -112,6 +119,7 @@ import {
   followEntityLanguage,
   type ExitCodeValue,
   type KeyedMessage,
+  type RenderOptions,
 } from './kernel/index.js';
 import { esAfirmativa, esNegativa, confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
@@ -142,12 +150,12 @@ import { approveProfileLines, credentialErrorHint, hostNote, providerLines, swit
 import { registerJobsCommand } from './jobs-command.js';
 import { registerSkillsCommand } from './skills-command.js';
 import { registerWebhooksCommand } from './webhooks-command.js';
-import { registerEntityCommand } from './entity-command.js';
+import { entityListRow, registerEntityCommand } from './entity-command.js';
 import { registerTenantCommand } from './tenant-command.js';
 import { registerUserCommand } from './user-command.js';
 import { noticeRlsBypassOnce } from './rls-bypass-notice.js';
 import { registerAccountCommand } from './account-command.js';
-import { draftCard, registerDraftCommand } from './draft-command.js';
+import { draftCard, registerDraftCommand, statusNamed, summary as draftListRow } from './draft-command.js';
 import { registerEntryCommand } from './entry-command.js';
 import { registerPeriodCommand, registerYearCommand } from './period-command.js';
 import { registerVendorCommand } from './vendor-command.js';
@@ -1316,6 +1324,7 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   // First, before anything here can throw: whether a failure of this leaf is
   // reported as prose or as the machine envelope (MNE-001-698).
   setErrorOutput(actionCommand.opts());
+  refuseEmptyDestination(actionCommand.opts());
   const inquilino = fijarInquilinoDeLaOrden(actionCommand);
 
   // DE DÓNDE SALIÓ EL INQUILINO, dicho cuando importa. El caso peligroso es
@@ -1392,15 +1401,20 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   }
 });
 
-describeCommand(program.command('entities').alias('entidades'), 'help.entities.description')
+// CONTRACT: with an output option, `entities`, `sessions`, `drafts` and `whoami` answer in the kernel's envelope
+// (MNE-001-699, #1398); with none they print the text of before, byte for byte.
+withOutput(describeCommand(program.command('entities').alias('entidades'), 'help.entities.description'))
   .addHelpText('after', EJEMPLOS.entities)
-  .action(async () => {
+  .action(async (opts: RenderOptions) => {
     try {
       // R9 deprecation protocol: the old name keeps working and says so on
       // stderr, so stdout stays byte-clean for anything already piping this.
       stderr.write(c.dim(`${t('root.entities.renamed')}\n`));
       const entities = await listEntities();
-      if (entities.length === 0) {
+      if (!legible(opts)) {
+        const pinned = readState().entityId;
+        render(entities.map((e) => entityListRow(e, pinned)), { ...opts, total: entities.length, idField: 'id' });
+      } else if (entities.length === 0) {
         console.log(t(currentTenant() ? 'root.entities.none_active' : 'root.entities.none_visible'));
       } else {
         for (const e of entities) {
@@ -1839,13 +1853,29 @@ optionByKey(sessionsCommand, '-n, --limit <n>', 'help.sessions.option.limit', {
   },
   defaultValue: 20,
 });
+withOutput(sessionsCommand);
 sessionsCommand
   .addHelpText('after', EJEMPLOS.sessions)
-  .action(async (opts: { entity?: string; limit?: number }) => {
+  .action(async (opts: RenderOptions & { entity?: string; limit?: number }, cmd: Command) => {
     try {
-      const ctx = await resolveEntity(opts.entity);
+      const ctx = await entityOfOutput(opts, cmd);
       const sessions = await listSessions(ctx, opts.limit);
-      if (sessions.length === 0) {
+      const shown = sessions.length;
+      const total = sessions[0]?.total ?? 0;
+      // This list has no --offset and no --all, and a ceiling: the note only says what can be done here.
+      const truncated = t(shown < SESSION_LIST_MAX ? 'root.sessions.truncated' : 'root.sessions.truncated_at_most', { shown, total, most: SESSION_LIST_MAX });
+      if (!legible(opts)) {
+        // Field by field: the stored row also carries the tenant and the terminal (or webhook document) it came from.
+        const rows = sessions.map((s) => ({
+          id: s.id,
+          title: s.title,
+          provider: s.provider,
+          model: s.model,
+          message_count: s.message_count,
+          last_active_at: new Date(s.last_active_at).toISOString(),
+        }));
+        render(rows, { ...opts, total, truncated, idField: 'id' });
+      } else if (sessions.length === 0) {
         console.log(t('root.sessions.none'));
       } else {
         const zone = await zoneFor(ctx);
@@ -1859,6 +1889,8 @@ sessionsCommand
           );
           console.log(c.dim(`  id: ${s.id}`));
         }
+        // Asked for by name, the table says what it leaves out as every other format does; with no option, the text of before.
+        if (typedOutputOption(cmd)) noteTruncation(shown, total, truncated);
       }
       await shutdown(0);
     } catch (err) {
@@ -1875,13 +1907,20 @@ function renderDraft(draft: DraftRow, index: number, total: number): void {
 const draftsCommand = describeCommand(program.command('drafts').alias('borradores'), 'help.drafts.description');
 optionByKey(draftsCommand, '-e, --entity <idOrName>', 'help.drafts.option.entity');
 optionByKey(draftsCommand, '-s, --status <status>', 'help.drafts.option.status');
+withOutput(draftsCommand);
 draftsCommand
   .addHelpText('after', EJEMPLOS.drafts)
-  .action(async (opts: { entity?: string; status?: 'pending_review' | 'approved' | 'rejected' }) => {
+  .action(async (opts: RenderOptions & { entity?: string; status?: DraftRow['status'] }, cmd: Command) => {
     try {
-      const ctx = await resolveEntity(opts.entity);
-      const drafts = await listDrafts(ctx, opts.status);
-      if (drafts.length === 0) {
+      // CONTRACT: with an output option an empty or unknown --status is refused, as in `draft list`; with none, the text of before.
+      const status = opts.status !== undefined && typedOutputOption(cmd) ? statusNamed(opts.status) : opts.status;
+      const ctx = await entityOfOutput(opts, cmd);
+      const drafts = await listDrafts(ctx, status);
+      if (!legible(opts)) {
+        render(drafts.map((d) => printable(draftListRow(d))), {
+          ...opts, total: drafts.length, idField: 'id', numeric: ['lines', 'total', 'confidence'],
+        });
+      } else if (drafts.length === 0) {
         console.log(opts.status ? t('root.drafts.none_with_status', { status: opts.status }) : t('root.drafts.none'));
       } else {
         for (const d of printable(drafts)) {
@@ -3581,11 +3620,18 @@ describeCommand(program.command('logout').alias('salir'), 'help.logout.descripti
     await shutdown(0);
   });
 
-describeCommand(program.command('whoami').alias('quien'), 'help.whoami.description')
+withOutput(describeCommand(program.command('whoami').alias('quien'), 'help.whoami.description'))
   .addHelpText('after', EJEMPLOS.whoami)
-  .action(async () => {
+  .action(async (opts: RenderOptions) => {
     const token = await loadToken();
-    if (!token) {
+    if (!legible(opts)) {
+      // SECURITY: named field by field. The stored credential holds the access and refresh tokens; neither leaves
+      // here, nor anything decoded from them, nor the path of the file they are in.
+      const rows = token
+        ? [{ issuer: token.issuer, valid: isFresh(token), renewable: Boolean(token.refreshToken), expires_at: new Date(token.expiresAt).toISOString() }]
+        : [];
+      render(rows, { ...opts, idField: 'issuer' });
+    } else if (!token) {
       console.log(t('root.whoami.none'));
     } else {
       const mins = Math.round((token.expiresAt - Date.now()) / 60000);

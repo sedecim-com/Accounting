@@ -7013,6 +7013,7 @@ export const EN = {
   // --- El renderizador (`src/cli/kernel/output.ts`) --------------------
   'cli.output.unknown_format': 'Unknown --format "{value}". Use one of: {formats}.',
   'cli.output.unknown_fields': 'Unknown field(s): {unknown}. Available: {available}.',
+  'cli.output.empty_destination': '-o/--output came with an empty destination. Name where to write.',
 
   // --- La salida (`src/cli/kernel/exit.ts`) ----------------------------
   /** El aborto por decisión del usuario, que NO es un fallo. */
@@ -10834,6 +10835,9 @@ WHAT IS RECORDED
     '  mnemosine usage · status · jobs   ← more tools outside the chat',
   'root.chat.goodbye': 'Goodbye.',
   'root.chat.resume_hint': 'Resume this conversation:  mnemosine --continue',
+  /** `most` is the ceiling of the list, whatever --limit asks for: a literal, 100. */
+  'root.sessions.truncated': 'Showing {shown} of {total} sessions, the most recent first. Raise --limit, up to {most}.',
+  'root.sessions.truncated_at_most': 'Showing {shown} of {total} sessions, the most recent first. This list never gives more than {most}.',
   'root.sessions.none': 'No recorded sessions for this entity.',
   'root.sessions.untitled': '(untitled)',
   'root.sessions.meta': '({when} · {provider} · {model} · {count, plural, one {# message} other {# messages}})',
@@ -16328,7 +16332,6 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.compact.option.tenant': 'Tenant',
   'help.compact.option.session': 'Session id (default: the most recent session)',
   'help.compact.option.keep': 'Recent tail to keep intact, in tokens',
-  'help.compact.option.json': 'JSON output',
   'help.drafts.option.entity': 'Legal entity (id, RFC or name fragment)',
   'help.drafts.option.status': 'pending_review | approved | rejected',
   'help.review.option.entity': 'Legal entity (id, RFC or name fragment)',
@@ -16338,7 +16341,6 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.prompt_size.description': 'Offline breakdown of the system prompt and tool schemas (no API calls)',
   'help.prompt_size.option.entity': 'Legal entity (id, RFC or name fragment)',
   'help.prompt_size.option.tenant': 'Tenant',
-  'help.prompt_size.option.json': 'JSON output',
   'help.ai.description': 'Metrics and calibration of the accounting agent',
   'help.ai.stats.description': 'Approval by confidence bucket, confidence-vs-reality delta, cost and events',
   'help.doctor.description': 'Diagnoses system health: DB, migrations, provider, credentials, isolation',

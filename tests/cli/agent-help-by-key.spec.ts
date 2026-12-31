@@ -211,11 +211,11 @@ describe('the setup and session families, help by key (#314, MNE-001-243)', () =
       onboard: ['--entity', '--user', '--dry-run'],
       ask: ['--entity'],
       chat: ['--entity'],
-      compact: ['--entity', '--tenant', '--session', '--json'],
+      compact: ['--entity', '--tenant', '--session'],
       drafts: ['--entity', '--status'],
       review: ['--entity', '--user'],
       sessions: ['--entity', '--limit'],
-      'prompt-size': ['--entity', '--tenant', '--json'],
+      'prompt-size': ['--entity', '--tenant'],
       doctor: ['--json'],
       usage: ['--entity', '--tenant', '--json'],
     };
@@ -227,6 +227,8 @@ describe('the setup and session families, help by key (#314, MNE-001-243)', () =
     const injected = [
       keyOf('entity list', '--entity'),
       keyOf('entity list', '--json'),
+      keyOf('compact', '--json'),
+      keyOf('prompt-size', '--json'),
       keyOf('entity archive', '--reason'),
       keyOf('review', '--dry-run'),
       keyOf('onboard', '--yes'),
@@ -234,6 +236,8 @@ describe('the setup and session families, help by key (#314, MNE-001-243)', () =
     ];
     expect(injected).toEqual([
       'cli.flag.entity',
+      'cli.flag.json',
+      'cli.flag.json',
       'cli.flag.json',
       'cli.flag.reason',
       'cli.flag.dry_run',

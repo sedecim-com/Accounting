@@ -22,6 +22,8 @@ export {
   render,
   emit,
   legible,
+  noteTruncation,
+  refuseEmptyDestination,
   resetOutputTargets,
   resolveFormat,
   fieldNames,
@@ -66,6 +68,8 @@ export {
 
 export {
   resolveActiveEntity,
+  entityOfOutput,
+  typedOutputOption,
   requireExplicitEntity,
   useEntity,
   readState,

@@ -295,6 +295,23 @@ describe('la puerta también sirve a lo que no pasa por render', () => {
   });
 });
 
+describe('an empty destination is refused at the door, and nothing goes to the screen in its place', () => {
+  it.each(['table', 'json', 'ndjson', 'csv', 'tsv', 'md'])('render, %s', (format) => {
+    const write = vi.fn();
+    const stream = { write } as unknown as NodeJS.WriteStream;
+    for (const rows of [[{ id: 'a' }], []]) {
+      expect(() => render(rows, { format, output: '', total: 9, stdout: stream, stderr: stream })).toThrow(/empty destination/);
+    }
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('emit, which cfdi show --format xml uses', () => {
+    const write = vi.fn();
+    expect(() => emit('<x/>', { output: '' }, { write } as unknown as NodeJS.WriteStream)).toThrow(/empty destination/);
+    expect(write).not.toHaveBeenCalled();
+  });
+});
+
 describe('pedir un archivo es pedir otra forma', () => {
   // `-o` no sólo tiene que crear el archivo: tiene que APAGAR la ficha escrita
   // a mano que una hoja imprime antes de su tabla, porque esa ficha no pasa por
