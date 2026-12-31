@@ -121,6 +121,16 @@ export interface MigrationRunOptions {
 }
 
 /**
+ * The script takes an exclusive lock on every table, one after another and in
+ * one transaction, so it can cross with whoever holds one and waits for another:
+ * the autovacuum of a table with new rows does. PostgreSQL then aborts one of
+ * the two, and an aborted transaction is meant to be run again; the script left
+ * nothing, and it is idempotent. Only that error: any other is told at once.
+ */
+const DEADLOCK = '40P01';
+const HARDENING_ATTEMPTS = 3;
+
+/**
  * Re-applies the hardening script; false when it failed. Called from the
  * finally of applyMigrations, never from inside its try. The runs without it are
  * those that did not get to know that the database is not a newer one
@@ -138,12 +148,19 @@ export interface MigrationRunOptions {
 async function applyHardening(client: pg.ClientBase, rlsPath: string | null): Promise<boolean> {
   if (!rlsPath || !fs.existsSync(rlsPath)) return true;
   console.log('  Applying isolation policies...');
-  try {
-    await client.query(fs.readFileSync(rlsPath, 'utf-8'));
-    return true;
-  } catch (rlsError) {
-    logOperatorError(rlsError, 'Hardening failed:');
-    return false;
+  const policies = fs.readFileSync(rlsPath, 'utf-8');
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await client.query(policies);
+      return true;
+    } catch (rlsError) {
+      if ((rlsError as { code?: string }).code === DEADLOCK && attempt < HARDENING_ATTEMPTS) {
+        console.log('  Another process of the database held those tables (deadlock): nothing was applied, and the policies are applied again.');
+        continue;
+      }
+      logOperatorError(rlsError, 'Hardening failed:');
+      return false;
+    }
   }
 }
 

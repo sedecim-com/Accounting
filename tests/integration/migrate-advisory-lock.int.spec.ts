@@ -166,6 +166,67 @@ describe('npm run migrate under an advisory lock', () => {
 });
 
 /**
+ * The policies lock every table of an installation that is in use. In CI an
+ * autovacuum held one of them and waited for the run (MNE-001-1378): PostgreSQL
+ * aborted the run, and the policies were left for a person to run again.
+ */
+describe('the policies cross with another process of the database', () => {
+  const policies = (name: string, sql: string): string => {
+    const file = path.join(tmpRoot, name);
+    fs.writeFileSync(file, sql);
+    return file;
+  };
+  const passes = async (c: pg.Client): Promise<number> => (await c.query<{ n: number }>('SELECT count(*)::int AS n FROM crossed_first')).rows[0].n;
+
+  beforeAll(async () => {
+    const setup = await connect();
+    await setup.query('CREATE TABLE crossed_first (id int); CREATE TABLE crossed_second (id int); CREATE SEQUENCE crossed_runs');
+  });
+
+  /** Holds the second table and, once the run waits for it, asks for the first: `times` deadlocks, of which the run is the one aborted. */
+  async function cross(run: Promise<boolean>, other: pg.Client, watcher: pg.Client, times: number): Promise<boolean> {
+    for (let i = 0; i < times; i++) {
+      for (let n = 0; n < 400; n++) {
+        const { rowCount } = await watcher.query(
+          `SELECT 1 FROM pg_locks WHERE relation = 'crossed_second'::regclass AND mode = 'AccessExclusiveLock' AND NOT granted`
+        );
+        if (rowCount === 1) break;
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      await other.query('SAVEPOINT once');
+      await other.query('LOCK TABLE crossed_first IN ACCESS SHARE MODE');
+      await other.query('ROLLBACK TO SAVEPOINT once');
+    }
+    await other.query('COMMIT');
+    return run;
+  }
+  const SQL = `SELECT nextval('crossed_runs'); INSERT INTO crossed_first VALUES (1);
+    LOCK TABLE crossed_first IN ACCESS EXCLUSIVE MODE; LOCK TABLE crossed_second IN ACCESS EXCLUSIVE MODE;`;
+
+  it.each([[1, true, 1, 2], [2, true, 1, 3], [3, false, 0, 3]])(
+    'aborted %i times by a deadlock: the run ends %s, and nothing is applied twice', async (times, ends, applied, tries) => {
+      const [runner, other, watcher] = await Promise.all([connect(), connect(), connect()]);
+      await watcher.query("TRUNCATE crossed_first; ALTER SEQUENCE crossed_runs RESTART");
+      // It never looks for a deadlock itself, so the one aborted is always the run.
+      await other.query("SET deadlock_timeout = '10min'");
+      await other.query('BEGIN; LOCK TABLE crossed_second IN SHARE UPDATE EXCLUSIVE MODE');
+      const dir = migrationsDir(`crossed-${times}`, { '005_drop_lock.sql': 'SELECT 1;' });
+      const run = applyMigrations(runner, { migrationsDir: dir, hardeningPath: policies(`crossed-${times}.sql`, SQL) });
+      expect(await cross(run, other, watcher, times)).toBe(ends);
+      expect(await passes(watcher)).toBe(applied);
+      expect(await executions(watcher, 'crossed_runs')).toBe(tries);
+    }, 60_000);
+
+  it('any other error is told at once and not tried again', async () => {
+    const [runner, watcher] = await Promise.all([connect(), connect()]);
+    await watcher.query('ALTER SEQUENCE crossed_runs RESTART');
+    const dir = migrationsDir('crossed-other', { '005_drop_lock.sql': 'SELECT 1;' });
+    expect(await applyMigrations(runner, { migrationsDir: dir, hardeningPath: policies('other.sql', "SELECT nextval('crossed_runs'); SELECT 1 / 0;") })).toBe(false);
+    expect(await executions(watcher, 'crossed_runs')).toBe(1);
+  });
+});
+
+/**
  * MNE-001-1378: the last step, the SAT's grouping codes, is inside the same lock.
  * Loaded after it, a newer version could get in between and this copy would then
  * write its list over a database it had not compared itself with.
