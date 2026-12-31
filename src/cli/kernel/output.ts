@@ -615,10 +615,15 @@ export function toleratesAReaderThatLeaves(
  * at the head of a pipe does.
  *
  * A reader that left (`| head`) takes nothing more: its EPIPE ends the wait.
+ *
+ * A write that failed (a full disk) leaves nothing queued and is announced by
+ * an 'error' event that has not run yet. It gets its turn first, so that
+ * `toleratesAReaderThatLeaves` ends the process as failed, not `exit(0)`.
  */
 export async function outputDelivered(
   streams: readonly NodeJS.WriteStream[] = [process.stdout, process.stderr]
 ): Promise<void> {
+  await new Promise((resolve) => setImmediate(resolve));
   await Promise.all(
     streams.map((stream) => new Promise<void>((resolve) => {
       if (stream.destroyed || stream.writableLength === 0) return resolve();

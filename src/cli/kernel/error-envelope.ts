@@ -1,3 +1,4 @@
+import type { Command } from 'commander';
 import { t, type MessageParams } from '../../i18n/index.js';
 import { printableJson } from '../../utils/printable-text.js';
 import { CliError } from './cli-error.js';
@@ -36,6 +37,11 @@ import { ERROR_SCHEMA_NAME, ERROR_SCHEMA_VERSION } from './output.js';
 // exception, written by this code, keeps its message: it was written for a
 // person. Never a stack, never `detail` or `details`.
 //
+// AN ERROR OF THE PARSER TOO (MNE-001-787). A line that Commander or the root
+// gate refuses never reaches `reportError` nor the `preAction` hook, so the
+// entry block reads the flags off the raw line (`outputFlagsOf`) before parsing
+// it, and the root's `exitOverride` and its gate write the envelope.
+//
 // Without --json NOTHING here runs: the prose is the one of before, byte for
 // byte, and `tests/cli/json-error-envelope.spec.ts` pins it.
 // ============================================================
@@ -66,10 +72,104 @@ const MACHINE_FORMATS: ReadonlySet<string> = new Set(['json', 'ndjson']);
 
 let machine = false;
 
+/** What Commander's own `parseOptions` says to its command while it reads a line: each option, and one with no value. */
+interface OptionReader {
+  emit(event: string, value?: unknown): boolean;
+  optionMissingArgument(): void;
+}
+
+/** Where Commander sends a line, as `_parseCommand` asks it. It publishes no reader of its default command (15.1.0). */
+interface Dispatcher {
+  _findCommand(name: string | undefined): Command | undefined;
+  _getHelpCommand(): Command | null;
+  readonly _defaultCommandName: string | null;
+}
+
 /**
- * Records whether THIS invocation asked for JSON. Called first thing by the
- * root `preAction` hook (src/cli/mnemosine.ts), so a failure of the hook itself
- * is covered too. Process-wide on purpose: one process runs one leaf.
+ * The output flags of a line, read before Commander parses it: a line it
+ * refuses has no parsed options to ask. The reader is Commander's own
+ * `parseOptions`, command by command down the line as it goes itself, on a
+ * stand-in that takes note instead of setting anything: so the value of an
+ * option is not taken for a flag (`--output --json`), what follows `--` is
+ * data, and the last `--format` wins.
+ *
+ * A line that names no command is one of the default command (`chat`), as for
+ * Commander: `--entity --json` and `chat --entity --json` are the same line.
+ * `toDefault` is false for a line the root gate refuses, which never gets there.
+ *
+ * Nobody declares what is left over (a family, an unknown command, `help`), so
+ * there the text decides, as typed: the value of a `--format` is the argument
+ * after it on the line, not the one left after it once Commander took what lay
+ * between (`--format --continue json` asks for no JSON).
+ */
+export function outputFlagsOf(argv: readonly string[], root: Command, toDefault = true): { readonly json: boolean; readonly format?: string } {
+  const line = walk(argv, root, toDefault);
+  let { json, format } = line;
+  if (!line.rest.some((arg) => FORMAT_FLAG.test(arg))) return { json: json || typed(line.rest).includes('--json'), format };
+  // The same line again, each of its `--format` carrying its own place instead
+  // of a value. No command on the way declares it, or it would not be left, so
+  // Commander does the same with it and what is left tells the places.
+  const placed = walk(argv.map((arg, at) => arg.replace(TYPED_FORMAT, `$1=${String(at)}`)), root, toDefault);
+  for (const arg of typed(placed.rest)) {
+    if (arg === '--json') json = true;
+    else if (FORMAT_FLAG.test(arg)) {
+      const at = Number(arg.slice('--format='.length));
+      format = TYPED_FORMAT.exec(argv[at])?.[2] ?? argv[at + 1] ?? format;
+    }
+  }
+  return { json, format };
+}
+
+/** `--format` as Commander leaves it, with its value attached or not. */
+const FORMAT_FLAG = /^--format(?:=|$)/;
+
+/**
+ * An argument Commander may leave a `--format` of: the flag itself, or a group of
+ * short options that ends in it. From `-l-format=json` it takes `-l` and leaves
+ * `--format=json`, an argument nobody typed. The value is the second group.
+ */
+const TYPED_FORMAT = /^(-[^-]*-format)(?:=([^]*))?$/;
+
+/** What is left of a line up to its `--`: after it everything is data. */
+function typed(rest: readonly string[]): readonly string[] {
+  const end = rest.indexOf('--');
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+/** A line read by the commands Commander sends it through: the flags they declare, and what none of them does. */
+function walk(argv: readonly string[], root: Command, toDefault: boolean): { json: boolean; format?: string; rest: string[] } {
+  let json = false;
+  let format: string | undefined;
+  let command: Command | undefined = root;
+  let operands: string[] = [];
+  let rest: string[] = [...argv];
+  while (command) {
+    const reader: Command & OptionReader = Object.assign(Object.create(command) as Command, {
+      emit(event: string, value?: unknown) {
+        if (event === 'option:json') json = true;
+        else if (event === 'option:format' && typeof value === 'string') format = value;
+        return true;
+      },
+      optionMissingArgument: () => undefined,
+    });
+    const read = reader.parseOptions(rest);
+    operands = [...operands, ...read.operands];
+    rest = read.unknown;
+    const at: Dispatcher = command as unknown as Dispatcher;
+    const named = at._findCommand(operands[0]);
+    if (named) operands = operands.slice(1);
+    const helps = operands[0] !== undefined && operands[0] === at._getHelpCommand()?.name();
+    command = named ?? (toDefault && !helps && at._defaultCommandName ? at._findCommand(at._defaultCommandName) : undefined);
+  }
+  return { json, format, rest };
+}
+
+/**
+ * Records whether THIS invocation asked for JSON. Called by the entry block
+ * with the flags of the raw line, and first thing by the root `preAction` hook
+ * with the parsed ones (src/cli/mnemosine.ts), so a refused line and a failure
+ * of the hook itself are covered too. Process-wide on purpose: one process
+ * runs one leaf.
  */
 export function setErrorOutput(opts: { readonly json?: unknown; readonly format?: unknown }): void {
   machine =
@@ -108,6 +208,9 @@ function isInternal(err: unknown): boolean {
   return typeof syscall === 'string' || (typeof code === 'string' && /^E[A-Z0-9_]+$/.test(code));
 }
 
+/** Stands for an arrow that came in the data of a message, which marks no remedy: a code point Unicode reserves to say nothing. */
+const TYPED_ARROW = '\uFDD0';
+
 /** The head of a rendered message, and the lines it marks with «→». */
 function split(text: string): { head: string; remedies: string[] } {
   const head: string[] = [];
@@ -131,7 +234,7 @@ export function errorEnvelope(err: unknown, exitCode: number, told: ToldError = 
   } else if (err instanceof CliError) {
     key = err.key ?? null;
     params = err.params;
-    text = err.localized();
+    text = err.localized(undefined, (data) => data.replaceAll('→', TYPED_ARROW));
   } else if (isServiceError(err)) {
     key = err.messageKey?.key ?? null;
     params = { ...(err.messageKey?.params ?? {}) };
@@ -151,8 +254,8 @@ export function errorEnvelope(err: unknown, exitCode: number, told: ToldError = 
     exit_code: exitCode,
     key,
     params,
-    message: head,
-    remedy: remedies.length > 0 ? remedies.join('\n') : null,
+    message: head.replaceAll(TYPED_ARROW, '→'),
+    remedy: remedies.length > 0 ? remedies.join('\n').replaceAll(TYPED_ARROW, '→') : null,
   };
 }
 

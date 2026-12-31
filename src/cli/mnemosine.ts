@@ -99,6 +99,8 @@ import {
   setErrorOutput,
   machineErrorOutput,
   writeErrorEnvelope,
+  outputFlagsOf,
+  commanderRefusal,
   ExitCode,
   installHelpChrome,
   describeCommand,
@@ -924,7 +926,8 @@ export function codigoDeSalidaDeCommander(err: {
  * No es un CliError a propósito: un CliError significa «un comando falló
  * y hay que reportarlo», y aquí no hay nada que reportar — commander ya
  * escribió su línea en stderr antes de salir (`error()`, command.js:1953)
- * y --help/--version ya volcaron lo suyo en stdout.
+ * y --help/--version ya volcaron lo suyo en stdout. With --json that line is
+ * the envelope, written by the `exitOverride` below.
  */
 export class SalidaDeCommander extends Error {
   constructor(
@@ -936,8 +939,13 @@ export class SalidaDeCommander extends Error {
   }
 }
 
+// CONTRACT (MNE-001-787): a line refused with --json, --format json or --format
+// ndjson on it leaves mnemosine.error/1 as the last line of stderr. The root
+// gate, in the entry block, writes the other half.
 program.exitOverride((err: CommanderError) => {
-  throw new SalidaDeCommander(codigoDeSalidaDeCommander(err), err.code);
+  const code = codigoDeSalidaDeCommander(err);
+  if (code !== ExitCode.OK && machineErrorOutput()) writeErrorEnvelope(new CliError(commanderRefusal(err), code), code);
+  throw new SalidaDeCommander(code, err.code);
 });
 
 // ============================================================
@@ -3922,6 +3930,10 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
     );
     const argv = [...process.argv];
     const veredicto = veredictoDeRaiz(argv[2], comandosRegistrados(program));
+    if (veredicto.tipo === 'canonico') argv[2] = veredicto.nombre;
+    // Before anything can refuse the line: the hook that records the parsed
+    // options does not run for a line that is refused (MNE-001-787).
+    setErrorOutput(outputFlagsOf(argv.slice(2), program, veredicto.tipo !== 'desconocido'));
     if (veredicto.tipo === 'desconocido') {
       // Antes de abrir base o túnel alguno: un tecleo desconocido termina aquí
       // con el contrato de USAGE, en vez de viajar hasta chat y morir con un
@@ -3930,9 +3942,16 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
       // tecleo SÍ llega hasta él (`localizeCommanderError`, kernel/help.ts):
       // esta compuerta ataja antes, y las dos puertas tienen que decir lo mismo
       // en el mismo idioma o el usuario ve dos binarios distintos.
-      stderr.write(ce.red(`${t('cli.error.unknown_command', { name: argv[2] ?? '' })}\n`));
-      if (veredicto.sugerencia) {
-        stderr.write(`${t('cli.error.did_you_mean', { suggestion: veredicto.sugerencia })}\n`);
+      const unknown = { key: 'cli.error.unknown_command', params: { name: argv[2] ?? '' } } as const;
+      const suggestion = veredicto.sugerencia
+        ? ({ key: 'cli.error.did_you_mean', params: { suggestion: veredicto.sugerencia } } as const)
+        : null;
+      if (machineErrorOutput()) {
+        const lines = suggestion ? [{ ...suggestion, prefix: '→ ' }] : [];
+        writeErrorEnvelope(usageError({ ...unknown, lines }), ExitCode.USAGE);
+      } else {
+        stderr.write(ce.red(`${t(unknown.key, unknown.params)}\n`));
+        if (suggestion) stderr.write(`${t(suggestion.key, suggestion.params)}\n`);
       }
       // Por shutdown como todo el resto. Aquí todavía no hay base abierta y
       // el cierre no tiene nada que drenar, pero la salida del proceso tiene
@@ -3940,7 +3959,6 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
       await shutdown(ExitCode.USAGE);
       return;
     }
-    if (veredicto.tipo === 'canonico') argv[2] = veredicto.nombre;
     try {
       await program.parseAsync(argv);
     } catch (err) {
