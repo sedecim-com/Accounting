@@ -92,9 +92,9 @@ function getTool(name: string): ToolHandle {
 }
 
 describe('buildTools', () => {
-  it('exposes 25 uniquely named runnable tools', () => {
+  it('exposes 26 uniquely named runnable tools', () => {
     const tools = buildTools(CTX, { model: 'claude-opus-5' });
-    expect(tools).toHaveLength(25);
+    expect(tools).toHaveLength(26);
     const names = tools.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
     for (const t of tools) expect(typeof t.run).toBe('function');
@@ -110,6 +110,8 @@ describe('buildTools', () => {
         'skills_list', 'skill_view', 'session_search',
         // A7·2 · el panel de políticas del despacho, legible por el agente.
         'get_accounting_policies',
+        // MNE-001-852: the deferred-revenue schedules and their gap.
+        'get_deferred_revenue',
       ])
     );
   });

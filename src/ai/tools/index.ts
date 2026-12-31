@@ -13,6 +13,7 @@ import { buildStatusTools } from './status-tools.js';
 import { buildSkillsTools } from './skills-tools.js';
 import { buildSessionSearchTools } from './session-search-tools.js';
 import { buildPolicyTools } from './policy-tools.js';
+import { buildDeferredRevenueTools } from './deferred-revenue-tools.js';
 import { withInlinedInputSchema } from './inline-schema-refs.js';
 
 export { MAX_TOOL_RESULT_CHARS };
@@ -90,6 +91,7 @@ export function buildTools(
     ...buildSkillsTools(ctx, deps),
     ...buildSessionSearchTools(ctx, deps),
     ...buildPolicyTools(ctx, deps),
+    ...buildDeferredRevenueTools(ctx, deps.observe),
   ]
     .map(withResultCap)
     .map(withInlinedInputSchema);

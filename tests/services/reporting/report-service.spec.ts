@@ -586,6 +586,62 @@ describe('queryEntryMovementsOnAccount — one account, entry by entry', () => {
     expect(params(0)).toEqual([ENTITY, 'acc-1', ['je-0']]);
   });
 
+  it('keeps only net credits when asked (MNE-001-852)', async () => {
+    mockQuery.mockResolvedValue({ rows: [] });
+    await queryEntryMovementsOnAccount(ENTITY, 'acc-1', { netCreditsOnly: true });
+    expect(sql(0)).toMatch(/HAVING SUM\(COALESCE\(jel\.debit_amount, 0\) - COALESCE\(jel\.credit_amount, 0\)\) < 0 ORDER BY/);
+  });
+
+  it('the statement of a caller that does not ask for it is the one of before, byte for byte (MNE-001-852)', async () => {
+    mockQuery.mockResolvedValue({ rows: [] });
+    await queryEntryMovementsOnAccount(ENTITY, 'acc-1');
+    await queryEntryMovementsOnAccount(ENTITY, 'acc-1', { excludeSourceTypes: ['bill'], netDebitsOnly: true, order: 'newest', limit: 50 });
+    // Recorded from the code before the option existed.
+    expect([0, 1].map((n) => String(mockQuery.mock.calls[n][0])).join('\n====\n')).toMatchInlineSnapshot(`
+      "SELECT je.id           AS journal_entry_id,
+                  je.entry_number AS entry_number,
+                  je.entry_date   AS entry_date,
+                  je.description  AS description,
+                  je.created_by::text AS created_by,
+                  SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0))::text AS amount,
+                  (SUM(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0))) OVER ())::text AS total_amount,
+                  (COUNT(*) OVER ())::int AS total_entries
+             FROM journal_entry_lines jel
+             JOIN journal_entries je ON je.id = jel.journal_entry_id
+             JOIN accounts a ON a.id = jel.account_id AND a.entity_id = $1
+            WHERE je.entity_id = $1 AND je.status = 'posted' AND jel.account_id = $2
+              
+            GROUP BY je.id, je.entry_number, je.entry_date, je.description, je.created_by
+            
+            ORDER BY je.entry_date ASC, je.entry_number ASC
+            
+      ====
+      SELECT je.id           AS journal_entry_id,
+                  je.entry_number AS entry_number,
+                  je.entry_date   AS entry_date,
+                  je.description  AS description,
+                  je.created_by::text AS created_by,
+                  SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0))::text AS amount,
+                  (SUM(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0))) OVER ())::text AS total_amount,
+                  (COUNT(*) OVER ())::int AS total_entries
+             FROM journal_entry_lines jel
+             JOIN journal_entries je ON je.id = jel.journal_entry_id
+             JOIN accounts a ON a.id = jel.account_id AND a.entity_id = $1
+            WHERE je.entity_id = $1 AND je.status = 'posted' AND jel.account_id = $2
+              AND (je.source_type IS NULL OR NOT (je.source_type = ANY($3::text[])))
+              AND NOT EXISTS (
+                    SELECT 1
+                      FROM journal_entries orig
+                     WHERE orig.id = je.reverses_entry_id
+                       AND orig.entity_id = je.entity_id
+                       AND orig.source_type = ANY($3::text[]))
+            GROUP BY je.id, je.entry_number, je.entry_date, je.description, je.created_by
+            HAVING SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)) > 0
+            ORDER BY je.entry_date DESC, je.entry_number DESC
+            LIMIT $4"
+    `);
+  });
+
   it('cuts by date after the other filters, so the limit keeps the last placeholder (MNE-001-435)', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
     await queryEntryMovementsOnAccount(ENTITY, 'acc-1', {

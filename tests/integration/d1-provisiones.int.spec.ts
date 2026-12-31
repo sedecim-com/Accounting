@@ -6,7 +6,7 @@ import { crearInquilino, crearEntidadHermana, storeUncheckedAnswer, type Fixture
 import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { reverseJournalEntry } from '../../src/services/accounting/posting.js';
-import { runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
+import { planMonthlyProvisions, runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
 import { textIn } from '../../src/utils/errors.js';
 
 /**
@@ -554,7 +554,103 @@ describe('el mes revertido se puede volver a correr', () => {
       [A.entityId, A.periodos[7]]
     );
     expect(filas.rows[0].n).toBe('2');
+
+    // MNE-001-852: a reversal reversed in its turn puts the month back, and the run leaves it alone.
+    const mirror = await reverseJournalEntry(segunda.journalEntryId as string, A.userId, { reason: 'reversed by mistake' });
+    await reverseJournalEntry(mirror.id, A.userId, { reason: 'put back' });
+    expect(await saldoAcreedor(A.entityId, A.roles.provision_aguinaldo)).toBe(conJulio);
+    expect(await runMonthlyProvisions(A.entityId, A.periodos[7], A.userId)).toMatchObject({ processed: 0, errors: [] });
+    expect(await saldoAcreedor(A.entityId, A.roles.provision_aguinaldo)).toBe(conJulio);
   });
+});
+
+// ── 7b · MNE-001-852: A MONTH RUN AGAIN, AND ITS FIRST ENTRY PUT BACK ─────
+//
+// A reversed · B run · B reversed · the first mirror reversed: the ledger holds
+// A again, and the schedule row named B. The run posted the month a second time.
+describe('a month run again, whose first entry is put back', () => {
+  const setUp = async (name: string) => {
+    const f = await crearEntidadHermana(A, `D1 provisiones · ${name}`);
+    enterTenant(f.tenantId);
+    await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+    await keepDailySalaryDivisor365(f);
+    const [ana, beto] = [await altaEmpleado(f, { hire: ANA.hire, annual: ANA.annual }), await altaEmpleado(f, { hire: BETO.hire, annual: BETO.annual })];
+    const march = f.periodos[3];
+    const run = () => runMonthlyProvisions(f.entityId, march, f.userId);
+    const reverse = async (id: string) => (await reverseJournalEntry(id, f.userId, { reason: 'MNE-001-852 test' })).id;
+    const held = async () => new Decimal(await saldoAcreedor(f.entityId, f.roles.provision_aguinaldo))
+      .plus(await saldoAcreedor(f.entityId, f.roles.provision_vacaciones)).plus(await saldoAcreedor(f.entityId, f.roles.provision_prima_vacacional)).toFixed(4);
+    const entries = async () => (await query<{ n: number }>('SELECT count(*)::int AS n FROM journal_entries WHERE entity_id = $1', [f.entityId])).rows[0].n;
+    const number = async (id: string) => (await query<{ n: string }>('SELECT entry_number AS n FROM journal_entries WHERE id = $1', [id])).rows[0].n;
+    /** The metadata as the runs before this change left it. */
+    const forget = () => query(`UPDATE benefit_provision_schedules SET calculation_metadata = calculation_metadata - 'replaced_entries' WHERE entity_id = $1`, [f.entityId]);
+    return { f, ana, beto, march, run, reverse, held, entries, number, forget };
+  };
+
+  it.each([[1], [2]])('after %i replacements, the run finds the month accrued and posts nothing', async (times) => {
+    const s = await setUp(`replaced ${times}`);
+    const first = await s.run();
+    expect(await s.held()).toBe(MARZO_TOTAL);
+    const mirror = await s.reverse(first.journalEntryId as string);
+    for (let i = 0; i < times; i++) await s.reverse((await s.run()).journalEntryId as string);
+    expect(await s.held()).toBe('0.0000');
+    await s.reverse(mirror);
+    expect(await s.held()).toBe(MARZO_TOTAL);
+    const before = await s.entries();
+    expect((await planMonthlyProvisions(s.f.entityId, s.march)).skipped.map((x) => x.reason)).toEqual(['already-accrued', 'already-accrued']);
+    expect(await s.run()).toMatchObject({ processed: 0, skipped: 2, errors: [], journalEntryId: null });
+    expect([await s.held(), await s.entries()]).toEqual([MARZO_TOTAL, before]);
+  }, 240_000);
+
+  it('put back while the month is taken out again, the first entry gives way to a new run', async () => {
+    const s = await setUp('taken out again');
+    const mirror = await s.reverse((await s.run()).journalEntryId as string);
+    await s.reverse((await s.run()).journalEntryId as string);
+    await s.reverse(await s.reverse(mirror));
+    expect(await s.held()).toBe('0.0000');
+    expect(await s.run()).toMatchObject({ processed: 2, errors: [] });
+    expect(await s.held()).toBe(MARZO_TOTAL);
+  }, 240_000);
+
+  it('an employee the second run left out keeps the first entry, and the one it took keeps it too', async () => {
+    const s = await setUp('one left out');
+    const mirror = await s.reverse((await s.run()).journalEntryId as string);
+    await query('UPDATE employees SET annual_salary = NULL WHERE id = $1', [s.beto]);
+    const second = await s.run();
+    expect(second).toMatchObject({ processed: 1 });
+    expect(second.errors).toHaveLength(1);
+    await query('UPDATE employees SET annual_salary = $2 WHERE id = $1', [s.beto, BETO.annual]);
+    await s.reverse(second.journalEntryId as string);
+    await s.reverse(mirror);
+    expect(await s.run()).toMatchObject({ processed: 0, skipped: 2, errors: [] });
+    expect(await s.held()).toBe(MARZO_TOTAL);
+  }, 240_000);
+
+  it.each([['of both employees', false], ['of one of the two', true]])(
+    'an entry whose rows %s were lost before they were kept: nothing is accrued, and the way out is named',
+    async (_name, oneLeftOut) => {
+      const s = await setUp(`rows lost ${oneLeftOut}`);
+      const first = (await s.run()).journalEntryId as string;
+      const mirror = await s.reverse(first);
+      if (oneLeftOut) await query('UPDATE employees SET annual_salary = NULL WHERE id = $1', [s.beto]);
+      const second = await s.run();
+      if (oneLeftOut) await query('UPDATE employees SET annual_salary = $2 WHERE id = $1', [s.beto, BETO.annual]);
+      await s.reverse(second.journalEntryId as string);
+      const restored = await s.reverse(mirror);
+      await s.forget();
+      const before = await s.entries();
+      const stopped = await s.run();
+      expect(stopped).toMatchObject({
+        processed: 0, journalEntryId: null,
+        errors: [{ key: 'payroll.accrue.entry_without_rows', params: { entry: await s.number(first), last: await s.number(restored) } }],
+      });
+      expect([await s.held(), await s.entries()]).toEqual([MARZO_TOTAL, before]);
+      // What it names is what undoes it.
+      await s.reverse(restored);
+      expect(await s.run()).toMatchObject({ processed: 2, errors: [] });
+      expect(await s.held()).toBe(MARZO_TOTAL);
+    }, 240_000
+  );
 });
 
 // ── 8 · LO QUE LA CORRIDA SE NIEGA A HACER ──────────────────────────────

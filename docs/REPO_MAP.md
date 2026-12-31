@@ -115,6 +115,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/accounting/period-close.ts`
 - `src/services/accounting/posting.ts`
 - `src/services/accounting/sat-agrupadores-catalogo.ts`
+- `src/services/accruals/prepaid-service.ts`
 - `src/services/accruals/provisions-run.ts`
 - `src/services/ap/bill-service.ts`
 - `src/services/ar/customer-service.ts`

@@ -5,6 +5,7 @@ import Decimal from 'decimal.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
+import { listAccountRoles } from '../services/accounting/account-roles-service.js';
 import { resolvePeriod } from '../services/accounting/fiscal-calendar-service.js';
 import { attestEntryAsync } from '../services/accounting/posting.js';
 import { setSaleLineVat } from '../services/ar/sale-line-vat.js';
@@ -222,14 +223,14 @@ async function invoiceLinesFrom(
   scope: { tenantId: string; entityId: string },
   specs: Array<string | Record<string, unknown>>,
   palette: Palette,
-  onAccount: (account: Awaited<ReturnType<typeof resolveAccount>>) => void = () => undefined
+  onAccount: (account: Awaited<ReturnType<typeof resolveAccount>>) => void | Promise<void> = () => undefined
 ): Promise<InvoiceLineInput[]> {
   const lines: InvoiceLineInput[] = [];
   let legacyTax = false;
   for (const spec of specs) {
     const fields = parseInvoiceLine(spec);
     const account = await resolveAccount(scope.entityId, fields.account);
-    onAccount(account);
+    await onAccount(account);
     // MNE-001-1207: the item by its code; `invoice issue` posts the line's cost.
     const item = fields.item ? await showInventoryItem(scope, fields.item) : null;
     const tax = resolveInvoiceTaxRate(fields);
@@ -637,14 +638,24 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
           throw usageError({ key: 'ar.invoice.due_before_date', params: { due: dueDate, date: invoiceDate } });
         }
 
-        const lines = await invoiceLinesFrom(ctx, specs, deps.palette, (account) => {
-          if (account.account_type !== AccountType.REVENUE && account.account_type !== AccountType.CONTRA_ASSET) {
-            process.stderr.write(
-              deps.palette.yellow(
-                `${t('ar.invoice.create.not_revenue', { code: account.code, name: account.name, type: account.account_type })}\n`
-              )
-            );
-          }
+        // MNE-001-852: an advance billed to the contract liability (2158) is where `deferred-revenue
+        // create` expects it, so that account is no mistake; any other that is not revenue still
+        // gets the note. The role is read once, and only when a line asks for it.
+        let deferredAccounts: Promise<string[]> | undefined;
+        const isDeferredRevenue = async (accountId: string): Promise<boolean> => {
+          deferredAccounts ??= listAccountRoles(ctx.entityId, { role: 'ingreso_cobrado_por_anticipado' }).then((roles) =>
+            roles.filter((r) => r.qualifier === null).map((r) => r.account_id)
+          );
+          return (await deferredAccounts).includes(accountId);
+        };
+        const lines = await invoiceLinesFrom(ctx, specs, deps.palette, async (account) => {
+          if (account.account_type === AccountType.REVENUE || account.account_type === AccountType.CONTRA_ASSET) return;
+          if (await isDeferredRevenue(account.id)) return;
+          process.stderr.write(
+            deps.palette.yellow(
+              `${t('ar.invoice.create.not_revenue', { code: account.code, name: account.name, type: account.account_type })}\n`
+            )
+          );
         });
 
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);

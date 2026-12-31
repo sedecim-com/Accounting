@@ -20,7 +20,7 @@ import {
   resolveBenefitTerms,
   type ResolvedBenefitTerms,
 } from '../payroll/mx/employee-benefit-terms.js';
-import { RENGLON_VIGENTE, inquilinoDeLaEntidad } from './prepaid-service.js';
+import { BENEFIT_ACCRUALS_IN_LEDGER, entryStands, inquilinoDeLaEntidad } from './prepaid-service.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import {
   ACCRUED_BENEFITS,
@@ -600,6 +600,12 @@ export async function planMonthlyProvisions(
 
   // El freno de doble corrida, resuelto de una sola consulta para todo el mes.
   const yaCorridos = await trabajadoresYaProvisionados(entityId, periodo.id);
+  if (yaCorridos.withoutRows.length > 0) {
+    for (const { number, last } of yaCorridos.withoutRows) {
+      errors.push({ key: 'payroll.accrue.entry_without_rows', params: { entry: number, last, period: periodo.nombre } });
+    }
+    return cerrar();
+  }
 
   // EACH WORKER'S OWN TERMS (decision review #1502), in force on the last day
   // of the period, as the entity's answers are checked on it: one query for
@@ -869,20 +875,26 @@ export async function runMonthlyProvisions(
       // sin quitarla la reposición chocaría contra la propia UNIQUE. No se
       // pierde nada: la historia completa está en el mayor, que sí es inmutable
       // (041) —el asiento, su espejo y el vínculo `reverses_entry_id` entre los
-      // dos—. Lo que se borra es la copia de trabajo, no el hecho.
+      // dos—. Lo que se borra es la copia de trabajo, no el hecho. The entry
+      // does not say which workers it accrued, so the new row carries the old
+      // one's figures: reversing its mirror puts that accrual back.
       //
       // La condición del espejo va DENTRO del DELETE: una fila vigente no se
       // toca aquí ni por una carrera entre dos corridas del mismo mes. Si la
       // hubiera, no se borra nada, la UNIQUE rechaza el INSERT y la transacción
       // entera se deshace, que es la respuesta correcta.
-      await client.query(
+      const { rows: [replaced] } = await client.query<{ entries: unknown[] }>(
         `DELETE FROM benefit_provision_schedules s
-          USING journal_entries je
           WHERE s.employee_id = $1
             AND s.fiscal_period_id = $2
             AND s.entity_id = $3
-            AND je.id = s.journal_entry_id
-            AND (je.reversed_by_entry_id IS NOT NULL OR je.status <> 'posted')`,
+            AND s.is_posted = true
+            AND NOT EXISTS (SELECT 1 FROM (${BENEFIT_ACCRUALS_IN_LEDGER}) held WHERE held.id = s.id)
+         RETURNING jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+                     'journal_entry_id', s.journal_entry_id, 'aguinaldo', s.aguinaldo_amount::text,
+                     'vacaciones', s.vacaciones_amount::text, 'prima_vacacional', s.prima_vacacional_amount::text,
+                     'paid_over_provision', s.calculation_metadata->'paid_over_provision')))
+                   || COALESCE(s.calculation_metadata->'replaced_entries', '[]'::jsonb) AS entries`,
         [r.worker.id, periodo.id, entityId]
       );
 
@@ -918,6 +930,7 @@ export async function runMonthlyProvisions(
               periodo,
               paidOverProvision: r.paidOverProvision,
               benefitTerms: r.benefitTerms,
+              replacedEntries: replaced?.entries,
             })
           ),
         ]
@@ -960,29 +973,51 @@ export async function runMonthlyProvisions(
  * un mes lo dejaba bloqueado para siempre: la fila seguía ahí, el freno seguía
  * mordiendo, y el gasto que la reversa sacó del resultado no volvía nunca. Una
  * reversa es una corrección —la única que el mayor admite (041)—, no una
- * condena. `RENGLON_VIGENTE` se importa de `prepaid-service` en vez de
- * copiarse: es el MISMO invariante escrito sobre el alias `s`, y dos copias de
- * «vigente» pueden divergir el día que alguien añada un tercer estado.
+ * condena. `BENEFIT_ACCRUALS_IN_LEDGER` se importa de `prepaid-service` en vez
+ * de copiarse: es el MISMO invariante, y dos copias de «vigente» pueden divergir
+ * el día que alguien añada un tercer estado.
+ *
+ * `withoutRows`: the entries of the month that stand and accrue more than their
+ * rows say. Months run again before `replaced_entries` was kept lost the rows of
+ * the first entry, so nobody can say whom it accrued: with it put back, the run
+ * stops instead of posting them twice. `last` is the entry to reverse, the end
+ * of its chain. Under five cents is the rounding of an entry to cents.
  */
 async function trabajadoresYaProvisionados(
   entityId: string,
   fiscalPeriodId: string
-): Promise<{ workers: Set<string>; takenOff: Record<AccruedBenefit, Decimal> }> {
+): Promise<{ workers: Set<string>; takenOff: Record<AccruedBenefit, Decimal>; withoutRows: { number: string; last: string }[] }> {
   // The same rows say what earlier runs of the period already took off for
   // what the pay runs paid over a provision (MNE-001-878): a second run of
   // the month, for a worker added late, must not take it off again.
   const r = await query<{ employee_id: string; over: Partial<Record<AccruedBenefit, string>> | null }>(
-    `SELECT s.employee_id, s.calculation_metadata->'paid_over_provision' AS over
-       FROM benefit_provision_schedules s
-      WHERE s.entity_id = $1 AND s.fiscal_period_id = $2
-        AND ${RENGLON_VIGENTE}`,
+    `SELECT s.employee_id, s.paid_over_provision AS over
+       FROM (${BENEFIT_ACCRUALS_IN_LEDGER}) s
+      WHERE s.entity_id = $1 AND s.fiscal_period_id = $2`,
+    [entityId, fiscalPeriodId]
+  );
+  const { rows: withoutRows } = await query<{ number: string; last: string }>(
+    `SELECT je.entry_number AS number,
+            (WITH RECURSIVE chain AS (
+               SELECT je.id, je.entry_number, 0 AS depth
+               UNION ALL
+               SELECT m.id, m.entry_number, chain.depth + 1
+                 FROM chain JOIN journal_entries undone ON undone.id = chain.id AND undone.entity_id = $1
+                 JOIN journal_entries m ON m.id = undone.reversed_by_entry_id AND m.entity_id = $1
+             ) SELECT chain.entry_number FROM chain ORDER BY chain.depth DESC LIMIT 1) AS last
+       FROM journal_entries je
+      WHERE je.entity_id = $1 AND je.source_type = 'benefit_provision' AND je.source_id = $2 AND ${entryStands('je')}
+        AND je.total_debits - COALESCE((
+              SELECT SUM(s.aguinaldo + s.vacaciones + s.prima_vacacional) FROM (${BENEFIT_ACCRUALS_IN_LEDGER}) s
+               WHERE s.entity_id = $1 AND s.fiscal_period_id = $2 AND s.entry_id = je.id), 0) >= 0.05
+      ORDER BY je.entry_number COLLATE "C"`,
     [entityId, fiscalPeriodId]
   );
   const takenOff = { aguinaldo: new Decimal(0), vacaciones: new Decimal(0), prima_vacacional: new Decimal(0) };
   for (const f of r.rows) {
     for (const { benefit } of ACCRUED_BENEFITS) takenOff[benefit] = takenOff[benefit].plus(f.over?.[benefit] ?? 0);
   }
-  return { workers: new Set(r.rows.map((f) => f.employee_id)), takenOff };
+  return { workers: new Set(r.rows.map((f) => f.employee_id)), takenOff, withoutRows };
 }
 
 /**
@@ -1043,8 +1078,12 @@ export function metadatosDeProvision(a: {
   periodo: PeriodoDeCorrida;
   paidOverProvision?: Partial<Record<AccruedBenefit, string>>;
   benefitTerms?: ResolvedBenefitTerms;
+  replacedEntries?: unknown[];
 }): Record<string, unknown> {
   return {
+    // The entries of this month, reversed since, whose row this one took the
+    // place of (`BENEFIT_ACCRUALS_IN_LEDGER`). Never rename it.
+    ...(a.replacedEntries ? { replaced_entries: a.replacedEntries } : {}),
     // The worker's own terms this row was accrued on, instead of the entity's
     // `dias_aguinaldo` and `prima_vacacional_pct` under `politicas` (decision
     // review #1502). Absent when the worker inherits them.

@@ -4,6 +4,7 @@ import { query, withTransaction } from '../../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
 import { getPolicy } from '../policy/policy-service.js';
 import {
+  amortizationEntrySql,
   periodoDeLaCorrida as periodoDeLaCorridaComun,
   type PeriodoDeCorrida,
 } from '../accounting/periodo-de-corrida.js';
@@ -21,6 +22,7 @@ import {
 } from './amortization-math.js';
 import {
   CONVENTION_KEY_OF_KIND,
+  DEVENGADO_VIGENTE,
   RENGLON_VIGENTE,
   anticiposPorDevengar,
   inquilinoDeLaEntidad,
@@ -350,19 +352,21 @@ async function devengarUnAnticipo(a: {
     // `source_type = 'prepaid_amortization'`—. Lo que se borra es la copia de
     // trabajo, no el hecho.
     //
+    // Reversing the mirror of the entry that went puts IT back, and the month with
+    // it: the row that takes its place answers for both (`amortizationEntrySql`).
+    // The month is asked of the ledger without the entry just posted, no row's yet.
+    //
     // La condición del espejo va DENTRO del DELETE: un renglón vigente no se
     // toca aquí ni por una carrera entre dos corridas del mismo mes. Si lo
     // hubiera, no se borra nada, la UNIQUE rechaza el INSERT y la transacción
     // entera se deshace, que es la respuesta correcta.
     await client.query(
       `DELETE FROM prepaid_amortization_schedules s
-        USING journal_entries je
         WHERE s.prepaid_expense_id = $1
           AND s.fiscal_period_id = $2
           AND s.entity_id = $3
-          AND je.id = s.journal_entry_id
-          AND (je.reversed_by_entry_id IS NOT NULL OR je.status <> 'posted')`,
-      [anticipo.id, periodo.id, entityId]
+          AND ${amortizationEntrySql('je.id <> $4')} IS NULL`,
+      [anticipo.id, periodo.id, entityId, je.id]
     );
 
     // EL ALCANCE POR ENTIDAD DENTRO DEL SQL: el id del anticipo no entra crudo
@@ -428,10 +432,11 @@ async function devengarUnAnticipo(a: {
                   END,
          updated_at = NOW()
        FROM (
-         SELECT COALESCE(SUM(s.amortization_amount), 0) AS devengado,
-                MAX(s.amortization_date)                AS ultima
-           FROM prepaid_amortization_schedules s
-          WHERE s.prepaid_expense_id = $1 AND s.entity_id = $2 AND ${RENGLON_VIGENTE}
+         SELECT ${DEVENGADO_VIGENTE} AS devengado,
+                (SELECT MAX(s.amortization_date) FROM prepaid_amortization_schedules s
+                  WHERE s.prepaid_expense_id = pe.id AND s.entity_id = pe.entity_id AND ${RENGLON_VIGENTE}) AS ultima
+           FROM prepaid_expenses pe
+          WHERE pe.id = $1 AND pe.entity_id = $2
        ) p
        WHERE pe.id = $1 AND pe.entity_id = $2`,
       [anticipo.id, entityId, SMALLEST_POSTABLE]

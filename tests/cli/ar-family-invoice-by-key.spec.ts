@@ -21,6 +21,7 @@ vi.mock('../../src/services/ar/invoice-service.js', () => Object.fromEntries(['l
   'issueInvoice', 'voidInvoice', 'listEntitySequences', 'updateDraftInvoice', 'deleteDraftInvoice', 'checkInvoiceSeries'].map((n) => [n, vi.fn()])));
 vi.mock('../../src/services/ar/customer-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), resolveCustomer: vi.fn(), customerLabel: (c: { company_name: string }) => c.company_name }));
 vi.mock('../../src/services/accounting/account-service.js', () => ({ resolveAccount: vi.fn() }));
+vi.mock('../../src/services/accounting/account-roles-service.js', () => ({ listAccountRoles: vi.fn(async () => []) }));
 vi.mock('../../src/services/accounting/posting.js', () => ({ attestEntryAsync: vi.fn() }));
 vi.mock('../../src/services/policy/today.js', () => ({ todayFor: vi.fn(async () => '2026-07-31'), zoneFor: vi.fn(async () => 'UTC') }));
 vi.mock('../../src/services/ar/ar-controls.js', async (importOriginal) => ({ ...(await importOriginal<object>()), arReconcile: vi.fn(), runArChecks: vi.fn() }));

@@ -758,6 +758,29 @@ provides:
     # is removed, renamed or moved. `entry import` reads the export's own csv header by
     # name and its ndjson rows; an `entry_key` csv reads by position as before.
     # `entry line list` adds the same three fields. Rollback: revert; nothing is migrated.
+    # CONTRACT (MNE-001-852, compatible): `deferred-revenue` gains three reads, `list`,
+    # `show` and `gap show` (which `gap` alone runs), each with its --json rows, and the
+    # agent gains the read tool `get_deferred_revenue`
+    # (tests/ai/tools/tool-schemas.golden.json). Before, the family had `create`, `run`
+    # and `cancel`; their output does not change. `status` is read from the ledger, not from the
+    # column the run writes, and what has no schedule is cut to the cent, never rounded over it.
+    # A month whose reversal was itself reversed is in the ledger again, so it counts again: here,
+    # at the close, and in `prepaid run`, `deferred-revenue run` and `payroll accrue`, which posted
+    # it a second time before. The idempotency key of `prepaid run` and `payroll accrue` replays it.
+    # So does the entry a prepaid, a deferred revenue or an asset posted before its month was run
+    # again: put back, no run posts the month, `depreciation run` included. `payroll accrue` keeps the
+    # entries a schedule row replaced, with each worker's figures; months run again before that kept
+    # none, and with such an entry put back it accrues nobody and returns one error, the key
+    # `payroll.accrue.entry_without_rows`, that names the entry to reverse (exit 4). The boxes `prepaid-amortized`,
+    # `deferred-revenue-recognized` and `depreciation-posted` read their rows at the END of the
+    # period, as its balances, and no longer as they stand today: a reversal dated in July does not
+    # leave June owed, nor does a schedule cancelled in July settle it. June and July name the
+    # reversal, as a warning whatever the panel says. The rows of `closing explain` for the three gain marks, present only when true:
+    # `back_later` (in the ledger only by a reversal dated after the period), `cancelled_later` (the
+    # schedule cancelled by an entry dated after it), `reversed_later` (the period holds the month
+    # and a reversal dated after it took it out) and `taken_back` (an earlier month that a
+    # reversal dated in the period took out).
+    # Rollback: revert; nothing is migrated.
 
 consumes: []                     # ningún contrato de otro repo de Sedecim hoy. Lo externo va en `external`
 

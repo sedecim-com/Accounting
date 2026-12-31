@@ -46,10 +46,11 @@ vi.mock('../../src/ai/context.js', () => ({ bootstrapTenant: vi.fn() }));
 vi.mock('../../src/ai/draft-service.js', () => ({
   resolveReviewer: vi.fn(async () => ({ userId: 'u1', email: 'a@b.c' })),
 }));
+const entity = vi.hoisted(() => ({ tenantId: 't1', entityId: 'e1', currency: 'MXN' }));
 vi.mock('../../src/cli/kernel/entity-context.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  resolveActiveEntity: vi.fn(async () => ({ ctx: { tenantId: 't1', entityId: 'e1' } })),
-  requireExplicitEntity: vi.fn(async () => ({ tenantId: 't1', entityId: 'e1' })),
+  resolveActiveEntity: vi.fn(async () => ({ ctx: entity })),
+  requireExplicitEntity: vi.fn(async () => entity),
 }));
 vi.mock('../../src/services/accounting/fiscal-calendar-service.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -91,7 +92,6 @@ vi.mock('../../src/services/accruals/amortization-run.js', async (original) => (
 }));
 
 import {
-  PREPAID_CURRENCY,
   elegirAnticipo,
   exigirConvencionDelPanel,
   exigirFecha,
@@ -132,6 +132,7 @@ let out = '';
 let err = '';
 beforeEach(() => {
   vi.clearAllMocks();
+  entity.currency = 'MXN';
   out = '';
   err = '';
   vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { out += String(c); return true; });
@@ -158,9 +159,37 @@ async function run(argv: string[], confirm?: (q: string) => Promise<boolean>) {
   return state;
 }
 
-describe('I8.8 · prepaid: the currency is a parameter', () => {
-  it('is the books\' pesos, one constant', () => {
-    expect(PREPAID_CURRENCY).toBe('MXN');
+describe('I8.8 · prepaid: the currency is the one of the entity (MNE-001-1060)', () => {
+  const inDollars = () => {
+    entity.currency = 'USD';
+    vi.mocked(criteriosDeAnticipo).mockResolvedValueOnce({
+      convencion: 'proporcional_dias', convencionDefinida: true, umbral: '1000.0000', umbralDefinido: true, thresholdCurrency: 'USD',
+    });
+  };
+  const DRY_RUN = [
+    'create', 'Fleet policy', '--amount', '600', '--start', '2026-01-01', '--end', '2026-12-31',
+    '--origin', 'manual', '--dry-run',
+  ];
+
+  it('US books: the dry run, the gap, the summary and the question say USD, and no NIF is cited', async () => {
+    inDollars();
+    await run(DRY_RUN);
+    expect(err).toContain('600.00 is below the threshold of 1000.00 USD (`umbral_anticipado_mxn`): the real creation would stop for materiality. With');
+    expect(err).toContain('for 600.00 USD');
+    vi.mocked(huecoDeAnticipados).mockResolvedValueOnce({ hayHueco: true, hueco: '40000', asientos: [] } as never);
+    await run(['list']);
+    expect(err).toContain('40000.00 USD');
+    await run(['show', 'Fleet']);
+    let asked = '';
+    await run(['run', '--period', '2026-01'], (q) => { asked = q; return Promise.resolve(false); });
+    expect(asked).toContain('USD');
+    expect(err + asked).not.toMatch(/MXN|NIF/);
+  });
+
+  it('Mexican books: the same dry run says MXN and cites NIF A-4, as before', async () => {
+    await run(DRY_RUN);
+    expect(err).toContain('600.00 is below the threshold of 5000.00 MXN (`umbral_anticipado_mxn`): the real creation would stop for materiality (NIF A-4). With');
+    expect(err).toContain('for 600.00 MXN');
   });
 });
 

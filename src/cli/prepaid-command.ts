@@ -33,6 +33,7 @@ import {
   registrarPagoAnticipado,
   revisionDeAmortizacionAlCierre,
   RENGLON_VIGENTE,
+  entryStands,
   type CriteriosDeAnticipo,
   type PrepaidExpenseRow,
 } from '../services/accruals/prepaid-service.js';
@@ -149,20 +150,13 @@ import { registerCancelLeaf } from './schedule-cancel-leaf.js';
 //
 // LA OCTAVA · LAS HOJAS HABLAN POR CLAVE (MNE-001-227, I8.8). Every sentence
 // comes from the I8.8 block of the catalogue, with ICU plurals instead of
-// «(s)», and the currency is the parameter `{currency}`, never text: see
-// `PREPAID_CURRENCY`. What scripts read (--json, csv) stays English under
-// every locale; the table labels it in the user's language.
+// «(s)», and the currency is the parameter `{currency}`, never text: the
+// functional currency of the entity (`ctx.currency`, MNE-001-1060), which is
+// the one `prepaid_expenses` is kept in, having no column of its own; the
+// threshold goes in the legal currency its key is read in. What scripts read
+// (--json, csv) stays English under every locale; the table labels it in the
+// user's language.
 // ============================================================
-
-/**
- * The currency every amount of this module is in, passed to the catalogue as
- * a parameter. `prepaid_expenses` has no currency column (migration 059) and
- * the panel threshold is `umbral_anticipado_mxn`, so the books' pesos are the
- * only currency the module handles today. A sentence that wrote «MXN» would
- * have to be found and rewritten the day an entity keeps other books; this
- * constant is the one line that changes then.
- */
-export const PREPAID_CURRENCY = 'MXN';
 
 export interface PrepaidCommandDeps {
   palette: Palette;
@@ -310,7 +304,9 @@ export function periodosRestantes(calendario: AmortizationResult[], alDia: Date)
 }
 
 /** El calendario de un anticipo, o null si su convención guardada no se entiende. */
-function calendarioDe(a: PrepaidExpenseRow): AmortizationResult[] | null {
+export function calendarioDe(
+  a: Pick<PrepaidExpenseRow, 'total_amount' | 'coverage_start_date' | 'coverage_end_date' | 'amortization_convention'>
+): AmortizationResult[] | null {
   if (!esConvencionDeAmortizacion(a.amortization_convention)) return null;
   return calcularAmortizacion({
     importe: a.total_amount,
@@ -665,14 +661,14 @@ const KEY_LOCK_KEEPALIVE_MS = 5_000;
 
 /**
  * Of the recorded entries, those that no longer stand: not posted, or
- * reversed. Same predicate as `RENGLON_VIGENTE`, scoped by entity.
+ * reversed for good. Same predicate as `RENGLON_VIGENTE`, scoped by entity.
  */
 async function reversedEntries(entityId: string, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const r = await query<{ id: string }>(
     `SELECT je.id FROM journal_entries je
       WHERE je.entity_id = $1 AND je.id = ANY($2::uuid[])
-        AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL`,
+        AND ${entryStands('je')}`,
     [entityId, ids]
   );
   const standing = new Set(r.rows.map((row) => row.id));
@@ -745,14 +741,14 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
    * tabla —es dinero que NINGUNA fila reclama—, y esconderlo en la salida
    * legible lo dejaría invisible justo para quien lee con `--json`.
    */
-  const avisoDelHueco = async (entityId: string): Promise<void> => {
-    const hueco = await huecoDeAnticipados(entityId);
+  const avisoDelHueco = async (ctx: { entityId: string; currency: string }): Promise<void> => {
+    const hueco = await huecoDeAnticipados(ctx.entityId);
     if (!hueco.hayHueco) return;
     process.stderr.write(
       deps.palette.yellow(
         `  ⚠ ${t('ap.prepaid.gap.warning', {
           amount: new Decimal(hueco.hueco).toFixed(2),
-          currency: PREPAID_CURRENCY,
+          currency: ctx.currency,
           count: hueco.asientos.length,
         })}\n`
       )
@@ -921,7 +917,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
             `${t('ap.prepaid.create.dry_run_done', {
               count: calendario.length,
               amount: new Decimal(importe).toFixed(2),
-              currency: PREPAID_CURRENCY,
+              currency: ctx.currency,
               convention: convencion,
             })}\n`
           )
@@ -1043,7 +1039,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
       }
       // La deuda heredada al final, cuando el operador ya vio lo que SÍ tiene
       // calendario: es la comparación que hace que el número signifique algo.
-      await avisoDelHueco(ctx.entityId);
+      await avisoDelHueco(ctx);
       return ExitCode.OK;
     })
   );
@@ -1083,7 +1079,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
           `${t('ap.prepaid.show.summary', {
             description: anticipo.description,
             total: new Decimal(anticipo.total_amount).toFixed(2),
-            currency: PREPAID_CURRENCY,
+            currency: ctx.currency,
             convention: anticipo.amortization_convention,
             origin: anticipo.origin,
             accrued: new Decimal(anticipo.amortized_to_date).toFixed(2),
@@ -1146,7 +1142,8 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
       // hoja es la que repara lo que esa casilla denuncia, negarse a correr
       // porque hay pendientes sería negarse a arreglarlos—.
       const corrida = await periodoDeLaCorrida(ctx.entityId, periodo.id);
-      const revision = await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id);
+      // `today`, not the close's cut: the run posts what the ledger lacks now (MNE-001-852).
+      const revision = await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id, 'prepaid_expense', 'today');
       const pendientes = new Set(revision.pendientes.map((p) => p.id));
       const vivos = await anticiposActivos(ctx.entityId);
       const candidatos = vivos.filter((a) => pendientes.has(a.id));
@@ -1211,7 +1208,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
         // nothing is pending (fixed and run by other means), the recorded
         // failure is history and is replayed as it was, errors included.
         if (recorded.errors.length > 0) {
-          const pending = (await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id)).pendientes;
+          const pending = (await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id, 'prepaid_expense', 'today')).pendientes;
           if (pending.length > 0) {
             throw usageError({
               key: 'prepaid.run.key_partial',
@@ -1297,7 +1294,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
         const ok = await ask(
           t('ap.prepaid.run.confirm', {
             total: total.toFixed(2),
-            currency: PREPAID_CURRENCY,
+            currency: ctx.currency,
             count: entran.length,
             period: corrida.nombre,
           })
@@ -1382,17 +1379,25 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
  * Ambiguo no es «el primero»: es una pregunta. Se enumeran los candidatos con
  * su id, porque el id siempre desambigua.
  */
-export function elegirAnticipo(anticipos: PrepaidExpenseRow[], ref: string): PrepaidExpenseRow {
+export function elegirAnticipo<T extends { id: string; description: string }>(
+  anticipos: T[],
+  ref: string,
+  /** The family that asks: `deferred-revenue show` names its own list in the refusal (MNE-001-852). */
+  keys: { notFound: TranslationKey; ambiguous: TranslationKey } = {
+    notFound: 'ap.prepaid.show.not_found',
+    ambiguous: 'ap.prepaid.show.ambiguous',
+  }
+): T {
   const buscado = ref.trim().toLowerCase();
   const porId = anticipos.find((a) => a.id.toLowerCase() === buscado);
   if (porId) return porId;
   const candidatos = anticipos.filter((a) => a.description.toLowerCase().includes(buscado));
   if (candidatos.length === 1) return candidatos[0];
   if (candidatos.length === 0) {
-    throw notFound({ key: 'ap.prepaid.show.not_found', params: { ref } }, ref);
+    throw notFound({ key: keys.notFound, params: { ref } }, ref);
   }
   throw usageError({
-    key: 'ap.prepaid.show.ambiguous',
+    key: keys.ambiguous,
     params: {
       ref,
       count: candidatos.length,
@@ -1406,7 +1411,7 @@ export function elegirAnticipo(anticipos: PrepaidExpenseRow[], ref: string): Pre
  * banderas ANTES de entrar a la acción, así que un CliError lanzado aquí caería
  * fuera del `try` que traduce errores a códigos de salida.
  */
-function enteroPositivo(nombre: string) {
+export function enteroPositivo(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isSafeInteger(n) || n < 0) {

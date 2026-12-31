@@ -28,6 +28,17 @@ export function cancellationReference(scheduleId: string): string {
   return `schedule-cancel:${scheduleId}`;
 }
 
+/**
+ * SQL: whether the entry of one alias is the approved cancellation of the schedule
+ * of the other. The proof is the approved draft of this producer, not the entry's
+ * reference: anyone types a reference, `schedule-cancel:` included (MNE-001-852).
+ */
+export const cancelsSchedule = (entry: string, schedule: string): string => `EXISTS (
+        SELECT 1 FROM ai_drafts cd
+         WHERE cd.entity_id = ${schedule}.entity_id AND cd.journal_entry_id = ${entry}.id AND cd.status = 'approved'
+           AND cd.ai_model = '${SCHEDULE_CANCELLATION_PRODUCER}'
+           AND cd.payload->>'reference' = '${cancellationReference('')}' || ${schedule}.id::text)`;
+
 const REFERENCE_RE = /^schedule-cancel:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /** The schedule a draft cancels, or null. The producer AND the reference must say so. */

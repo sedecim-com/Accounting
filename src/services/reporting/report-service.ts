@@ -697,6 +697,11 @@ export interface EntryMovementFilters {
   entryIds?: readonly string[];
   /** Only entries whose net movement on the account is a debit. */
   netDebitsOnly?: boolean;
+  /**
+   * Only entries whose net movement on the account is a credit: what put money
+   * on a liability (MNE-001-852). `netDebitsOnly` wins when both are named.
+   */
+  netCreditsOnly?: boolean;
   /** Oldest first (default) or newest first; the entry number breaks ties. */
   order?: 'oldest' | 'newest';
   limit?: number;
@@ -764,8 +769,9 @@ export async function queryEntryMovementsOnAccount(
     params.push([...filters.entryIds]);
     where.push(`AND je.id = ANY($${params.length}::uuid[])`);
   }
-  const having = filters.netDebitsOnly
-    ? 'HAVING SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)) > 0'
+  const side = filters.netDebitsOnly ? '> 0' : filters.netCreditsOnly ? '< 0' : null;
+  const having = side
+    ? `HAVING SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)) ${side}`
     : '';
   const direction = filters.order === 'newest' ? 'DESC' : 'ASC';
   let limit = '';
@@ -803,16 +809,16 @@ export async function queryEntryMovementsOnAccount(
 
 /**
  * The entry is dated on the fiscal year's LAST day, which its own period
- * shares with the period of the cut ($3), and its period comes before ('<')
+ * shares with the period of the cut (`cut`, a parameter), and its period comes before ('<')
  * or after ('>') that one in the same fiscal year.
  *
  * Only that day: it is the one two periods share by design (December and the
  * adjustment period 13). Any other overlap is a calendar anomaly, and there
  * the date and the period keep disagreeing so the balance reports it.
  */
-function sharedDayOfAnotherPeriod(order: '<' | '>'): string {
+export function sharedDayOfAnotherPeriod(order: '<' | '>', cut = '$3'): string {
   return `EXISTS (SELECT 1 FROM fiscal_periods own
-                    JOIN fiscal_periods cut ON cut.id = $3
+                    JOIN fiscal_periods cut ON cut.id = ${cut}
                     JOIN fiscal_years fy ON fy.id = cut.fiscal_year_id
                    WHERE own.id = je.fiscal_period_id
                      AND je.entry_date = fy.end_date
@@ -821,6 +827,16 @@ function sharedDayOfAnotherPeriod(order: '<' | '>'): string {
                      AND je.entry_date BETWEEN own.start_date AND own.end_date
                      AND je.entry_date BETWEEN cut.start_date AND cut.end_date)`;
 }
+
+/**
+ * MNE-001-852 · SQL over `je`: the entry is in the ledger at the end of `period`,
+ * or before it starts. The same two cuts `queryAccumulatedBalances` makes, so what
+ * a schedule recognized is compared with the balance of the same moment.
+ */
+export const atEndOfPeriodSql = (period: string): string =>
+  `(je.entry_date <= (SELECT upto.end_date FROM fiscal_periods upto WHERE upto.id = ${period}) AND NOT ${sharedDayOfAnotherPeriod('>', period)})`;
+export const beforePeriodSql = (period: string): string =>
+  `(je.entry_date < (SELECT since.start_date FROM fiscal_periods since WHERE since.id = ${period}) OR ${sharedDayOfAnotherPeriod('<', period)})`;
 
 /** Índice cuenta → acumulado, con Decimal ya construido. */
 function indiceDeSaldos(rows: AccumulatedBalanceRow[]): Map<string, Decimal> {

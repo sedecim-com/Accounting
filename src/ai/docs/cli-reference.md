@@ -11040,6 +11040,14 @@ Commands:
   create|crear [options] <description>  Adopt a credit already on the contract
                                         liability and register its recognition
                                         schedule; posts nothing
+  list|listar [options]                 Every schedule with its status, what it
+                                        recognized and what is left; cancelled
+                                        and finished ones too
+  show|ver [options] <idOrDescription>  The recognition schedule of one
+                                        contract, month by month, with its
+                                        status
+  gap|hueco                             Credits to the contract liability (2158)
+                                        that no schedule will take to revenue
   run|ejecutar [options]                Recognize the month — one adjusting
                                         entry per schedule, irreversible
   cancel|cancelar [options] <id>        End a deferred-revenue schedule early:
@@ -11085,6 +11093,105 @@ Examples:
     mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual --dry-run
   Then the schedule itself:
     mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual
+```
+
+### `mnemosine deferred-revenue list` (alias: listar)
+
+```
+Usage: mnemosine deferred-revenue list|listar [options]
+
+Every schedule with its status, what it recognized and what is left; cancelled
+and finished ones too
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -n, --limit <n>                          maximum rows to return
+  --offset <n>                             skip this many rows
+  --as-of <date>                           only the schedules whose service window covers that day (YYYY-MM-DD), and the periods left counted from it; without it all are listed and the count is from today
+  -h, --help                               display help for command
+
+Examples:
+  Every contract, whatever its status:
+    mnemosine deferred-revenue list
+  The ones being rendered on a day, for a program:
+    mnemosine deferred-revenue list --as-of 2026-06-30 --json
+```
+
+### `mnemosine deferred-revenue show` (alias: ver)
+
+```
+Usage: mnemosine deferred-revenue show|ver [options] <idOrDescription>
+
+The recognition schedule of one contract, month by month, with its status
+
+Arguments:
+  idOrDescription                          the schedule id, or a piece of its description that matches only one
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+    mnemosine deferred-revenue show "Annual support"
+    mnemosine deferred-revenue show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json
+```
+
+### `mnemosine deferred-revenue gap` (alias: hueco)
+
+```
+Usage: mnemosine deferred-revenue gap|hueco [options] [command]
+
+Credits to the contract liability (2158) that no schedule will take to revenue
+
+Options:
+  -h, --help          display help for command
+
+Commands:
+  show|ver [options]  What the ledger credits to the contract liability (2158)
+                      with no schedule behind it, entry by entry
+  help [command]      display help for command
+```
+
+#### `mnemosine deferred-revenue gap show` (alias: ver)
+
+```
+Usage: mnemosine deferred-revenue gap show|ver [options]
+
+What the ledger credits to the contract liability (2158) with no schedule behind
+it, entry by entry
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+A credit with no schedule never becomes revenue. The total is the balance of the account less what its schedules still have to recognize; the rows name the entries it came in on. Give each one its schedule with deferred-revenue create, naming the entry.
+
+Examples:
+  Every entry with no schedule, and the total under the rows:
+    mnemosine deferred-revenue gap show
+  The rows for a program:
+    mnemosine deferred-revenue gap show --json
 ```
 
 ### `mnemosine deferred-revenue run` (alias: ejecutar)

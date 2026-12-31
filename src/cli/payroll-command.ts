@@ -19,6 +19,7 @@ import {
   type ProvisionPlanRow,
   type ProvisionPlanSkip,
 } from '../services/accruals/provisions-run.js';
+import { entryStands } from '../services/accruals/prepaid-service.js';
 import type { Palette } from './palette.js';
 import { getLanguage, t, type TranslationKey } from '../i18n/index.js';
 import { textIn, type KeyedText } from '../utils/errors.js';
@@ -280,14 +281,14 @@ interface ResultadoGrabado extends Record<string, unknown> {
 /**
  * ¿El asiento que aquella corrida posteó SIGUE EN PIE?
  *
- * Es el mismo predicado que `RENGLON_VIGENTE` aplica a la cédula: posteado y
- * sin reversa. Un resultado grabado cuyo asiento se reversó ya no describe el
+ * Es el mismo predicado que `RENGLON_VIGENTE` aplica a la cédula:
+ * `entryStands`. Un resultado grabado cuyo asiento se reversó ya no describe el
  * mundo, y reproducirlo diría que el mes está devengado cuando no lo está.
  */
 async function asientoVigente(id: string): Promise<boolean> {
   const r = await query<{ uno: number }>(
-    `SELECT 1 AS uno FROM journal_entries
-      WHERE id = $1 AND status = 'posted' AND reversed_by_entry_id IS NULL`,
+    `SELECT 1 AS uno FROM journal_entries je
+      WHERE je.id = $1 AND ${entryStands('je')}`,
     [id]
   );
   return r.rows.length > 0;

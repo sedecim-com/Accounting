@@ -1197,8 +1197,9 @@ describe('invariantes del devengo', () => {
                    AND s.is_posted AND je.status = 'posted'
                    AND je.reversed_by_entry_id IS NULL
               ), 0)::text AS vigente
-         FROM prepaid_expenses pe`,
-      []
+         FROM prepaid_expenses pe
+        WHERE pe.entity_id = ANY($1::uuid[])`, // of this file: another one leaves a month taken back before any run (MNE-001-852)
+      [[A, B, C, D].map((f) => f.entityId)]
     );
     expect(r.rows.length).toBeGreaterThan(0);
     for (const f of r.rows) {

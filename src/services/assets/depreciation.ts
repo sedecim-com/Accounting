@@ -24,9 +24,11 @@ import {
   type PostedMonth,
 } from './depreciation-math.js';
 import {
+  depreciationEntrySql,
   periodoDeLaCorrida,
   type PeriodoDeCorrida,
 } from '../accounting/periodo-de-corrida.js';
+import { atEndOfPeriodSql, beforePeriodSql } from '../reporting/report-service.js';
 import { taxStartOf } from './tax-months.js';
 
 // ============================================================
@@ -347,19 +349,59 @@ export function inputOnBase(
  * `RENGLON_VIGENTE` (accruals/prepaid-service.ts).
  *
  * A voided entry is the same case: posted, it gets a mirror; a draft becomes
- * 'void'. `asset` is the alias of the row's fixed asset, which the caller
+ * 'void'. A mirror reversed in its turn puts the row back, and so does the
+ * entry the row named before the month was run again (MNE-001-852).
+ * `asset` is the alias of the row's fixed asset, which the caller
  * scopes by entity; the row's alias is `ds`.
  */
-const backedBy = (asset: string): string => `EXISTS (
-        SELECT 1 FROM journal_entries je_v
-         WHERE je_v.id = ds.journal_entry_id
-           AND je_v.entity_id = ${asset}.entity_id
-           AND je_v.status = 'posted'
-           AND je_v.reversed_by_entry_id IS NULL
-      )`;
+const backedBy = (asset: string, inCut?: string): string => `${depreciationEntrySql(`${asset}.entity_id`, inCut)} IS NOT NULL`;
 export const LIVE_ROW = `ds.is_posted = true AND ${backedBy('fa')}`;
 /** A posted row whose entry was reversed or voided. Aliases `ds` and `fa`. */
-export const DEAD_ROW = `ds.is_posted = true AND NOT ${backedBy('fa')}`;
+export const DEAD_ROW = `ds.is_posted = true AND NOT (${backedBy('fa')})`;
+
+/**
+ * MNE-001-852 · SQL over `fa`: the CLOSE of the period `$2` has the asset's month,
+ * read at the end of the period like its ledger and not as it stands today: a
+ * reversal dated in July does not change what June holds. The run and its plan
+ * go on asking `LIVE_ROW`. An asset with a reversed entry needs its whole chain
+ * (`reversedMonthsAtClose`, whose `held` goes in the parameter `heldIds`); asked
+ * of every asset, that is a statement the planner takes seconds to compile.
+ */
+export const heldAtCloseSql = (heldIds: string): string => `(fa.id = ANY(${heldIds}::uuid[]) OR EXISTS (
+        SELECT 1 FROM depreciation_schedules ds
+          JOIN journal_entries je ON je.id = ds.journal_entry_id AND je.entity_id = fa.entity_id
+         WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ds.is_posted = true
+           AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL AND ${atEndOfPeriodSql('$2')}))`;
+
+/** Of the assets with a reversed depreciation entry, by id: what the close of a period finds of them. */
+export interface ReversedMonths {
+  /** The period's month is in the ledger at its end. */
+  held: string[];
+  /** The period's month is in the ledger today. */
+  standsToday: string[];
+  /** The period holds its month, and a reversal dated after it took it out. */
+  reversedLater: string[];
+  /** An earlier month left the ledger inside the period: its own box is right to count it, so this one names it. */
+  takenBack: string[];
+}
+
+export async function reversedMonthsAtClose(entityId: string, periodId: string, client?: pg.PoolClient): Promise<ReversedMonths> {
+  const row = (which: string): string => `EXISTS (SELECT 1 FROM depreciation_schedules ds
+                WHERE ds.asset_id = fa.id AND ds.is_posted = true AND ${which})`;
+  const sql =
+    `SELECT fa.id,
+            ${row(`ds.fiscal_period_id = $2 AND ${backedBy('fa', atEndOfPeriodSql('$2'))}`)} AS held,
+            ${row(`ds.fiscal_period_id = $2 AND ${backedBy('fa')}`)} AS stands_today,
+            ${row(`${backedBy('fa', beforePeriodSql('$2'))} AND NOT (${backedBy('fa', atEndOfPeriodSql('$2'))})`)} AS taken_back
+       FROM fixed_assets fa
+      WHERE fa.entity_id = $1
+        AND fa.id = ANY(ARRAY(SELECT DISTINCT je.source_id FROM journal_entries je
+                               WHERE je.entity_id = $1 AND je.source_type = 'depreciation' AND je.reversed_by_entry_id IS NOT NULL))`;
+  type Found = { id: string; held: boolean; stands_today: boolean; taken_back: boolean };
+  const { rows } = await (client ? client.query<Found>(sql, [entityId, periodId]) : query<Found>(sql, [entityId, periodId]));
+  const ids = (of: (r: Found) => boolean): string[] => rows.filter(of).map((r) => r.id);
+  return { held: ids((r) => r.held), standsToday: ids((r) => r.stands_today), reversedLater: ids((r) => r.held && !r.stands_today), takenBack: ids((r) => r.taken_back) };
+}
 
 /**
  * The asset card is the sum of its LIVE rows, never the theoretical schedule.
@@ -930,6 +972,7 @@ export async function runMonthlyDepreciation(
         // (041). The scope and the dead predicate are INSIDE the statement,
         // so a live row is never touched; zero rows means another run already
         // replaced it, and this one must not post the month a second time.
+        // The entry just posted is no row's yet, so it is left out of the question.
         // MNE-001-885 · so does an unposted row of THIS book; the other
         // book's stays, and the pass after the loop rewrites it.
         if (replacesRow) {
@@ -938,8 +981,8 @@ export async function runMonthlyDepreciation(
               USING fixed_assets fa
               WHERE ds.asset_id = $1 AND ds.fiscal_period_id = $2
                 AND fa.id = ds.asset_id AND fa.entity_id = $3
-                AND (${DEAD_ROW} OR (ds.is_posted = false AND ds.schedule_type = $4))`,
-            [asset.id, periodo.id, entityId, tipoDeCalendario]
+                AND ((ds.is_posted = true AND NOT (${backedBy('fa', 'je.id <> $5')})) OR (ds.is_posted = false AND ds.schedule_type = $4))`,
+            [asset.id, periodo.id, entityId, tipoDeCalendario, je.id]
           );
           if ((removed.rowCount ?? 0) < 1) {
             throw new ValidationError({

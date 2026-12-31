@@ -5,7 +5,8 @@ import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import { isRealCalendarDate } from '../../utils/calendar-date.js';
 import { createDraft } from '../../ai/draft-service.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
-import { RENGLON_VIGENTE, type PrepaidKind } from './prepaid-service.js';
+import { amortizationEntrySql } from '../accounting/periodo-de-corrida.js';
+import type { PrepaidKind } from './prepaid-service.js';
 import {
   SCHEDULE_CANCELLATION_PRODUCER,
   cancellationReference,
@@ -143,8 +144,8 @@ export async function cancelSchedule(
       `SELECT fp.period_name || ' (' || je.entry_number || ')' AS month
          FROM prepaid_amortization_schedules s
          JOIN fiscal_periods fp ON fp.id = s.fiscal_period_id AND fp.entity_id = s.entity_id
-         JOIN journal_entries je ON je.id = s.journal_entry_id
-        WHERE s.prepaid_expense_id = $1 AND s.entity_id = $2 AND ${RENGLON_VIGENTE}
+         JOIN journal_entries je ON je.id = ${amortizationEntrySql()} AND je.entity_id = s.entity_id
+        WHERE s.prepaid_expense_id = $1 AND s.entity_id = $2 AND s.is_posted = true
           AND s.amortization_date > (date_trunc('month', $3::date) + interval '1 month - 1 day')::date
         ORDER BY s.amortization_date`,
       [s.id, entityId, date]

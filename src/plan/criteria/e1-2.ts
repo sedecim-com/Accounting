@@ -2440,7 +2440,7 @@ export const E1_2: Criterio[] = [
       //    inmutable (041) y sólo se corrige por reversa, así que la reversa
       //    es un camino NORMAL, no una excepción: cualquier caché que no la
       //    mire acaba afirmando un gasto que ya se deshizo.
-      if (!/RENGLON_VIGENTE/.test(svc) || !/is_posted = true AND EXISTS \(/.test(svc)) {
+      if (!/export const RENGLON_VIGENTE = `s\.is_posted = true AND EXISTS \(/.test(svc)) {
         return falla('la amortización volvió a fiarse de is_posted sin mirar el mayor: una reversa dejaría la ficha, el respaldo disponible y la casilla del cierre afirmando un gasto que ya no existe');
       }
       // 2. Y EL RESPALDO SE MIDE Y SE CONSUME EN LA MISMA TRANSACCIÓN. Sin el
@@ -3026,11 +3026,12 @@ export const E1_2: Criterio[] = [
         return falla('el freno de la corrida volvió a acotarse por libro: cambiar la política entre corridas cargaría el mismo mes dos veces');
       }
       // MNE-001-646 · and a posted row counts only while the ledger backs it:
-      // the run, the plan, the card and the close box read the same predicate.
+      // the run, the plan and the card read it as it stands today, and the close
+      // box at the end of its period (MNE-001-852).
       const live = /export const LIVE_ROW = `ds\.is_posted = true AND \$\{backedBy\('fa'\)\}`;/.test(svc) &&
-        /AND je_v\.status = 'posted'\s+AND je_v\.reversed_by_entry_id IS NULL/.test(svc) &&
+        /const backedBy = [^\n]+ => `\$\{depreciationEntrySql\(`\$\{asset\}\.entity_id`, inCut\)\} IS NOT NULL`;/.test(svc) &&
         /SELECT ds\.id, NOT \(\$\{DEAD_ROW\}\) AS stands/.test(svc) &&
-        /AND \$\{LIVE_ROW\}/.test(codigoDe('src/services/accounting/period-close.ts'));
+        /NOT \$\{heldAtCloseSql\('\$3'\)\} AS owes/.test(codigoDe('src/services/accounting/period-close.ts'));
       if (!live) {
         return falla('a depreciation row counts by is_posted alone: a reversed entry would leave its month posted on the card and at the close, and the run would never post it again');
       }

@@ -67,8 +67,8 @@ vi.mock('../../src/ai/draft-service.js', () => ({
 
 vi.mock('../../src/cli/kernel/entity-context.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  resolveActiveEntity: vi.fn(async () => ({ ctx: { tenantId: 't1', entityId: 'e1' } })),
-  requireExplicitEntity: vi.fn(async () => ({ tenantId: 't1', entityId: 'e1' })),
+  resolveActiveEntity: vi.fn(async () => ({ ctx: { tenantId: 't1', entityId: 'e1', currency: 'MXN' } })),
+  requireExplicitEntity: vi.fn(async () => ({ tenantId: 't1', entityId: 'e1', currency: 'MXN' })),
 }));
 
 vi.mock('../../src/services/accounting/fiscal-calendar-service.js', async (original) => ({

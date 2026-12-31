@@ -433,6 +433,16 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count, plural, one {# calendario de gasto anticipado} other {# calendarios de gasto anticipado}} sin amortizar en {period} (prepaid run)',
   'accounting.close.part.deferred_pending':
     '{count, plural, one {# calendario de ingreso diferido} other {# calendarios de ingreso diferido}} sin reconocer en {period} (deferred-revenue run)',
+  'accounting.close.part.back_later':
+    '{count, plural, one {# de ellos volvió} other {# de ellos volvieron}} al mayor sólo por una reversa fechada después de {period}: la corrida no tiene nada que asentar',
+  'accounting.close.part.cancelled_later':
+    '{count, plural, one {# de ellos se canceló} other {# de ellos se cancelaron}} con un asiento fechado después de {period}: la corrida ya no asienta su mes',
+  'accounting.close.part.reversed_later':
+    '{count} con su mes fuera del mayor por una reversa fechada después de {period}: {period} todavía lo tiene, y al correrlo otra vez lo tendría dos veces (closing explain)',
+  'accounting.close.part.schedules_taken_back':
+    '{count, plural, one {# calendario} other {# calendarios}} con un mes anterior que una reversa fechada en {period} sacó del mayor (closing explain)',
+  'accounting.close.part.assets_taken_back':
+    '{count, plural, one {# activo} other {# activos}} con un mes anterior de depreciación que una reversa fechada en {period} sacó del mayor (closing explain)',
   'accounting.close.part.deferred_apart': '{account}: {ledger} en el mayor, {scheduled} en calendarios ({apart} de diferencia)',
   'accounting.close.part.benefits_to_accrue':
     '{count, plural, one {# empleado} other {# empleados}} por devengar en {period}, {total} en total (payroll accrue)',
@@ -679,7 +689,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.prepaid.cfdi_needs_entry':
     'Un anticipo con origen "cfdi" tiene que decir qué asiento cargó la 1160: si el calendario nace con la factura el vínculo se conoce, y no anotarlo es perderlo para siempre.',
   'error.VALIDATION_ERROR.prepaid.below_threshold':
-    'El importe {amount} queda por debajo del umbral de {threshold} {currency} que fija la política `umbral_anticipado_mxn`{answered, select, yes {} other { (por defecto)}}: por materialidad (NIF A-4) este gasto se reconoce completo en el mes en que se pagó, no se parte. Si aun así quiere devengarse, dese de alta con --forzar y quedará anotado.',
+    'El importe {amount} queda por debajo del umbral de {threshold} {currency} que fija la política `umbral_anticipado_mxn`{answered, select, yes {} other { (por defecto)}}: por materialidad{currency, select, MXN { (NIF A-4)} other {}} este gasto se reconoce completo en el mes en que se pagó, no se parte. Si aun así quiere devengarse, dese de alta con --forzar y quedará anotado.',
   'error.VALIDATION_ERROR.prepaid.account_outside_entity':
     'La cuenta de pagos anticipados {account} no existe o no es de la entidad {entityId}. Un calendario no se devenga contra la cuenta de otra entidad.',
   'error.VALIDATION_ERROR.prepaid.not_backed':
@@ -738,6 +748,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.prepaid.run.schedule_failed':
     '{kind, select, deferred_revenue {Deferred revenue} other {Anticipo}} {schedule}: {reason}',
   'payroll.accrue.worker_failed': 'Trabajador {worker}: {reason}',
+  'payroll.accrue.entry_without_rows':
+    'La póliza {entry} tiene en el mayor las prestaciones de "{period}", y la cédula ya no dice de qué trabajadores: el mes se volvió a correr después de su reversa, y luego se reversó esa reversa. Provisionar ahora podría cargar dos veces a los mismos trabajadores, así que no se provisionó nada. Reversa {last} y vuelve a correr el mes.',
   'payroll.accrue.ptu_on':
     'La política provision_ptu_mensual está ENCENDIDA y esta corrida NO ha provisionado PTU: la cuenta de Provisión de PTU queda intacta. No es un olvido — la PTU es el 10 % de la renta gravable DE LA ENTIDAD (LFT art. 120), no una proporción del salario de cada trabajador, así que no se puede prorratear por persona ni por días trabajados. El mes de PTU lo propone `mnemosine ptu accrue --period <AAAA-MM> --estimated-ptu <importe>`: 1/12 de la estimación del despacho, como borrador; el cierre (`ptu close`) registra la diferencia con la PTU del ejercicio.',
   'payroll.accrue.ptu_off':
@@ -8507,7 +8519,7 @@ QUÉ QUEDA REGISTRADO
   'ap.prepaid.criteria.default_rules':
     'Rige al menos un defecto declarado y no una elección del despacho. Se contesta con `mnemosine pending define amortizacion_anticipados_convencion` / `umbral_anticipado_mxn`.',
   'ap.prepaid.create.below_threshold':
-    '{amount} queda por debajo del umbral de {threshold} {currency} (`umbral_anticipado_mxn`): el alta real se detendría por materialidad (NIF A-4). Con --force y --reason se da de alta igual y el motivo queda escrito en la fila.',
+    '{amount} queda por debajo del umbral de {threshold} {currency} (`umbral_anticipado_mxn`): el alta real se detendría por materialidad{currency, select, MXN { (NIF A-4)} other {}}. Con --force y --reason se da de alta igual y el motivo queda escrito en la fila.',
   'ap.prepaid.create.dry_run_done':
     'Ensayo: no se escribió ninguna fila. {count, plural, one {# renglón} other {# renglones}} por {amount} {currency}, convención {convention}.',
   'ap.prepaid.create.dry_run_no_backing':
@@ -14328,6 +14340,34 @@ QUÉ QUEDA REGISTRADO
     '    mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual --dry-run\n' +
     '  Después el calendario:\n' +
     '    mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual',
+  // ---- MNE-001-852 · deferred-revenue list, show and gap ----
+  'help.deferred_revenue.list.description': 'Todos los calendarios con su estado, lo reconocido y lo que falta; también los cancelados y los terminados',
+  'help.deferred_revenue.list.option.limit': 'máximo de renglones a devolver',
+  'help.deferred_revenue.list.option.offset': 'salta esta cantidad de renglones',
+  'help.deferred_revenue.list.option.as_of':
+    'sólo los calendarios cuya ventana de servicio cubre ese día (AAAA-MM-DD), y los periodos restantes contados desde él; sin ella se listan todos y la cuenta es desde hoy',
+  'help.deferred_revenue.list.footer':
+    'Ejemplos:\n' +
+    '  Todos los contratos, en cualquier estado:\n' +
+    '    mnemosine deferred-revenue list\n' +
+    '  Los que se están prestando un día, para un programa:\n' +
+    '    mnemosine deferred-revenue list --as-of 2026-06-30 --json',
+  'help.deferred_revenue.show.description': 'El calendario de reconocimiento de un contrato, mes a mes, con su estado',
+  'help.deferred_revenue.show.argument.id_or_description': 'el id del calendario, o un trozo de su descripción que sólo case con uno',
+  'help.deferred_revenue.show.footer':
+    'Ejemplos:\n' +
+    '    mnemosine deferred-revenue show "Soporte anual"\n' +
+    '    mnemosine deferred-revenue show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json',
+  'help.deferred_revenue.gap.description': 'Abonos al pasivo de contrato (2158) que ningún calendario llevará al ingreso',
+  'help.deferred_revenue.gap.show.description':
+    'Lo que el mayor abona al pasivo de contrato (2158) sin un calendario que lo respalde, asiento por asiento',
+  'help.deferred_revenue.gap.show.footer':
+    'Un abono sin calendario nunca llega al ingreso. El total es el saldo de la cuenta menos lo que sus calendarios aún deben reconocer; los renglones nombran los asientos por los que entró. Dale a cada uno su calendario con deferred-revenue create, nombrando el asiento.\n' +
+    '\nEjemplos:\n' +
+    '  Cada asiento sin calendario, y el total bajo los renglones:\n' +
+    '    mnemosine deferred-revenue gap show\n' +
+    '  Los renglones para un programa:\n' +
+    '    mnemosine deferred-revenue gap show --json',
   'help.deferred_revenue.run.footer':
     'Ejemplos:\n' +
     '  Primero el ensayo: los calendarios que deben el mes, sin postear nada:\n' +
@@ -15740,6 +15780,27 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Ensayo: {count} mes(es) de {amount}, cortados {convention}. El alta real comprueba antes que el pasivo de contrato tenga un abono sin calendario que lo respalde.',
   'deferred_revenue.create.done':
     'Calendario registrado: {count} mes(es), que reconoce deferred-revenue run o closing run.',
+  'deferred_revenue.status': '{status, select, active {vigente} fully_amortized {reconocido completo} cancelled {cancelado} other {desconocido}}',
+  'deferred_revenue.list.none': 'No hay ningún calendario de ingreso diferido que listar.',
+  'deferred_revenue.list.gap':
+    '{amount} {currency} del pasivo de contrato no tienen calendario y no llegarán al ingreso. `mnemosine deferred-revenue gap` nombra los asientos.',
+  'deferred_revenue.list.no_account': 'Esta entidad no tiene cuenta asignada al pasivo de contrato, así que no se midió lo que no tiene calendario.',
+  'deferred_revenue.show.summary':
+    '{description} · {status, select, active {vigente} fully_amortized {reconocido completo} cancelled {cancelado} other {desconocido}} · {total} {currency} · {convention} · origen {origin} · reconocido {recognized}, falta {left}',
+  'deferred_revenue.show.rows_are_schedule':
+    '{status, select, cancelled {Los renglones son el calendario como se registró; el contrato se canceló y la corrida lo salta.} other {Los renglones son el calendario que sigue la corrida, no lo ya posteado: eso es lo reconocido de la línea anterior.}}',
+  'deferred_revenue.show.not_found':
+    'Ningún calendario de ingreso diferido casa con "{ref}" en esta entidad. `mnemosine deferred-revenue list` los enumera todos.',
+  'deferred_revenue.show.ambiguous':
+    '"{ref}" casa con {count} calendarios de ingreso diferido: {candidates}. Nombra el id, o un trozo de descripción que sólo case con uno.',
+  'deferred_revenue.gap.summary':
+    'Pasivo de contrato: {ledger} {currency} en el mayor, {scheduled} {currency} por reconocer en sus calendarios. {state, select, gap {Sin calendario: {gap} {currency}.} short {Los calendarios piden {gap} {currency} más de lo que tiene la cuenta.} other {Nada está sin calendario.}}',
+  'deferred_revenue.gap.no_account':
+    'Esta entidad no tiene cuenta asignada al rol ingreso_cobrado_por_anticipado, así que no hay pasivo de contrato que leer. Siembra los roles con: mnemosine init --section identity',
+  'deferred_revenue.gap.entries_differ':
+    'Los asientos listados suman {listed} {currency} y el hueco es de {gap} {currency}: un calendario sin asiento de origen, o un movimiento posteado a mano, no se atribuye a ningún asiento. La cifra que vale es el hueco.',
+  'deferred_revenue.gap.remedy':
+    'Dale a cada asiento su calendario, con la ventana de servicio del contrato: mnemosine deferred-revenue create "<descripción>" --amount <importe> --start <fecha> --end <fecha> --origin saldo_preexistente --source-entry <id>',
   'deferred_revenue.run.key_unneeded':
     'No hace falta: el motor postea un renglón por calendario y periodo, así que repetir el mismo mes no postea nada.',
   'deferred_revenue.run.nothing': 'Ningún calendario de ingreso diferido debe {period}.',

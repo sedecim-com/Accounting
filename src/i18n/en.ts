@@ -501,6 +501,16 @@ export const EN = {
   'accounting.close.box.year_attestations_signed': 'Going concern, subsequent events and inflationary environment attested',
   'accounting.close.part.prepaid_pending': '{count} prepaid schedule(s) not amortized in {period} (prepaid run)',
   'accounting.close.part.deferred_pending': '{count} deferred-revenue schedule(s) not recognized in {period} (deferred-revenue run)',
+  'accounting.close.part.back_later':
+    '{count} of them recorded again only by a reversal dated after {period}: the run has nothing to post',
+  'accounting.close.part.cancelled_later':
+    '{count} of them cancelled by an entry dated after {period}: the run no longer posts their month',
+  'accounting.close.part.reversed_later':
+    '{count} whose month a reversal dated after {period} took out: {period} still holds it, and run again it would hold it twice (closing explain)',
+  'accounting.close.part.schedules_taken_back':
+    '{count} schedule(s) with an earlier month that a reversal dated in {period} took out of the ledger (closing explain)',
+  'accounting.close.part.assets_taken_back':
+    '{count} asset(s) with an earlier month of depreciation that a reversal dated in {period} took out of the ledger (closing explain)',
   'accounting.close.part.deferred_apart': '{account}: {ledger} in the ledger, {scheduled} scheduled ({apart} apart)',
   'accounting.close.part.benefits_to_accrue': '{count} employee(s) still to accrue in {period}, {total} in all (payroll accrue)',
   'accounting.close.part.benefits_stopped': '{count} employee(s) whose record stops the accrual: {errors}',
@@ -760,7 +770,7 @@ export const EN = {
   'error.VALIDATION_ERROR.prepaid.cfdi_needs_entry':
     'A prepaid expense with origin "cfdi" has to say which entry debited account 1160: when the schedule is born with the invoice the link is known, and not writing it down loses it for good.',
   'error.VALIDATION_ERROR.prepaid.below_threshold':
-    'The amount {amount} is below the threshold of {threshold} {currency} set by the policy `umbral_anticipado_mxn`{answered, select, yes {} other { (the default)}}: by materiality (NIF A-4) this expense is recognized whole in the month it was paid, not spread. If it has to be accrued anyway, create it with --force and the reason is kept in its notes.',
+    'The amount {amount} is below the threshold of {threshold} {currency} set by the policy `umbral_anticipado_mxn`{answered, select, yes {} other { (the default)}}: by materiality{currency, select, MXN { (NIF A-4)} other {}} this expense is recognized whole in the month it was paid, not spread. If it has to be accrued anyway, create it with --force and the reason is kept in its notes.',
   'error.VALIDATION_ERROR.prepaid.account_outside_entity':
     'The prepaid expenses account {account} does not exist or does not belong to the entity {entityId}. A schedule is not accrued against the account of another entity.',
   'error.VALIDATION_ERROR.prepaid.not_backed':
@@ -819,6 +829,8 @@ export const EN = {
   'ap.prepaid.run.schedule_failed':
     '{kind, select, deferred_revenue {Deferred revenue} other {Prepaid expense}} {schedule}: {reason}',
   'payroll.accrue.worker_failed': 'Employee {worker}: {reason}',
+  'payroll.accrue.entry_without_rows':
+    'Entry {entry} accrues the benefits of "{period}" in the ledger, and the schedule no longer says of which employees: the month was run again after its reversal, and then that reversal was reversed. Accruing now could post the same employees twice, so nothing was accrued. Reverse {last} and run the month again.',
   'payroll.accrue.ptu_on':
     'The policy provision_ptu_mensual is ON and this run has NOT accrued PTU: the PTU provision account is untouched. It is not an oversight: PTU is 10 % of the taxable income OF THE ENTITY (LFT art. 120), not a share of each employee\'s salary, so it cannot be prorated by person or by days worked. The month of PTU is proposed by `mnemosine ptu accrue --period <YYYY-MM> --estimated-ptu <amount>`: 1/12 of the firm\'s estimate, as a draft; the close (`ptu close`) records the difference with the PTU of the year.',
   'payroll.accrue.ptu_off':
@@ -9460,9 +9472,13 @@ WHAT IS RECORDED
   /** When a declared default rules instead of a choice of the firm. */
   'ap.prepaid.criteria.default_rules':
     'At least one declared default rules, not a choice of the firm. It is answered with `mnemosine pending define amortizacion_anticipados_convencion` / `umbral_anticipado_mxn`.',
-  /** `create --dry-run` below the materiality threshold. */
+  /**
+   * `create --dry-run` below the materiality threshold. The currency is the legal one of the
+   * jurisdiction the threshold was read for, so it also says whose norm is cited: NIF A-4 in
+   * Mexico, none for the United States, since the corpus carries no US paragraph (MNE-001-1060).
+   */
   'ap.prepaid.create.below_threshold':
-    '{amount} is below the threshold of {threshold} {currency} (`umbral_anticipado_mxn`): the real creation would stop for materiality (NIF A-4). With --force and --reason it is created anyway and the reason is written in the row.',
+    '{amount} is below the threshold of {threshold} {currency} (`umbral_anticipado_mxn`): the real creation would stop for materiality{currency, select, MXN { (NIF A-4)} other {}}. With --force and --reason it is created anyway and the reason is written in the row.',
   /** `create --dry-run`: what it computed. */
   'ap.prepaid.create.dry_run_done':
     'Dry run: no row was written. {count, plural, one {# row} other {# rows}} for {amount} {currency}, convention {convention}.',
@@ -15595,6 +15611,34 @@ WHAT IS RECORDED
     '    mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual --dry-run\n' +
     '  Then the schedule itself:\n' +
     '    mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual',
+  // ---- MNE-001-852 · deferred-revenue list, show and gap ----
+  'help.deferred_revenue.list.description': 'Every schedule with its status, what it recognized and what is left; cancelled and finished ones too',
+  'help.deferred_revenue.list.option.limit': 'maximum rows to return',
+  'help.deferred_revenue.list.option.offset': 'skip this many rows',
+  'help.deferred_revenue.list.option.as_of':
+    'only the schedules whose service window covers that day (YYYY-MM-DD), and the periods left counted from it; without it all are listed and the count is from today',
+  'help.deferred_revenue.list.footer':
+    'Examples:\n' +
+    '  Every contract, whatever its status:\n' +
+    '    mnemosine deferred-revenue list\n' +
+    '  The ones being rendered on a day, for a program:\n' +
+    '    mnemosine deferred-revenue list --as-of 2026-06-30 --json',
+  'help.deferred_revenue.show.description': 'The recognition schedule of one contract, month by month, with its status',
+  'help.deferred_revenue.show.argument.id_or_description': 'the schedule id, or a piece of its description that matches only one',
+  'help.deferred_revenue.show.footer':
+    'Examples:\n' +
+    '    mnemosine deferred-revenue show "Annual support"\n' +
+    '    mnemosine deferred-revenue show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json',
+  'help.deferred_revenue.gap.description': 'Credits to the contract liability (2158) that no schedule will take to revenue',
+  'help.deferred_revenue.gap.show.description':
+    'What the ledger credits to the contract liability (2158) with no schedule behind it, entry by entry',
+  'help.deferred_revenue.gap.show.footer':
+    'A credit with no schedule never becomes revenue. The total is the balance of the account less what its schedules still have to recognize; the rows name the entries it came in on. Give each one its schedule with deferred-revenue create, naming the entry.\n' +
+    '\nExamples:\n' +
+    '  Every entry with no schedule, and the total under the rows:\n' +
+    '    mnemosine deferred-revenue gap show\n' +
+    '  The rows for a program:\n' +
+    '    mnemosine deferred-revenue gap show --json',
   'help.deferred_revenue.run.footer':
     'Examples:\n' +
     '  First the dry run: the schedules that owe the month, posting nothing:\n' +
@@ -17086,6 +17130,29 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Dry run: {count} month(s) of {amount}, cut {convention}. The real run first checks that the contract liability holds an unscheduled credit for it.',
   'deferred_revenue.create.done':
     'Schedule registered: {count} month(s), recognized by deferred-revenue run or by closing run.',
+  /** The status of a schedule as a table and a summary say it (MNE-001-852). */
+  'deferred_revenue.status': '{status, select, active {active} fully_amortized {fully recognized} cancelled {cancelled} other {unknown}}',
+  'deferred_revenue.list.none': 'No deferred-revenue schedule to list.',
+  'deferred_revenue.list.gap':
+    '{amount} {currency} on the contract liability has no schedule and will not reach revenue. `mnemosine deferred-revenue gap` names the entries.',
+  'deferred_revenue.list.no_account': 'No account is mapped to the contract liability in this entity, so what has no schedule was not measured.',
+  'deferred_revenue.show.summary':
+    '{description} · {status, select, active {active} fully_amortized {fully recognized} cancelled {cancelled} other {unknown}} · {total} {currency} · {convention} · origin {origin} · recognized {recognized}, {left} left',
+  'deferred_revenue.show.rows_are_schedule':
+    '{status, select, cancelled {The rows are the schedule as registered; the contract was cancelled, and the run skips it.} other {The rows are the schedule the run follows, not what was already posted: that is the recognized figure of the line above.}}',
+  'deferred_revenue.show.not_found':
+    'No deferred-revenue schedule matches "{ref}" in this entity. `mnemosine deferred-revenue list` lists them all.',
+  'deferred_revenue.show.ambiguous':
+    '"{ref}" matches {count} deferred-revenue schedules: {candidates}. Name the id, or a piece of the description that matches only one.',
+  /** Under `deferred-revenue gap`: the two figures and what comes of them. */
+  'deferred_revenue.gap.summary':
+    'Contract liability: {ledger} {currency} in the ledger, {scheduled} {currency} still to recognize by its schedules. {state, select, gap {Without a schedule: {gap} {currency}.} short {The schedules ask for {gap} {currency} more than the account holds.} other {Nothing is without a schedule.}}',
+  'deferred_revenue.gap.no_account':
+    'No account is mapped to the role ingreso_cobrado_por_anticipado in this entity, so there is no contract liability to read. Seed the roles with: mnemosine init --section identity',
+  'deferred_revenue.gap.entries_differ':
+    'The entries listed add up to {listed} {currency} and the gap is {gap} {currency}: a schedule with no source entry, or a movement posted by hand, is not attributed to any entry. The gap is the figure that counts.',
+  'deferred_revenue.gap.remedy':
+    'Give each entry its schedule, with the service window of the contract: mnemosine deferred-revenue create "<description>" --amount <amount> --start <date> --end <date> --origin saldo_preexistente --source-entry <id>',
   'deferred_revenue.run.key_unneeded':
     'Not needed: the engine posts one row per schedule and period, so a retry of the same month posts nothing.',
   'deferred_revenue.run.nothing': 'No deferred-revenue schedule owes {period}.',
