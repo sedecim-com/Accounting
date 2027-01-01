@@ -149,7 +149,7 @@ const shift = (by: number) => query(
   [worker.B, by]);
 
 async function company(name: string): Promise<void> {
-  f = await crearInquilino(name);
+  f = await crearInquilino(name, { runningYearOpen: true });
   scope = entityScope(f.tenantId, f.entityId);
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });

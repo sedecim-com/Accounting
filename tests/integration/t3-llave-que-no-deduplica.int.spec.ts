@@ -84,7 +84,7 @@ const contar = async (sql: string): Promise<number> =>
   Number((await query<{ n: string }>(sql, [f.entityId])).rows[0].n);
 
 beforeAll(async () => {
-  f = await crearInquilino('T3 · la llave que no deduplicaba');
+  f = await crearInquilino('T3 · la llave que no deduplicaba', { runningYearOpen: true });
   const cliente = await createCustomer({
     entity_id: f.entityId, company_name: 'Grupo Alameda SA de CV',
     tax_id: 'XAXX010101000', currency_code: 'MXN', created_by: f.userId,

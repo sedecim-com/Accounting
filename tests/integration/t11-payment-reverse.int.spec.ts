@@ -31,7 +31,7 @@ let f: Fixture;
 const PAID_ON = '2026-08-15';
 
 beforeAll(async () => {
-  f = await crearInquilino('T11 payment reverse');
+  f = await crearInquilino('T11 payment reverse', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId });
 }, 120_000);
 
@@ -138,7 +138,7 @@ async function netLeftOf(paymentId: string): Promise<Record<string, string>> {
 
 describe('payment reverse: the duplicated 80,000 transfer comes back', () => {
   it('reopens the bill, dates the closed row, and mirrors the ledger with a reversing entry on that date', async () => {
-    const own = await crearInquilino('T11 reverse as of');
+    const own = await crearInquilino('T11 reverse as of', { runningYearOpen: true });
     const { billId, vendorId } = await approvedBill(own, '68965.52', '11034.48');
     const paymentId = await paidWithBill(own, billId, vendorId, '80000.00');
 

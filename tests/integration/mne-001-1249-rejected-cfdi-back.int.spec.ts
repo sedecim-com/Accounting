@@ -123,7 +123,7 @@ async function refused(id: string, sentence: string): Promise<void> {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1249 rejected CFDI back');
+  f = await crearInquilino('MNE-001-1249 rejected CFDI back', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   email = (await query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId])).rows[0].email;
   await query(

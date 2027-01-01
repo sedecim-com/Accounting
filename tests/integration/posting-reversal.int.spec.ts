@@ -17,7 +17,7 @@ import { JournalEntryType } from '../../src/types/index.js';
 let f: Fixture;
 
 beforeAll(async () => {
-  f = await crearInquilino('Reversas');
+  f = await crearInquilino('Reversas', { runningYearOpen: true });
 });
 
 afterAll(async () => {
@@ -96,9 +96,11 @@ describe('reversa y anulación contra Postgres real', () => {
     // prueba el 1 de septiembre; suponer que el otro periodo estaba limpio la
     // habría roto igual, porque otra prueba de este archivo también revierte
     // sin fecha.
-    const total = async () =>
-      (await Promise.all(Object.values(f.periodos).map((p) => saldoDe(f.roles.banco, p))))
-        .reduce((a, b) => a + b, 0);
+    // Every period of the account, whichever year today's mirror falls in.
+    const total = async () => Number((await query<{ s: string }>(
+      'SELECT COALESCE(SUM(debit_total - credit_total), 0)::text AS s FROM account_balances WHERE account_id = $1',
+      [f.roles.banco]
+    )).rows[0].s);
 
     const totalAntes = await total();
     const agostoAntes = await saldoDe(f.roles.banco, f.periodos[8]);

@@ -150,7 +150,7 @@ async function user(first: string): Promise<{ id: string; email: string }> {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('G3 importer cannot reverse by CLI');
+  f = await crearInquilino('G3 importer cannot reverse by CLI', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   ana = await user('ana');
   beto = await user('beto');

@@ -38,7 +38,7 @@ const asiento = async (monto: string, autoPost: boolean) =>
   );
 
 beforeAll(async () => {
-  f = await crearInquilino('Mayor inviolable');
+  f = await crearInquilino('Mayor inviolable', { runningYearOpen: true });
   const e = await asiento('100.00', true);
   posteadoId = e.id;
   const l = await query<{ id: string }>(

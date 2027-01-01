@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 
 const client = { query: vi.fn() };
 
@@ -766,8 +766,18 @@ describe('voidInvoice', () => {
   });
 });
 
+// A key without a year, of the scheme before 043, is printed under the year of
+// the clock: each side of a new year is pinned, for this block only.
 describe('listEntitySequences', () => {
-  it('turns a counter into the last folio issued and the next one', async () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([2026, 2027])('in %i, turns a counter into the last folio issued and the next one', async (year) => {
+    vi.setSystemTime(new Date(year, 0, 1, 12));
     mockQuery.mockResolvedValueOnce({
       rows: [{ name: 'invoice', value: '4', updated_at: null }],
     });
@@ -775,16 +785,24 @@ describe('listEntitySequences', () => {
     expect(rows[0]).toMatchObject({
       document_type: 'invoice',
       issued: 4,
-      last_number: 'INV-2026-00004',
-      next_number: 'INV-2026-00005',
+      last_number: `INV-${year}-00004`,
+      next_number: `INV-${year}-00005`,
     });
   });
 
-  it('says nothing was issued rather than inventing folio zero', async () => {
+  it.each([2026, 2027])('in %i, says nothing was issued rather than inventing folio zero', async (year) => {
+    vi.setSystemTime(new Date(year, 0, 1, 12));
     mockQuery.mockResolvedValueOnce({ rows: [{ name: 'invoice', value: '0', updated_at: null }] });
     const rows = await listEntitySequences(ENTITY);
     expect(rows[0].last_number).toBeNull();
-    expect(rows[0].next_number).toBe('INV-2026-00001');
+    expect(rows[0].next_number).toBe(`INV-${year}-00001`);
+  });
+
+  it.each([[2026, 2027], [2027, 2026]])('a series of %i keeps its year when read in %i', async (series, today) => {
+    vi.setSystemTime(new Date(today, 0, 1, 12));
+    mockQuery.mockResolvedValueOnce({ rows: [{ name: `invoice_${series}`, value: '4', updated_at: null }] });
+    const rows = await listEntitySequences(ENTITY);
+    expect(rows[0]).toMatchObject({ last_number: `INV-${series}-00004`, next_number: `INV-${series}-00005` });
   });
 
   it('knows the prefixes the code actually draws with', () => {

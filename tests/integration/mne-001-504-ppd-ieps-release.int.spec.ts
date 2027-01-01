@@ -167,8 +167,8 @@ const released = (vat: string, ieps: string) => ({
 });
 
 beforeAll(async () => {
-  mx = await crearInquilino('MNE-001-504 PPD IEPS release');
-  bare = await crearInquilino('MNE-001-504 no IEPS role');
+  mx = await crearInquilino('MNE-001-504 PPD IEPS release', { runningYearOpen: true });
+  bare = await crearInquilino('MNE-001-504 no IEPS role', { runningYearOpen: true });
   customerId = await newCustomer(mx);
   bareCustomerId = await newCustomer(bare);
 

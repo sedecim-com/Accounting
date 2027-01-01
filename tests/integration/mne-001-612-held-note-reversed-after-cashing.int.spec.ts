@@ -44,7 +44,7 @@ let nextGl = 0;
 
 /** An entity with a bank account, May to July statements, S issued, the cheque received and unapplied. */
 async function book(name: string): Promise<Book> {
-  const f = await crearInquilino(`MNE-001-612 ${name}`);
+  const f = await crearInquilino(`MNE-001-612 ${name}`, { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId });
   enterTenant(f.tenantId);
   const customerId = uuidv4();
@@ -152,8 +152,8 @@ async function vat(b: Book, month?: number): Promise<[string, string, string]> {
   return out as [string, string, string];
 }
 
-const paper = (b: Book, month: number): Promise<IvaWorkpaper> =>
-  buildIvaWorkpaper({ tenantId: b.f.tenantId, entityId: b.f.entityId, year: 2026, month });
+const paper = (b: Book, month: number, year = 2026): Promise<IvaWorkpaper> =>
+  buildIvaWorkpaper({ tenantId: b.f.tenantId, entityId: b.f.entityId, year, month });
 const at16 = (wp: IvaWorkpaper) => [Number(wp.figures.charged.tasa16.base).toFixed(2), Number(wp.figures.charged.tasa16.iva).toFixed(2)];
 const tieOut = (wp: IvaWorkpaper) => wp.findings.find((h) => h.codigo === TIE_OUT);
 const silent = (wp: IvaWorkpaper) => expect(wp.findings.map((h) => h.codigo)).not.toContain(TIE_OUT);
@@ -203,7 +203,7 @@ describe('the note reversed after the cashing', () => {
     expect(tieOut(june)?.mensaje).toContain(KEY);
     // The void is dated today, so the pair's month is today's.
     const [{ date }] = await pairs(b);
-    const month = await paper(b, Number(date.slice(5, 7)));
+    const month = await paper(b, Number(date.slice(5, 7)), Number(date.slice(0, 4)));
     expect(month.ledger.iva_trasladado).toBe('-32.0000');
     expect(tieOut(month)?.mensaje).toContain(KEY);
   }, 240_000);

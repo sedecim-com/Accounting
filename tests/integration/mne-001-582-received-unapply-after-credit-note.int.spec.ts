@@ -87,7 +87,7 @@ const unapply = (paymentId: string, billId: string) =>
   unapplyVendorPayment(f.entityId, paymentId, { billId, reason: 'Applied to the wrong bill', date: '2026-09-25' }, f.userId);
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-582 received unapply after a note');
+  f = await crearInquilino('MNE-001-582 received unapply after a note', { runningYearOpen: true });
   const email = (await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]))[0].email;
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'lineas_factura_desde', 'conceptos_cfdi', email);

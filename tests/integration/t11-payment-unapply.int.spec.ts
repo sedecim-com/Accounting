@@ -30,7 +30,7 @@ let f: Fixture;
 const PAID_ON = '2026-08-15';
 
 beforeAll(async () => {
-  f = await crearInquilino('T11 payment unapply');
+  f = await crearInquilino('T11 payment unapply', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId });
 }, 120_000);
 
@@ -107,7 +107,7 @@ async function billRow(billId: string) {
 
 describe('payment unapply: the duplicated 80,000 transfer can be undone, dated', () => {
   it('reopens the bill, dates the closed row, mirrors the ledger and re-parks the exact IVA', async () => {
-    const own = await crearInquilino('T11 as of');
+    const own = await crearInquilino('T11 as of', { runningYearOpen: true });
     const { billId, vendorId } = await approvedBill(own, '68965.52', '11034.48');
     const paymentId = await paidWithBill(own, billId, vendorId, '80000.00');
 

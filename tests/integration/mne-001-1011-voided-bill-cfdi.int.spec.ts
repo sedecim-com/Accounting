@@ -114,7 +114,7 @@ async function inboxRun(...argv: string[]): Promise<{ out: string; exitCode?: nu
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1011 voided bill CFDI');
+  f = await crearInquilino('MNE-001-1011 voided bill CFDI', { runningYearOpen: true });
   const ctx = { tenantId: f.tenantId, entityId: f.entityId };
   email = (await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]))[0].email;
   await seedPolicies(ctx);

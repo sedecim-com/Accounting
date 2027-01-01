@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 
 vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(),
@@ -387,7 +387,18 @@ describe('createVendor', () => {
   // with none, the first test below (MNE-001-1180).
   const base = { entity_id: ENTITY, company_name: 'Proveedor Uno', created_by: USER, currency_code: 'MXN' };
 
-  it('keeps the route defaults: Net 30, not a 1099 vendor, and the entity\'s currency, never USD', async () => {
+  // A vendor's series is the year of its creation: the two tests that read the
+  // number pin the clock on each side of a new year.
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const createdIn = (year: number): void => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(year, 0, 1, 12));
+  };
+
+  it.each([2026, 2027])('in %i keeps the route defaults: Net 30, not a 1099 vendor, and the entity\'s currency, never USD', async (year) => {
+    createdIn(year);
     mockQuery.mockResolvedValueOnce({ rows: [{ value: '1' }] });
     mockQuery.mockResolvedValueOnce({ rows: [{ functional_currency: 'MXN' }] }); // MNE-001-1180
     mockQuery.mockResolvedValueOnce({ rows: [{ id: 'v1' }] });
@@ -396,7 +407,8 @@ describe('createVendor', () => {
     expect(sql(1)).toMatch(/SELECT functional_currency FROM legal_entities WHERE id = \$1/);
     expect(params(1)).toEqual([ENTITY]);
     const p = params(2);
-    expect(p[2]).toBe('V-2026-00001'); // vendor_number, drawn from the entity counter
+    expect(p[2]).toBe(`V-${year}-00001`); // vendor_number, drawn from the entity counter
+    expect(params(0)[1]).toBe(`vendor_${year}`);
     expect(p[7]).toBe(false); // is_1099_vendor
     expect(p[10]).toBe('Net 30');
     expect(p[12]).toBe('MXN');
@@ -453,13 +465,14 @@ describe('createVendor', () => {
     expect(nuevos).toContain('bank_details_on_file');
   });
 
-  it('turns a unique-violation on a hand-set vendor number into a named conflict', async () => {
+  it.each([2026, 2027])('in %i turns a unique-violation on a hand-set vendor number into a named conflict', async (year) => {
+    createdIn(year);
     mockQuery.mockResolvedValueOnce({ rows: [{ value: '5' }] });
     mockQuery.mockRejectedValueOnce(Object.assign(new Error('duplicate key'), { code: '23505' }));
     const error = await createVendor(base).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ConflictError);
     expect((error as Error).message).toMatch(/already exists in this entity/);
-    expect((error as Error).message).toContain('V-2026-00005');
+    expect((error as Error).message).toContain(`V-${year}-00005`);
   });
 
   it('lets any other database error through untranslated', async () => {

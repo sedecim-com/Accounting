@@ -145,8 +145,8 @@ const invoicePayments = async (docNumber: string) =>
   )).rows;
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-088 · --bank by name');
-  other = await crearInquilino('MNE-001-088 · another tenant');
+  f = await crearInquilino('MNE-001-088 · --bank by name', { runningYearOpen: true });
+  other = await crearInquilino('MNE-001-088 · another tenant', { runningYearOpen: true });
   const customer = await createCustomer({
     entity_id: f.entityId, company_name: 'Grupo Alameda SA de CV',
     tax_id: 'XAXX010101000', currency_code: 'MXN', created_by: f.userId,

@@ -133,10 +133,10 @@ async function linesOf(entryId: string): Promise<{ account: string; debit: strin
 const onAccountOf = async (fx: Fixture, ref: string) => (await getCustomerPayment(fx.entityId, ref)).unapplied_amount;
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-498 transfer', { taxRegime: '601' });
+  f = await crearInquilino('MNE-001-498 transfer', { taxRegime: '601', runningYearOpen: true });
   sister = await crearEntidadHermana(f, 'MNE-001-498 sister');
-  iso = await crearInquilino('MNE-001-498 isolated month', { taxRegime: '601' });
-  us = await crearInquilino('MNE-001-498 US', { pais: 'US' });
+  iso = await crearInquilino('MNE-001-498 isolated month', { taxRegime: '601', runningYearOpen: true });
+  us = await crearInquilino('MNE-001-498 US', { pais: 'US', runningYearOpen: true });
   await query(`UPDATE legal_entities SET name = 'Entidad de Prueba SA', tax_id = 'EPR010101AB1' WHERE id = $1`, [iso.entityId]);
   customerA = await customer(f, 'C-498-A', 'Cliente Cedente SA');
   customerB = await customer(f, 'C-498-B', 'Cliente Cesionario SA');

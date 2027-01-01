@@ -94,7 +94,7 @@ const refusedNaming = (entry: string, source: string, command: string) => ({
 });
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-952 document entry door');
+  f = await crearInquilino('MNE-001-952 document entry door', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   customerId = uuidv4();
   await query(

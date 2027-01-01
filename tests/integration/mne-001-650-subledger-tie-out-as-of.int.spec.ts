@@ -155,7 +155,7 @@ async function subledgerBox(periodId: string, code: 'ar-subledger-delta' | 'ap-s
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-650 tie-out as of');
+  f = await crearInquilino('MNE-001-650 tie-out as of', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await fijarTipo({ par: exigirPar('USD/MXN'), fecha: DOC, tasa: '17.5000', fuente: 'dof', creadoPor: f.userId });
   customerId = uuidv4();

@@ -78,7 +78,7 @@ async function contarAsientos(entityId: string): Promise<number> {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('G3 candado de una sola puerta');
+  f = await crearInquilino('G3 candado de una sola puerta', { runningYearOpen: true });
   // It closes a later month with the ones before it open: the order of the
   // closes is not what this spec tests (MNE-001-950).
   await closeOverEarlierOpenPeriods(f);
@@ -297,7 +297,7 @@ describe('lo que el candado NO debe morder', () => {
 
 describe('el daño colateral que el candado NO puede causar', () => {
   it("con 'exigir', el cierre de ejercicio sigue barriendo, y sus asientos declaran su origen", async () => {
-    const c = await crearInquilino('G3 cierre bajo exigir');
+    const c = await crearInquilino('G3 cierre bajo exigir', { runningYearOpen: true });
     await closeOverEarlierOpenPeriods(c);
     enterTenant(c.tenantId);
     await seedPolicies(ctxDe(c));

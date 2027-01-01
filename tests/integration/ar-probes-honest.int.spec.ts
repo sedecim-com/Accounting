@@ -47,7 +47,7 @@ async function customer(fx: Fixture): Promise<string> {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-036 engine reversal');
+  f = await crearInquilino('MNE-001-036 engine reversal', { runningYearOpen: true });
 });
 
 afterAll(async () => {
@@ -122,7 +122,7 @@ describe('the manual-entries probe on the receivable control', () => {
 
 describe('duplicate-invoice', () => {
   it('counts 40 duplicate groups as 40, not as the five rows of its sample', async () => {
-    const fx = await crearInquilino('MNE-001-036 duplicates');
+    const fx = await crearInquilino('MNE-001-036 duplicates', { runningYearOpen: true });
     const customerId = await customer(fx);
     const date = today();
     // Drafts inserted directly: the probe reads only `invoices`, and a draft

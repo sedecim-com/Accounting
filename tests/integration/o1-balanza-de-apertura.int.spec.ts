@@ -189,7 +189,7 @@ async function formaDelPlan(entityId: string) {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('O1 balanza de apertura');
+  f = await crearInquilino('O1 balanza de apertura', { runningYearOpen: true });
   enterTenant(f.tenantId);
   hermana = await crearEntidadHermana(f, 'O1 la que carga el agregado');
 });
@@ -1296,7 +1296,7 @@ describe('MNE-001-673: the opening after the root backfill', () => {
   let old: Fixture;
 
   beforeAll(async () => {
-    old = await crearInquilino('MNE-001-673 opening after the backfill');
+    old = await crearInquilino('MNE-001-673 opening after the backfill', { runningYearOpen: true });
     const detached = await query(
       `UPDATE accounts SET parent_id = NULL WHERE entity_id = $1 AND code IN ('1135', '2125')`,
       [old.entityId]

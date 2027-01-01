@@ -139,7 +139,7 @@ async function taken(paymentNumber: string): Promise<[string, string, boolean][]
 }
 
 beforeAll(async () => {
-  mx = await crearInquilino('MNE-001-422 advance applied MX');
+  mx = await crearInquilino('MNE-001-422 advance applied MX', { runningYearOpen: true });
   customerId = uuidv4();
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)

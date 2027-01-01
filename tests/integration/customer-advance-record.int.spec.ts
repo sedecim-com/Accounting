@@ -121,8 +121,8 @@ async function refused(input: EntradaPago, f: Fixture, match: object): Promise<v
 }
 
 beforeAll(async () => {
-  mx = await crearInquilino('MNE-001-458 advance MX');
-  us = await crearInquilino('MNE-001-458 advance US', { pais: 'US' });
+  mx = await crearInquilino('MNE-001-458 advance MX', { runningYearOpen: true });
+  us = await crearInquilino('MNE-001-458 advance US', { pais: 'US', runningYearOpen: true });
   customerId = await newCustomer(mx, 'MXN');
 }, 120_000);
 

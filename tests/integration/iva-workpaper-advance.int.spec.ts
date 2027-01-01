@@ -44,7 +44,7 @@ interface Book {
 }
 
 async function book(name: string): Promise<Book> {
-  const f = await crearInquilino(`MNE-001-423 ${name}`);
+  const f = await crearInquilino(`MNE-001-423 ${name}`, { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId });
   const customerId = uuidv4();
   await query(

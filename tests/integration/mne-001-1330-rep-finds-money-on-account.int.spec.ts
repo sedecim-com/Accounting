@@ -119,7 +119,7 @@ const bank = () => saldoDe(f.cuentas['1111'], f.periodos[7]).then((x) => Number(
 
 let start: number;
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1330 money on account');
+  f = await crearInquilino('MNE-001-1330 money on account', { runningYearOpen: true });
 }, 180_000);
 beforeEach(async () => { start = await bank(); });
 afterAll(async () => {

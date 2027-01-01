@@ -116,7 +116,7 @@ async function diotOf(month: number) {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-488 bill header VAT');
+  f = await crearInquilino('MNE-001-488 bill header VAT', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   vendorId = uuidv4();
   await query(

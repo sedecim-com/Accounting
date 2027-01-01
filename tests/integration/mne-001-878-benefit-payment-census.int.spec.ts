@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import {
-  acceptSealOverUnsealedMonths, closeOverEarlierOpenPeriods, crearInquilino, crearEntidadHermana, sealYearWithoutAttestations,
+  acceptSealOverUnsealedMonths, closeOverEarlierOpenPeriods, crearInquilino, crearEntidadHermana, ensureOpenYear, sealYearWithoutAttestations,
   type Fixture,
 } from './helpers/tenant-fixture.js';
 import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
@@ -183,7 +183,7 @@ let july: { runId: string; entryId: string };
 let august: { runId: string; entryId: string };
 
 beforeAll(async () => {
-  const root = await crearInquilino('MNE-001-878 · entries of before the rule');
+  const root = await crearInquilino('MNE-001-878 · entries of before the rule', { runningYearOpen: true });
   past = await company(root);
   clean = await company(await crearEntidadHermana(root, 'MNE-001-878 · entries of the rule only'));
   fix = await company(await crearEntidadHermana(root, 'MNE-001-878 · the correcting draft'));
@@ -280,6 +280,15 @@ describe('the correcting draft of what the census names', () => {
       'SELECT id, status FROM ai_drafts WHERE entity_id = $1 AND ai_model = $2 ORDER BY created_at',
       [fix.f.entityId, BENEFIT_CORRECTION_PRODUCER]
     )).rows;
+  // These corrections are of the year in course: this block's today is in 2026.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-15T18:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   /** The refusal over a draft that waits, dated today in the open year 2026. */
   const draftPending = async (draft: string) => ({
     key: 'payroll.benefit_correction.draft_pending',
@@ -517,19 +526,7 @@ describe('a correction of an earlier fiscal year still unsealed is dated in that
     entryNumber = (await query<{ entry_number: string }>('SELECT entry_number FROM journal_entries WHERE id = $1', [entryId]))
       .rows[0].entry_number;
     // 2027 opens: its twelve months, all open. 2026 is not sealed: it is `open`.
-    const yearId = uuidv4();
-    await query(
-      `INSERT INTO fiscal_years (id, entity_id, year_number, start_date, end_date, is_calendar_year, status)
-       VALUES ($1, $2, 2027, '2027-01-01', '2027-12-31', true, 'open')`,
-      [yearId, prior.f.entityId]
-    );
-    for (let m = 1; m <= 12; m++) {
-      await query(
-        `INSERT INTO fiscal_periods (id, fiscal_year_id, entity_id, period_number, period_name, start_date, end_date, status)
-         VALUES ($1, $2, $3, $4, $5, $6::date, ($6::date + interval '1 month' - interval '1 day')::date, 'open')`,
-        [uuidv4(), yearId, prior.f.entityId, m, `Periodo ${m}/2027`, `2027-${String(m).padStart(2, '0')}-01`]
-      );
-    }
+    await ensureOpenYear(prior.f.entityId, 2027);
   }, 300_000);
 
   afterEach(() => {

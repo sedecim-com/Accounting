@@ -154,7 +154,7 @@ type Diot = Awaited<ReturnType<typeof construirDiot>>;
 const diotBefore: Record<number, Diot> = {};
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1054 split meal paid before 1031');
+  f = await crearInquilino('MNE-001-1054 split meal paid before 1031', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
   vendor = uuidv4();

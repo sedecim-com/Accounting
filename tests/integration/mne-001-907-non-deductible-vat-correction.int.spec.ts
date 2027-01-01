@@ -150,7 +150,7 @@ let augustDiot: Diot;
 
 beforeAll(async () => {
   await seedLegalParameters();
-  f = await crearInquilino('MNE-001-907 non-deductible VAT');
+  f = await crearInquilino('MNE-001-907 non-deductible VAT', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
   vendor = uuidv4();

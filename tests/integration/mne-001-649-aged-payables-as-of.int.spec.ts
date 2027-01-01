@@ -101,7 +101,7 @@ function byNumber(rows: Array<{ bill_number: string; currency_code: string; amou
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-649 aged payables as of');
+  f = await crearInquilino('MNE-001-649 aged payables as of', { runningYearOpen: true });
   ctx = {
     entityId: f.entityId, entityName: 'MNE-001-649', tenantId: f.tenantId,
     currency: 'MXN', country: 'MX', accountingStandard: 'mx_nif', taxId: 'XAXX010101000',

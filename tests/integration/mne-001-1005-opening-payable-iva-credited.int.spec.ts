@@ -138,7 +138,7 @@ const pay = (own: Fixture, bill: BillRow, amount: string, date = '2026-01-15') =
   );
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1005 opening payable IVA credited');
+  f = await crearInquilino('MNE-001-1005 opening payable IVA credited', { runningYearOpen: true });
   enterTenant(f.tenantId);
   await seedPolicies({ tenantId: f.tenantId });
 });

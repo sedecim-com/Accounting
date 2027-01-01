@@ -206,7 +206,7 @@ let advance: Company;
 let legacy: Company;
 
 beforeAll(async () => {
-  const root = await crearInquilino('MNE-001-878 · paid before the close');
+  const root = await crearInquilino('MNE-001-878 · paid before the close', { runningYearOpen: true });
   before = await company(root);
   after = await company(await crearEntidadHermana(root, 'MNE-001-878 · paid after the close'));
   late = await company(await crearEntidadHermana(root, 'MNE-001-878 · paid over, after the close'));
@@ -320,7 +320,10 @@ describe('20,000.00 paid on the 15th, booked after the close of December', () =>
     expect(debitsTo(late, entry, 'sueldos_gasto')).toEqual({ 'Gross wages': '15000.00', [OVER]: '5000.00' });
 
     // Reversed, the accrual leaves 2202 in debit by the 1,273.97 the run took of it.
-    await reverseJournalEntry(december.journalEntryId as string, late.f.userId, { reason: 'MNE-001-878 spec' });
+    // Inside December: the run that follows measures 2202 as of that month's end.
+    await reverseJournalEntry(december.journalEntryId as string, late.f.userId, {
+      reason: 'MNE-001-878 spec', reversalDate: '2026-12-31',
+    });
     expect(await owed(late, 'provision_aguinaldo')).toBe(`-${DECEMBER_ALONE}`);
     // Run again it gives the same figure: nothing of the 5,000.00 comes off,
     // because the provision the run measured it against already held December.

@@ -98,7 +98,7 @@ const voidOverRest = (id: string, language: 'en' | 'es' = 'en') =>
 type ErrorBody = { errors: Array<{ code: string; message: string }> };
 
 beforeAll(async () => {
-  f = await crearInquilino('Review 1513 REST void');
+  f = await crearInquilino('Review 1513 REST void', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   customerId = uuidv4();
   await query(

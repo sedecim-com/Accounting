@@ -70,7 +70,7 @@ const refusal = async (act: Promise<unknown>) => ((await act.catch((e: unknown) 
 const runMonth = (m: number) => runMonthlyDepreciation(f.entityId, f.periodos[m], f.userId);
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-879 asset dispose');
+  f = await crearInquilino('MNE-001-879 asset dispose', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   enterTenant(f.tenantId);
   sister = await crearEntidadHermana(f, 'MNE-001-879 sister');

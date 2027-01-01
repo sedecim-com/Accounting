@@ -89,7 +89,7 @@ async function facturaEmitida(subtotal: string, tax: string, customerId = client
 
 
 beforeAll(async () => {
-  f = await crearInquilino('F03 Cobrar');
+  f = await crearInquilino('F03 Cobrar', { runningYearOpen: true });
   clienteId = uuidv4();
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)
@@ -701,7 +701,7 @@ describe('ar check names the live allocations that cross customers (cross-party-
     // before it is injected, as the orphan test does: the receipt becomes C's.
     await query(`UPDATE customer_payments SET customer_id = $1 WHERE id = $2 AND entity_id = $3`,
       [customerC, r.paymentId, f.entityId]);
-    const other = await crearInquilino('F03 Cobrar · otra entidad');
+    const other = await crearInquilino('F03 Cobrar · otra entidad', { runningYearOpen: true });
     try {
       const found = await probe(f.entityId);
       expect(found).toMatchObject({ level: 'warning', count: 1, detailKey: 'ar.check.cross_party_application.found' });
@@ -948,7 +948,7 @@ describe('the invoice UPDATEs of a collection are guarded (invariant 3, MNE-001-
         `UPDATE payment_allocations SET unapplied_at = NULL, unapplied_by = NULL, unapply_reason = NULL WHERE id = $1`,
         [rowB.id]
       );
-      const other = await crearInquilino('F03 Cobrar · MNE-001-589');
+      const other = await crearInquilino('F03 Cobrar · MNE-001-589', { runningYearOpen: true });
       try {
         const before = {
           entries: await entriesOfEntity(), a: await invoiceRow(a.id), b: await invoiceRow(b.id),
@@ -1100,7 +1100,7 @@ describe('the invoice UPDATEs of a collection are guarded (invariant 3, MNE-001-
         );
 
         const { b, paymentId, rowB } = await orphanOnB();
-        const other = await crearInquilino('F03 Cobrar · MNE-001-605');
+        const other = await crearInquilino('F03 Cobrar · MNE-001-605', { runningYearOpen: true });
         expect(await refusal(() => close(paymentId, b.id, {}, other.entityId))).toBeInstanceOf(NotFoundError);
 
         // A live row written after the reversal was never in its sum: the invoice was not reopened for it.

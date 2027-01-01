@@ -69,7 +69,7 @@ function cfdi(month: number, o: { ieps?: string | null; vat?: string; quota?: bo
 }
 
 async function setup(name: string): Promise<Ctx> {
-  const f = await crearInquilino(name);
+  const f = await crearInquilino(name, { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   const vendorId = uuidv4();
   await query(

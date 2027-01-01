@@ -103,7 +103,7 @@ const voucherOf = (xml: string, entry: string) =>
 const findingsOf = (r: Awaited<ReturnType<typeof month>>, entry: string) => r.hallazgos.filter((h) => h.referencia === entry);
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-570 receipt trace');
+  f = await crearInquilino('MNE-001-570 receipt trace', { runningYearOpen: true });
   sister = await crearEntidadHermana(f, 'MNE-001-570 sister');
   await query(`UPDATE legal_entities SET name = 'Entidad de Prueba SA', tax_id = 'EPR010101AB1' WHERE id = $1`, [f.entityId]);
   customerId = uuidv4();

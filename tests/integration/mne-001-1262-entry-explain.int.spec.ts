@@ -58,7 +58,7 @@ const handEntry = (createdBy: string, entityId = f.entityId) => createDraftEntry
 });
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1262 explain');
+  f = await crearInquilino('MNE-001-1262 explain', { runningYearOpen: true });
   sibling = await crearEntidadHermana(f, 'MNE-001-1262 sibling');
   ctx = contextOf(f, 'MNE-001-1262 explain');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
