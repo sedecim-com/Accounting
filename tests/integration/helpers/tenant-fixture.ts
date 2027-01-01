@@ -24,6 +24,8 @@ export interface Fixture {
   cuentas: Record<string, string>;
   /** id de cuenta por rol semántico (cxc, cxp, banco…). */
   roles: Record<string, string>;
+  /** Asked at birth; a sister entity of this fixture is born the same way. */
+  runningYearOpen?: boolean;
 }
 
 /** País y norma de la entidad. Por omisión mexicana, que es el caso normal. */
@@ -33,6 +35,12 @@ export interface OpcionesInquilino {
   norma?: 'mx_nif' | 'us_gaap' | 'ifrs';
   /** c_RegimenFiscal the entity declares; none by default. */
   taxRegime?: string;
+  /**
+   * Also opens every year after 2026 up to the one the test runs in, for a
+   * spec whose commands date what they write today. The fixture's own year,
+   * `fiscalYearId` and `periodos` stay 2026.
+   */
+  runningYearOpen?: boolean;
 }
 
 export async function crearInquilino(
@@ -99,6 +107,8 @@ export async function crearInquilino(
     periodos[m] = id;
   }
 
+  if (opciones.runningYearOpen) await openYearsUpToToday(entityId);
+
   await withTransaction((client) =>
     ensureEntityAccounting(entityId, tenantId, userId, { client })
   );
@@ -115,7 +125,7 @@ export async function crearInquilino(
     )).rows.map((r) => [r.role, r.account_id])
   );
 
-  return { tenantId, entityId, userId, fiscalYearId, periodos, cuentas, roles };
+  return { tenantId, entityId, userId, fiscalYearId, periodos, cuentas, roles, runningYearOpen: opciones.runningYearOpen };
 }
 
 /**
@@ -292,6 +302,8 @@ export async function crearEntidadHermana(
     periodos[m] = id;
   }
 
+  if (padre.runningYearOpen) await openYearsUpToToday(entityId);
+
   await withTransaction((client) =>
     ensureEntityAccounting(entityId, padre.tenantId, userId, { client })
   );
@@ -308,7 +320,10 @@ export async function crearEntidadHermana(
     )).rows.map((r) => [r.role, r.account_id])
   );
 
-  return { tenantId: padre.tenantId, entityId, userId, fiscalYearId, periodos, cuentas, roles };
+  return {
+    tenantId: padre.tenantId, entityId, userId, fiscalYearId, periodos, cuentas, roles,
+    runningYearOpen: padre.runningYearOpen,
+  };
 }
 
 /**
@@ -347,6 +362,30 @@ export async function closeReopenedOpeningMonths(): Promise<void> {
       restorePeriodStatus(m.entityId, m.periodId, 'soft_close', m.userId, 'MNE-001-1216: spec cleanup')
     );
   }
+}
+
+/** A synthetic calendar year with its twelve months open; nothing if the entity already has it. */
+export async function ensureOpenYear(entityId: string, year: number): Promise<void> {
+  const yearId = uuidv4();
+  const born = await query(
+    `INSERT INTO fiscal_years (id, entity_id, year_number, start_date, end_date, is_calendar_year, status)
+     VALUES ($1, $2, $3, $4, $5, true, 'open') ON CONFLICT (entity_id, year_number) DO NOTHING`,
+    [yearId, entityId, year, `${year}-01-01`, `${year}-12-31`]
+  );
+  if (born.rowCount !== 1) return;
+  for (let m = 1; m <= 12; m++) {
+    await query(
+      `INSERT INTO fiscal_periods (id, fiscal_year_id, entity_id, period_number, period_name,
+        start_date, end_date, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'open')`,
+      [uuidv4(), yearId, entityId, m, `Periodo ${m}/${year}`,
+       `${year}-${String(m).padStart(2, '0')}-01`, new Date(Date.UTC(year, m, 0)).toISOString().slice(0, 10)]
+    );
+  }
+}
+
+async function openYearsUpToToday(entityId: string): Promise<void> {
+  for (let year = 2027; year <= new Date().getUTCFullYear(); year++) await ensureOpenYear(entityId, year);
 }
 
 /** Fecha dentro de un periodo abierto del ejercicio del fixture. */

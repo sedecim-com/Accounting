@@ -152,7 +152,7 @@ async function postedOriginal(): Promise<{ id: string; uuid: string; number: str
 let original: { id: string; uuid: string; number: string };
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-999 received relations');
+  f = await crearInquilino('MNE-001-999 received relations', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await query(
     `INSERT INTO vendors (id, entity_id, vendor_number, company_name, tax_id, tax_id_type, currency_code, created_by)

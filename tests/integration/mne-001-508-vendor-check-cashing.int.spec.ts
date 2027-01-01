@@ -33,7 +33,7 @@ const CASHED = '2026-03-10';
 
 /** A Mexican entity of its own with one MXN account: the helpers below read both. */
 async function entity(name: string): Promise<void> {
-  f = await crearInquilino(name);
+  f = await crearInquilino(name, { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId });
   bank = uuidv4();
   await query(

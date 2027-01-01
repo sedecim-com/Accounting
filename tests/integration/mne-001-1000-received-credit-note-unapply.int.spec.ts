@@ -113,7 +113,7 @@ async function cli(...argv: string[]): Promise<{ out: string; exitCode?: number;
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1000 received credit note unapply');
+  f = await crearInquilino('MNE-001-1000 received credit note unapply', { runningYearOpen: true });
   const ctx = { tenantId: f.tenantId, entityId: f.entityId };
   email = (await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]))[0].email;
   await seedPolicies(ctx);

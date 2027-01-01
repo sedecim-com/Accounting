@@ -129,11 +129,11 @@ let other: { billNumber: string };
 
 beforeAll(async () => {
   // Another tenant first, with its own face-value bill: named in its own census only.
-  g = await crearInquilino('MNE-001-1015 another firm');
+  g = await crearInquilino('MNE-001-1015 another firm', { runningYearOpen: true });
   await seedPolicies({ tenantId: g.tenantId, entityId: g.entityId });
   other = await postedAtFaceValue(g, await addVendor(g), cfdi('2026-08-12', '50.00', '8.00', '58.00', 'USD', '18.60').xml, '2026-08-12');
 
-  f = await crearInquilino('MNE-001-1015 face-value census');
+  f = await crearInquilino('MNE-001-1015 face-value census', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   const vendor = await addVendor(f);
   old.A = await postedAtFaceValue(f, vendor, cfdi('2026-08-10', '1000.00', '160.00', '1160.00', 'USD', '18.50').xml, '2026-08-10');

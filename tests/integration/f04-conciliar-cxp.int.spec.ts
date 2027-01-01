@@ -37,7 +37,7 @@ let cuentaCxp: string;
 let cuentaGasto: string;
 
 beforeAll(async () => {
-  f = await crearInquilino('F04 conciliar CxP');
+  f = await crearInquilino('F04 conciliar CxP', { runningYearOpen: true });
   const r = await query<{ id: string; code: string }>(
     `SELECT id, code FROM accounts WHERE entity_id = $1 AND code = ANY($2)`,
     [f.entityId, ['2110', '6100']]
@@ -224,7 +224,7 @@ describe('la fecha de corte', () => {
 
 describe('la frontera del inquilino', () => {
   it('no ve los gastos ni los ajustes de otra entidad', async () => {
-    const otra = await crearInquilino('F04 conciliar · otra');
+    const otra = await crearInquilino('F04 conciliar · otra', { runningYearOpen: true });
     const r = await apReconcile(otra.entityId);
     // La entidad recién creada no tiene gastos: si viera los de `f`, el
     // subdiario no sería cero.
@@ -257,7 +257,7 @@ interface Escenario {
 }
 
 async function escenario(nombre: string): Promise<Escenario> {
-  const fx = await crearInquilino(`F04 conciliar · ${nombre}`);
+  const fx = await crearInquilino(`F04 conciliar · ${nombre}`, { runningYearOpen: true });
   const r = await query<{ id: string; code: string }>(
     `SELECT id, code FROM accounts WHERE entity_id = $1 AND code = ANY($2)`,
     [fx.entityId, ['2110', '6100']]

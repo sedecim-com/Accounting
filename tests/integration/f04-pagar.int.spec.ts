@@ -52,7 +52,7 @@ async function cuentaPorCodigo(entityId: string, code: string): Promise<string> 
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('F04 pagar');
+  f = await crearInquilino('F04 pagar', { runningYearOpen: true });
   cuentaPendiente = await cuentaPorCodigo(f.entityId, '1135');
   cuentaAcreditable = await cuentaPorCodigo(f.entityId, '1130');
   cuentaCxp = await cuentaPorCodigo(f.entityId, '2110');
@@ -219,7 +219,7 @@ describe('el anticipo a proveedores se reparte DESPUÉS', () => {
   });
 
   it('no alcanza un pago de OTRA entidad ni conociendo su id', async () => {
-    const otra = await crearInquilino('F04 · frontera');
+    const otra = await crearInquilino('F04 · frontera', { runningYearOpen: true });
     const gasto = await gastoAprobado('100.00', '16.00');
     const pagoId = await pagoACuenta(gasto.vendorId, '116.00');
     await expect(

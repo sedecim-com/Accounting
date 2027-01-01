@@ -75,8 +75,8 @@ async function entryCount(f: Fixture): Promise<number> {
 }
 
 beforeAll(async () => {
-  mx = await crearInquilino('MNE-001-511 late cause MX');
-  us = await crearInquilino('MNE-001-511 late cause US', { pais: 'US' });
+  mx = await crearInquilino('MNE-001-511 late cause MX', { runningYearOpen: true });
+  us = await crearInquilino('MNE-001-511 late cause US', { pais: 'US', runningYearOpen: true });
   customerId = await newCustomer(mx, 'MXN');
 }, 120_000);
 

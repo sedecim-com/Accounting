@@ -115,8 +115,8 @@ async function expectRepark(entryId: string, amount: number, estimated: boolean)
 }
 
 beforeAll(async () => {
-  mx = await crearInquilino('MNE-001-517 unapply MX');
-  us = await crearInquilino('MNE-001-517 unapply US', { pais: 'US' });
+  mx = await crearInquilino('MNE-001-517 unapply MX', { runningYearOpen: true });
+  us = await crearInquilino('MNE-001-517 unapply US', { pais: 'US', runningYearOpen: true });
   mxCustomer = await newCustomer(mx, 'MXN');
 }, 120_000);
 

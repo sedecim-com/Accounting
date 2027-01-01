@@ -71,9 +71,9 @@ const stored = async (id: string) => (await query<{ status: string; uuid: string
 )).rows[0];
 
 beforeAll(async () => {
-  mx = await crearInquilino('MNE-001-1335 books in pesos');
+  mx = await crearInquilino('MNE-001-1335 books in pesos', { runningYearOpen: true });
   mxSrv = await ready(mx);
-  usdBooks = await crearInquilino('MNE-001-1335 Mexican books in dollars', { moneda: 'USD' });
+  usdBooks = await crearInquilino('MNE-001-1335 Mexican books in dollars', { moneda: 'USD', runningYearOpen: true });
   usdSrv = await ready(usdBooks);
   await query(
     `INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, rate_type, created_by)

@@ -130,7 +130,7 @@ async function owedAsOf(invoiceNumber: string, asOf: string): Promise<number | u
 }
 
 beforeAll(async () => {
-  mx = await crearInquilino('MNE-001-460 dated application MX');
+  mx = await crearInquilino('MNE-001-460 dated application MX', { runningYearOpen: true });
   customerId = uuidv4();
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)

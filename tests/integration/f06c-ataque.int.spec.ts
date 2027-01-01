@@ -116,7 +116,7 @@ async function estadoDelLote(batchId: string): Promise<{ status: string; rows_in
 }
 
 beforeAll(async () => {
-  A = await crearInquilino('F06c ataque');
+  A = await crearInquilino('F06c ataque', { runningYearOpen: true });
   B = await crearEntidadHermana(A, 'F06c hermana');
   // El periodo 7 de A se cierra DURO para el ataque de la fecha: julio queda
   // sellado y agosto abierto, así que toda póliza válida del archivo usa agosto.

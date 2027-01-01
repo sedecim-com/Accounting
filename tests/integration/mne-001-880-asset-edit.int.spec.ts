@@ -78,7 +78,7 @@ async function january(assetId: string) {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-880 asset edit');
+  f = await crearInquilino('MNE-001-880 asset edit', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   enterTenant(f.tenantId);
   pickup = await register('Synthetic pickup', '4890000.00');

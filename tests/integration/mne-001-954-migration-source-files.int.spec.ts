@@ -121,8 +121,8 @@ const emailOf = async (fx: Fixture): Promise<string> =>
   (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [fx.userId])).rows[0].email;
 
 beforeAll(async () => {
-  a = await crearInquilino('MNE-001-954 A');
-  b = await crearInquilino('MNE-001-954 B');
+  a = await crearInquilino('MNE-001-954 A', { runningYearOpen: true });
+  b = await crearInquilino('MNE-001-954 B', { runningYearOpen: true });
   admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await admin.connect();
   await admin.query(`CREATE ROLE ${PROBE} NOLOGIN NOBYPASSRLS`);

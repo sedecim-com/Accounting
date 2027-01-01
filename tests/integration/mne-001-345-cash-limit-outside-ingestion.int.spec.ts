@@ -33,12 +33,12 @@ const LIMIT_KEY = 'income_tax.cash_payment_deduction_limit';
 
 beforeAll(async () => {
   await seedLegalParameters();
-  f = await crearInquilino('MNE-001-345');
+  f = await crearInquilino('MNE-001-345', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId });
   sister = await crearEntidadHermana(f);
-  g = await crearInquilino('MNE-001-345 policy');
+  g = await crearInquilino('MNE-001-345 policy', { runningYearOpen: true });
   await seedPolicies({ tenantId: g.tenantId });
-  us = await crearInquilino('MNE-001-345 US', { pais: 'US', moneda: 'MXN' });
+  us = await crearInquilino('MNE-001-345 US', { pais: 'US', moneda: 'MXN', runningYearOpen: true });
 }, 120_000);
 
 afterAll(async () => {

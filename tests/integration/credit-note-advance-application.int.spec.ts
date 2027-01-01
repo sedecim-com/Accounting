@@ -113,7 +113,7 @@ async function refusal(x: Fixture, noteId: string): Promise<AppError> {
 }
 
 beforeAll(async () => {
-  pue = await crearInquilino('Advance note PUE');
+  pue = await crearInquilino('Advance note PUE', { runningYearOpen: true });
   ppd = await crearEntidadHermana(pue, 'Advance note PPD');
   edge = await crearEntidadHermana(pue, 'Advance note edges');
 });

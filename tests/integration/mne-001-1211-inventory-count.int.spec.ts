@@ -115,7 +115,7 @@ async function refusal(p: Promise<unknown>): Promise<{ code: string; key?: strin
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1211 inventory count');
+  f = await crearInquilino('MNE-001-1211 inventory count', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId });
   await seedPolicies(scope());
   await resolvePolicy(scope(), 'lleva_inventarios', 'perpetuos', 'mne-001-1211@test');

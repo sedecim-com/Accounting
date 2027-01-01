@@ -67,11 +67,11 @@ async function approved(
 }
 
 beforeAll(async () => {
-  us = await crearInquilino('MNE-001-988 United States', { pais: 'US' });
-  mx = await crearInquilino('MNE-001-988 Mexico');
+  us = await crearInquilino('MNE-001-988 United States', { pais: 'US', runningYearOpen: true });
+  mx = await crearInquilino('MNE-001-988 Mexico', { runningYearOpen: true });
   // Born off Mexican books before this task: the neutral chart, 1136 and its role.
-  legacy = await crearInquilino('MNE-001-988 declared later', { pais: 'CA', moneda: 'USD', norma: 'us_gaap' });
-  mixed = await crearInquilino('MNE-001-1057 declared later', { pais: 'CA', moneda: 'USD', norma: 'us_gaap' });
+  legacy = await crearInquilino('MNE-001-988 declared later', { pais: 'CA', moneda: 'USD', norma: 'us_gaap', runningYearOpen: true });
+  mixed = await crearInquilino('MNE-001-1057 declared later', { pais: 'CA', moneda: 'USD', norma: 'us_gaap', runningYearOpen: true });
 }, 300_000);
 
 afterAll(async () => {

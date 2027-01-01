@@ -139,8 +139,8 @@ apartarCatalogos('exchange_rates');
 let usdBank: string;
 
 beforeAll(async () => {
-  f = await crearInquilino('R4 ataque');
-  B = await crearInquilino('R4 ataque · otro inquilino');
+  f = await crearInquilino('R4 ataque', { runningYearOpen: true });
+  B = await crearInquilino('R4 ataque · otro inquilino', { runningYearOpen: true });
   usdBank = await bankAccountIn(f);
 });
 

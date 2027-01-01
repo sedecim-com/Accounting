@@ -38,7 +38,7 @@ const PAID_ON = '2026-08-15';
 apartarCatalogos('exchange_rates');
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-597 discount VAT');
+  f = await crearInquilino('MNE-001-597 discount VAT', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId });
 }, 120_000);
 

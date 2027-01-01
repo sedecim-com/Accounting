@@ -196,7 +196,7 @@ async function refused(id: string, transactionId: string, key: string): Promise<
 }
 
 beforeAll(async () => {
-  mx = await crearInquilino('MNE-001-506 cheque cashing MX');
+  mx = await crearInquilino('MNE-001-506 cheque cashing MX', { runningYearOpen: true });
   sister = await crearEntidadHermana(mx, 'MNE-001-506 sister');
   account = await bankAccount(mx, 'Operating 506');
   customerId = uuidv4();
@@ -697,7 +697,7 @@ describe('a cheque applied after the credit that cashed it', () => {
   const day = (month: number, d: number): string => `2026-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
   async function book(name: string): Promise<Book> {
-    const f = await crearInquilino(`MNE-001-794 ${name}`);
+    const f = await crearInquilino(`MNE-001-794 ${name}`, { runningYearOpen: true });
     await seedPolicies({ tenantId: f.tenantId });
     const customerId = uuidv4();
     await query(

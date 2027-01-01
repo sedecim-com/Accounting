@@ -84,8 +84,8 @@ async function cliCreate(f: Fixture, args: string[]): Promise<{ note?: Record<st
 const money = (v: string | null | undefined): string => Number(v ?? 0).toFixed(2);
 
 beforeAll(async () => {
-  mx = await crearInquilino('Review #1513 · hand credit note VAT');
-  us = await crearInquilino('Review #1513 · hand credit note VAT, US books', { pais: 'US' });
+  mx = await crearInquilino('Review #1513 · hand credit note VAT', { runningYearOpen: true });
+  us = await crearInquilino('Review #1513 · hand credit note VAT, US books', { pais: 'US', runningYearOpen: true });
 }, 180_000);
 
 afterAll(async () => {

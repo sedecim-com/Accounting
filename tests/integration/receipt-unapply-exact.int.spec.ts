@@ -134,8 +134,8 @@ const unapply = (pmt: string, inv: string) =>
   receipt(['unapply', pmt, '--invoice', inv, '--reason', 'applied again with its withholding']);
 
 beforeAll(async () => {
-  mx = await crearInquilino('MNE-001-459 exact unapply MX');
-  us = await crearInquilino('MNE-001-459 exact unapply US', { pais: 'US' });
+  mx = await crearInquilino('MNE-001-459 exact unapply MX', { runningYearOpen: true });
+  us = await crearInquilino('MNE-001-459 exact unapply US', { pais: 'US', runningYearOpen: true });
   customerId = await newCustomer(mx, 'MXN');
 }, 120_000);
 

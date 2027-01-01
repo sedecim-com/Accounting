@@ -100,7 +100,7 @@ async function box(on: Fixture, month: number) {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-646 reversed depreciation');
+  f = await crearInquilino('MNE-646 reversed depreciation', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   a = await register(f, 'Synthetic laptop pool', '36000.0000');
   b = await register(f, 'Synthetic server rack', '24000.0000');

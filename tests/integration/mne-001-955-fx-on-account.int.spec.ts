@@ -123,7 +123,7 @@ async function refusedWithNothingWritten(run: () => Promise<unknown>): Promise<A
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-955 part 3 · USD cash on account');
+  f = await crearInquilino('MNE-001-955 part 3 · USD cash on account', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId });
   for (const [day, rate] of [[INVOICE_DAY, '17.5000'], [RECEIPT_DAY, '18.3000'], [CENT_DAY, '18.3333'], [APPLY_DAY, '18.6000']]) {
     await fijarTipo({ par: exigirPar('USD/MXN'), fecha: day, tasa: rate, fuente: 'dof', creadoPor: f.userId });

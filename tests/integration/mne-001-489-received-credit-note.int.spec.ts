@@ -113,7 +113,7 @@ async function inboxRun(id: string): Promise<number | undefined> {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-555 received credit note');
+  f = await crearInquilino('MNE-001-555 received credit note', { runningYearOpen: true });
   email = (await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]))[0].email;
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await policy('lineas_factura_desde', 'conceptos_cfdi');

@@ -128,7 +128,7 @@ const written = async (entityId: string) =>
 const NOTHING = { entries: '0', invoices: '0', customers: '0' };
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-946 opening receivable IVA');
+  f = await crearInquilino('MNE-001-946 opening receivable IVA', { runningYearOpen: true });
   enterTenant(f.tenantId);
   await seedPolicies({ tenantId: f.tenantId });
 });

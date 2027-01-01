@@ -108,7 +108,7 @@ async function inboxBill(): Promise<{ id: string; uuid: string }> {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-947 bill void');
+  f = await crearInquilino('MNE-001-947 bill void', { runningYearOpen: true });
   ctx = { tenantId: f.tenantId, entityId: f.entityId };
   email = (await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]))[0].email;
   await seedPolicies(ctx);

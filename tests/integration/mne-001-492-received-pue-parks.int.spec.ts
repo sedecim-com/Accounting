@@ -63,7 +63,7 @@ async function pay(billId: string, amount: string, date: string): Promise<void> 
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-492 received PUE readers');
+  f = await crearInquilino('MNE-001-492 received PUE readers', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   vendorId = uuidv4();
   await query(
@@ -240,7 +240,7 @@ describe('PR 2 · a received PUE posted by any door', () => {
   }
 
   beforeAll(async () => {
-    g = await crearInquilino('MNE-001-492 received PUE doors');
+    g = await crearInquilino('MNE-001-492 received PUE doors', { runningYearOpen: true });
     await seedPolicies({ tenantId: g.tenantId, entityId: g.entityId });
     gVendor = uuidv4();
     await query(

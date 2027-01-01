@@ -125,7 +125,7 @@ const unapply = (pmt: string, inv: string, date = '2026-05-20') =>
 const apply = (pmt: string, target: string, date = '2026-05-25') => leaf(['apply', pmt, '--invoice', target, '--date', date]);
 
 beforeAll(async () => {
-  mx = await crearInquilino('MNE-001-590 kept IEPS MX');
+  mx = await crearInquilino('MNE-001-590 kept IEPS MX', { runningYearOpen: true });
   customerId = uuidv4();
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)

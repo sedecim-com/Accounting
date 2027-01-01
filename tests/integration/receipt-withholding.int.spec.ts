@@ -104,7 +104,7 @@ async function invoiceRow(id: string) {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-113 withholding on collection');
+  f = await crearInquilino('MNE-001-113 withholding on collection', { runningYearOpen: true });
   customerId = uuidv4();
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)
@@ -130,7 +130,9 @@ describe('receipt apply with the customer withholding', () => {
     const r = await applyCustomerPayment(
       f.entityId, paymentId,
       [{ documentId: invoice.id, amountApplied: '9533.33', withholdingIsr: '1000.00', withholdingIva: '1066.67' }],
-      f.userId
+      f.userId,
+      // Dated inside 2026: the as-of reading below closes that year.
+      { date: day() }
     );
 
     expect(r.remanenteAnterior).toBe('9533.33');

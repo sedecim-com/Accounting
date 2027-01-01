@@ -123,7 +123,7 @@ async function recordedUnder(key: string): Promise<Record<string, unknown> | und
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-053 prepaid run key');
+  f = await crearInquilino('MNE-001-053 prepaid run key', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   enterTenant(f.tenantId);
   const source = await createJournalEntry(

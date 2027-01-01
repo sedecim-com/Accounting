@@ -140,7 +140,7 @@ async function cli(argv: string[]): Promise<{ exitCode?: number; err: string }> 
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1150 receipt into a peso account');
+  f = await crearInquilino('MNE-001-1150 receipt into a peso account', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   reviewerEmail = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
   usdCustomerId = uuidv4();

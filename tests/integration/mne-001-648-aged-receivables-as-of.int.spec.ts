@@ -83,7 +83,7 @@ function byNumber(rows: Array<{ invoice_number: string; currency_code: string; a
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-648 aged receivables as of');
+  f = await crearInquilino('MNE-001-648 aged receivables as of', { runningYearOpen: true });
   ctx = {
     entityId: f.entityId, entityName: 'MNE-001-648', tenantId: f.tenantId,
     currency: 'MXN', country: 'MX', accountingStandard: 'mx_nif', taxId: 'XAXX010101000',

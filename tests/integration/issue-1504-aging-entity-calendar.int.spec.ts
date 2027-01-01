@@ -104,7 +104,7 @@ async function payables(asOf: string): Promise<Record<string, string>> {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('issue 1504 aging on the entity calendar');
+  f = await crearInquilino('issue 1504 aging on the entity calendar', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   email = (await query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId])).rows[0].email;
   await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'zona_horaria', 'America/Mexico_City', email);

@@ -99,7 +99,7 @@ let posted: Company;
 let reversed: Company;
 
 beforeAll(async () => {
-  const root = await crearInquilino('#1502 · aguinaldo already paid');
+  const root = await crearInquilino('#1502 · aguinaldo already paid', { runningYearOpen: true });
   posted = await company(root);
   reversed = await company(await crearEntidadHermana(root, '#1502 · reversed run'));
 }, 300_000);

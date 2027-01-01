@@ -167,7 +167,7 @@ async function saldoDeudor(entityId: string, accountId: string): Promise<string>
 }
 
 beforeAll(async () => {
-  A = await crearInquilino('D1 provisiones');
+  A = await crearInquilino('D1 provisiones', { runningYearOpen: true });
   B = await crearEntidadHermana(A, 'D1 provisiones · hermana');
   VACIA = await crearEntidadHermana(A, 'D1 provisiones · sin nómina');
   PTU = await crearEntidadHermana(A, 'D1 provisiones · PTU encendida');

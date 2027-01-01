@@ -94,7 +94,7 @@ async function listAsOf(asOf: string, dateBasis: 'posting' | 'document') {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-034 amount due as of');
+  f = await crearInquilino('MNE-001-034 amount due as of', { runningYearOpen: true });
   customerId = uuidv4();
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)

@@ -84,8 +84,8 @@ async function auditRows(id: string) {
 }
 
 beforeAll(async () => {
-  mx = await crearInquilino('MNE-001-509 reversal cause MX');
-  us = await crearInquilino('MNE-001-509 reversal cause US', { pais: 'US' });
+  mx = await crearInquilino('MNE-001-509 reversal cause MX', { runningYearOpen: true });
+  us = await crearInquilino('MNE-001-509 reversal cause US', { pais: 'US', runningYearOpen: true });
   customerId = await newCustomer(mx, 'MXN');
   // The year before the fixture's, open: T9 reverses in the year after the collection.
   const fy = uuidv4();

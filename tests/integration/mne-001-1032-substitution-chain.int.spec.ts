@@ -207,7 +207,7 @@ async function draftOf(preRegistrationId: string, sold: boolean): Promise<{ id: 
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1032 substitution chain');
+  f = await crearInquilino('MNE-001-1032 substitution chain', { runningYearOpen: true });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await query(
     `INSERT INTO vendors (id, entity_id, vendor_number, company_name, tax_id, tax_id_type, currency_code, created_by)
